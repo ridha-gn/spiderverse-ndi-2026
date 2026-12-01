@@ -184,8 +184,8 @@ The museum is what the logging system watches. On Thursday:
 - `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` pass.
 - Checkpoint 01:00 (PLAN.md): three rooms work end to end, or everyone stays on the museum.
 
-**Out of scope:** accounts, visitor-written content, comments, runtime LLM calls, heavy 3D
-libraries, anything that needs moderation during the months of judging.
+**Out of scope:** accounts, visitor-written content, comments, runtime LLM calls, anything that
+needs moderation during the months of judging. (3D: see §13.)
 
 ## 11. Open questions (answer before or at 16:39 Thursday)
 
@@ -207,3 +207,27 @@ exactly as in §3, no time limit, every caught error through logger with the com
 names of §9. Plan first. Done when I can do «flow» on a 360 px screen and all four
 checks pass.
 ```
+
+## 13. Immersive visit in 3D (`src/app/immersion/`, prototype)
+
+A second way to visit the same museum: a first-person 3D world. It never replaces the classic
+visit, which stays the accessible version (screen readers, weak phones, reduced motion).
+
+- **Engine:** Three.js, used directly (no React wrapper), loaded only when the visitor starts
+  the immersive visit. Geometry, objects and textures are generated in code: no model or image
+  files, so nothing to license.
+- **Files:** `_three/world.ts` (rotunda, rooms, colliders, doorways), `_three/objects.ts` (one 3D
+  object per exhibit icon), `_three/textures.ts` (labels and signs drawn on canvas),
+  `_three/engine.ts` (camera, walking, collisions, transitions, picking),
+  `_components/Immersion.tsx` (start screen, prompts, panel, phone joystick).
+- **Shared with the classic visit:** the content (`src/content/`), the exhibit and souvenir
+  components shown in the panel, and the saved progress (`visit-store`), so the ticket is the same.
+- **Style:** dark hall with spotlights on each case; a skylight in the rotunda's dome. Real
+  exhibits are fully lit; a souvenir du futur is a faint wireframe ghost that turns solid, with
+  its spotlight, when the visitor saves it.
+- **Controls:** keys by position (WASD / ZQSD) or arrows, mouse look, E or click to examine,
+  Esc to release the mouse; on phones a joystick, drag to look, tap to examine.
+- **Status:** rotunda and Salle Espace. To add a room: give `buildRoom` its exhibits, add object
+  builders for its icons in `objects.ts`, and open its door in `page.tsx`.
+- **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()` and
+  `.step(frames)` report position and advance the simulation.

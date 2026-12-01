@@ -47,16 +47,16 @@ export function plaqueTexture(year: number, title: string, kind: "reel" | "futur
   g.fillRect(0, 0, 16, 300);
   g.textBaseline = "top";
   g.fillStyle = "#14172b";
-  g.font = `800 100px ${fontFamily()}`;
-  g.fillText(String(year), 44, 22);
+  g.font = `800 92px ${fontFamily()}`;
+  g.fillText(String(year), 44, 16);
   g.fillStyle = band;
   g.font = `700 30px ${fontFamily()}`;
-  g.fillText(kind === "reel" ? "✓ Fait réel" : "✦ Souvenir du futur — imaginé", 300, 58);
+  g.fillText(kind === "reel" ? "✓ Fait réel" : "✦ Souvenir du futur — imaginé", 46, 116);
   g.fillStyle = "#14172b";
-  g.font = `700 42px ${fontFamily()}`;
+  g.font = `700 40px ${fontFamily()}`;
   wrap(g, title, 690)
-    .slice(0, 3)
-    .forEach((line, index) => g.fillText(line, 44, 140 + index * 50));
+    .slice(0, 2)
+    .forEach((line, index) => g.fillText(line, 44, 172 + index * 50));
   return finish(element);
 }
 

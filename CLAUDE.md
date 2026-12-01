@@ -26,6 +26,7 @@
 |---|---|---|
 | `src/app/(app)/` + `src/content/` | National subject — the museum (`docs/MUSEUM_SPEC.md`) | «name» |
 | `src/lib/logger/` + `src/app/admin/logs/` + `src/app/api/logs/` | Un café, deux sucres, trois erreurs dans les logs | «name» |
+| `src/app/immersion/` | Immersive 3D visit of the museum (prototype, `docs/MUSEUM_SPEC.md` §13) | «name» |
 | `src/app/jury/` | Jury Hub (not a challenge) | «name» |
 
 Only these two are registered: the national subject and the logs challenge.
@@ -45,6 +46,7 @@ Do not build features for any other challenge unless a human adds it to this tab
 - Domain: `spiderverse-ndi.xyz` (app; `www.` redirects to it) · `jury.spiderverse-ndi.xyz` (Jury Hub, to add on Thursday)
 
 Do not add a dependency unless it saves real work; say why when you add one.
+Three.js (`three`) is allowed for the immersive visit only and must stay lazy-loaded from `src/app/immersion/`.
 No paid APIs, no API keys in the client, no runtime LLM calls.
 
 ## 4. Non-negotiable rules
