@@ -50,7 +50,7 @@ export function CoffeeTimer({
           className="h-3 overflow-hidden rounded-full bg-white/15"
         >
           <div
-            className="h-full rounded-full bg-gradient-to-r from-warning to-danger-700 transition-[width] duration-1000"
+            className="h-full rounded-full bg-gradient-to-r from-warning to-bug transition-[width] duration-1000"
             style={{ width: `${warmth * 100}%` }}
           />
         </div>

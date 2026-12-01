@@ -36,7 +36,7 @@ export function ScenarioQuiz({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[2fr_3fr]">
-      <section aria-label="L’histoire" className="rounded-[var(--radius-card)] bg-ink p-6 text-white">
+      <section aria-label="L’histoire" className="rounded-2xl border border-thread bg-panel p-6 text-white">
         {story}
         <CoffeeTimer startedAt={startedAt} coffeeSeconds={coffeeSeconds} stoppedAfterMs={solvedMs} />
       </section>
@@ -54,7 +54,7 @@ export function ScenarioQuiz({
         {questions.map((q, index) => {
           const ok = state.results?.[q.name];
           return (
-            <fieldset key={q.name} className="rounded-[var(--radius-card)] border border-line bg-white p-4">
+            <fieldset key={q.name} className="rounded-2xl border border-thread bg-panel p-4">
               <legend className="float-left w-full font-semibold">
                 {index + 1}. {q.title}
               </legend>
@@ -62,7 +62,7 @@ export function ScenarioQuiz({
                 {q.options.map((o) => (
                   <label
                     key={o.value}
-                    className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary-50 has-[:checked]:font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-primary"
+                    className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-thread bg-night-deep px-3 py-2 text-white hover:border-glow has-[:checked]:border-glow has-[:checked]:bg-primary has-[:checked]:font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-glow"
                   >
                     {/* Controlled: React resets uncontrolled inputs after a form action. */}
                     <input
@@ -78,9 +78,9 @@ export function ScenarioQuiz({
                   </label>
                 ))}
               </div>
-              {ok === true && <p className="mt-2 text-sm font-semibold text-success-700">✓ Exact</p>}
+              {ok === true && <p className="mt-2 text-sm font-semibold text-mint">✓ Exact</p>}
               {ok === false && (
-                <p className="mt-2 text-sm text-danger-700">
+                <p className="mt-2 text-sm text-bug">
                   ✗ Pas encore. Indice&nbsp;: {q.hint}
                 </p>
               )}
@@ -89,15 +89,15 @@ export function ScenarioQuiz({
         })}
 
         {state.error && (
-          <p role="alert" className="rounded-lg bg-danger-50 px-4 py-3 text-danger-700">
+          <p role="alert" className="rounded-lg bg-[#3a1f2a] px-4 py-3 text-bug">
             {state.error}
           </p>
         )}
 
         <div role="status">
           {solvedMs != null ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-success/40 bg-success-50 px-5 py-4 text-success-700">
-              <p className="text-lg font-bold">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-mint/40 bg-[#0f3d36] px-5 py-4 text-mint">
+              <p className="font-display text-xl font-extrabold">
                 <span aria-hidden="true">🎉 </span>
                 {hot ? "Le café est encore chaud !" : "Diagnostic juste… le café a refroidi !"}
               </p>

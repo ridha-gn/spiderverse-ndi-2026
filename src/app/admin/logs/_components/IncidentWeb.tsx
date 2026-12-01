@@ -1,0 +1,118 @@
+import type { LogLevel } from "@/db/schema";
+import { formatTime, parisClock } from "../_lib/format";
+import type { IncidentRow } from "../_lib/queries";
+
+// « La Toile »: the incidents of the current view drawn on a spider web that
+// doubles as a 24-hour clock. Angle = time the incident started (midnight at
+// the top, clockwise), size = number of occurrences, ring = level (errors on
+// the outer ring). The crash a juror is looking for is the biggest dot.
+
+const W = 420;
+const H = 360;
+const CX = 210;
+const CY = 180;
+const R = 130;
+const MAX_DOTS = 14;
+const RING: Record<LogLevel, number> = { error: 0.84, warning: 0.6, info: 0.36 };
+const COLOR: Record<LogLevel, string> = { error: "#F97066", warning: "#F59E0B", info: "#A5B4FC" };
+
+function point(hours: number, radius: number) {
+  const angle = (hours / 24) * 2 * Math.PI - Math.PI / 2;
+  return { x: CX + radius * Math.cos(angle), y: CY + radius * Math.sin(angle) };
+}
+
+function ringPoints(fraction: number) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const p = point(i * 2, R * fraction);
+    return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+  }).join(" ");
+}
+
+function fit(text: string, availablePx: number, charPx: number) {
+  const max = Math.max(4, Math.floor(availablePx / charPx));
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+export function IncidentWeb({ incidents, highlight }: { incidents: IncidentRow[]; highlight?: string }) {
+  const shown = [...incidents].sort((a, b) => b.count - a.count).slice(0, MAX_DOTS);
+  const max = Math.max(1, ...shown.map((i) => i.count));
+  const placed: { x: number; y: number }[] = [];
+
+  const dots = shown.map((incident, index) => {
+    const hours = parisClock(incident.firstSeen);
+    const base = R * RING[incident.level];
+    let p = point(hours, base);
+    // Nudge along the spoke when two incidents started at about the same time.
+    for (let k = 1; k < 6 && placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 18); k += 1) {
+      p = point(hours, base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 15);
+    }
+    placed.push(p);
+    return { incident, ...p, size: 4 + 13 * Math.sqrt(incident.count / max), labelled: index < 2 };
+  });
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="group" aria-labelledby="web-title web-desc">
+      <title id="web-title">Toile des incidents</title>
+      <desc id="web-desc">
+        Chaque point est un incident. Sa position indique l’heure où il a commencé (minuit en haut, dans le sens des
+        aiguilles d’une montre) et sa taille le nombre d’occurrences.
+      </desc>
+
+      <g stroke="#2E335C" strokeWidth="1" fill="none" aria-hidden="true">
+        {Array.from({ length: 12 }, (_, i) => {
+          const p = point(i * 2, R);
+          return <line key={i} x1={CX} y1={CY} x2={p.x} y2={p.y} />;
+        })}
+        {[0.36, 0.6, 0.84, 1].map((f) => (
+          <polygon key={f} points={ringPoints(f)} strokeOpacity={f === 1 ? 0.6 : 1} />
+        ))}
+      </g>
+      {[0, 6, 12, 18].map((h) => {
+        const p = point(h, R + 20);
+        return (
+          <text key={h} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fill="#B8BCE0" fontSize="13" aria-hidden="true">
+            {`${h} h`}
+          </text>
+        );
+      })}
+
+      {dots.length === 0 && (
+        <text x={CX} y={CY} textAnchor="middle" dominantBaseline="middle" fill="#B8BCE0" fontSize="15">
+          Aucun incident sur la toile
+        </text>
+      )}
+
+      {dots.map(({ incident, x, y, size }) => (
+        <a
+          key={incident.fingerprint}
+          href={`/admin/logs/${incident.fingerprint}`}
+          className="web-dot"
+          aria-label={`${incident.component} : ${incident.count} occurrence${incident.count > 1 ? "s" : ""}, à partir de ${formatTime(incident.firstSeen)}. Ouvrir le diagnostic.`}
+        >
+          {incident.fingerprint === highlight && (
+            <circle cx={x} cy={y} r={size} fill="none" stroke={COLOR[incident.level]} strokeWidth="2" className="web-ripple" />
+          )}
+          <circle className="web-core" cx={x} cy={y} r={size} fill={COLOR[incident.level]} stroke="#14172B" strokeWidth="2" />
+        </a>
+      ))}
+
+      {dots
+        .filter((d) => d.labelled)
+        .map(({ incident, x, y, size }) => {
+          const right = x >= CX;
+          const tx = right ? x + size + 8 : x - size - 8;
+          const room = right ? W - tx - 4 : tx - 4;
+          return (
+            <text key={`l-${incident.fingerprint}`} x={tx} y={y - 4} textAnchor={right ? "start" : "end"} aria-hidden="true">
+              <tspan fill="#FFFFFF" fontSize="15" fontWeight="700">
+                {fit(incident.component, room, 8.4)}
+              </tspan>
+              <tspan x={tx} dy="17" fill="#CECBF6" fontSize="13">
+                {`${incident.count} × · ${formatTime(incident.firstSeen)}`}
+              </tspan>
+            </text>
+          );
+        })}
+    </svg>
+  );
+}

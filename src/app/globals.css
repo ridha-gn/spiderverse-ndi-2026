@@ -27,7 +27,21 @@
   --color-danger-700: #b42318;
   --color-danger-50: #fef1f0;
 
+  /* « La Toile » — night theme of the logs admin (/admin/logs). Text colours
+     are chosen for >= 4.5:1 on --color-panel and --color-night. */
+  --color-night: #14172b;
+  --color-night-deep: #0f1224;
+  --color-panel: #1d2140;
+  --color-raised: #262b52;
+  --color-thread: #2e335c;
+  --color-mist: #b8bce0;
+  --color-lavender: #cecbf6;
+  --color-glow: #a5b4fc;
+  --color-bug: #f97066;
+  --color-mint: #9fe1cb;
+
   --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-inter), system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, monospace;
 
   --radius-card: 12px;
@@ -54,5 +68,37 @@ html {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* « La Toile » admin theme: native controls in dark, a focus ring that shows
+   on night backgrounds, and one orchestrated motion — the worst incident is
+   "caught" on the web with a ripple when the dashboard loads. */
+.theme-toile {
+  color-scheme: dark;
+}
+.theme-toile :focus-visible {
+  outline-color: var(--color-glow);
+}
+.web-dot:focus-visible {
+  outline: none;
+}
+.web-dot:focus-visible .web-core {
+  stroke: var(--color-glow);
+  stroke-width: 4;
+}
+.web-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: web-catch 1.4s ease-out 0.4s 2 both;
+}
+@keyframes web-catch {
+  from {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
   }
 }

@@ -10,7 +10,7 @@ export function LoginForm() {
   return (
     <form action={formAction} className="mt-6 space-y-4" noValidate>
       <div>
-        <label htmlFor="username" className="block text-sm font-medium">
+        <label htmlFor="username" className="block text-sm font-medium text-lavender">
           Identifiant
         </label>
         <input
@@ -19,11 +19,11 @@ export function LoginForm() {
           autoComplete="username"
           defaultValue="jury"
           required
-          className="mt-1 w-full rounded-lg border border-line px-3 py-2.5 text-base"
+          className="mt-1 min-h-11 w-full rounded-lg border border-thread bg-night-deep px-3 py-2.5 text-base text-white"
         />
       </div>
       <div>
-        <label htmlFor="password" className="block text-sm font-medium">
+        <label htmlFor="password" className="block text-sm font-medium text-lavender">
           Mot de passe
         </label>
         <input
@@ -33,11 +33,11 @@ export function LoginForm() {
           autoComplete="current-password"
           required
           aria-describedby={state.error ? "login-error" : undefined}
-          className="mt-1 w-full rounded-lg border border-line px-3 py-2.5 text-base"
+          className="mt-1 min-h-11 w-full rounded-lg border border-thread bg-night-deep px-3 py-2.5 text-base text-white"
         />
       </div>
       {state.error && (
-        <p id="login-error" role="alert" className="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-700">
+        <p id="login-error" role="alert" className="rounded-lg bg-[#3a1f2a] px-3 py-2 text-sm text-bug">
           {state.error}
         </p>
       )}

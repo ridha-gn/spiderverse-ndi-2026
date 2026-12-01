@@ -28,9 +28,9 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         {label}
       </button>
       <span role="status" className="text-sm">
-        {status === "done" && <span className="text-success-700">Copié&nbsp;! Collez-le dans un message.</span>}
+        {status === "done" && <span className="text-mint">Copié&nbsp;! Collez-le dans un message.</span>}
         {status === "failed" && (
-          <span className="text-danger-700">Copie impossible&nbsp;: sélectionnez le texte ci-dessous.</span>
+          <span className="text-bug">Copie impossible&nbsp;: sélectionnez le texte ci-dessous.</span>
         )}
       </span>
     </div>

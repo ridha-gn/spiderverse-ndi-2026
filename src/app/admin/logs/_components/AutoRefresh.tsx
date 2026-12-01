@@ -17,13 +17,13 @@ export function AutoRefresh({ seconds = 5 }: { seconds?: number }) {
   }, [paused, router, seconds]);
 
   return (
-    <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-      <span aria-hidden="true" className={`size-2 rounded-full ${paused ? "bg-ink-muted" : "bg-success"}`} />
+    <p className="flex flex-wrap items-center gap-2 text-sm text-mist">
+      <span aria-hidden="true" className={`size-2 rounded-full ${paused ? "bg-mist" : "bg-mint"}`} />
       {paused ? "Mise à jour automatique en pause" : `Mise à jour automatique toutes les ${seconds} s`}
       <button
         type="button"
         onClick={() => setPaused((p) => !p)}
-        className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4"
+        className="inline-flex min-h-11 items-center font-semibold text-glow underline underline-offset-4"
       >
         {paused ? "Reprendre" : "Mettre en pause"}
       </button>

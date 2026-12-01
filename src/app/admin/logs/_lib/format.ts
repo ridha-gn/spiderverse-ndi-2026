@@ -36,6 +36,23 @@ export function formatAgo(d: Date, now = new Date()): string {
   return `il y a ${Math.round(hours / 24)} j`;
 }
 
+const clockFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const longDayFmt = new Intl.DateTimeFormat("fr-FR", { timeZone: TIME_ZONE, day: "numeric", month: "long" });
+
+/** Paris time of day as hours, e.g. 02:13 → 2.2167 (used to place incidents on the web). */
+export function parisClock(d: Date): number {
+  const [h, m] = clockFmt.format(d).split(":").map(Number);
+  return h + m / 60;
+}
+
+/** "Aujourd’hui", "Hier" or "Le 28 novembre", in Paris time. */
+export function dayWord(d: Date, now = new Date()): string {
+  const day = dayFmt.format(d);
+  if (day === dayFmt.format(now)) return "Aujourd’hui";
+  if (day === dayFmt.format(new Date(now.getTime() - 86_400_000))) return "Hier";
+  return `Le ${longDayFmt.format(d)}`;
+}
+
 /** UTC offset of Paris at a given instant, e.g. "+01:00". */
 function parisOffset(at: Date): string {
   const part = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, timeZoneName: "longOffset" })

@@ -17,6 +17,7 @@
 ## Polices
 
 - Inter — Rasmus Andersson, SIL Open Font License 1.1 (servie localement par `next/font`).
+- Bricolage Grotesque — Mathieu Triay, SIL Open Font License 1.1 (titres de l’espace logs, servie localement par `next/font`).
 
 ## Contenus et sources
 

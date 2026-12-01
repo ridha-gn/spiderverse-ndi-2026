@@ -50,7 +50,7 @@ export function TriggerErrorButton({ variant = "primary" }: { variant?: "primary
         <span aria-hidden="true">⚡ </span>
         {state === "sending" ? "Déclenchement…" : "Déclencher une erreur"}
       </button>
-      <p role="status" className="text-sm">
+      <p role="status" className="text-sm text-mint empty:hidden">
         {state === "done" && "Erreur déclenchée ! Elle apparaît en haut du tableau des incidents."}
         {state === "failed" && "Trop d’essais d’affilée : réessayez dans une minute."}
       </p>
