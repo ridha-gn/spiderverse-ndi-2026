@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { checkAnswers, type CheckResult } from "../_lib/scenario";
 import type { Option } from "../_lib/scenario-data";
 import { CoffeeTimer } from "./CoffeeTimer";
@@ -30,6 +30,7 @@ export function ScenarioQuiz({
   story: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(checkAnswers, initial);
+  const [answers, setAnswers] = useState<Partial<Record<Question["name"], string>>>({});
   const solvedMs = state.solvedInMs ?? alreadySolvedMs;
   const hot = solvedMs != null && solvedMs <= coffeeSeconds * 1000;
 
@@ -54,7 +55,16 @@ export function ScenarioQuiz({
                     key={o.value}
                     className="cursor-pointer rounded-lg border border-line px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary-50 has-[:checked]:font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-primary"
                   >
-                    <input type="radio" name={q.name} value={o.value} required className="sr-only" />
+                    {/* Controlled: React resets uncontrolled inputs after a form action. */}
+                    <input
+                      type="radio"
+                      name={q.name}
+                      value={o.value}
+                      required
+                      checked={answers[q.name] === o.value}
+                      onChange={() => setAnswers((a) => ({ ...a, [q.name]: o.value }))}
+                      className="sr-only"
+                    />
                     {o.label}
                   </label>
                 ))}

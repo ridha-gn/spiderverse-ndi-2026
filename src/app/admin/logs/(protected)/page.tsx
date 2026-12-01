@@ -251,7 +251,7 @@ function WorstSummary({
   return (
     <section aria-labelledby="worst-title" className="mt-6 rounded-[var(--radius-card)] bg-ink p-5 font-mono text-sm text-white">
       <h2 id="worst-title" className="font-sans text-base font-bold">
-        Incident le plus fréquent&nbsp;: {incident.component} ({incident.count}&nbsp;occurrences)
+        Incident le plus fréquent&nbsp;: {incident.component} ({incident.count}&nbsp;occurrence{incident.count > 1 ? "s" : ""})
       </h2>
       <ul className="mt-3 space-y-1.5">
         <li>▸ Quand&nbsp;: {formatDateTime(incident.firstSeen)} → {formatTime(incident.lastSeen)}</li>

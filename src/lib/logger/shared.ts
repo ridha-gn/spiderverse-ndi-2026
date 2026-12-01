@@ -102,13 +102,15 @@ export function readBreadcrumbHeader(value: string | null): Breadcrumb[] | null 
 }
 
 /** Turns any thrown value into a message + optional stack. */
-export function describeError(error: unknown): { message: string; stack?: string; name?: string } {
+export function describeError(error: unknown): { message: string; stack?: string; name?: string; wrapper?: string } {
   if (error instanceof Error) {
     // Libraries often wrap the real error (e.g. Drizzle: "Failed query: …"
-    // with the Postgres error in `cause`). Put the root cause first.
-    const cause = error.cause instanceof Error ? error.cause.message : null;
-    const message = cause ? `${cause} — ${error.message}` : error.message || error.name;
-    return { message, stack: error.stack, name: error.name };
+    // with the Postgres error in `cause`). Show the root cause; keep the
+    // wrapper text for the technical details.
+    if (error.cause instanceof Error && error.cause.message) {
+      return { message: error.cause.message, stack: error.stack, name: error.cause.name, wrapper: error.message.trim() };
+    }
+    return { message: error.message || error.name, stack: error.stack, name: error.name };
   }
   if (typeof error === "string") return { message: error };
   try {

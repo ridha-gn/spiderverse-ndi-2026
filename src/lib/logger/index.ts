@@ -78,9 +78,9 @@ export async function logError(
   error: unknown,
   meta: LogMeta & { context?: Record<string, unknown> } = {},
 ): Promise<void> {
-  const { message, stack, name } = describeError(error);
+  const { message, stack, name, wrapper } = describeError(error);
   const { context, ...rest } = meta;
-  await log("error", component, message, { ...context, errorName: name, stack: stack?.slice(0, 2000) }, rest);
+  await log("error", component, message, { ...context, errorName: name, wrapper, stack: stack?.slice(0, 2000) }, rest);
 }
 
 export const logger = {
