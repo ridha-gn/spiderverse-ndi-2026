@@ -1,0 +1,27 @@
+# Crédits
+
+## Code
+
+- Code de l’équipe Spiderverse — licence MIT (voir [LICENSE](LICENSE)).
+- Conçu avec l’aide de Claude Code (Anthropic).
+
+## Bibliothèques
+
+| Bibliothèque | Licence |
+|---|---|
+| Next.js, React | MIT |
+| Tailwind CSS | MIT |
+| Drizzle ORM | Apache-2.0 |
+| @neondatabase/serverless | MIT |
+
+## Polices
+
+- Inter — Rasmus Andersson, SIL Open Font License 1.1 (servie localement par `next/font`).
+
+## Contenus et sources
+
+Les sources des contenus factuels sont listées dans `src/content/sources.ts` et affichées dans l’application.
+
+## Images et médias
+
+Aucun pour l’instant. Chaque image, son ou vidéo ajouté doit être listé ici avec son auteur et sa licence.

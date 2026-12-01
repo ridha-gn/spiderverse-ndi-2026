@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* Design tokens — CLAUDE.md §7. The *-700 shades are the text-safe
+   variants (contrast >= 4.5:1 on white); the base shades are for fills. */
+@theme {
+  --color-ink: #14172b;
+  --color-ink-muted: #4b5168;
+  --color-surface: #f6f7fb;
+  --color-line: #e3e5ee;
+
+  --color-primary: #4f46e5;
+  --color-primary-700: #4338ca;
+  --color-primary-50: #eef0ff;
+
+  --color-accent: #14b8a6;
+  --color-accent-700: #0f766e;
+  --color-accent-50: #e6faf7;
+
+  --color-warning: #f59e0b;
+  --color-warning-700: #b45309;
+  --color-warning-50: #fff7e6;
+
+  --color-success: #12b76a;
+  --color-success-700: #027a48;
+  --color-success-50: #e8f8f0;
+
+  --color-danger-700: #b42318;
+  --color-danger-50: #fef1f0;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, monospace;
+
+  --radius-card: 12px;
+}
+
+html {
+  color: var(--color-ink);
+  background: #fff;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Visible focus everywhere (accessibility rule 3). */
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

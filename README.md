@@ -1,22 +1,56 @@
-# NDI 2026 — Claude Code starter kit
+# Spiderverse — Nuit de l’Info 2026
 
-Drop this folder's contents at the root of the team repo **before** running Claude Code.
+Application web de l’équipe **Spiderverse** pour la Nuit de l’Info 2026 (3–4 décembre 2026).
 
+- **Application :** https://spiderverse-ndi.xyz
+- **Espace jury :** https://spiderverse-ndi.xyz/jury
+- **Code source :** https://github.com/ridha-gn/spiderverse-ndi-2026 — licence MIT
+
+## Le projet
+
+**Sujet national :** «&nbsp;à compléter le jeudi 3 décembre à 16 h 39&nbsp;»
+
+**Défi :** « Un café, deux sucres, trois erreurs dans les logs » — un système qui enregistre les erreurs
+de l’application, les regroupe en incidents et aide l’administrateur à comprendre leur cause en moins de
+cinq minutes.
+
+## Technologies
+
+- Next.js (App Router) + TypeScript + Tailwind CSS
+- Base de données Neon Postgres via Drizzle ORM
+- Hébergement Vercel (chaque fusion sur `main` est déployée)
+
+## Lancer le projet en local
+
+```bash
+npm install
+npx vercel env pull .env.local   # récupère DATABASE_URL et ADMIN_PASSWORD (accès Vercel requis)
+npm run db:migrate               # crée les tables
+npm run dev                      # http://localhost:3000
 ```
-CLAUDE.md                      ← read automatically by Claude Code every session
-docs/PLAN.md                   ← the plan in short (for humans and Claude)
-docs/LOGS_CHALLENGE_SPEC.md    ← our challenge, feature by feature
-docs/JURY_HUB_SPEC.md          ← the jury page, section by section
-docs/PROMPTS.md                ← copy-paste prompts for every stage of the Night
-docs/mockups/*.png             ← interface mockups (placeholders until the subject is known)
-docs/NDI2026_Battle_Plan_Jury_Hub.docx ← full illustrated plan for the team
+
+Vérifications avant chaque fusion :
+
+```bash
+npm run typecheck
+npm run lint
+npm run build
 ```
 
-## How to use it
+## Pages utiles
 
-1. Everyone: update Claude Code, run `/model`, select **Opus 5.5**.
-2. Wednesday: test the pipeline — run PROMPTS.md §1 on a throwaway repo, deploy to Vercel.
-3. Thursday 16:00: run PROMPTS.md §1 in the real repo.
-4. 16:39: paste the subject into PROMPTS.md §2, choose the concept, then fill every «…» in
-   CLAUDE.md and paste the official challenge text into docs/LOGS_CHALLENGE_SPEC.md.
-5. Each owner works from their module's prompt, one Claude Code session per module.
+| Page | Rôle |
+|---|---|
+| `/` | Application (sujet national) |
+| `/admin/logs` | Tableau des incidents (identifiant `jury`) |
+| `/admin/logs/scenario` | Scénario jury chronométré |
+| `/jury` | Espace jury |
+| `/api/health` | État du serveur et de la base |
+
+## Équipe
+
+«&nbsp;noms, rôles, école&nbsp;»
+
+## Crédits
+
+Voir [CREDITS.md](CREDITS.md). Kit de préparation de l’équipe : [docs/KIT_README.md](docs/KIT_README.md).
