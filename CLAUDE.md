@@ -1,16 +1,22 @@
 # CLAUDE.md — Nuit de l'Info 2026
 
 > Read this file fully before every task. It is the contract for this repo.
-> Reference docs: `docs/PLAN.md` · `docs/LOGS_CHALLENGE_SPEC.md` · `docs/JURY_HUB_SPEC.md` ·
+> Reference docs: `docs/PLAN.md` · `docs/MUSEUM_SPEC.md` · `docs/LOGS_CHALLENGE_SPEC.md` ·
+> `docs/JURY_HUB_SPEC.md` ·
 > `docs/mockups/` (interface mockups). Read the relevant spec before working on a module.
 > Replace every «placeholder» right after the subject is revealed (16:39 Thursday).
 
 ## 1. What we are building
 
 - **Event:** Nuit de l'Info 2026 — one night (16:39 → 08:01), judged afterwards for months.
-- **National subject:** «paste the 2–3 line summary of the subject here»
-- **Sponsor / audience:** «sponsor name» · general public, no prior knowledge assumed.
-- **Our concept:** «one sentence: what the user does and what they learn»
+- **National subject (draft, re-check Thursday 16:39):** 20th edition, three subjects offered. We take
+  the new one: back from a trip to 2046, create a museum of humanity's successes from 2006 to 2046
+  (inventions, discoveries, human adventures), open and accessible to everyone, to pass on and inspire.
+- **Sponsor / audience:** no sponsor named on the subject sheet (Nuit de l'Info board) · general public,
+  no prior knowledge assumed.
+- **Our concept:** « Le Musée qui s'efface » — the visitor walks through rooms of real, sourced successes
+  (2006–2026) and saves fading « souvenirs du futur » (2027–2046, clearly labelled as imagined) by
+  answering questions about the real ones. Full spec: `docs/MUSEUM_SPEC.md`.
 - **Goal:** first place. Juries are non-technical sponsor people for the national subject:
   message fidelity, engagement, polish and reliability beat technical complexity.
 
@@ -18,7 +24,7 @@
 
 | Folder | Challenge | Human owner |
 |---|---|---|
-| `src/app/(app)/` | National subject — core experience | «name» |
+| `src/app/(app)/` + `src/content/` | National subject — the museum (`docs/MUSEUM_SPEC.md`) | «name» |
 | `src/lib/logger/` + `src/app/admin/logs/` + `src/app/api/logs/` | Un café, deux sucres, trois erreurs dans les logs | «name» |
 | `src/app/jury/` | Jury Hub (not a challenge) | «name» |
 
@@ -47,7 +53,8 @@ No paid APIs, no API keys in the client, no runtime LLM calls.
    Code, comments, commit messages stay in English.
 2. **Content accuracy:** every factual claim shown to users comes from `src/content/sources.ts`
    with a source (title + URL). Never invent facts, figures or quotes. If unsure, write
-   `TODO(source)` and tell the human.
+   `TODO(source)` and tell the human. Imagined future exhibits (2027–2046) are always labelled
+   « Souvenir du futur — imaginé » and never presented as fact (`docs/MUSEUM_SPEC.md` §3).
 3. **Accessibility:** semantic HTML, labels on every control, visible focus, keyboard usable,
    alt text, contrast ≥ 4.5:1, respects `prefers-reduced-motion`.
 4. **Mobile first:** must work at 360 px wide in portrait and on desktop.

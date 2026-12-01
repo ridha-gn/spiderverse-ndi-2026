@@ -10,6 +10,7 @@
 | The Night | Thursday 3 Dec 2026, 16:39 → Friday 4 Dec, 08:01 (Tunis = France time) |
 | Goal | First place (ranking over prizes) |
 | Line-up | National subject + **Un café, deux sucres, trois erreurs dans les logs** |
+| Subject | 3 offered (2026 new, 2018, 2020). Ours: the 2026 museum, « Le Musée qui s'efface » — `docs/MUSEUM_SPEC.md` (draft until 16:39 Thursday) |
 | Build | Claude Code, **Opus 5.5** for every session |
 | Hosting | One domain `spiderverse-ndi.xyz` · Vercel (Next.js front + API routes) · Neon Postgres |
 | Repo | https://github.com/ridha-gn/spiderverse-ndi-2026 (public, MIT) |

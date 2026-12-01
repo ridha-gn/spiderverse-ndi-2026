@@ -1,0 +1,210 @@
+# Spec — National subject: the museum (`src/app/(app)/`)
+
+> Status: **draft written before the Night.** Everything here must be re-checked against the
+> official subject text and rules on Thursday at 16:39. Open questions are listed in §11.
+> Paste the official subject text here on Thursday (word for word, PROMPTS.md rule 7): «…»
+
+## 1. The subject, in short
+
+The 20th edition offers three subjects: one new, two from past editions.
+
+| Subject | Ask | Our decision |
+|---|---|---|
+| **2026 (new)** | After a short trip to 2046, create « votre musée des réussites de l'Humanité »: the inventions, discoveries, innovations and human adventures of 2006–2046, as rooms, guided visits or collections. Open to everyone, accessible to as many people as possible, made to pass on and inspire. The memories of the future are fading: time is short. | **Chosen** |
+| 2018 (Stéphane Lévin) | A web "cockpit" assisting a lone explorer in extreme conditions: live data and alerts, check-lists, automatic vigilance check. | Tribute room only (§4) |
+| 2020 (Surfrider) | An app that follows surfers' sessions and reports exposure and pollution data to the association. | Tribute room only (§4) |
+
+Why the museum: it is the general-public, educational, accessible web app this repo was prepared
+for; it needs no accounts or personal data (safe for months of judging); its content work
+splits across the whole team; and it gives the logs challenge real components to watch.
+
+## 2. Concept
+
+**Working name:** « Le Musée qui s'efface » (to confirm, §11).
+
+**One sentence:** the visitor walks through themed rooms of real successes (2006–2026) and saves
+fading « souvenirs du futur » (2027–2046) by showing they understood what made each success possible.
+
+**What the visitor learns:** that progress is built by people, step by step, and that the future
+on display is a consequence of things already under way today.
+
+**Tone:** positive, simple, reassuring, never guilt-tripping (CLAUDE.md §7). The museum
+celebrates; it does not lecture.
+
+## 3. The non-negotiable content rule: real vs imagined
+
+The subject mixes history (2006–2026) with a future nobody can source (2027–2046). CLAUDE.md §4.2
+forbids invented facts, so the museum must make the difference visible everywhere.
+
+| | Real exhibit | Souvenir du futur |
+|---|---|---|
+| Period | 2006 → 2026 | 2027 → 2046 |
+| Label shown | « Fait réel » + source (title + link) | « Souvenir du futur — imaginé » |
+| Source | Required, from `src/content/sources.ts` | The *real* seed it grows from (research under way today), with its source |
+| Wording | Past tense, checked figures only | Conditional or clearly narrative; no fake statistics, no fake quotes, no real person's name attached to an invented act |
+
+- The two kinds must differ by **text label and icon**, not by colour or blur alone.
+- A future exhibit never ships without its real seed. If nobody finds one, cut the exhibit.
+- Any doubt on a real fact: write `TODO(source)` and tell a human. Nothing with `TODO(source)`
+  may be visible to users at 07:00.
+
+## 4. Rooms
+
+Ship **three rooms that work end to end** before starting a fourth.
+
+| Order | Room (French name) | Theme |
+|---|---|---|
+| 1 | Salle Santé | Medicine, vaccines, care |
+| 2 | Salle Planète | Climate, energy, nature |
+| 3 | Salle Numérique | Internet, open knowledge, tools for everyone |
+| 4 | Salle Espace | Exploration and astronomy |
+| 5 | Salle Société | Education, rights, solidarity, human adventures |
+| Bonus | Salle Exploration extrême | Tribute to the 2018 subject (life in extreme conditions) |
+| Bonus | Salle Océan | Tribute to the 2020 subject (water quality, ocean protection) |
+
+Per room: **5 real exhibits + 2 souvenirs du futur**. The two bonus rooms are small (2–3 exhibits)
+and exist only if the first three rooms are done and polished.
+
+## 5. Visitor flow
+
+1. **Entrance** (`/`): the story in three short lines (back from 2046, memories fading), one
+   button « Commencer la visite », a secondary link « Visite libre ».
+2. **Guided visit** (default, about 5 minutes): rooms in order, one exhibit at a time.
+3. **Exhibit**: title, year, a short label (« cartel », 40–60 words), « En savoir plus » (the
+   longer story), the source link.
+4. **Saving a souvenir**: each souvenir du futur appears faded. To restore it, the visitor
+   answers one question about a real exhibit of the same room. Right answer: the souvenir comes
+   back, with one line explaining the link between the real success and the imagined future.
+   Wrong answer: an encouraging hint, the right exhibit is pointed out, and they can try again.
+5. **Free visit**: a plan of the museum; any room in any order; same exhibits and questions.
+6. **Exit** (« Votre billet »): rooms visited, souvenirs saved (e.g. « 4 souvenirs sauvés sur 6 »),
+   the full list of sources, « Rejouer », and a shareable link. The link carries only the
+   visit summary (which souvenirs were saved): no name, no account, no personal data.
+
+"Time is short" is told by the story and the fading visuals. **There is no countdown that can
+make a visitor fail**: timed pressure excludes slower readers and assistive-technology users.
+(The timed mechanic lives in the logs scenario, for the challenge jury only.)
+
+## 6. Content model
+
+One data file, typed, reviewed by humans. Shape to implement on Thursday (illustrative):
+
+```ts
+type Room = "sante" | "planete" | "numerique" | "espace" | "societe" | "exploration" | "ocean";
+
+type Exhibit = {
+  id: string;               // "sante-01"
+  room: Room;
+  kind: "reel" | "futur";
+  year: number;             // 2006–2026 for "reel", 2027–2046 for "futur"
+  title: string;            // French, shown to visitors
+  cartel: string;           // 40–60 words
+  story?: string;           // « En savoir plus », 120 words max
+  alt: string;              // text alternative for the illustration
+  source: { title: string; url: string }; // "reel": the fact; "futur": the real seed
+  checkedBy: string;        // teammate who verified the source (not shown to visitors)
+};
+
+type Question = {
+  id: string;
+  room: Room;
+  restores: string;         // id of the "futur" exhibit it brings back
+  about: string;            // id of the "reel" exhibit it is about
+  prompt: string;
+  options: { label: string; correct: boolean; feedback: string }[];
+};
+```
+
+Exhibits live with the sources in `src/content/` so the fact-check prompt (PROMPTS.md §6) can
+list every claim in one place.
+
+## 7. Content work for the team
+
+Content is the main workload, and it is human work: Claude Code builds the rooms, people choose
+and verify the exhibits.
+
+- One **room owner** per room; a **second person checks** every source (`checkedBy`).
+- Prefer primary or institutional sources (research bodies, UN agencies, space agencies,
+  published papers, official statistics) over news summaries. Sources in French when a good one exists.
+- Write the cartel only after the source is open in front of you.
+- Images: only our own drawings or free-licence assets, credited in `CREDITS.md`. Simple
+  consistent illustrations beat photos we cannot credit.
+
+**Leads to research (not facts yet — every one needs a source before it ships):**
+
+| Room | Leads |
+|---|---|
+| Santé | mRNA vaccines · gene editing · malaria vaccine · HIV prevention and treatment progress · low-cost diagnostics |
+| Planète | falling cost of solar power · the Paris climate agreement · ozone layer recovery · electric transport · species brought back from the brink |
+| Numérique | the smartphone for everyone · open collaborative knowledge · mobile money · open-source software · accessibility tools (screen readers, live captions) |
+| Espace | reusable rockets · first image of a black hole · gravitational waves · exoplanet discoveries · new space telescopes |
+| Société | progress in school enrolment · citizen science · community-built solutions (fablabs, repair cafés) · the Nuit de l'Info itself, 20 editions |
+
+All marked `TODO(source)` until a teammate has verified them.
+
+## 8. Accessibility (the subject asks for it by name)
+
+Everything in CLAUDE.md §4.3–4.4, plus:
+
+- Every exhibit is fully usable as text: the illustration is a bonus, never the only carrier.
+- "Faded" souvenirs stay readable by screen readers, announced as « souvenir à sauver ».
+- Questions: real radio buttons, feedback announced (`role="status"`), no time limit.
+- Plain French: short sentences, no jargon without a one-line explanation.
+- Works at 360 px, keyboard only, with reduced motion, and without images loading.
+- Do not display an « RGAA » or « accessible » claim on the Jury Hub until the audit
+  (PROMPTS.md §6) has been run on the finished museum.
+
+## 9. Link with the logs challenge
+
+The museum is what the logging system watches. On Thursday:
+
+- Component names for `logger`: `Musée · Entrée`, `Musée · Salle`, `Musée · Souvenirs`,
+  `Musée · Billet`, `API /expositions`.
+- Wrap new route handlers with `withLogging("API /…", handler)`; add `data-track="…"` to the
+  main buttons so the user path appears in incident diagnoses; send `trackingHeaders()` with
+  fetch calls to our own API.
+- Rename the stand-in components of the jury scenario (`QuizEngine`, `Carte interactive`,
+  `API /scores`…) in `src/app/admin/logs/_lib/scenario-data.ts` to the museum's real ones, and
+  re-run `npm test` (the scenario consistency tests will catch a mismatch).
+- Update the Jury Hub's « Tester en 30 secondes » steps with the museum's exact button labels.
+
+## 10. Build order and "done when"
+
+1. Content file with one complete room (5 real + 2 futur + 2 questions), sources verified.
+2. Entrance, room page, exhibit view, real/imagined labels.
+3. Saving a souvenir (question, feedback, restore).
+4. Exit page with sources and shareable link.
+5. Rooms 2 and 3. Then free visit and the museum plan.
+6. Bonus rooms, illustrations, polish.
+
+**Done when:**
+- A visitor who has never seen the site completes the guided visit on a 360 px phone, with the
+  keyboard alone, and can tell at every moment what is real and what is imagined.
+- Every real exhibit shows a working source link; no `TODO(source)` is visible.
+- `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` pass.
+- Checkpoint 01:00 (PLAN.md): three rooms work end to end, or everyone stays on the museum.
+
+**Out of scope:** accounts, visitor-written content, comments, runtime LLM calls, heavy 3D
+libraries, anything that needs moderation during the months of judging.
+
+## 11. Open questions (answer before or at 16:39 Thursday)
+
+1. **Rules for the three subjects:** do teams pick one, or must they cover all three? Are the
+   old subjects judged separately? If all three are required, the two tribute rooms become
+   mandatory and bigger.
+2. Who judges the 2026 subject (the sheet names no sponsor)?
+3. Museum name: keep « Le Musée qui s'efface »?
+4. Tutoiement or vouvoiement for visitors (the admin and hub use vous).
+5. Room owners and who double-checks sources.
+6. Illustration style and who draws.
+
+## 12. Ready-to-paste prompt for Thursday
+
+```
+Read CLAUDE.md and docs/MUSEUM_SPEC.md. Build step «N» of §10 in src/app/(app)/.
+Content: use only src/content/ (exhibits and sources already verified by the team).
+Requirements: French copy, mobile first, keyboard accessible, real vs imagined labels
+exactly as in §3, no time limit, every caught error through logger with the component
+names of §9. Plan first. Done when I can do «flow» on a 360 px screen and all four
+checks pass.
+```
