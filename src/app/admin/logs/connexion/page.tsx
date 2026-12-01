@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Logo } from "@/components/ui/Logo";
 import { isAdmin } from "../_lib/auth";
 import { LoginForm } from "./LoginForm";
 
@@ -10,6 +11,7 @@ export default async function LoginPage() {
   return (
     <main id="contenu" className="flex min-h-dvh items-center justify-center bg-surface px-4 py-12">
       <div className="w-full max-w-sm rounded-[var(--radius-card)] border border-line bg-white p-6 shadow-sm sm:p-8">
+        <Logo size={40} className="mb-4" />
         <p className="text-sm font-semibold uppercase tracking-wider text-primary-700">
           <span aria-hidden="true">☕ </span>Défi logs
         </p>

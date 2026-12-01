@@ -24,4 +24,8 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 
 ## Images et médias
 
-Aucun pour l’instant. Chaque image, son ou vidéo ajouté doit être listé ici avec son auteur et sa licence.
+- Logo «&nbsp;Bug attrapé&nbsp;» (toile d’araignée qui a attrapé un bug) — création originale de l’équipe
+  Spiderverse, licence MIT. Source : `src/components/ui/logo-svg.ts`. Sans lien avec une franchise ou un
+  personnage existant.
+
+Aucun autre média pour l’instant. Chaque image, son ou vidéo ajouté doit être listé ici avec son auteur et sa licence.

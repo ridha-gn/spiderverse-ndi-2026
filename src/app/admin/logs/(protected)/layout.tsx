@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Logo } from "@/components/ui/Logo";
 import type { ReactNode } from "react";
 import { logout, leaveScenario } from "../_lib/actions";
 import { requireAdmin } from "../_lib/auth";
@@ -21,8 +22,9 @@ export default async function AdminLogsLayout({ children }: { children: ReactNod
     <div className="min-h-dvh bg-surface md:flex">
       <aside className="bg-ink text-white md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0">
         <div className="px-4 py-3 md:px-5 md:py-6">
-          <p className="whitespace-nowrap text-lg font-bold">
-            <span aria-hidden="true">☕ </span>Logs
+          <p className="flex items-center gap-2 whitespace-nowrap text-lg font-bold">
+            <Logo size={28} />
+            Spiderverse · Logs
           </p>
           <nav aria-label="Administration des logs" className="mt-2 md:mt-6">
             <ul className="-mx-1 flex gap-1 overflow-x-auto text-sm md:mx-0 md:flex-col md:overflow-visible md:text-base">

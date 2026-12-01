@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/ui/Logo";
 import type { ReactNode } from "react";
 
 // Shell of the national-subject app. The core experience is built on Thursday.
@@ -7,7 +8,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-4">
-          <span aria-hidden="true" className="size-8 rounded-[10px] bg-gradient-to-br from-primary to-accent" />
+          <Logo />
           <Link href="/" className="inline-flex min-h-11 items-center text-lg font-bold">
             Spiderverse
           </Link>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Logo } from "@/components/ui/Logo";
 import type { ReactNode } from "react";
 import { StatusBadge } from "./_components/StatusBadge";
 
@@ -81,7 +82,7 @@ export default function JuryHubPage() {
       <header className="sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <Link href="/jury" className="flex min-h-11 items-center gap-3 font-bold">
-            <span aria-hidden="true" className="size-8 rounded-[10px] bg-gradient-to-br from-primary to-accent" />
+            <Logo />
             Spiderverse
           </Link>
           <nav aria-label="Sections de l’espace jury" className="order-3 w-full sm:order-none sm:w-auto">
