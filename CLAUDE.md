@@ -62,10 +62,11 @@ No paid APIs, no API keys in the client, no runtime LLM calls.
 ```bash
 npm run typecheck   # tsc --noEmit
 npm run lint
+npm test            # Vitest unit + robustness tests (no database needed)
 npm run build
 ```
 
-A task is done only when all three pass **and** you have listed:
+A task is done only when all four pass **and** you have listed:
 - what you changed (files),
 - how a human can see it in the browser (URL + clicks),
 - anything left as TODO.
