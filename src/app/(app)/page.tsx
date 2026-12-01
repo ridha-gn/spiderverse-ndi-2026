@@ -27,8 +27,8 @@ export default function EntrancePage() {
         <circle cx="300" cy="14" r="7" fill="#14B8A6" stroke="#14172B" strokeWidth="2" />
         <circle cx="592" cy="14" r="7" fill="#fff" stroke="#4F46E5" strokeWidth="2" strokeDasharray="3 3" />
         <text x="0" y="52" fontSize="24" fontWeight="700" fill="#14172B">2006</text>
-        <text x="270" y="52" fontSize="24" fontWeight="700" fill="#14172B">2026</text>
-        <text x="540" y="52" fontSize="24" fontWeight="700" fill="#4338CA">2046</text>
+        <text x="300" y="52" textAnchor="middle" fontSize="24" fontWeight="700" fill="#14172B">2026</text>
+        <text x="600" y="52" textAnchor="end" fontSize="24" fontWeight="700" fill="#4338CA">2046</text>
       </svg>
 
       <div className="mt-8 max-w-prose space-y-3 text-xl leading-relaxed">

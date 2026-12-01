@@ -8,7 +8,6 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M8 10l20 14M6 22l16 9M18 6l14 12" strokeOpacity=".45" />
       <path d="M30 34c2-8 12-10 19-5c7 5 8 15 1 20c-6 4-16 2-19-4c-2-4-2-7-1-11z" />
-      <path d="M38 46c2 1 5 1 7 0" strokeOpacity=".6" />
       <rect x="36" y="20" width="8" height="6" rx="1" fill="currentColor" stroke="none" />
       <path d="M37 26l-3 5M40 26v5M43 26l3 5" />
     </>
