@@ -189,7 +189,8 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
   add(group, pool, 0, 0.015, 0);
 
   // Ring of pale stone columns: they catch the daylight and throw long shadows.
-  const stone = std(0xcfccc3, 0.78);
+  const stone = std(0xb4b1a8, 0.8);
+  const plinthStone = std(0x7d7a74, 0.85);
   for (let i = 0; i < rooms.length; i += 1) {
     for (const offset of [-0.2, 0.2]) {
       const angle = -Math.PI / 2 + (i + 0.5) * step + offset;
@@ -209,7 +210,7 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
 
   // Centrepiece under the oculus: an armillary of brass rings around a small light,
   // the "memory" the museum is trying to keep.
-  add(group, new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.5, 56), stone), 0, 0.25, 0).receiveShadow = true;
+  add(group, new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.5, 56), plinthStone), 0, 0.25, 0).receiveShadow = true;
   colliders.push({ x: 0, z: 0, r: 1.75 });
   const brass = std(0xc9a45c, 0.3, 1);
   const rings = [0, 1, 2].map((i) => {
@@ -281,8 +282,8 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
   }
 
   // Light: a dim cool fill, and the daylight from the oculus (the only shadow caster).
-  group.add(new THREE.HemisphereLight(0x9aa4d8, 0x0b0c14, 0.55));
-  const sun = new THREE.SpotLight(0xfff1dc, 900, 40, 0.5, 0.75, 2);
+  group.add(new THREE.HemisphereLight(0x9aa4d8, 0x0b0c14, 0.42));
+  const sun = new THREE.SpotLight(0xfff1dc, 620, 40, 0.5, 0.75, 2);
   sun.position.set(1.2, oculusY + 3, 0.8);
   sun.target.position.set(0, 0, 0);
   if (highQuality) {

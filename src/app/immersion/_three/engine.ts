@@ -60,6 +60,8 @@ export type MuseumApi = {
   /** Examine or enter whatever is in front of the visitor. */
   interact(): void;
   state(): MuseumState;
+  /** Test helper: advance the simulation by `frames` steps of 1/60 s, then draw once. */
+  step(frames: number): void;
 };
 
 const EYE = 1.65;
@@ -77,7 +79,7 @@ export function createMuseum(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, options.touch ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = highQuality;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const canvas = renderer.domElement;
@@ -263,11 +265,13 @@ export function createMuseum(
   let frame = 0;
   let frames = 0;
   let fps = 0;
-  let fpsTime = 0;
+  let fpsSince = performance.now();
   let pickTime = 0;
   let bob = 0;
+  let time = 0; // simulated seconds, drives every animation
 
-  function update(dt: number, time: number) {
+  function update(dt: number) {
+    time += dt;
     if (!paused && !travelling) {
       const forward = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) + move.y;
       const strafe = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) + move.x;
@@ -309,15 +313,14 @@ export function createMuseum(
   function loop() {
     if (disposed) return;
     frame = requestAnimationFrame(loop);
-    const dt = Math.min(clock.getDelta(), 0.05);
-    update(dt, clock.elapsedTime);
+    update(Math.min(clock.getDelta(), 0.05));
     renderer.render(scene, camera);
     frames += 1;
-    fpsTime += dt;
-    if (fpsTime >= 1) {
-      fps = Math.round(frames / fpsTime);
+    const now = performance.now();
+    if (now - fpsSince >= 1000) {
+      fps = Math.round((frames * 1000) / (now - fpsSince));
       frames = 0;
-      fpsTime = 0;
+      fpsSince = now;
     }
   }
   loop();
@@ -338,6 +341,10 @@ export function createMuseum(
     },
     setSaved(ids, animate) {
       setRestored(room, ids, animate);
+    },
+    step(count) {
+      for (let i = 0; i < count; i += 1) update(1 / 60);
+      renderer.render(scene, camera);
     },
     state() {
       return {
