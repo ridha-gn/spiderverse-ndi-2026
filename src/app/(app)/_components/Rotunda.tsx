@@ -22,7 +22,10 @@ export type RotundaRoom = {
 export function Rotunda({ rooms }: { rooms: RotundaRoom[] }) {
   const [turns, setTurns] = useState(0); // how many doors we have turned past (can be negative)
   const drag = useRef<{ x: number; moved: boolean } | null>(null);
-  const count = rooms.length;
+  // Each room stands twice around the ring, so neighbouring doors face the
+  // visitor (36° apart for five rooms) and the ring turns endlessly.
+  const slots = [...rooms, ...rooms];
+  const count = slots.length;
   const step = 360 / count;
   const front = ((turns % count) + count) % count;
 
@@ -58,7 +61,7 @@ export function Rotunda({ rooms }: { rooms: RotundaRoom[] }) {
     if (event.key === "ArrowLeft") go(-1);
   }
 
-  const frontRoom = rooms[front];
+  const frontRoom = slots[front];
   const frontOpen = frontRoom.reel + frontRoom.futur > 0;
 
   return (
@@ -72,10 +75,11 @@ export function Rotunda({ rooms }: { rooms: RotundaRoom[] }) {
       >
         <div className="rotunda-floor pointer-events-none absolute inset-x-0 bottom-[-150px] mx-auto size-[420px] rounded-full sm:size-[560px]" />
         <ul
-          className="rotunda-ring absolute left-1/2 top-4 h-[270px] w-[176px] -translate-x-1/2 [--r:168px] sm:h-[310px] sm:w-[210px] sm:[--r:214px]"
+          className="rotunda-ring absolute left-1/2 top-4 h-[270px] w-[176px] -translate-x-1/2 [--r:290px] sm:h-[310px] sm:w-[210px] sm:[--r:350px]"
           style={{ "--turn": -turns * step, "--step": step } as CSSProperties}
         >
-          {rooms.map((room, index) => {
+          {slots.map((room, index) => {
+            const copy = index >= rooms.length; // second copy: visible and clickable, but not announced twice
             const open = room.reel + room.futur > 0;
             const isFront = index === front;
             const door = (
@@ -91,11 +95,12 @@ export function Rotunda({ rooms }: { rooms: RotundaRoom[] }) {
               open ? "border-ink bg-white" : "border-dashed border-line bg-surface"
             } ${isFront ? "shadow-[0_18px_40px_-18px_rgb(20_23_43/0.55)]" : ""}`;
             return (
-              <li key={room.slug} className="rotunda-door" style={{ "--i": index } as CSSProperties}>
+              <li key={`${room.slug}-${index}`} aria-hidden={copy || undefined} className="rotunda-door" style={{ "--i": index } as CSSProperties}>
                 {open ? (
                   <Link
                     href={`/salles/${room.slug}`}
                     draggable={false}
+                    tabIndex={copy ? -1 : undefined}
                     data-track={`Entrer : ${room.name}`}
                     onFocus={() => bringToFront(index)}
                     onClick={(event) => {
