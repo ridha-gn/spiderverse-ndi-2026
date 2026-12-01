@@ -20,8 +20,8 @@ export function TriggerErrorButton({ variant = "primary" }: { variant?: "primary
         method: "POST",
         headers: trackingHeaders(),
       });
-      // 500 is the expected answer: the error happened and was logged.
-      if (response.status === 500) {
+      // 202 = the voluntary error happened and was logged.
+      if (response.status === 202) {
         setState("done");
         router.refresh();
       } else {

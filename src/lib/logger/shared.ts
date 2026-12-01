@@ -33,6 +33,8 @@ export type LogMeta = {
   source?: "server" | "client";
   scenarioId?: string | null;
   timestamp?: Date;
+  /** Voluntary demo error (« Déclencher une erreur »): stored normally, mirrored to the platform logs as info. */
+  demo?: boolean;
 };
 
 /** Body accepted by POST /api/logs. */

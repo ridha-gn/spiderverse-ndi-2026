@@ -42,8 +42,10 @@ export async function log(
   const safeMessage = truncate(message, LIMITS.message) ?? "(message vide)";
 
   // Always mirror to the platform logs (Vercel → Logs) as a second copy.
+  // Voluntary demo errors are mirrored as info so they never look like an outage.
   const line = `[${level}] ${safeComponent}: ${safeMessage}`;
-  if (level === "error") console.error(line);
+  if (meta.demo) console.info(`[démo volontaire] ${line}`);
+  else if (level === "error") console.error(line);
   else if (level === "warning") console.warn(line);
   else console.info(line);
 
@@ -137,7 +139,20 @@ export async function withTimeout<T>(promise: Promise<T>, ms: number, what: stri
   }
 }
 
-type RouteHandler<C> = (request: Request, context: C) => Promise<Response> | Response;
+/** Who sent this request and what they did just before (from browser headers). */
+export function requestMeta(request: Request): LogMeta {
+  const breadcrumbs = readBreadcrumbHeader(request.headers.get(TRACKING_HEADERS.breadcrumbs));
+  const lastClick = breadcrumbs?.findLast((c) => c.type !== "page");
+  return {
+    route: `${request.method} ${new URL(request.url).pathname}`,
+    userAgent: request.headers.get("user-agent"),
+    sessionId: request.headers.get(TRACKING_HEADERS.session),
+    breadcrumbs,
+    userAction: lastClick ? `clic : ${lastClick.label}` : null,
+  };
+}
+
+type RouteHandler<C> =(request: Request, context: C) => Promise<Response> | Response;
 
 /**
  * Wraps a route handler: any thrown error is logged (with route, request id
@@ -151,17 +166,7 @@ export function withLogging<C>(component: string, handler: RouteHandler<C>): Rou
     try {
       return await handler(request, context);
     } catch (error) {
-      const url = new URL(request.url);
-      const breadcrumbs = readBreadcrumbHeader(request.headers.get(TRACKING_HEADERS.breadcrumbs));
-      const lastClick = breadcrumbs?.findLast((c) => c.type !== "page");
-      await logError(component, error, {
-        route: `${request.method} ${url.pathname}`,
-        requestId,
-        userAgent: request.headers.get("user-agent"),
-        sessionId: request.headers.get(TRACKING_HEADERS.session),
-        breadcrumbs,
-        userAction: lastClick ? `clic : ${lastClick.label}` : null,
-      });
+      await logError(component, error, { ...requestMeta(request), requestId });
       return Response.json(
         { error: "Une erreur est survenue. Elle a été enregistrée.", requestId },
         { status: 500 },
