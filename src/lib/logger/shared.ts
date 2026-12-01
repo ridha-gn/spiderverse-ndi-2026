@@ -86,10 +86,29 @@ export function sanitizeContext(value: unknown): Record<string, unknown> | null 
   }
 }
 
+/**
+ * Headers a browser request can carry so a server-side error knows who was
+ * affected and what they did just before (see clientLogger.trackingHeaders).
+ */
+export const TRACKING_HEADERS = { session: "x-session-id", breadcrumbs: "x-breadcrumbs" } as const;
+
+export function readBreadcrumbHeader(value: string | null): Breadcrumb[] | null {
+  if (!value || value.length > 4000) return null;
+  try {
+    return sanitizeBreadcrumbs(JSON.parse(decodeURIComponent(value)));
+  } catch {
+    return null;
+  }
+}
+
 /** Turns any thrown value into a message + optional stack. */
 export function describeError(error: unknown): { message: string; stack?: string; name?: string } {
   if (error instanceof Error) {
-    return { message: error.message || error.name, stack: error.stack, name: error.name };
+    // Libraries often wrap the real error (e.g. Drizzle: "Failed query: …"
+    // with the Postgres error in `cause`). Put the root cause first.
+    const cause = error.cause instanceof Error ? error.cause.message : null;
+    const message = cause ? `${cause} — ${error.message}` : error.message || error.name;
+    return { message, stack: error.stack, name: error.name };
   }
   if (typeof error === "string") return { message: error };
   try {

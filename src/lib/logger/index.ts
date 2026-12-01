@@ -10,7 +10,9 @@ import { logEvents } from "@/db/schema";
 import { fingerprint } from "./fingerprint";
 import {
   LIMITS,
+  TRACKING_HEADERS,
   describeError,
+  readBreadcrumbHeader,
   sanitizeBreadcrumbs,
   sanitizeContext,
   truncate,
@@ -150,11 +152,15 @@ export function withLogging<C>(component: string, handler: RouteHandler<C>): Rou
       return await handler(request, context);
     } catch (error) {
       const url = new URL(request.url);
+      const breadcrumbs = readBreadcrumbHeader(request.headers.get(TRACKING_HEADERS.breadcrumbs));
+      const lastClick = breadcrumbs?.findLast((c) => c.type !== "page");
       await logError(component, error, {
         route: `${request.method} ${url.pathname}`,
         requestId,
         userAgent: request.headers.get("user-agent"),
-        sessionId: request.headers.get("x-session-id"),
+        sessionId: request.headers.get(TRACKING_HEADERS.session),
+        breadcrumbs,
+        userAction: lastClick ? `clic : ${lastClick.label}` : null,
       });
       return Response.json(
         { error: "Une erreur est survenue. Elle a été enregistrée.", requestId },

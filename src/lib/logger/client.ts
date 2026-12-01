@@ -2,7 +2,14 @@
 // sends errors to POST /api/logs. Every function swallows its own failures:
 // a broken logger must never break the page.
 
-import { LIMITS, describeError, type Breadcrumb, type ClientLogPayload, type LogLevel } from "./shared";
+import {
+  LIMITS,
+  TRACKING_HEADERS,
+  describeError,
+  type Breadcrumb,
+  type ClientLogPayload,
+  type LogLevel,
+} from "./shared";
 
 const SESSION_KEY = "ndi-session-id";
 const CRUMBS_KEY = "ndi-breadcrumbs";
@@ -108,6 +115,22 @@ export function reportClient(
 export function reportClientError(component: string, error: unknown, context?: Record<string, unknown>): void {
   const { message, stack, name } = describeError(error);
   reportClient("error", component, message, { ...context, errorName: name, stack: stack?.slice(0, 2000) });
+}
+
+/**
+ * Add to fetch() calls to our own API so a server-side error is linked to
+ * this session and its breadcrumbs:
+ *   fetch("/api/scores", { headers: trackingHeaders() })
+ */
+export function trackingHeaders(): Record<string, string> {
+  try {
+    return {
+      [TRACKING_HEADERS.session]: getSessionId(),
+      [TRACKING_HEADERS.breadcrumbs]: encodeURIComponent(JSON.stringify(getBreadcrumbs())),
+    };
+  } catch {
+    return {};
+  }
 }
 
 export const clientLogger = {
