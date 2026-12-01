@@ -11,7 +11,8 @@
 | Goal | First place (ranking over prizes) |
 | Line-up | National subject + **Un café, deux sucres, trois erreurs dans les logs** |
 | Build | Claude Code, **Opus 5.5** for every session |
-| Hosting | One domain · Vercel (Next.js front + API routes) · Neon Postgres |
+| Hosting | One domain `spiderverse-ndi.xyz` · Vercel (Next.js front + API routes) · Neon Postgres |
+| Repo | https://github.com/ridha-gn/spiderverse-ndi-2026 (public, MIT) |
 | Language | French for everything users and juries see |
 
 ## What wins the national subject
@@ -45,7 +46,7 @@ Ctrl+Alt+Lab, Mascotte d'antan, Litha Coffee Loading.
 - Vercel + Neon: free, no sleeping server, database wakes in milliseconds, no time limit.
 - Not Render free (sleeps after 15 min, free DB deleted after 30 days), not Supabase free
   (pauses after 7 days of low activity).
-- One team-brand domain (.dev/.app/.tech/.com — not .fr): `ndi2026.` app, `jury.` hub.
+- Team domain `spiderverse-ndi.xyz` (bought on Porkbun): apex = app (`www.` redirects), `jury.` = hub.
 - Safeguards: cap log storage, seed realistic sample errors after the Night, uptime monitor.
 
 ## The Night, hour by hour
@@ -66,8 +67,8 @@ Ctrl+Alt+Lab, Mascotte d'antan, Litha Coffee Loading.
 
 | Deliverable | Format | Ready by |
 |---|---|---|
-| National app | Live at `ndi2026.` | 07:00 |
-| Jury Hub | Single page at `jury.` (spec: `docs/JURY_HUB_SPEC.md`) | 06:30 |
+| National app | Live at `spiderverse-ndi.xyz` | 07:00 |
+| Jury Hub | Single page at `jury.spiderverse-ndi.xyz` (spec: `docs/JURY_HUB_SPEC.md`) | 06:30 |
 | Report | French, web page + PDF, 2–4 pages | 06:30 |
 | Demo video | 60–90 s, French subtitles, YouTube unlisted | 06:15 |
 | Presentation | 5–8 slides (embed + PDF) | 06:00 |

@@ -34,8 +34,9 @@ Do not build features for any other challenge unless a human adds it to this tab
 - Next.js (App Router) + TypeScript (strict) + Tailwind CSS
 - Back end = Next.js route handlers in `src/app/api/` (no separate server)
 - Database = Neon Postgres via Drizzle ORM (`src/db/`); connection string in `DATABASE_URL`
-- Hosting = Vercel; every merge to `main` deploys to production
-- Domain: `ndi2026.«team».dev` (app) · `jury.«team».dev` (Jury Hub)
+- Hosting = Vercel project `spiderverse-ndi-2026` (Hobby); every merge to `main` deploys to production
+- Repo: https://github.com/ridha-gn/spiderverse-ndi-2026 (public, MIT)
+- Domain: `spiderverse-ndi.xyz` (app; `www.` redirects to it) · `jury.spiderverse-ndi.xyz` (Jury Hub, to add on Thursday)
 
 Do not add a dependency unless it saves real work; say why when you add one.
 No paid APIs, no API keys in the client, no runtime LLM calls.
