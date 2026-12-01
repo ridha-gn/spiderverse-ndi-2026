@@ -99,9 +99,12 @@ export function IncidentWeb({ incidents, highlight }: { incidents: IncidentRow[]
       {dots
         .filter((d) => d.labelled)
         .map(({ incident, x, y, size }) => {
-          const right = x >= CX;
+          // Put the label on whichever side of the dot has more room.
+          const roomRight = W - (x + size + 8) - 4;
+          const roomLeft = x - size - 8 - 4;
+          const right = roomRight >= roomLeft;
           const tx = right ? x + size + 8 : x - size - 8;
-          const room = right ? W - tx - 4 : tx - 4;
+          const room = right ? roomRight : roomLeft;
           return (
             <text key={`l-${incident.fingerprint}`} x={tx} y={y - 4} textAnchor={right ? "start" : "end"} aria-hidden="true">
               <tspan fill="#FFFFFF" fontSize="15" fontWeight="700">
