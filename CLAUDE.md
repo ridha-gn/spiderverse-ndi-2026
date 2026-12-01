@@ -1,0 +1,84 @@
+# CLAUDE.md — Nuit de l'Info 2026
+
+> Read this file fully before every task. It is the contract for this repo.
+> Reference docs: `docs/PLAN.md` · `docs/LOGS_CHALLENGE_SPEC.md` · `docs/JURY_HUB_SPEC.md` ·
+> `docs/mockups/` (interface mockups). Read the relevant spec before working on a module.
+> Replace every «placeholder» right after the subject is revealed (16:39 Thursday).
+
+## 1. What we are building
+
+- **Event:** Nuit de l'Info 2026 — one night (16:39 → 08:01), judged afterwards for months.
+- **National subject:** «paste the 2–3 line summary of the subject here»
+- **Sponsor / audience:** «sponsor name» · general public, no prior knowledge assumed.
+- **Our concept:** «one sentence: what the user does and what they learn»
+- **Goal:** first place. Juries are non-technical sponsor people for the national subject:
+  message fidelity, engagement, polish and reliability beat technical complexity.
+
+## 2. Challenges and module ownership
+
+| Folder | Challenge | Human owner |
+|---|---|---|
+| `src/app/(app)/` | National subject — core experience | «name» |
+| `src/lib/logger/` + `src/app/admin/logs/` + `src/app/api/logs/` | Un café, deux sucres, trois erreurs dans les logs | «name» |
+| `src/app/jury/` | Jury Hub (not a challenge) | «name» |
+
+Only these two are registered: the national subject and the logs challenge.
+Do not build features for any other challenge unless a human adds it to this table.
+
+**Stay inside your module's folder.** Touch shared files (`src/lib/`, `src/components/ui/`, layout, config) only when the task says so, and say which shared files you changed.
+
+## 3. Stack — do not change without a human decision
+
+- Model for all Claude Code sessions: Opus 5.5
+
+- Next.js (App Router) + TypeScript (strict) + Tailwind CSS
+- Back end = Next.js route handlers in `src/app/api/` (no separate server)
+- Database = Neon Postgres via Drizzle ORM (`src/db/`); connection string in `DATABASE_URL`
+- Hosting = Vercel; every merge to `main` deploys to production
+- Domain: `ndi2026.«team».dev` (app) · `jury.«team».dev` (Jury Hub)
+
+Do not add a dependency unless it saves real work; say why when you add one.
+No paid APIs, no API keys in the client, no runtime LLM calls.
+
+## 4. Non-negotiable rules
+
+1. **All user-facing text is in French** (correct accents, « guillemets », espace avant ; : ! ?).
+   Code, comments, commit messages stay in English.
+2. **Content accuracy:** every factual claim shown to users comes from `src/content/sources.ts`
+   with a source (title + URL). Never invent facts, figures or quotes. If unsure, write
+   `TODO(source)` and tell the human.
+3. **Accessibility:** semantic HTML, labels on every control, visible focus, keyboard usable,
+   alt text, contrast ≥ 4.5:1, respects `prefers-reduced-motion`.
+4. **Mobile first:** must work at 360 px wide in portrait and on desktop.
+5. **Light and fast:** no heavy libraries for small effects, optimise images, lazy-load below the fold.
+6. **Free licence & free assets:** MIT for code; only assets we made or that are free to reuse,
+   credited in `CREDITS.md`. No copyrighted characters, logos or music.
+7. **Errors are never silent:** every caught error goes through `logger` (`src/lib/logger`).
+8. **Never break `main`.** Run the checks below before saying a task is done.
+
+## 5. Definition of done (run these, show the output)
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm run lint
+npm run build
+```
+
+A task is done only when all three pass **and** you have listed:
+- what you changed (files),
+- how a human can see it in the browser (URL + clicks),
+- anything left as TODO.
+
+## 6. Working style
+
+- **Plan first** for anything bigger than one file: give a short plan, wait for "go".
+- Small steps; commit after each working step (`feat(logs): group identical errors`).
+- If the request is ambiguous, ask one question instead of guessing.
+- Prefer simple, readable code over clever code — a human must explain it to a jury.
+- Do not rewrite or reformat files you were not asked to touch.
+
+## 7. Design tokens (shared by app, hub, slides)
+
+- Colours: ink `#14172B`, primary `#4F46E5`, accent `#14B8A6`, warning `#F59E0B`, success `#12B76A`
+- Font: Inter (fallback system-ui); radius 10–14 px; generous white space
+- Tone of copy: positive, simple, reassuring, never guilt-tripping
