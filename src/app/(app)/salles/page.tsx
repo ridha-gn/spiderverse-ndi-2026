@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ROOMS, exhibitsOf } from "@/content/museum";
+import { Rotunda } from "../_components/Rotunda";
 
 export const metadata: Metadata = { title: "Plan du musée" };
 
@@ -13,7 +14,19 @@ export default function MuseumPlanPage() {
         Visitez les salles dans l’ordre que vous voulez. Dans chaque salle, des réussites bien réelles et des
         souvenirs du futur à sauver.
       </p>
-      <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+      <div className="mt-8">
+        <Rotunda
+          rooms={ROOMS.map((room) => ({
+            slug: room.slug,
+            name: room.name,
+            icon: room.icon,
+            reel: exhibitsOf(room.slug, "reel").length,
+            futur: exhibitsOf(room.slug, "futur").length,
+          }))}
+        />
+      </div>
+      <h2 className="mt-12 font-display text-2xl font-extrabold">Toutes les salles</h2>
+      <ul className="mt-4 grid gap-4 sm:grid-cols-2">
         {ROOMS.map((room) => {
           const reel = exhibitsOf(room.slug, "reel").length;
           const futur = exhibitsOf(room.slug, "futur").length;

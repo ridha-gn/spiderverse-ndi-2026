@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/ui/Logo";
 import type { ReactNode } from "react";
+import { DisplayCase } from "../(app)/_components/DisplayCase";
+import { KindBadge } from "../(app)/_components/KindBadge";
 import { StatusBadge } from "./_components/StatusBadge";
 
 // Jury Hub — docs/JURY_HUB_SPEC.md. Served at /jury and at jury.spiderverse-ndi.xyz
@@ -41,7 +43,7 @@ const DOORS = [
       <pre className="h-full overflow-hidden rounded-[10px] bg-ink p-4 font-mono text-xs leading-relaxed text-white" aria-hidden="true">
         {"02:13:07 "}
         <span className="text-[#f8a39b]">ERREUR</span>
-        {" api/quiz 500\n↳ composant : QuizEngine\n↳ cause probable : réponse vide\n↳ 40 occurrences regroupées"}
+        {" api/expositions 500\n↳ composant : Musée · Souvenirs\n↳ cause probable : réponse vide\n↳ 40 occurrences regroupées"}
       </pre>
     ),
   },
@@ -109,11 +111,12 @@ export default function JuryHubPage() {
                 Nuit de l’Info 2026 · Sujet national
               </p>
               <h1 className="mt-4 text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">
-                «&nbsp;Une phrase forte qui <span className="text-primary-700">résume notre solution.</span>&nbsp;»
+                Vingt ans de réussites à visiter, <span className="text-primary-700">vingt ans de futur à sauver.</span>
               </h1>
               <p className="mt-5 max-w-prose text-lg text-ink-muted">
-                «&nbsp;Le problème du porteur du sujet en une ligne, et comment notre application aide le grand public à le
-                comprendre et à agir.&nbsp;»
+                Comment transmettre les réussites de l’Humanité, de 2006 à 2046, et donner envie de construire la
+                suite&nbsp;? «&nbsp;Le Musée qui s’efface&nbsp;» fait visiter des faits réels et sourcés, puis invite
+                chacun à sauver des souvenirs du futur.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link href="/" data-track="Lancer l’application (hub)" className="rounded-xl bg-primary px-5 py-3 font-semibold text-white hover:bg-primary-700">
@@ -125,18 +128,34 @@ export default function JuryHubPage() {
               </div>
               <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-4">
                 <Stat value="< 5 min" label="pour diagnostiquer un plantage" />
-                <Stat value="3" label="portes pour tester le défi logs" />
+                <Stat value="5" label="salles à visiter" />
                 <Stat value="100 %" label="open source (MIT)" />
               </dl>
             </div>
+            {/* A live miniature of the museum, built from its real components. */}
             <div className="rounded-2xl bg-ink p-3 shadow-xl shadow-primary/20" aria-hidden="true">
-              <div className="rounded-xl bg-gradient-to-br from-[#1e2a5a] to-[#0f6b63] p-6 text-white">
-                <p className="text-sm text-white/80">Aperçu de l’application</p>
-                <p className="mt-1 text-2xl font-bold">«&nbsp;capture d’écran&nbsp;»</p>
-                <div className="mt-5 space-y-3 rounded-xl bg-white/10 p-4">
-                  <p>«&nbsp;interaction principale&nbsp;»</p>
-                  <p className="rounded-lg bg-white/90 px-3 py-2 text-ink">A · Réponse plausible mais fausse</p>
-                  <p className="rounded-lg bg-[#a7f3d0] px-3 py-2 text-ink">B · Bonne réponse ✓</p>
+              <div className="space-y-4 rounded-xl bg-white p-5 text-ink">
+                <p className="text-sm text-ink-muted">Aperçu du musée · Salle Espace</p>
+                <div className="flex items-start justify-between gap-4 border-l-4 border-accent pl-4">
+                  <div>
+                    <p className="text-4xl font-extrabold leading-none">2019</p>
+                    <div className="mt-2">
+                      <KindBadge kind="reel" />
+                    </div>
+                    <p className="mt-2 text-lg font-bold leading-tight">La première image d’un trou noir</p>
+                  </div>
+                  <DisplayCase icon="trou-noir" tone="reel" />
+                </div>
+                <div className="flex items-start justify-between gap-4 rounded-xl border-2 border-dashed border-primary/60 p-4">
+                  <div>
+                    <p className="text-4xl font-extrabold leading-none text-primary-700">2041</p>
+                    <div className="mt-2">
+                      <KindBadge kind="futur" />
+                    </div>
+                    <p className="mt-2 text-lg font-bold leading-tight">L’observatoire de la face cachée</p>
+                    <p className="text-sm text-ink-muted">Ce souvenir s’efface… à vous de le sauver.</p>
+                  </div>
+                  <DisplayCase icon="antenne" tone="futur" dim />
                 </div>
               </div>
             </div>

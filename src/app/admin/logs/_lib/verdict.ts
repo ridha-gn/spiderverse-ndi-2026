@@ -3,7 +3,7 @@ import type { IncidentRow } from "./queries";
 
 /**
  * The one-sentence answer at the top of the dashboard:
- *   « Hier à 02:13, QuizEngine a planté 40 fois. »
+ *   « Hier à 02:13, Musée · Souvenirs a planté 40 fois. »
  * `worst` is the most frequent error incident of the current view.
  */
 export function verdictHeadline(worst: IncidentRow | undefined, now = new Date()): string {

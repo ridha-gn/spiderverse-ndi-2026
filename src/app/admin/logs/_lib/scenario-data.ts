@@ -1,7 +1,6 @@
 // The jury scenario's fictional "yesterday": one real crash hidden among noise.
 // Each variant is plain data so anyone can read, tweak or add one.
-// Times are "yesterday" in Paris time. Component names are generic for now and
-// can be renamed on Thursday to match the national app.
+// Times are "yesterday" in Paris time.
 
 import type { LogLevel } from "@/db/schema";
 import type { DiagnosisKey } from "@/lib/logger/diagnose";
@@ -38,33 +37,34 @@ export type Variant = {
   correctAction: string;
 };
 
-const QUIZ_PATH: SeedIncident["path"] = [
+const VISIT_PATH: SeedIncident["path"] = [
   { type: "page", label: "/" },
-  { type: "click", label: "Commencer" },
-  { type: "page", label: "/quiz" },
-  { type: "click", label: "Question suivante" },
+  { type: "click", label: "Commencer la visite" },
+  { type: "page", label: "/salles/espace" },
+  { type: "click", label: "Sauver ce souvenir" },
 ];
 
+// Component names are the museum's real ones (docs/MUSEUM_SPEC.md §9).
 export const VARIANTS: Variant[] = [
   {
-    key: "quiz-vide",
+    key: "souvenirs-vides",
     crash: {
-      component: "QuizEngine",
-      message: "Réponse vide de l’API : impossible d’afficher la question",
+      component: "Musée · Souvenirs",
+      message: "Réponse vide de l’API : impossible d’afficher la question du souvenir",
       level: "error",
       at: [2, 13],
       spreadMinutes: 2,
       occurrences: 40,
       sessions: 26,
-      route: "/quiz",
+      route: "/salles/espace",
       source: "client",
       cause: "empty-response",
-      path: QUIZ_PATH,
+      path: VISIT_PATH,
     },
     noise: [
-      { component: "API /questions", message: "Temps de réponse > 3 s", level: "warning", at: [2, 11], spreadMinutes: 2, occurrences: 6, sessions: 6, route: "GET /api/questions", source: "server", cause: "timeout" },
-      { component: "Page résultats", message: "Image introuvable (404) : /images/badge-or.png", level: "error", at: [18, 42], spreadMinutes: 0, occurrences: 1, sessions: 1, route: "/resultats", source: "client", cause: "missing-resource" },
-      { component: "Formulaire contact", message: "Champ e-mail invalide", level: "warning", at: [10, 5], spreadMinutes: 40, occurrences: 3, sessions: 3, route: "/contact", source: "client", cause: "validation" },
+      { component: "API /expositions", message: "Temps de réponse > 3 s", level: "warning", at: [2, 11], spreadMinutes: 2, occurrences: 6, sessions: 6, route: "GET /api/expositions", source: "server", cause: "timeout" },
+      { component: "Musée · Billet", message: "Image introuvable (404) : /images/billet-or.png", level: "error", at: [18, 42], spreadMinutes: 0, occurrences: 1, sessions: 1, route: "/billet", source: "client", cause: "missing-resource" },
+      { component: "Musée · Plan", message: "Lien de salle invalide", level: "warning", at: [10, 5], spreadMinutes: 40, occurrences: 3, sessions: 3, route: "/salles", source: "client", cause: "validation" },
       { component: "Serveur", message: "Déploiement terminé", level: "info", at: [7, 30], spreadMinutes: 0, occurrences: 1, sessions: 0, route: "—", source: "server", cause: "unknown" },
     ],
     questions: {
@@ -74,9 +74,9 @@ export const VARIANTS: Variant[] = [
         { value: "07:30", label: "07:30" },
       ],
       component: [
-        { value: "QuizEngine", label: "QuizEngine" },
-        { value: "API /questions", label: "API /questions" },
-        { value: "Page résultats", label: "Page résultats" },
+        { value: "Musée · Souvenirs", label: "Musée · Souvenirs" },
+        { value: "API /expositions", label: "API /expositions" },
+        { value: "Musée · Billet", label: "Musée · Billet" },
       ],
       action: [
         { value: "restart", label: "Redémarrer le serveur" },
@@ -87,29 +87,29 @@ export const VARIANTS: Variant[] = [
     correctAction: "database",
   },
   {
-    key: "carte-null",
+    key: "rotonde-bug",
     crash: {
-      component: "Carte interactive",
-      message: "TypeError: Cannot read properties of undefined (reading 'lat')",
+      component: "Musée · Plan",
+      message: "TypeError: Cannot read properties of undefined (reading 'slug')",
       level: "error",
       at: [21, 37],
       spreadMinutes: 6,
       occurrences: 23,
       sessions: 17,
-      route: "/carte",
+      route: "/salles",
       source: "client",
       cause: "code-bug",
       path: [
         { type: "page", label: "/" },
-        { type: "click", label: "Explorer la carte" },
-        { type: "page", label: "/carte" },
-        { type: "click", label: "Zoomer sur ma région" },
+        { type: "click", label: "Voir le plan du musée" },
+        { type: "page", label: "/salles" },
+        { type: "click", label: "Rotonde : salle suivante" },
       ],
     },
     noise: [
-      { component: "API /lieux", message: "Lieu renvoyé sans coordonnées", level: "warning", at: [21, 36], spreadMinutes: 6, occurrences: 4, sessions: 4, route: "GET /api/lieux", source: "server", cause: "validation" },
-      { component: "Page résultats", message: "Image introuvable (404) : /images/partage.png", level: "error", at: [14, 20], spreadMinutes: 1, occurrences: 2, sessions: 2, route: "/resultats", source: "client", cause: "missing-resource" },
-      { component: "API /scores", message: "Délai dépassé : la requête a pris plus de 3000 ms", level: "warning", at: [9, 12], spreadMinutes: 4, occurrences: 5, sessions: 5, route: "GET /api/scores", source: "server", cause: "timeout" },
+      { component: "API /expositions", message: "Salle renvoyée sans œuvres : format invalide", level: "warning", at: [21, 36], spreadMinutes: 6, occurrences: 4, sessions: 4, route: "GET /api/expositions", source: "server", cause: "validation" },
+      { component: "Musée · Billet", message: "Image introuvable (404) : /images/partage.png", level: "error", at: [14, 20], spreadMinutes: 1, occurrences: 2, sessions: 2, route: "/billet", source: "client", cause: "missing-resource" },
+      { component: "Musée · Salle", message: "Délai dépassé : l’affichage de la salle a pris plus de 3000 ms", level: "warning", at: [9, 12], spreadMinutes: 4, occurrences: 5, sessions: 5, route: "/salles/espace", source: "client", cause: "timeout" },
     ],
     questions: {
       time: [
@@ -118,9 +118,9 @@ export const VARIANTS: Variant[] = [
         { value: "09:12", label: "09:12" },
       ],
       component: [
-        { value: "Carte interactive", label: "Carte interactive" },
-        { value: "API /scores", label: "API /scores" },
-        { value: "Page résultats", label: "Page résultats" },
+        { value: "Musée · Plan", label: "Musée · Plan" },
+        { value: "Musée · Salle", label: "Musée · Salle" },
+        { value: "Musée · Billet", label: "Musée · Billet" },
       ],
       action: [
         { value: "dev", label: "Transmettre à l’équipe dev (bug de code)" },
@@ -131,29 +131,29 @@ export const VARIANTS: Variant[] = [
     correctAction: "dev",
   },
   {
-    key: "scores-lents",
+    key: "expositions-lentes",
     crash: {
-      component: "API /scores",
-      message: "Délai dépassé : la requête des scores a pris plus de 10000 ms",
+      component: "API /expositions",
+      message: "Délai dépassé : la requête des œuvres a pris plus de 10000 ms",
       level: "error",
       at: [0, 48],
       spreadMinutes: 9,
       occurrences: 31,
       sessions: 22,
-      route: "GET /api/scores",
+      route: "GET /api/expositions",
       source: "server",
       cause: "timeout",
       path: [
         { type: "page", label: "/" },
-        { type: "click", label: "Commencer" },
-        { type: "page", label: "/quiz" },
-        { type: "click", label: "Voir mon score" },
+        { type: "click", label: "Commencer la visite" },
+        { type: "page", label: "/salles/espace" },
+        { type: "click", label: "Salle suivante : Salle Santé" },
       ],
     },
     noise: [
-      { component: "Page résultats", message: "Image introuvable (404) : /images/podium.png", level: "error", at: [19, 58], spreadMinutes: 1, occurrences: 2, sessions: 2, route: "/resultats", source: "client", cause: "missing-resource" },
-      { component: "Formulaire contact", message: "Champ e-mail invalide", level: "warning", at: [16, 31], spreadMinutes: 20, occurrences: 3, sessions: 3, route: "/contact", source: "client", cause: "validation" },
-      { component: "API /questions", message: "Temps de réponse > 3 s", level: "warning", at: [0, 45], spreadMinutes: 3, occurrences: 4, sessions: 4, route: "GET /api/questions", source: "server", cause: "timeout" },
+      { component: "Musée · Billet", message: "Image introuvable (404) : /images/podium.png", level: "error", at: [19, 58], spreadMinutes: 1, occurrences: 2, sessions: 2, route: "/billet", source: "client", cause: "missing-resource" },
+      { component: "Musée · Souvenirs", message: "Réponse invalide : aucun choix sélectionné", level: "warning", at: [16, 31], spreadMinutes: 20, occurrences: 3, sessions: 3, route: "/salles/sante", source: "client", cause: "validation" },
+      { component: "Musée · Salle", message: "Temps de réponse > 3 s", level: "warning", at: [0, 45], spreadMinutes: 3, occurrences: 4, sessions: 4, route: "/salles/planete", source: "client", cause: "timeout" },
     ],
     questions: {
       time: [
@@ -162,9 +162,9 @@ export const VARIANTS: Variant[] = [
         { value: "00:48", label: "00:48" },
       ],
       component: [
-        { value: "API /scores", label: "API /scores" },
-        { value: "Formulaire contact", label: "Formulaire contact" },
-        { value: "Page résultats", label: "Page résultats" },
+        { value: "API /expositions", label: "API /expositions" },
+        { value: "Musée · Souvenirs", label: "Musée · Souvenirs" },
+        { value: "Musée · Billet", label: "Musée · Billet" },
       ],
       action: [
         { value: "load", label: "Alléger la requête et vérifier la charge du serveur" },

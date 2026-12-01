@@ -1,5 +1,5 @@
 import type { Exhibit } from "@/content/museum";
-import { ExhibitIcon } from "./ExhibitIcon";
+import { DisplayCase } from "./DisplayCase";
 import { KindBadge } from "./KindBadge";
 import { SourceLink } from "./SourceLink";
 
@@ -20,7 +20,7 @@ export function ExhibitCard({ exhibit }: { exhibit: Exhibit }) {
             <KindBadge kind="reel" />
           </div>
         </div>
-        <ExhibitIcon name={exhibit.icon} className="size-16 shrink-0 text-accent-700 sm:size-20" />
+        <DisplayCase icon={exhibit.icon} tone="reel" />
       </div>
       <h3 id={`${exhibit.id}-title`} className="mt-4 font-display text-2xl font-extrabold leading-tight">
         {exhibit.title}

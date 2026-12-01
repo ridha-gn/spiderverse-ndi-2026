@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { openRooms } from "@/content/museum";
+import { ROOMS, exhibitsOf, openRooms } from "@/content/museum";
 import { KindBadge } from "./_components/KindBadge";
+import { Rotunda } from "./_components/Rotunda";
 
 export const metadata: Metadata = {
   title: { absolute: "Le Musée qui s’efface — Spiderverse, Nuit de l’Info 2026" },
@@ -58,6 +59,23 @@ export default function EntrancePage() {
           Voir le plan du musée
         </Link>
       </div>
+
+      <section aria-labelledby="rotunda-title" className="mt-16">
+        <h2 id="rotunda-title" className="font-display text-2xl font-extrabold">
+          Ou choisissez une salle
+        </h2>
+        <div className="mt-4">
+          <Rotunda
+            rooms={ROOMS.map((room) => ({
+              slug: room.slug,
+              name: room.name,
+              icon: room.icon,
+              reel: exhibitsOf(room.slug, "reel").length,
+              futur: exhibitsOf(room.slug, "futur").length,
+            }))}
+          />
+        </div>
+      </section>
 
       <section aria-labelledby="legend-title" className="mt-14 max-w-3xl">
         <h2 id="legend-title" className="font-display text-2xl font-extrabold">

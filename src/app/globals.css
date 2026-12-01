@@ -102,3 +102,84 @@ html {
     opacity: 0;
   }
 }
+
+/* ---- The museum in 3D (no library: CSS transforms only) ------------------ */
+
+/* Rotunda: room doors on a ring that the visitor spins. */
+.rotunda-scene {
+  perspective: 1100px;
+  perspective-origin: 50% 35%;
+  touch-action: pan-y;
+}
+.rotunda-ring {
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--r) * -1)) rotateY(calc(var(--turn) * 1deg));
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rotunda-door {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(calc(var(--i) * var(--step) * 1deg)) translateZ(var(--r));
+  backface-visibility: hidden;
+}
+.rotunda-floor {
+  transform: rotateX(78deg);
+  background: radial-gradient(closest-side, rgb(79 70 229 / 0.22), rgb(79 70 229 / 0.06) 60%, transparent 72%);
+}
+
+/* Display case: an exhibit object floating in a small 3D box that tilts
+   towards the pointer. On touch screens it sways gently instead. */
+.case {
+  perspective: 600px;
+}
+.case-box {
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.25s ease-out;
+}
+.case-back {
+  transform: translateZ(-26px);
+}
+.case-object {
+  transform: translateZ(26px);
+}
+.case-glass {
+  transform: translateZ(44px);
+  background: linear-gradient(120deg, rgb(255 255 255 / 0.55), transparent 38%, transparent 62%, rgb(255 255 255 / 0.25));
+}
+@media (hover: none) {
+  .case-box {
+    animation: case-sway 6s ease-in-out infinite alternate;
+  }
+}
+@keyframes case-sway {
+  from {
+    transform: rotateX(4deg) rotateY(-14deg);
+  }
+  to {
+    transform: rotateX(-3deg) rotateY(14deg);
+  }
+}
+
+/* A saved souvenir swings back into view. */
+.souvenir-flip {
+  animation: souvenir-flip 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes souvenir-flip {
+  from {
+    transform: perspective(900px) rotateY(-82deg);
+    opacity: 0.2;
+  }
+  to {
+    transform: perspective(900px) rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+/* People who ask for less motion get a still museum: no sway, no spin easing. */
+@media (prefers-reduced-motion: reduce) {
+  .case-box {
+    animation: none;
+    transform: none;
+  }
+}

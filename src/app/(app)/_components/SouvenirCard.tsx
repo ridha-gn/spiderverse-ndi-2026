@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import type { Exhibit, Question } from "@/content/museum";
 import { saveSouvenir, useSavedSouvenirs } from "../_lib/visit-store";
-import { ExhibitIcon } from "./ExhibitIcon";
+import { DisplayCase } from "./DisplayCase";
 import { KindBadge } from "./KindBadge";
 import { SourceLink } from "./SourceLink";
 
@@ -40,7 +40,7 @@ export function SouvenirCard({
       aria-labelledby={`${exhibit.id}-title`}
       className={`scroll-mt-24 rounded-2xl border-2 p-5 sm:p-7 ${
         saved ? "border-primary bg-primary-50" : "border-dashed border-primary/60 bg-white"
-      }`}
+      } ${saved && feedback?.ok ? "souvenir-flip" : ""}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -51,10 +51,7 @@ export function SouvenirCard({
             <KindBadge kind="futur" />
           </div>
         </div>
-        <ExhibitIcon
-          name={exhibit.icon}
-          className={`size-16 shrink-0 text-primary-700 sm:size-20 ${saved ? "" : "opacity-30"}`}
-        />
+        <DisplayCase icon={exhibit.icon} tone="futur" dim={!saved} />
       </div>
 
       <h3 id={`${exhibit.id}-title`} className="mt-4 font-display text-2xl font-extrabold leading-tight">

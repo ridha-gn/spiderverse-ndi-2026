@@ -19,6 +19,8 @@ export type Room = {
   name: string;
   /** One or two sentences shown at the top of the room. */
   intro: string;
+  /** Drawing on the room's door in the rotunda. */
+  icon: IconName;
 };
 
 /** Visit order. A room appears as « Bientôt » until it has exhibits. */
@@ -28,14 +30,21 @@ export const ROOMS: Room[] = [
     name: "Salle Espace",
     intro:
       "En vingt ans, l’humanité s’est posée sur une comète, a entendu l’Univers vibrer et a vu ce que personne n’avait jamais vu. Voici comment.",
+    icon: "telescope",
   },
-  { slug: "sante", name: "Salle Santé", intro: "Soigner mieux, plus tôt, et partout." },
-  { slug: "planete", name: "Salle Planète", intro: "Des solutions pour le climat, l’énergie et le vivant." },
-  { slug: "numerique", name: "Salle Numérique", intro: "Des outils et des savoirs ouverts à toutes et tous." },
-  { slug: "societe", name: "Salle Société", intro: "Des aventures humaines qui ont changé nos vies." },
+  { slug: "sante", name: "Salle Santé", intro: "Soigner mieux, plus tôt, et partout.", icon: "coeur" },
+  { slug: "planete", name: "Salle Planète", intro: "Des solutions pour le climat, l’énergie et le vivant.", icon: "feuille" },
+  { slug: "numerique", name: "Salle Numérique", intro: "Des outils et des savoirs ouverts à toutes et tous.", icon: "reseau" },
+  { slug: "societe", name: "Salle Société", intro: "Des aventures humaines qui ont changé nos vies.", icon: "personnes" },
 ];
 
-export type IconName = "comete" | "onde" | "fusee" | "trou-noir" | "telescope" | "pousse" | "antenne";
+/** Drawings available for exhibits and room doors (see ExhibitIcon.tsx). */
+export type IconName =
+  | "comete" | "onde" | "fusee" | "trou-noir" | "telescope" | "pousse" | "antenne"
+  | "coeur" | "vaccin" | "adn" | "bouclier"
+  | "soleil" | "feuille" | "eolienne" | "terre" | "vague" | "patte" | "accord" | "goutte"
+  | "telephone" | "reseau" | "cadenas" | "puce" | "livre" | "molecule"
+  | "personnes" | "ecole" | "outil" | "ampoule" | "loupe";
 
 export type Exhibit = {
   /** Unique id, e.g. "espace-01" (real) or "espace-f1" (futur). Never reuse or rename one. */
