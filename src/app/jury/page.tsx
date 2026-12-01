@@ -51,7 +51,7 @@ const DOORS = [
     href: "/admin/logs/scenario",
     cta: "Lancer le scénario",
     visual: (
-      <div className="flex h-full flex-col items-center justify-center rounded-[10px] bg-gradient-to-br from-[#fdf0c4] to-[#fbe08a] p-4 text-warning-700" aria-hidden="true">
+      <div className="flex h-full flex-col items-center justify-center rounded-[10px] bg-gradient-to-br from-[#fdf0c4] to-[#fbe08a] p-4 text-[#92400e]" aria-hidden="true">
         <span className="text-4xl">☕</span>
         <span className="font-mono text-2xl font-bold">05:00</span>
         <span className="text-sm">Le café refroidit…</span>
@@ -80,7 +80,7 @@ export default function JuryHubPage() {
     <div className="min-h-dvh bg-white">
       <header className="sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <Link href="/jury" className="flex items-center gap-3 font-bold">
+          <Link href="/jury" className="flex min-h-11 items-center gap-3 font-bold">
             <span aria-hidden="true" className="size-8 rounded-[10px] bg-gradient-to-br from-primary to-accent" />
             Spiderverse
           </Link>
@@ -88,7 +88,7 @@ export default function JuryHubPage() {
             <ul className="flex gap-1 overflow-x-auto text-sm font-medium">
               {NAV.map((n) => (
                 <li key={n.href}>
-                  <a href={n.href} className="block rounded-lg px-3 py-2 hover:bg-surface">
+                  <a href={n.href} className="flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 hover:bg-surface">
                     {n.label}
                   </a>
                 </li>
@@ -196,7 +196,7 @@ export default function JuryHubPage() {
                   <p className="mt-4 text-xs font-bold uppercase tracking-widest text-ink-muted">{d.step}</p>
                   <h3 className="mt-1 text-lg font-bold">{d.title}</h3>
                   <p className="mt-1 flex-1 text-ink-muted">{d.text}</p>
-                  <Link href={d.href} className="mt-4 flex items-center justify-between border-t border-line pt-4 font-semibold text-primary-700">
+                  <Link href={d.href} className="mt-4 flex min-h-11 items-center justify-between border-t border-line pt-3 font-semibold text-primary-700">
                     {d.cta} <span aria-hidden="true">→</span>
                   </Link>
                 </li>

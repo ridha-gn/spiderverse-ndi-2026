@@ -20,17 +20,17 @@ export default async function AdminLogsLayout({ children }: { children: ReactNod
   return (
     <div className="min-h-dvh bg-surface md:flex">
       <aside className="bg-ink text-white md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0">
-        <div className="flex items-center justify-between gap-4 px-4 py-4 md:block md:px-5 md:py-6">
-          <p className="text-lg font-bold">
+        <div className="px-4 py-3 md:px-5 md:py-6">
+          <p className="whitespace-nowrap text-lg font-bold">
             <span aria-hidden="true">☕ </span>Logs
           </p>
-          <nav aria-label="Administration des logs" className="md:mt-6">
-            <ul className="flex flex-wrap gap-1 text-sm md:flex-col md:text-base">
+          <nav aria-label="Administration des logs" className="mt-2 md:mt-6">
+            <ul className="-mx-1 flex gap-1 overflow-x-auto text-sm md:mx-0 md:flex-col md:overflow-visible md:text-base">
               {NAV.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="block rounded-lg px-3 py-2 text-white/90 hover:bg-white/10 hover:text-white"
+                    className="flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 text-white/90 hover:bg-white/10 hover:text-white"
                   >
                     {item.label}
                   </Link>
@@ -40,7 +40,7 @@ export default async function AdminLogsLayout({ children }: { children: ReactNod
                 <form action={logout}>
                   <button
                     type="submit"
-                    className="block w-full rounded-lg px-3 py-2 text-left text-white/90 hover:bg-white/10 hover:text-white"
+                    className="flex min-h-11 w-full items-center whitespace-nowrap rounded-lg px-3 text-left text-white/90 hover:bg-white/10 hover:text-white"
                   >
                     Déconnexion
                   </button>
@@ -59,11 +59,11 @@ export default async function AdminLogsLayout({ children }: { children: ReactNod
                 <span aria-hidden="true">⏱ </span>Mode scénario&nbsp;: vous voyez les journaux simulés de votre
                 partie.
               </p>
-              <Link href="/admin/logs/scenario" className="font-semibold text-primary-700 underline underline-offset-4">
+              <Link href="/admin/logs/scenario" className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4">
                 Retour aux questions
               </Link>
               <form action={leaveScenario}>
-                <button type="submit" className="font-semibold text-ink-muted underline underline-offset-4">
+                <button type="submit" className="inline-flex min-h-11 items-center font-semibold text-ink-muted underline underline-offset-4">
                   Quitter le scénario
                 </button>
               </form>

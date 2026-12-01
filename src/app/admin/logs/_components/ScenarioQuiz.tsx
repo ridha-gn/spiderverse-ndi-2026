@@ -62,7 +62,7 @@ export function ScenarioQuiz({
                 {q.options.map((o) => (
                   <label
                     key={o.value}
-                    className="cursor-pointer rounded-lg border border-line px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary-50 has-[:checked]:font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-primary"
+                    className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary-50 has-[:checked]:font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-primary"
                   >
                     {/* Controlled: React resets uncontrolled inputs after a form action. */}
                     <input

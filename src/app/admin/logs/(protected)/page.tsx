@@ -92,17 +92,17 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
             type="search"
             defaultValue={filters.q}
             placeholder="« vide », « 404 », composant, page…"
-            className="mt-1 w-full rounded-lg border border-line px-3 py-2"
+            className="mt-1 min-h-11 w-full rounded-lg border border-line px-3 py-2"
           />
         </div>
         <Select id="composant" label="Composant" value={filters.component} options={components.map((c) => ({ value: c, label: c }))} empty="Tous" />
         <Select id="niveau" label="Niveau" value={filters.level} options={LOG_LEVELS.map((l) => ({ value: l, label: LEVEL_LABEL[l] }))} empty="Tous" />
         <Select id="periode" label="Période" value={filters.period} options={PERIODS} />
         <div className="flex items-end gap-2">
-          <button type="submit" className="rounded-lg bg-ink px-4 py-2 font-semibold text-white hover:bg-ink/85">
+          <button type="submit" className="min-h-11 rounded-lg bg-ink px-4 py-2 font-semibold text-white hover:bg-ink/85">
             Filtrer
           </button>
-          <Link href="/admin/logs" className="rounded-lg px-3 py-2 font-medium text-primary-700 underline underline-offset-4">
+          <Link href="/admin/logs" className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-primary-700 underline underline-offset-4">
             Effacer
           </Link>
         </div>
@@ -153,7 +153,7 @@ function Select({
       <label htmlFor={id} className="block text-sm font-medium">
         {label}
       </label>
-      <select id={id} name={id} defaultValue={value ?? ""} className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2">
+      <select id={id} name={id} defaultValue={value ?? ""} className="mt-1 min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2">
         {empty && <option value="">{empty}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -175,7 +175,7 @@ function IncidentList({ incidents }: { incidents: IncidentRow[] }) {
   return (
     <>
       {/* Phones: one card per incident */}
-      <ul className="space-y-3 md:hidden">
+      <ul className="space-y-3 lg:hidden">
         {incidents.map((i) => (
           <li key={i.fingerprint}>
             <Link
@@ -197,7 +197,7 @@ function IncidentList({ incidents }: { incidents: IncidentRow[] }) {
       </ul>
 
       {/* Tablets and desktops: table */}
-      <div className="hidden overflow-hidden rounded-[var(--radius-card)] border border-line bg-white md:block">
+      <div className="hidden overflow-x-auto rounded-[var(--radius-card)] border border-line bg-white lg:block">
         <table className="w-full text-left text-sm">
           <caption className="sr-only">Incidents regroupés, du plus récent au plus ancien</caption>
           <thead className="bg-surface text-ink-muted">
@@ -261,7 +261,7 @@ function WorstSummary({
       </ul>
       <Link
         href={`/admin/logs/${incident.fingerprint}`}
-        className="mt-4 inline-block font-sans font-semibold text-white underline underline-offset-4"
+        className="mt-2 inline-flex min-h-11 items-center font-sans font-semibold text-white underline underline-offset-4"
       >
         Ouvrir le diagnostic complet {shortId(incident.fingerprint)}
       </Link>

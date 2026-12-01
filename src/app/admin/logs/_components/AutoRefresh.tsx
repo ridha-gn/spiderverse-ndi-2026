@@ -23,7 +23,7 @@ export function AutoRefresh({ seconds = 5 }: { seconds?: number }) {
       <button
         type="button"
         onClick={() => setPaused((p) => !p)}
-        className="font-semibold text-primary-700 underline underline-offset-4"
+        className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4"
       >
         {paused ? "Reprendre" : "Mettre en pause"}
       </button>

@@ -28,7 +28,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
 
   return (
     <main id="contenu" className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
-      <Link href="/admin/logs" className="text-sm font-semibold text-primary-700 underline underline-offset-4">
+      <Link href="/admin/logs" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline underline-offset-4">
         ← Tous les incidents
       </Link>
 
@@ -127,14 +127,14 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
         <p className="mb-3 mt-1 text-sm text-ink-muted">Un résumé prêt à coller dans un message ou un ticket.</p>
         <CopyButton text={markdown} label="Copier pour l’équipe dev" />
         <details className="mt-3">
-          <summary className="cursor-pointer text-sm font-semibold text-primary-700">Voir le résumé</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary-700">Voir le résumé</summary>
           <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface p-3 font-mono text-xs">{markdown}</pre>
         </details>
       </section>
 
       {latest && (
         <details className="mt-6 rounded-[var(--radius-card)] border border-line bg-white p-5">
-          <summary className="cursor-pointer font-semibold">Détails techniques (dernière occurrence)</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Détails techniques (dernière occurrence)</summary>
           <pre className="mt-3 overflow-x-auto rounded-lg bg-ink p-4 font-mono text-xs text-white">
             {JSON.stringify(
               {
