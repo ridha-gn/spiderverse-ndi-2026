@@ -16,10 +16,13 @@ export function SouvenirCard({
   exhibit,
   question,
   aboutTitle,
+  reviewHint,
 }: {
   exhibit: Exhibit;
   question: Question;
   aboutTitle: string;
+  /** Shown after a wrong answer instead of the link back to the exhibit (used in the 3D visit). */
+  reviewHint?: string;
 }) {
   const saved = useSavedSouvenirs().includes(exhibit.id);
   const [choice, setChoice] = useState<number | null>(null);
@@ -108,9 +111,11 @@ export function SouvenirCard({
           </fieldset>
           {feedback && !feedback.ok && (
             <p className="mt-3">
-              <a href={`#${question.about}`} className="font-semibold text-primary-700 underline underline-offset-4">
-                Revoir «&nbsp;{aboutTitle}&nbsp;»
-              </a>
+              {reviewHint ?? (
+                <a href={`#${question.about}`} className="font-semibold text-primary-700 underline underline-offset-4">
+                  Revoir «&nbsp;{aboutTitle}&nbsp;»
+                </a>
+              )}
             </p>
           )}
           <button

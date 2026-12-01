@@ -52,6 +52,13 @@ export default function EntrancePage() {
           </Link>
         )}
         <Link
+          href="/immersion"
+          data-track="Visite immersive en 3D"
+          className="inline-flex min-h-12 items-center rounded-xl border-2 border-ink px-5 py-3 text-lg font-semibold hover:bg-surface"
+        >
+          Visite immersive en 3D
+        </Link>
+        <Link
           href="/salles"
           data-track="Voir le plan du musée"
           className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4"
