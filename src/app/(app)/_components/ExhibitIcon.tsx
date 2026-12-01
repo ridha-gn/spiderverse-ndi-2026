@@ -6,11 +6,11 @@ import type { IconName } from "@/content/museum";
 const PATHS: Record<IconName, React.ReactNode> = {
   comete: (
     <>
-      <path d="M10 14l22 16M8 24l20 12M18 8l18 18" strokeOpacity=".45" />
-      <circle cx="42" cy="40" r="11" />
-      <circle cx="38" cy="37" r="1.6" fill="currentColor" stroke="none" />
-      <circle cx="46" cy="44" r="1.2" fill="currentColor" stroke="none" />
-      <path d="M40 22v6m-3 0h6" />
+      <path d="M8 10l20 14M6 22l16 9M18 6l14 12" strokeOpacity=".45" />
+      <path d="M30 34c2-8 12-10 19-5c7 5 8 15 1 20c-6 4-16 2-19-4c-2-4-2-7-1-11z" />
+      <path d="M38 46c2 1 5 1 7 0" strokeOpacity=".6" />
+      <rect x="36" y="20" width="8" height="6" rx="1" fill="currentColor" stroke="none" />
+      <path d="M37 26l-3 5M40 26v5M43 26l3 5" />
     </>
   ),
   onde: (

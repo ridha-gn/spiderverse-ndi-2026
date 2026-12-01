@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { openRooms } from "@/content/museum";
 import { KindBadge } from "./_components/KindBadge";
+
+export const metadata: Metadata = {
+  title: { absolute: "Le Musée qui s’efface — Spiderverse, Nuit de l’Info 2026" },
+  description:
+    "Un musée des réussites de l’Humanité, de 2006 à 2046 : des faits réels et sourcés, et des souvenirs du futur à sauver.",
+};
 
 // Entrance of the museum (docs/MUSEUM_SPEC.md §5).
 export default function EntrancePage() {
@@ -13,15 +20,15 @@ export default function EntrancePage() {
       </h1>
 
       {/* 2006 → 2026 is solid history; 2026 → 2046 fades: the whole idea in one line. */}
-      <svg viewBox="0 0 600 44" className="mt-8 h-auto w-full max-w-2xl" aria-hidden="true">
+      <svg viewBox="0 0 600 58" className="mt-8 h-auto w-full max-w-2xl" aria-hidden="true">
         <line x1="8" y1="14" x2="300" y2="14" stroke="#14172B" strokeWidth="4" strokeLinecap="round" />
         <line x1="312" y1="14" x2="592" y2="14" stroke="#4F46E5" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 12" />
         <circle cx="8" cy="14" r="7" fill="#14172B" />
         <circle cx="300" cy="14" r="7" fill="#14B8A6" stroke="#14172B" strokeWidth="2" />
         <circle cx="592" cy="14" r="7" fill="#fff" stroke="#4F46E5" strokeWidth="2" strokeDasharray="3 3" />
-        <text x="0" y="40" fontSize="15" fontWeight="700" fill="#14172B">2006</text>
-        <text x="282" y="40" fontSize="15" fontWeight="700" fill="#14172B">2026</text>
-        <text x="562" y="40" fontSize="15" fontWeight="700" fill="#4338CA">2046</text>
+        <text x="0" y="52" fontSize="24" fontWeight="700" fill="#14172B">2006</text>
+        <text x="270" y="52" fontSize="24" fontWeight="700" fill="#14172B">2026</text>
+        <text x="540" y="52" fontSize="24" fontWeight="700" fill="#4338CA">2046</text>
       </svg>
 
       <div className="mt-8 max-w-prose space-y-3 text-xl leading-relaxed">
