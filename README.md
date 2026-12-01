@@ -34,7 +34,14 @@ Vérifications avant chaque fusion :
 ```bash
 npm run typecheck
 npm run lint
+npm test          # tests unitaires et de robustesse (sans base de données)
 npm run build
+```
+
+Test de bout en bout contre un serveur lancé (local ou production)&nbsp;:
+
+```bash
+BASE_URL=https://spiderverse-ndi.xyz ADMIN_PASSWORD=… npm run test:smoke
 ```
 
 ## Pages utiles
