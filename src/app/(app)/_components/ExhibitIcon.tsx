@@ -19,8 +19,8 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   onde: (
     <>
-      {dot(26, 32, 4)}
-      {dot(38, 32, 4)}
+      {dot(27, 28, 5)}
+      {dot(38, 37, 3)}
       <path d="M32 18a14 14 0 0 1 0 28a14 14 0 0 1 0-28" strokeOpacity=".8" />
       <path d="M32 9a23 23 0 0 1 0 46a23 23 0 0 1 0-46" strokeOpacity=".45" strokeDasharray="5 5" />
     </>
