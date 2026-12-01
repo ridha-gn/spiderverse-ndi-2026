@@ -1,22 +1,18 @@
-import { neon } from "@neondatabase/serverless";
+import { sql } from "drizzle-orm";
+import { getDb } from "@/db";
+import { logError, withTimeout } from "@/lib/logger";
 
 // Always run on request; never cache a health check.
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+/** Used by the Jury Hub « En ligne » badge and the uptime monitor. */
+export async function GET(request: Request) {
   const time = new Date().toISOString();
-  const url = process.env.DATABASE_URL;
-
-  if (!url) {
-    return Response.json({ status: "error", db: false, time, error: "DATABASE_URL is not set" }, { status: 503 });
-  }
-
   try {
-    const sql = neon(url);
-    await sql`select 1`;
+    await withTimeout(getDb().execute(sql`select 1`), 5000, "la requête de santé à la base");
     return Response.json({ status: "ok", db: true, time });
   } catch (error) {
-    console.error("[health] database check failed", error);
+    await logError("API /health", error, { route: "GET /api/health", userAgent: request.headers.get("user-agent") });
     return Response.json({ status: "error", db: false, time }, { status: 503 });
   }
 }
