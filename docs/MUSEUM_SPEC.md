@@ -6,7 +6,7 @@
 
 ## 1. The subject, in short
 
-The 20th edition offers three subjects: one new, two from past editions.
+The 20th edition offers three subjects: one new, two from past editions. Each team picks one.
 
 | Subject | Ask | Our decision |
 |---|---|---|
@@ -189,9 +189,8 @@ libraries, anything that needs moderation during the months of judging.
 
 ## 11. Open questions (answer before or at 16:39 Thursday)
 
-1. **Rules for the three subjects:** do teams pick one, or must they cover all three? Are the
-   old subjects judged separately? If all three are required, the two tribute rooms become
-   mandatory and bigger.
+1. ~~Rules for the three subjects~~ **Answered (team lead, 1 Dec):** teams pick **one** subject.
+   Ours is the 2026 museum; the two tribute rooms stay optional bonuses.
 2. Who judges the 2026 subject (the sheet names no sponsor)?
 3. Museum name: keep « Le Musée qui s'efface »?
 4. Tutoiement or vouvoiement for visitors (the admin and hub use vous).
