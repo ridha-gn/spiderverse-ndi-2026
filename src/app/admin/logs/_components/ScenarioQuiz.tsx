@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useState, type ReactNode } from "react";
 import { checkAnswers, type CheckResult } from "../_lib/scenario";
 import type { Option } from "../_lib/scenario-data";
 import { CoffeeTimer } from "./CoffeeTimer";
@@ -41,7 +41,16 @@ export function ScenarioQuiz({
         <CoffeeTimer startedAt={startedAt} coffeeSeconds={coffeeSeconds} stoppedAfterMs={solvedMs} />
       </section>
 
-      <form action={formAction} className="space-y-4">
+      {/* onSubmit instead of action={…}: a form action makes React reset the
+          form, which blanks the radio chips even though the answers are kept. */}
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          startTransition(() => formAction(data));
+        }}
+      >
         {questions.map((q, index) => {
           const ok = state.results?.[q.name];
           return (
