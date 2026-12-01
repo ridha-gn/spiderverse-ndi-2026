@@ -24,10 +24,10 @@ const NAV = [
 ];
 
 const STEPS = [
-  { action: "« Cliquez sur le bouton de départ de l’application »", feature: "Expérience principale" },
-  { action: "Répondez à la 1re question — essayez une mauvaise réponse", feature: "Contenu sourcé" },
+  { action: "Sur la page d’accueil, cliquez sur « Commencer la visite »", feature: "Le musée" },
+  { action: "Sauvez un souvenir du futur : répondez à sa question — essayez d’abord une mauvaise réponse", feature: "Contenu sourcé" },
   { action: "Dans l’espace logs, cliquez sur « Déclencher une erreur »", feature: "Défi logs" },
-  { action: "L’erreur apparaît en haut du tableau des incidents, avec sa cause", feature: "Défi logs" },
+  { action: "L’erreur apparaît sur la toile et dans la liste des incidents, avec sa cause", feature: "Défi logs" },
 ];
 
 const DOORS = [

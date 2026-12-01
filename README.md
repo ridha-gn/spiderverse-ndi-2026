@@ -8,7 +8,8 @@ Application web de l’équipe **Spiderverse** pour la Nuit de l’Info 2026 (3�
 
 ## Le projet
 
-**Sujet national :** «&nbsp;à compléter le jeudi 3 décembre à 16 h 39&nbsp;»
+**Sujet national :** un musée des réussites de l’Humanité, de 2006 à 2046. Notre réponse : « Le Musée qui
+s’efface » — des réussites bien réelles et sourcées, et des souvenirs du futur (imaginés) à sauver.
 
 **Défi :** « Un café, deux sucres, trois erreurs dans les logs » — un système qui enregistre les erreurs
 de l’application, les regroupe en incidents et aide l’administrateur à comprendre leur cause en moins de
@@ -48,7 +49,7 @@ BASE_URL=https://spiderverse-ndi.xyz ADMIN_PASSWORD=… npm run test:smoke
 
 | Page | Rôle |
 |---|---|
-| `/` | Application (sujet national) |
+| `/` | Le musée (sujet national) : entrée, salles, billet |
 | `/admin/logs` | Tableau des incidents (identifiant `jury`) |
 | `/admin/logs/scenario` | Scénario jury chronométré |
 | `/jury` | Espace jury |

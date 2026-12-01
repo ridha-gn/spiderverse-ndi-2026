@@ -1,17 +1,32 @@
 import Link from "next/link";
-import { Logo } from "@/components/ui/Logo";
 import type { ReactNode } from "react";
+import { Logo } from "@/components/ui/Logo";
+import { displayFont } from "@/lib/fonts";
 
-// Shell of the national-subject app. The core experience is built on Thursday.
+// Shell of the museum (national subject): header, visitor navigation, footer.
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className={`${displayFont.variable} flex min-h-dvh flex-col`}>
       <header className="border-b border-line">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-4">
-          <Logo />
-          <Link href="/" className="inline-flex min-h-11 items-center text-lg font-bold">
-            Spiderverse
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 px-4 py-2">
+          <Link href="/" className="flex min-h-11 items-center gap-3 font-display text-lg font-extrabold">
+            <Logo />
+            Le Musée qui s’efface
           </Link>
+          <nav aria-label="Navigation du musée">
+            <ul className="flex gap-1 text-sm font-medium sm:text-base">
+              <li>
+                <Link href="/salles" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-surface">
+                  Plan du musée
+                </Link>
+              </li>
+              <li>
+                <Link href="/billet" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-surface">
+                  Votre billet
+                </Link>
+              </li>
+            </ul>
+          </nav>
         </div>
       </header>
       {children}

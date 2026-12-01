@@ -29,4 +29,7 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   Spiderverse, licence MIT. Source : `src/components/ui/logo-svg.ts`. Sans lien avec une franchise ou un
   personnage existant.
 
+- Illustrations des œuvres du musée (comète, fusée, télescope…) — dessinées en code par l’équipe
+  (`src/app/(app)/_components/ExhibitIcon.tsx`), licence MIT.
+
 Aucun autre média pour l’instant. Chaque image, son ou vidéo ajouté doit être listé ici avec son auteur et sa licence.
