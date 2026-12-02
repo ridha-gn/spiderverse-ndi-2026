@@ -15,7 +15,7 @@ import { AMBIENCES, VOICES, surfaceOf, type Layer, type Surface } from "./sounds
 
 export type AudioSettings = { muted: boolean; master: number; ambience: number; effects: number };
 /** The short sounds of the interface and of the building. */
-export type Cue = "examine" | "close" | "door" | "arrive" | "locked" | "restore" | "complete" | "bump";
+export type Cue = "examine" | "close" | "door" | "arrive" | "locked" | "restore" | "complete" | "bump" | "portal" | "select";
 type Point = { x: number; y: number; z: number };
 
 /** What the engine is playing right now. Used by the tests, which cannot listen. */
@@ -514,6 +514,16 @@ export function createSound(alwaysOn = false): Sound {
         // A souvenir comes back: four rising notes and a shimmer.
         [660, 880, 990, 1320].forEach((hz, index) => ping(g, out, hz, 1.1, 0.035, { delay: index * 0.09 }));
         burst(g, out, "bandpass", 2000, 1, 0.8, 0.015, 0, 6000);
+      } else if (name === "portal") {
+        // The portal opens: air drawn in, a low note that rises, then the rotunda's own notes answer high up.
+        burst(g, out, "bandpass", 260, 0.9, 1.7, 0.06, 0, 2600);
+        ping(g, out, 73.4, 2.2, 0.09, { glide: 2 });
+        [293.7, 440, 587.3, 880].forEach((hz, index) => ping(g, out, hz, 2.4, 0.03, { delay: 0.55 + index * 0.17 }));
+        burst(g, out, "bandpass", 3200, 1, 1.2, 0.012, 1.1, 7000);
+      } else if (name === "select") {
+        // A room is chosen on the miniature: two small bright notes.
+        ping(g, out, 880, 0.3, 0.02);
+        ping(g, out, 1318.5, 0.45, 0.014, { delay: 0.06 });
       } else if (name === "complete") {
         [523.3, 659.3, 784, 1046.5, 1318.5].forEach((hz, index) => ping(g, out, hz, 1.8, 0.04, { delay: index * 0.12 }));
       } else {

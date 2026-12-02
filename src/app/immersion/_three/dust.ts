@@ -6,8 +6,8 @@ import { glowTexture } from "./textures";
 
 export type Dust = {
   points: THREE.Points;
-  /** Call every frame of a slide: where the visitor is, which way they slide, and how fast. */
-  emit(x: number, z: number, directionX: number, directionZ: number, speed: number, dt: number): void;
+  /** Call every frame of a slide: where the visitor is, which way they slide, how fast, and how high the floor is. */
+  emit(x: number, z: number, directionX: number, directionZ: number, speed: number, dt: number, floor?: number): void;
   update(dt: number): void;
   /** How many grains are in the air. */
   count(): number;
@@ -38,7 +38,7 @@ export function createDust(max = 56): Dust {
 
   return {
     points,
-    emit(x, z, directionX, directionZ, speed, dt) {
+    emit(x, z, directionX, directionZ, speed, dt, floor = 0) {
       owed += dt * 12 * speed;
       while (owed >= 1) {
         owed -= 1;
@@ -47,7 +47,7 @@ export function createDust(max = 56): Dust {
         // Just ahead of the feet and to both sides, so that the visitor slides through it.
         const ahead = 0.5 + Math.random() * 0.7;
         const side = (Math.random() - 0.5) * 0.9;
-        position.set([x + directionX * ahead - directionZ * side, 0.04 + Math.random() * 0.1, z + directionZ * ahead + directionX * side], i * 3);
+        position.set([x + directionX * ahead - directionZ * side, floor + 0.04 + Math.random() * 0.1, z + directionZ * ahead + directionX * side], i * 3);
         velocity.set(
           [directionX * speed * 0.22 - directionZ * side * 1.4, 0.35 + Math.random() * 0.6, directionZ * speed * 0.22 + directionX * side * 1.4],
           i * 3,

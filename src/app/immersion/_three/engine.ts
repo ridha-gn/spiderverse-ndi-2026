@@ -1,13 +1,16 @@
 // The immersive museum's engine: renderer, first-person camera, walking,
 // running and sliding, collisions, doorway transitions, "what am I looking
 // at", and the close examination of an exhibit (the camera travels to the
-// object and can turn around it). It also tells the sound engine what happens. It knows nothing about React: the page gives it callbacks
-// and reads its small API.
+// object and can turn around it). The same camera work shows the miniature
+// museum when the portal is opened. The floor has a height (the podium and its
+// stairs), which the visitor's feet follow. It also tells the sound engine what
+// happens. It knows nothing about React: the page gives it callbacks and reads
+// its small API.
 
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createDust } from "./dust";
-import { SLIDE, SPRINT, WALK, newSlide, startSlide, stepSlide } from "./motion";
+import { SLIDE, SPRINT, WALK, canStepOnto, newBody, newSlide, startSlide, stepBody, stepSlide } from "./motion";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
 import {
@@ -35,6 +38,10 @@ export type MuseumEvents = {
   onNearby(target: Target | null): void;
   /** An exhibit is being examined (its id), or the examination has just ended (null). */
   onInspect(id: string | null): void;
+  /** The portal has been opened (the miniature museum is shown) or closed. */
+  onOverview(open: boolean): void;
+  /** A room has been chosen on the miniature museum, or the choice has been cleared (null). */
+  onRoomPick(slug: string | null): void;
   /** The visitor tried a door that does not lead anywhere yet. */
   onClosedDoor(name: string): void;
   onLock(locked: boolean): void;
@@ -54,6 +61,9 @@ export type MuseumState = {
   area: string;
   x: number;
   z: number;
+  /** Height of the visitor's feet above the rotunda's floor (the podium is 1.32 m high). */
+  height: number;
+  airborne: boolean;
   yaw: number;
   pitch: number;
   nearby: string | null;
@@ -74,6 +84,8 @@ export type MuseumState = {
   /** Distance from the camera to the examined object, and the angles around it. */
   orbit: { distance: number; azimuth: number; elevation: number } | null;
   inspecting: string | null;
+  /** The miniature museum: shown or not, which room is chosen, and how far the opening has gone (0 to 1). */
+  overview: { open: boolean; room: string | null; reveal: number };
 };
 
 export type MuseumApi = {
@@ -93,8 +105,14 @@ export type MuseumApi = {
   audio(): SoundProbe;
   /** Examine or enter whatever is in front of the visitor; ends an examination in progress. */
   interact(): void;
-  /** Leave the examined exhibit: the camera glides back to where the visitor stands. */
+  /** Leave the examined exhibit, or close the miniature museum: the camera glides back to where the visitor stands. */
   endInspect(): void;
+  /** Open the portal and show the miniature museum (from a room, the visitor is first taken back to the rotunda). */
+  openOverview(): void;
+  /** Choose a room on the miniature museum (null: look at the whole museum again). */
+  pickRoom(slug: string | null): void;
+  /** Close the miniature museum and walk into one of its rooms. */
+  enterRoom(slug: string): void;
   /** Pixels of the view hidden by the information panel, so the object stays centred in what is left. */
   setPanel(right: number, bottom: number): void;
   state(): MuseumState;
@@ -102,12 +120,16 @@ export type MuseumApi = {
   step(frames: number): void;
   /** Test helper: go straight to an exhibit, in whichever room it is, and examine it. */
   show(id: string): boolean;
+  /** Test helper: put the visitor somewhere in the current area. */
+  moveTo(x: number, z: number, yaw: number): void;
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5 };
 /** How close and how far the camera may be from an examined object, in metres. */
 const ORBIT = { min: 0.74, max: 2.0, low: -0.2, high: 0.75 };
+/** The same for the miniature museum: it is looked at from above, and from further away. */
+const MAP_ORBIT = { min: 1.0, max: 4.4, low: 0.22, high: 1.3 };
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -153,7 +175,7 @@ export function createMuseum(
   const sound = createSound(options.debug);
   const dust = createDust();
   scene.add(dust.points);
-  const rotunda = buildRotunda(content.rooms, highQuality);
+  const rotunda = buildRotunda(content.rooms, content.exhibits, highQuality);
   scene.add(rotunda.group);
   const rooms = new Map<string, Area>();
   let savedIds: readonly string[] = [];
@@ -172,7 +194,7 @@ export function createMuseum(
     return built;
   }
 
-  let area = rotunda;
+  let area: Area = rotunda;
   let yaw = 0;
   let pitch = 0;
   let travelling = false;
@@ -188,6 +210,8 @@ export function createMuseum(
   let stride = 0; // distance walked, counted in steps
   let foot = 0;
   const slide = newSlide();
+  const body = newBody(); // the visitor's feet: on the floor, on a step, or falling
+  let eyeLift = 0; // the height the view has reached: it follows the feet smoothly
   let crouch = 0; // 0 = standing, 1 = sliding close to the floor
   let lean = 0; // the camera rolls a little into a slide or a fast sidestep
   let peakSpeed = 0; // fastest speed since the visitor last stood still
@@ -205,13 +229,28 @@ export function createMuseum(
   const orbit = { distance: 1.25, azimuth: 0, elevation: 0.1 };
   const orbitGoal = { distance: 1.25, azimuth: 0, elevation: 0.1 };
   const panel = { right: 0, bottom: 0 };
+  // ---- The miniature museum (the same camera, around the portal's tray) -------
+  let mapOn = false; // the visitor is looking at the miniature
+  let mapShown = false; // ... or the camera is still coming back from it
+  let mapRoom: string | null = null;
+  let hoverTime = 0;
+  /** What the camera turns around: an exhibit, the miniature museum, or one of its rooms. */
+  const orbitCentre = new THREE.Vector3();
+  const orbitCentreGoal = new THREE.Vector3();
+  const limits = () => (mapShown ? MAP_ORBIT : ORBIT);
 
   function enter(next: Area, from?: string) {
     area = next;
+    blend = 0;
+    subject = null;
+    mapShown = false;
     rotunda.group.visible = next === rotunda;
     for (const room of rooms.values()) room.group.visible = room === next;
     const spawn = next.spawn(from);
     position.set(spawn.x, EYE, spawn.z);
+    body.y = eyeLift = next.ground(spawn.x, spawn.z);
+    body.vy = 0;
+    body.grounded = true;
     yaw = spawn.yaw;
     pitch = 0;
     velocity.set(0, 0, 0);
@@ -222,8 +261,8 @@ export function createMuseum(
   }
   enter(rotunda);
 
-  /** Walk through a doorway: fade to black, change room, fade back in. */
-  function travel(destination: () => Area | null, from: string) {
+  /** Walk through a doorway: fade to black, change room, fade back in. `then` runs once the visitor has arrived. */
+  function travel(destination: () => Area | null, from: string, then?: () => void) {
     if (travelling) return;
     travelling = true;
     sound.cue("door");
@@ -238,14 +277,17 @@ export function createMuseum(
         sound.cue("arrive");
       }
       events.onFade(false);
-      window.setTimeout(() => (travelling = false), 400);
+      window.setTimeout(() => {
+        travelling = false;
+        if (!disposed) then?.();
+      }, 400);
     }, options.reducedMotion ? 60 : 420);
   }
 
   function startInspect(station: Station) {
     inspectOn = true;
     subject = station;
-    const c = station.centre;
+    const c = orbitCentre.copy(station.centre);
     orbit.azimuth = orbitGoal.azimuth = Math.atan2(position.x - c.x, position.z - c.z);
     orbit.elevation = orbitGoal.elevation = 0.1;
     orbit.distance = orbitGoal.distance = options.touch ? 1.45 : 1.25;
@@ -260,8 +302,82 @@ export function createMuseum(
     inspectOn = false;
     keys.clear();
     sound.cue("close");
-    events.onInspect(null);
+    if (mapOn) {
+      mapOn = false;
+      mapRoom = null;
+      rotunda.overview.setSelected(null);
+      rotunda.overview.setHover(null);
+      canvas.style.cursor = "grab";
+      events.onRoomPick(null);
+      events.onOverview(false);
+    } else {
+      events.onInspect(null);
+    }
     requestLock();
+  }
+
+  /** Opens the portal: the camera leaves the visitor, rises, and circles the miniature museum. */
+  function startOverview() {
+    if (travelling || inspectOn || blend > 0) return;
+    if (area !== rotunda) {
+      // From a room: back to the rotunda first, then the portal opens.
+      const from = area.id;
+      travel(() => rotunda, from, startOverview);
+      return;
+    }
+    inspectOn = true;
+    mapOn = true;
+    mapShown = true;
+    mapRoom = null;
+    rotunda.overview.setSelected(null);
+    rotunda.overview.setHover(null);
+    rotunda.overview.centreOf(null, orbitCentre);
+    orbitCentreGoal.copy(orbitCentre);
+    // The camera starts on the visitor's side, low, then rises and drifts a little around the museum.
+    const far = 3.3;
+    orbit.azimuth = Math.atan2(position.x - orbitCentre.x, position.z - orbitCentre.z);
+    orbit.elevation = 0.3;
+    orbit.distance = far + 0.5;
+    orbitGoal.azimuth = orbit.azimuth + (options.reducedMotion ? 0 : 0.7);
+    orbitGoal.elevation = 0.62;
+    orbitGoal.distance = far;
+    keys.clear();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    sound.cue("portal", orbitCentre);
+    events.onRoomPick(null);
+    events.onOverview(true);
+  }
+
+  function pickRoom(slug: string | null) {
+    const next = slug && content.rooms.some((room) => room.slug === slug) ? slug : null;
+    if (!mapOn || next === mapRoom) return;
+    mapRoom = next;
+    rotunda.overview.setSelected(next);
+    rotunda.overview.centreOf(next, orbitCentreGoal);
+    if (next) {
+      // Come closer, turning the short way round to the side from which the room is best seen.
+      const turn = rotunda.overview.viewAngle(next) - orbitGoal.azimuth;
+      orbitGoal.azimuth += Math.atan2(Math.sin(turn), Math.cos(turn));
+      orbitGoal.distance = 1.6;
+      orbitGoal.elevation = 0.6;
+    } else {
+      orbitGoal.distance = 3.3;
+      orbitGoal.elevation = 0.62;
+    }
+    sound.cue("select");
+    events.onRoomPick(next);
+  }
+
+  function enterRoom(slug: string) {
+    const info = content.rooms.find((room) => room.slug === slug);
+    if (!mapOn || !info || travelling) return;
+    if (!info.open) {
+      sound.cue("locked");
+      events.onClosedDoor(info.name);
+      return;
+    }
+    endInspect();
+    travel(() => roomArea(slug), rotunda.id);
   }
 
   function activate(target: Target) {
@@ -275,6 +391,8 @@ export function createMuseum(
     } else if (target.kind === "exit") {
       const from = area.id;
       travel(() => rotunda, from);
+    } else if (target.kind === "portal") {
+      startOverview();
     } else {
       const station = area.stations.find((s) => s.id === target.id);
       if (station) startInspect(station);
@@ -298,6 +416,13 @@ export function createMuseum(
     const rect = canvas.getBoundingClientRect();
     return out.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
   };
+  /** The room of the miniature museum under the cursor or the finger, if any. */
+  function roomAt(event: { clientX: number; clientY: number }): string | null {
+    raycaster.setFromCamera(toNdc(event, new THREE.Vector2()), camera);
+    raycaster.far = 12;
+    const hit = raycaster.intersectObjects(rotunda.overview.pickables, false)[0];
+    return (hit?.object.userData.slug as string | undefined) ?? null;
+  }
   /** With a free mouse you point with the cursor; otherwise with the centre of the view. */
   const aimsWithCursor = () => !locked && !options.touch && pointerInside;
 
@@ -335,10 +460,10 @@ export function createMuseum(
   };
   const swing = (dx: number, dy: number) => {
     orbitGoal.azimuth -= dx * 0.0065;
-    orbitGoal.elevation = THREE.MathUtils.clamp(orbitGoal.elevation + dy * 0.005, ORBIT.low, ORBIT.high);
+    orbitGoal.elevation = THREE.MathUtils.clamp(orbitGoal.elevation + dy * 0.005, limits().low, limits().high);
   };
   const zoom = (factor: number) => {
-    orbitGoal.distance = THREE.MathUtils.clamp(orbitGoal.distance * factor, ORBIT.min, ORBIT.max);
+    orbitGoal.distance = THREE.MathUtils.clamp(orbitGoal.distance * factor, limits().min, limits().max);
   };
   const onMouseMove = (event: MouseEvent) => {
     if (!locked || inspectOn) return;
@@ -383,6 +508,13 @@ export function createMuseum(
     pointerInside = true;
     toNdc(event, pointer);
     const last = pointers.get(event.pointerId);
+    if (mapOn && !last && event.pointerType === "mouse" && performance.now() - hoverTime > 50) {
+      // The mouse moves over the miniature museum: the room under it answers.
+      hoverTime = performance.now();
+      const slug = roomAt(event);
+      rotunda.overview.setHover(slug);
+      canvas.style.cursor = slug ? "pointer" : "grab";
+    }
     if (!last || locked) return;
     const dx = event.clientX - last.x;
     const dy = event.clientY - last.y;
@@ -407,9 +539,15 @@ export function createMuseum(
     canvas.style.cursor = "grab";
     const start = tap;
     tap = null;
-    if (!start || start.id !== event.pointerId || inspectOn || blend > 0) return;
+    if (!start || start.id !== event.pointerId) return;
     const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
     if (moved > 7 || performance.now() - start.time > 450) return;
+    if (mapOn) {
+      // A tap or a click on a room of the miniature museum chooses it; beside the rooms, it clears the choice.
+      pickRoom(roomAt(event));
+      return;
+    }
+    if (inspectOn || blend > 0) return;
     // A tap or a plain click on a display case or a door. (A click on anything else has already
     // captured the mouse, when the button went down.)
     const target = pick(toNdc(event, new THREE.Vector2()), 1.6);
@@ -510,12 +648,18 @@ export function createMuseum(
     const k = easeInOut(blend);
     // People who asked for less motion keep the slide, without the plunge and without the roll.
     const drop = crouch * SLIDE.drop * (options.reducedMotion ? 0.3 : 1);
-    walkPosition.set(position.x, EYE + bobHeight - drop, position.z);
+    walkPosition.set(position.x, EYE + eyeLift + bobHeight - drop, position.z);
     walkQuaternion.setFromEuler(euler.set(pitch, yaw, lean));
-    if (k > 0 && subject) {
-      const c = subject.centre;
-      const flat = Math.cos(orbit.elevation) * orbit.distance;
-      orbitPosition.set(c.x + Math.sin(orbit.azimuth) * flat, c.y + Math.sin(orbit.elevation) * orbit.distance, c.z + Math.cos(orbit.azimuth) * flat);
+    if (k > 0 && (subject || mapShown)) {
+      const c = orbitCentre;
+      // The miniature museum is wide: where the plan leaves only a small part of the view (a narrow
+      // window, a phone), the camera steps back so that the whole tray still fits in what is left.
+      const lens = Math.tan(THREE.MathUtils.degToRad(inspectFov) / 2);
+      const across = 0.41 / lens / ((width - panel.right) / height);
+      const upright = 0.27 / lens / ((height - panel.bottom) / height);
+      const distance = orbit.distance * (mapShown ? THREE.MathUtils.clamp(Math.max(across, upright), 1, 2.4) : 1);
+      const flat = Math.cos(orbit.elevation) * distance;
+      orbitPosition.set(c.x + Math.sin(orbit.azimuth) * flat, c.y + Math.sin(orbit.elevation) * distance, c.z + Math.cos(orbit.azimuth) * flat);
       orbitQuaternion.setFromRotationMatrix(lookMatrix.lookAt(orbitPosition, c, UP));
       camera.position.lerpVectors(walkPosition, orbitPosition, k);
       camera.quaternion.slerpQuaternions(walkQuaternion, orbitQuaternion, k);
@@ -524,9 +668,10 @@ export function createMuseum(
       camera.position.copy(walkPosition);
       camera.quaternion.copy(walkQuaternion);
     }
-    keyLight.intensity = 7 * k;
-    fog.density = 0.018 + 0.04 * k; // the rest of the room recedes
-    area.ambient.intensity = area.ambientBase * (1 - 0.35 * k);
+    // Around an exhibit the rest of the room recedes; around the miniature museum the rotunda brightens instead.
+    keyLight.intensity = (mapShown ? 3 : 7) * k;
+    fog.density = 0.018 + (mapShown ? -0.006 : 0.04) * k;
+    area.ambient.intensity = area.ambientBase * (1 + (mapShown ? 0.4 : -0.35) * k);
 
     // Lens: a little wider when running, tighter on an object; and the object is
     // centred in the part of the screen that the information panel leaves free.
@@ -546,18 +691,23 @@ export function createMuseum(
   function update(dt: number) {
     time += dt;
     // The examination: glide in over about a second, back a little faster.
-    const duration = options.reducedMotion ? 0.12 : inspectOn ? 1.05 : 0.8;
+    const duration = options.reducedMotion ? 0.12 : inspectOn ? (mapOn ? 1.9 : 1.05) : 0.8;
     blend = THREE.MathUtils.clamp(blend + (inspectOn ? dt : -dt) / duration, 0, 1);
-    if (blend === 0 && !inspectOn) subject = null;
+    if (blend === 0 && !inspectOn) {
+      subject = null;
+      mapShown = false;
+    }
 
-    if (subject) {
+    if (subject || mapShown) {
       if (inspectOn) {
         const sideways = (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0);
         const inOut = (held("KeyS", "ArrowDown", "Minus", "NumpadSubtract") ? 1 : 0) - (held("KeyW", "ArrowUp", "Equal", "NumpadAdd") ? 1 : 0);
         orbitGoal.azimuth += sideways * dt * 1.5;
         if (inOut) zoom(Math.exp(inOut * dt * 1.2));
       }
-      const ease = 1 - Math.exp(-dt * 11);
+      // The miniature museum is heavier than an exhibit: the camera moves around it more slowly.
+      const ease = 1 - Math.exp(-dt * (mapShown ? 4.5 : 11));
+      if (mapShown) orbitCentre.lerp(orbitCentreGoal, ease);
       orbit.azimuth += (orbitGoal.azimuth - orbit.azimuth) * ease;
       orbit.elevation += (orbitGoal.elevation - orbit.elevation) * ease;
       orbit.distance += (orbitGoal.distance - orbit.distance) * ease;
@@ -589,13 +739,24 @@ export function createMuseum(
       collide(position, area.colliders);
       area.constrain(position);
       collide(position, area.colliders);
+      // A rise taller than a step is a wall: give up the move, or keep the part of it that runs along the wall.
+      const wall = (x: number, z: number) => !canStepOnto(body, area.ground(x, z));
+      if (wall(position.x, position.z)) {
+        if (!wall(position.x, fromZ)) position.z = fromZ;
+        else if (!wall(fromX, position.z)) position.x = fromX;
+        else position.set(fromX, EYE, fromZ);
+      }
+      // The feet follow the floor (steps), or fall when it drops away; the view follows the feet smoothly.
+      const landing = stepBody(body, area.ground(position.x, position.z), dt);
+      if (landing > 3) sound.step(1, foot);
+      eyeLift += (body.y - eyeLift) * (1 - Math.exp(-dt * (body.grounded ? 16 : 40)));
 
       if (slide.on) {
         // Walls, columns and display cases stop a slide like they stop a walk: we compare the
         // distance really covered with the distance intended.
         const intended = slide.speed * dt;
         const progress = intended > 0 ? Math.hypot(position.x - fromX, position.z - fromZ) / intended : 1;
-        if (!options.reducedMotion) dust.emit(position.x, position.z, slide.x, slide.z, slide.speed, dt);
+        if (!options.reducedMotion) dust.emit(position.x, position.z, slide.x, slide.z, slide.speed, dt, body.y);
         const outcome = stepSlide(slide, dt, progress);
         if (outcome === "sliding") {
           sound.slide(slide.speed / SLIDE.top);
@@ -700,6 +861,9 @@ export function createMuseum(
       focusId: exploring && nearby?.kind === "exhibit" ? nearby.id : null,
       inspectId: subject?.id ?? null,
       k: easeInOut(blend),
+      x: position.x,
+      z: position.z,
+      overview: mapOn,
     });
     place();
     ahead.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -747,6 +911,21 @@ export function createMuseum(
       else if (nearby) activate(nearby);
     },
     endInspect,
+    openOverview() {
+      sound.unlock();
+      startOverview();
+    },
+    pickRoom,
+    enterRoom,
+    moveTo(x, z, nextYaw) {
+      position.set(x, EYE, z);
+      body.y = eyeLift = area.ground(x, z);
+      body.vy = 0;
+      body.grounded = true;
+      velocity.set(0, 0, 0);
+      yaw = nextYaw;
+      pitch = 0;
+    },
     setPanel(right, bottom) {
       panel.right = right;
       panel.bottom = bottom;
@@ -754,6 +933,7 @@ export function createMuseum(
     setSaved(ids, animate) {
       const fresh = ids.filter((id) => !savedIds.includes(id));
       savedIds = [...ids];
+      rotunda.overview.setSaved(ids);
       for (const room of rooms.values()) setRestored(room, ids, animate);
       if (animate && fresh.length > 0) {
         // The sound comes from the display case that has just come back to life.
@@ -790,6 +970,8 @@ export function createMuseum(
         area: area.id,
         x: round(position.x),
         z: round(position.z),
+        height: round(body.y),
+        airborne: !body.grounded,
         yaw: round(yaw),
         pitch: round(pitch),
         nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.name}`) : null,
@@ -805,6 +987,7 @@ export function createMuseum(
         camera: { x: round(camera.position.x), y: round(camera.position.y), z: round(camera.position.z) },
         orbit: subject ? { distance: round(orbit.distance), azimuth: round(orbit.azimuth), elevation: round(orbit.elevation) } : null,
         inspecting: inspectOn && subject ? subject.id : null,
+        overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
       };
     },
     dispose() {

@@ -6,9 +6,33 @@
 // Units are metres. The visitor's eyes are 1.65 m above the floor.
 
 import * as THREE from "three";
+import { buildMiniature } from "./miniature";
 import { makeObject, type ExhibitObject } from "./objects";
+import {
+  DOOR_H,
+  DOOR_W,
+  H,
+  LANE,
+  PLAYER_RADIUS,
+  PODIUM,
+  PORTAL,
+  R,
+  ROOM_D,
+  ROOM_H,
+  ROOM_W,
+  STAIR_WALLS,
+  doorAngle,
+  podiumConstrain,
+  podiumHeight,
+  roomSlots,
+} from "./plan";
+import { buildPodium } from "./podium";
+import { buildPortal } from "./portal";
 import { surfaceOf } from "./soundscape";
 import { FLOOR_GAIN, floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture, surfaceTexture } from "./textures";
+import { themeOf, type Theme } from "./themes";
+
+export { PLAYER_RADIUS };
 
 export type Exhibit3D = { id: string; room: string; kind: "reel" | "futur"; year: number; title: string };
 
@@ -20,13 +44,19 @@ export type Look = {
   inspectId: string | null;
   /** 0 = walking around, 1 = fully into an examination. */
   k: number;
+  /** Where the visitor stands. */
+  x: number;
+  z: number;
+  /** The portal is open: the miniature museum is being looked at. */
+  overview: boolean;
 };
 export type RoomInfo = { slug: string; name: string; open: boolean };
 
 export type Target =
   | { kind: "exhibit"; id: string; title: string }
   | { kind: "door"; slug: string; name: string; open: boolean }
-  | { kind: "exit"; name: string };
+  | { kind: "exit"; name: string }
+  | { kind: "portal"; name: string };
 
 type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
 
@@ -67,23 +97,13 @@ export type Area = {
   ambient: THREE.HemisphereLight;
   ambientBase: number;
   constrain(p: THREE.Vector3): void;
+  /** Height of the floor under a point: 0 everywhere except on the rotunda's podium and its stairs. */
+  ground(x: number, z: number): number;
   trigger(p: THREE.Vector3): Target | null;
   spawn(from?: string): { x: number; z: number; yaw: number };
   tick(time: number, dt: number, look: Look): void;
 };
 
-/** Each room has its own colour and its own ceiling, so that you know where you are. */
-type Theme = { accent: number; tint: string; glow: string; wall: number; floor: number; ceiling: "stars" | "cells" | "canopy" | "circuits" | "lanterns" };
-const THEMES: Record<string, Theme> = {
-  espace: { accent: 0x9aa6ff, tint: "#6b74e8", glow: "154,166,255", wall: 0x1e2036, floor: 0x14162a, ceiling: "stars" },
-  sante: { accent: 0x5eead4, tint: "#2bb6a3", glow: "94,234,212", wall: 0x1a2a33, floor: 0x121f27, ceiling: "cells" },
-  planete: { accent: 0x86efac, tint: "#3fa866", glow: "134,239,172", wall: 0x1b2a24, floor: 0x121e19, ceiling: "canopy" },
-  numerique: { accent: 0x67e8f9, tint: "#2a9fc0", glow: "103,232,249", wall: 0x18243a, floor: 0x0f1728, ceiling: "circuits" },
-  societe: { accent: 0xfbbf6b, tint: "#d08a3a", glow: "251,191,107", wall: 0x2a2230, floor: 0x1a1622, ceiling: "lanterns" },
-};
-const themeOf = (slug: string) => THEMES[slug] ?? THEMES.espace;
-
-export const PLAYER_RADIUS = 0.42;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 const std = (color: number, roughness: number, metalness = 0, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -152,27 +172,34 @@ const additive = (map: THREE.Texture | null, color: number, opacity: number) =>
 // The rotunda
 // ---------------------------------------------------------------------------
 
-const R = 11; // wall radius
-const H = 7.5; // wall height, the dome starts here
-const DOOR_W = 2.6;
-const DOOR_H = 3.4;
-const LANE = 3.6; // depth of the doorway passages
+/** The miniature museum in the portal, as the engine drives it. */
+export type Overview = {
+  /** Where the camera looks: the whole miniature (null) or one of its rooms. */
+  centreOf(slug: string | null, out: THREE.Vector3): THREE.Vector3;
+  viewAngle(slug: string): number;
+  pickables: THREE.Object3D[];
+  setHover(slug: string | null): void;
+  setSelected(slug: string | null): void;
+  setSaved(ids: readonly string[]): void;
+  /** 0 = closed, 1 = the miniature museum is fully shown. */
+  reveal(): number;
+};
 
-export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
+export type Rotunda = Area & { overview: Overview };
+
+export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuality: boolean): Rotunda {
   const group = new THREE.Group();
   const colliders: Collider[] = [];
   const interactables: THREE.Object3D[] = [];
   const step = (Math.PI * 2) / rooms.length;
   const doors = rooms.map((room, index) => {
-    const angle = -Math.PI / 2 + index * step; // first room straight ahead
+    const angle = doorAngle(index, rooms.length); // first room straight ahead
     return { room, angle, dx: Math.cos(angle), dz: Math.sin(angle) };
   });
 
   // Floor: polished dark stone with inlaid lines leading to each door.
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(R + 0.2, 72),
-    std(0xffffff, 0.32, 0.25, { map: floorTexture(doors.map((d) => d.angle)) }),
-  );
+  const floorMap = floorTexture(doors.map((d) => d.angle));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 0.2, 72), std(0xffffff, 0.32, 0.25, { map: floorMap }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   group.add(floor);
@@ -195,7 +222,8 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
   }
 
   // Cornice and dome with an oculus: the one idea borrowed from bright architecture.
-  const cornice = new THREE.Mesh(new THREE.TorusGeometry(R - 0.08, 0.14, 10, 96), std(0xc9c6bd, 0.7));
+  const corniceStone = std(0xc9c6bd, 0.7, 0, { emissive: 0xaab4ff, emissiveIntensity: 0 });
+  const cornice = new THREE.Mesh(new THREE.TorusGeometry(R - 0.08, 0.14, 10, 96), corniceStone);
   cornice.rotation.x = Math.PI / 2;
   add(group, cornice, 0, H, 0);
   const DOME = 5.6;
@@ -225,8 +253,7 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
   add(group, pool, 0, 0.015, 0);
 
   // Ring of pale stone columns: they catch the daylight and throw long shadows.
-  const stone = std(0xb4b1a8, 0.8);
-  const plinthStone = std(0x7d7a74, 0.85);
+  const stone = std(0xb4b1a8, 0.8, 0, { emissive: 0xffd9a8, emissiveIntensity: 0 });
   for (let i = 0; i < rooms.length; i += 1) {
     for (const offset of [-0.2, 0.2]) {
       const angle = -Math.PI / 2 + (i + 0.5) * step + offset;
@@ -244,23 +271,22 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
     }
   }
 
-  // Centrepiece under the oculus: an armillary of brass rings around a small light,
-  // the "memory" the museum is trying to keep.
-  add(group, new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.5, 56), plinthStone), 0, 0.25, 0).receiveShadow = true;
-  colliders.push({ x: 0, z: 0, r: 1.75 });
-  const brass = std(0xc9a45c, 0.3, 1);
-  const rings = [0, 1, 2].map((i) => {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95 - i * 0.14, 0.022, 10, 96), brass);
-    ring.castShadow = true;
-    add(group, ring, 0, 1.75, 0);
-    return ring;
-  });
-  const core = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 32, 24),
-    std(0x9aa6ff, 0.3, 0, { emissive: 0x6b74e8, emissiveIntensity: 1.4 }),
+  // Under the oculus: the podium, its stairs, and the portal that shows the whole museum in miniature.
+  const podium = buildPodium(doors.map((d) => d.angle), highQuality);
+  group.add(podium.group);
+  colliders.push(...STAIR_WALLS);
+  const portal = buildPortal(highQuality);
+  add(group, portal.group, 0, PODIUM.height, 0);
+  colliders.push({ x: 0, z: 0, r: PORTAL.solid });
+  const miniature = buildMiniature(rooms, exhibits, floorMap);
+  portal.tray.add(miniature.group);
+  const trayHeight = PODIUM.height + PORTAL.pivot;
+  interactables.push(
+    add(group, proxy(new THREE.BoxGeometry(PORTAL.ring * 2 + 0.5, PORTAL.ring * 2 + 0.9, 1.5), { kind: "portal", name: "Explorer le musée" }), 0, trayHeight - 0.2, 0),
   );
-  add(group, core, 0, 1.75, 0);
-  add(group, new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.0, 12), brass), 0, 1.0, 0);
+  let reveal = 0;
+  let near = 0;
+  let archGlow = 0;
 
   // Doorways: a real opening with a short passage; brass frame and a lit sign.
   const frame = std(0x9a8250, 0.36, 0.9);
@@ -364,7 +390,22 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
     stations: [],
     ambient,
     ambientBase: 0.42,
+    overview: {
+      centreOf: (slug, out) => {
+        miniature.centreOf(slug, out);
+        out.y += trayHeight;
+        return out;
+      },
+      viewAngle: miniature.viewAngle,
+      pickables: miniature.pickables,
+      setHover: miniature.setHover,
+      setSelected: miniature.setSelected,
+      setSaved: miniature.setSaved,
+      reveal: () => reveal,
+    },
+    ground: podiumHeight,
     constrain(p) {
+      podiumConstrain(p);
       const distance = Math.hypot(p.x, p.z);
       if (distance <= limit) return;
       for (const door of doors) {
@@ -395,11 +436,25 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
     },
     spawn(from) {
       const door = doors.find((d) => d.room.slug === from);
-      if (!door) return { x: 0, z: 7.4, yaw: 0 };
+      // Arriving in the museum: between two columns, facing the stairs and the portal above them.
+      if (!door) return { x: 0, z: 9.3, yaw: 0 };
       // Coming back from a room: just inside its doorway, facing the centre.
       return { x: door.dx * (R - 2.6), z: door.dz * (R - 2.6), yaw: Math.atan2(door.dx, door.dz) };
     },
-    tick(time, dt) {
+    tick(time, dt, look) {
+      // The portal answers the visitor: its light grows as they climb towards it.
+      const distance = Math.hypot(look.x, look.z);
+      const nearGoal = THREE.MathUtils.clamp((8.5 - distance) / 5.5, 0, 1);
+      near += (nearGoal - near) * (1 - Math.exp(-dt * 3));
+      // Opening takes a little over two seconds, closing is quicker.
+      reveal = THREE.MathUtils.clamp(reveal + (look.overview ? dt / 2.3 : -dt / 1.1), 0, 1);
+      portal.tick(time, dt, near, reveal);
+      miniature.tick(time, dt, reveal);
+      // While the museum is shown, the architecture itself lights up: columns, cornice, stairs.
+      archGlow += (THREE.MathUtils.smoothstep(reveal, 0.25, 0.9) - archGlow) * (1 - Math.exp(-dt * 5));
+      stone.emissiveIntensity = 0.16 * archGlow;
+      corniceStone.emissiveIntensity = 0.5 * archGlow;
+      podium.tick(time, archGlow);
       for (let i = 0; i < MOTES; i += 1) {
         let y = motePositions[i * 3 + 1] + moteSpeeds[i] * dt;
         if (y > oculusY - 0.2) y = 0.4;
@@ -408,10 +463,6 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
       moteAttribute.needsUpdate = true;
       motes.rotation.y = time * 0.02;
       (shaft.material as THREE.MeshBasicMaterial).opacity = 0.05 + 0.012 * Math.sin(time * 0.4);
-      rings[0].rotation.set(time * 0.21, time * 0.13, 0);
-      rings[1].rotation.set(Math.PI / 2 + time * 0.17, 0, time * 0.19);
-      rings[2].rotation.set(0, time * 0.25, Math.PI / 3 + time * 0.11);
-      (core.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2 + 0.5 * Math.sin(time * 1.3);
     },
   };
 }
@@ -419,10 +470,6 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
 // ---------------------------------------------------------------------------
 // An exhibition room
 // ---------------------------------------------------------------------------
-
-const ROOM_W = 14;
-const ROOM_D = 23;
-const ROOM_H = 5.6;
 
 const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0x8f9bff, wireframe: true, transparent: true, opacity: 0.32 });
 
@@ -734,24 +781,15 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
   add(group, sign("Souvenirs du futur", "2027 – 2046 · imaginés, à sauver", 6.4), 0, 3.9, -ROOM_D + 0.03);
 
   // Real exhibits line both walls in date order; the souvenirs wait at the far end.
-  const reels = exhibits.filter((e) => e.kind === "reel").sort((a, b) => a.year - b.year);
-  const futurs = exhibits.filter((e) => e.kind === "futur").sort((a, b) => a.year - b.year);
-  const place = (exhibit: Exhibit3D, x: number, z: number, rotation: number) => {
-    const { group: stationGroup, station } = buildStation(exhibit, highQuality);
-    stationGroup.rotation.y = rotation;
-    add(group, stationGroup, x, 0, z);
-    station.centre.set(x, 1.5, z);
+  for (const slot of roomSlots(exhibits)) {
+    const { group: stationGroup, station } = buildStation(slot.exhibit, highQuality);
+    stationGroup.rotation.y = slot.rotation;
+    add(group, stationGroup, slot.x, 0, slot.z);
+    station.centre.set(slot.x, 1.5, slot.z);
     stations.push(station);
     interactables.push(stationGroup.userData.proxy as THREE.Object3D);
-    colliders.push({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.5, z1: z + 0.5 });
-  };
-  reels.forEach((exhibit, index) => {
-    const left = index % 2 === 0;
-    place(exhibit, left ? -4.3 : 4.3, -5 - index * 2.9, left ? Math.PI / 2 : -Math.PI / 2);
-  });
-  futurs.forEach((exhibit, index) => {
-    place(exhibit, (index - (futurs.length - 1) / 2) * 4.6, -ROOM_D + 2.6, 0);
-  });
+    colliders.push({ x0: slot.x - 0.5, x1: slot.x + 0.5, z0: slot.z - 0.5, z1: slot.z + 0.5 });
+  }
 
   const ambientBase = highQuality ? 0.5 : 0.9;
   const ambient = new THREE.HemisphereLight(0x8f96c8, 0x0a0a12, ambientBase);
@@ -772,6 +810,7 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     stations,
     ambient,
     ambientBase,
+    ground: () => 0,
     constrain(p) {
       const inDoorway = Math.abs(p.x) < DOOR_W / 2 - PLAYER_RADIUS + 0.1;
       p.x = clamp(p.x, -halfW + PLAYER_RADIUS, halfW - PLAYER_RADIUS);

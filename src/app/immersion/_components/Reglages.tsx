@@ -122,7 +122,7 @@ export function Reglages({ settings, touch, onChange, onClose, className = "" }:
         }`}
       >
         <span>{settings.muted ? "Son coupé" : "Couper le son"}</span>
-        {!touch && <kbd className="rounded bg-black/20 px-1.5 py-0.5 font-sans text-xs">M</kbd>}
+        {!touch && <kbd className="rounded bg-black/20 px-1.5 py-0.5 font-sans text-xs">N</kbd>}
       </button>
 
       {slider("master", "Volume général", 0, 1, 0.05)}
