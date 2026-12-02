@@ -2,13 +2,18 @@
 
 import * as THREE from "three";
 import { TAU, V, around, ball, box, copies, cyl, dark, glass, glow, hoop, lathe, lumpy, mat, noise, part, put, rod, steel, type ExhibitObject } from "../kit";
+import { real, realMap } from "../assets";
 import { earthTexture, gradientTexture, ozoneTexture, rockTextures, solarTexture } from "../textures";
 
 /** A globe of the Earth, tilted on its axis. */
 function globe(parent: THREE.Object3D, radius: number, night = false) {
   const tilt = put(parent, new THREE.Group());
   tilt.rotation.z = 0.41; // 23.4 degrees
-  const earth = part(tilt, new THREE.SphereGeometry(radius, 56, 36), mat(0xffffff, night ? 0.9 : 0.62, 0.05, { map: earthTexture(night) }));
+  // Continents drawn by hand first; then NASA's satellite maps (Blue Marble, relief, night lights).
+  const surface = mat(0xffffff, night ? 0.9 : 0.62, 0.05, { map: earthTexture(night), bumpScale: 2.5 });
+  const earth = part(tilt, new THREE.SphereGeometry(radius, 56, 36), surface);
+  realMap(surface, "map", night ? "terre/earth-night.jpg" : "terre/earth-colour.jpg");
+  if (!night) realMap(surface, "bumpMap", "terre/earth-relief.jpg");
   return { tilt, earth };
 }
 
@@ -76,6 +81,8 @@ export function ozone(): ExhibitObject {
   const wing = box(satellite, 0.004, 0.035, 0.09, mat(0xffffff, 0.3, 0.4, { map: solarTexture(2, 5) }), 0, 0, 0.07);
   wing.rotation.z = 0.3;
   cyl(satellite, 0.008, 0.012, 0.014, steel(), -0.02, 0, 0, 12).rotation.z = Math.PI / 2;
+  // The real one: Aura, NASA's satellite that has measured the ozone layer since 2004.
+  real(satellite, "planete-03/aura.glb", { rotate: [Math.PI / 2, 0, 0], size: 1.7 });
   hoop(orbit, 0.3, 0.0012, mat(0x9aa6ff, 0.6, 0, { transparent: true, opacity: 0.5 }));
   return {
     group,
@@ -233,11 +240,22 @@ export function airesProtegees(): ExhibitObject {
       }
     }
     if (kind === "reef") {
+      // Coloured pebbles first; then a real staghorn coral, scanned by the Smithsonian.
+      const reef = put(group, new THREE.Group(), x, top, z);
       for (let k = 0; k < 8; k += 1) {
         const a = k * 2.399963;
         const d = 0.01 + (k / 8) * 0.05;
-        ball(group, 0.012 + (k % 3) * 0.004, mat([0xe86a92, 0xffa94d, 0xb07cf0, 0xf2d16b][k % 4], 0.7), x + Math.cos(a) * d, top + 0.008, z + Math.sin(a) * d, 10);
+        ball(reef, 0.012 + (k % 3) * 0.004, mat([0xe86a92, 0xffa94d, 0xb07cf0, 0xf2d16b][k % 4], 0.7), Math.cos(a) * d, 0.008, Math.sin(a) * d, 10);
       }
+      real(reef, "planete-f1/coral.glb", {
+        onFloor: true,
+        size: 2.4,
+        // The scan is a bleached museum skeleton: a warm tint brings back the colour of living staghorn coral.
+        prepare: (model) =>
+          model.traverse((child) => {
+            if (child instanceof THREE.Mesh) (child.material as THREE.MeshStandardMaterial).color.set(0xf0a070);
+          }),
+      });
       const water = part(group, tile, glass(0x8fd0ff, 0.28), x, top + 0.02, z);
       water.scale.y = 0.04;
     }

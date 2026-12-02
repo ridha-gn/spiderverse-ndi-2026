@@ -214,12 +214,14 @@ A second way to visit the same museum: a first-person 3D world. It never replace
 visit, which stays the accessible version (screen readers, weak phones, reduced motion).
 
 - **Engine:** Three.js, used directly (no React wrapper), loaded only when the visitor starts
-  the immersive visit. Geometry, models, textures and sounds are generated in code: no model,
-  image or audio files, so nothing to license yet. Audit of every model and the plan to bring in
-  real, freely licensed assets: `docs/ASSETS_3D.md`.
+  the immersive visit. Geometry, models, textures and sounds are generated in code. Eleven exhibits
+  then swap one part for a real, freely licensed asset (NASA, NIH 3D, Smithsonian, Poly Haven) from
+  `public/models/`; the code-built model shows first and stays if the file fails. Audit of every
+  model, what is real, licences and the next batches: `docs/ASSETS_3D.md`, credits in `CREDITS.md`.
 - **Files:** `_three/world.ts` (rotunda, five themed rooms, colliders, doorways),
   `_three/kit.ts` (modelling helpers), `_three/models/<room>.ts` (one detailed model per exhibit),
   `_three/objects.ts` (registry: exhibit id to model; a test checks it matches the content),
+  `_three/assets.ts` (loads the real models and maps, fits them into the code-built model's place),
   `_three/textures.ts` (labels, signs and surface textures drawn on canvas),
   `_three/sound.ts` (footsteps and chimes synthesised with Web Audio),
   `_three/engine.ts` (camera, walking, sprint, collisions, transitions, picking, examination),

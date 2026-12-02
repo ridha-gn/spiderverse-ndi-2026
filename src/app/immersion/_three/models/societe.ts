@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { TAU, V, around, ball, box, cyl, dark, glass, glow, hoop, lathe, mat, part, put, rod, steel, tube, white, type ExhibitObject } from "../kit";
+import { real, realMap } from "../assets";
 import { brailleTextures, chartTexture, earthTexture } from "../textures";
 
 /** 2006 · Rights of persons with disabilities: a wheelchair and a page of Braille, tools of autonomy. */
@@ -37,13 +38,15 @@ export function fauteuil(): ExhibitObject {
   const back = box(chair, 0.012, 0.17, 0.27, fabric, -0.09, 0.13, 0);
   back.rotation.z = 0.1;
   rod(chair, V(-0.03, -0.07, -0.135), V(-0.03, -0.07, 0.135), 0.006, steel());
+  // The real thing: a wheelchair scanned for Poly Haven.
+  real(chair, "societe-01/wheelchair_01_1k.gltf", { rotate: [0, Math.PI / 2, 0], onFloor: true, size: 0.9 });
   // A Braille page on a small lectern.
   const braille = brailleTextures();
-  const page = put(group, new THREE.Group(), 0.24, -0.11, 0.05);
+  const page = put(group, new THREE.Group(), 0.3, -0.11, 0.07);
   page.rotation.set(-0.9, -0.5, 0);
   box(page, 0.16, 0.2, 0.006, mat(0xffffff, 0.9, 0, { map: braille.map, bumpMap: braille.bumpMap, bumpScale: 3 }));
-  rod(group, V(0.24, -0.2, 0.05), V(0.24, -0.12, 0.04), 0.006, steel());
-  cyl(group, 0.05, 0.055, 0.01, dark(), 0.24, -0.205, 0.05, 20);
+  rod(group, V(0.3, -0.2, 0.07), V(0.3, -0.12, 0.06), 0.006, steel());
+  cyl(group, 0.05, 0.055, 0.01, dark(), 0.3, -0.205, 0.07, 20);
   return { group };
 }
 
@@ -119,7 +122,8 @@ export function reparation(): ExhibitObject {
   cyl(driver, 0.016, 0.018, 0.1, mat(0xd0342c, 0.5), 0, 0.05, 0, 12);
   cyl(driver, 0.0045, 0.0045, 0.14, steel(), 0, -0.07, 0, 8);
   box(driver, 0.009, 0.014, 0.002, steel(), 0, -0.145, 0);
-  // Spanner.
+  real(driver, "societe-03/screwdriver_1k.gltf");
+  // Spanner (then a real pair of pliers, like the screwdriver scanned for Poly Haven).
   const spanner = put(group, new THREE.Group(), 0.17, -0.152, -0.09);
   spanner.rotation.set(Math.PI / 2, 0, 0.9);
   box(spanner, 0.022, 0.18, 0.006, steel());
@@ -127,6 +131,7 @@ export function reparation(): ExhibitObject {
     const jaw = part(spanner, new THREE.TorusGeometry(0.02, 0.008, 6, 16, Math.PI * 1.4), steel(), 0, end * 0.1, 0);
     jaw.rotation.z = end > 0 ? -0.2 - Math.PI * 0.2 : Math.PI - 0.2 - Math.PI * 0.2;
   }
+  real(spanner, "societe-03/pliers_1k.gltf");
   // A few screws and the bench.
   for (const [x, z] of [[0.11, 0.16], [0.14, 0.13], [0.09, 0.12]] as const) {
     cyl(group, 0.007, 0.007, 0.003, steel(), x, -0.157, z, 8);
@@ -141,7 +146,10 @@ export function objectifs(): ExhibitObject {
   const group = new THREE.Group();
   const tilt = put(group, new THREE.Group());
   tilt.rotation.z = 0.41;
-  const earth = part(tilt, new THREE.SphereGeometry(0.12, 48, 32), mat(0xffffff, 0.62, 0.05, { map: earthTexture() }));
+  const surface = mat(0xffffff, 0.62, 0.05, { map: earthTexture(), bumpScale: 2.5 });
+  const earth = part(tilt, new THREE.SphereGeometry(0.12, 48, 32), surface);
+  realMap(surface, "map", "terre/earth-colour.jpg");
+  realMap(surface, "bumpMap", "terre/earth-relief.jpg");
   const ring = put(group, new THREE.Group());
   const colour = new THREE.Color();
   const slabs: THREE.Mesh[] = [];
@@ -231,6 +239,8 @@ export function microscope(): ExhibitObject {
   eyepiece.rotation.x = 0.5;
   cyl(scope, 0.021, 0.021, 0.02, metal, 0, 0.285, 0.078, 16).rotation.x = 0.5;
   for (const side of [-1, 1]) cyl(scope, 0.022, 0.022, 0.016, metal, side * 0.036, -0.02, -0.09, 16).rotation.z = Math.PI / 2;
+  // The real thing: a school microscope scanned for Poly Haven.
+  real(scope, "societe-f1/vintage_microscope_1k.gltf", { onFloor: true });
   // The tablet: results shared with a research team.
   const tablet = put(group, new THREE.Group(), 0.16, -0.12, 0.04);
   tablet.rotation.set(-0.5, -0.45, 0);

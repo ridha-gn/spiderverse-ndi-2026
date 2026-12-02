@@ -2,22 +2,33 @@
 
 import * as THREE from "three";
 import { TAU, V, around, ball, box, copies, cyl, dark, dna, glass, glow, hoop, lathe, lumpy, mat, noise, part, put, steel, tube, white, type ExhibitObject } from "../kit";
+import { real } from "../assets";
 import { dialTexture, linesTexture } from "../textures";
 
 /** 2012 · CRISPR-Cas9: a protein, guided by a strand of RNA, cuts DNA at a chosen place. */
 export function crispr(): ExhibitObject {
   const group = new THREE.Group();
-  const strand = dna(group, 0.05, 0.62, 3.2);
+  // The team's scale model, shown at once; then the real molecule takes its place: the Cas9 protein
+  // with its guide RNA and the DNA it holds (structure 5F9R of the Protein Data Bank, coloured by chain).
+  const maquette = put(group, new THREE.Group());
+  const strand = dna(maquette, 0.05, 0.62, 3.2);
   strand.rotation.z = Math.PI / 2;
   // The Cas9 protein: a large, lumpy, two-lobed shape gripping the DNA.
   const protein = mat(0x8fd3c8, 0.55, 0, { transparent: true, opacity: 0.62 });
-  const lobes = put(group, new THREE.Group());
+  const lobes = put(maquette, new THREE.Group());
   part(lobes, lumpy(0.15, (d) => 1 + 0.2 * noise(d, 2.4, 2) + 0.08 * noise(d, 6, 3)), protein, 0.0, 0.06, 0).scale.set(1.1, 0.85, 1);
   part(lobes, lumpy(0.11, (d) => 1 + 0.22 * noise(d, 2.8, 7) + 0.08 * noise(d, 6.5, 1)), protein, 0.03, -0.09, 0.02).scale.set(1.25, 0.8, 1);
   // The guide RNA, threaded through the protein.
-  tube(group, [V(-0.2, 0.2, 0.08), V(-0.1, 0.16, 0.1), V(-0.02, 0.08, 0.07), V(0.04, 0.02, 0.06), V(0.1, 0.0, 0.07), V(0.16, 0.06, 0.1), V(0.14, 0.15, 0.12), V(0.07, 0.19, 0.1)], 0.009, mat(0xffa94d, 0.4));
+  tube(maquette, [V(-0.2, 0.2, 0.08), V(-0.1, 0.16, 0.1), V(-0.02, 0.08, 0.07), V(0.04, 0.02, 0.06), V(0.1, 0.0, 0.07), V(0.16, 0.06, 0.1), V(0.14, 0.15, 0.12), V(0.07, 0.19, 0.1)], 0.009, mat(0xffa94d, 0.4));
   // Where the cut happens.
-  const cut = ball(group, 0.022, glow(0xfff2b0, 2.4), 0.0, 0.0, 0.0, 16);
+  const cut = ball(maquette, 0.022, glow(0xfff2b0, 2.4), 0.0, 0.0, 0.0, 16);
+  real(maquette, "sante-01/cas9.glb", {
+    rotate: [0, Math.PI / 2, 0],
+    prepare: (model) =>
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) Object.assign(child.material as THREE.MeshStandardMaterial, { roughness: 0.5, metalness: 0.05 });
+      }),
+  });
   return {
     group,
     tick: (time) => {
@@ -206,5 +217,14 @@ export function globules(): ExhibitObject {
   const strand = dna(group, 0.022, 0.2, 2);
   strand.position.set(-0.08, 0.02, -0.02);
   strand.rotation.z = 0.5;
+  // The molecule at fault: sickle haemoglobin. A rough shape first, then the real structure (2HBS).
+  const molecule = put(group, new THREE.Group(), 0.2, 0.2, -0.1);
+  part(molecule, lumpy(0.085, (d) => 1 + 0.22 * noise(d, 2.2, 5)), mat(0xd9a3a8, 0.6));
+  real(molecule, "sante-f2/hbs.glb", {
+    prepare: (model) =>
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) Object.assign(child.material as THREE.MeshStandardMaterial, { roughness: 0.5, metalness: 0.05 });
+      }),
+  });
   return { group, tick: (time) => cells.forEach((cell, i) => (cell.rotation.y = time * 0.4 + i)) };
 }

@@ -517,16 +517,20 @@ function buildStation(exhibit: Exhibit3D, highQuality: boolean): { group: THREE.
     solid: new Map(),
   };
   if (futur) {
-    // A fading memory: a faint wireframe ghost in near darkness.
-    object.group.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        station.solid.set(child, child.material);
-        child.material = ghostMaterial;
-      } else if (child instanceof THREE.Points || child instanceof THREE.Line || child instanceof THREE.Sprite) {
-        station.extras.push(child);
-      }
-    });
-    applyRestoration(station, 0);
+    // A fading memory: a faint wireframe ghost in near darkness. A real asset may replace part
+    // of the model after the room is built (assets.ts): it is then dressed like the rest.
+    const dress = () => {
+      object.group.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          if (!station.solid.has(child)) station.solid.set(child, child.material);
+        } else if (child instanceof THREE.Points || child instanceof THREE.Line || child instanceof THREE.Sprite) {
+          if (!station.extras.includes(child)) station.extras.push(child);
+        }
+      });
+      applyRestoration(station, station.restored ? station.progress : 0);
+    };
+    object.group.userData.onSwap = dress;
+    dress();
   }
   return { group, station };
 }

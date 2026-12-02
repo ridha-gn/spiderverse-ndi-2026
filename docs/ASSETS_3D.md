@@ -2,8 +2,9 @@
 
 > Scope: the 35 objects shown in the display cases of `/immersion`.
 > Code: `src/app/immersion/_three/models/*.ts` (one function per exhibit), registered in `_three/objects.ts`.
-> Status on 2 December 2026: every exhibit has a detailed model **built in code by the team**. No
-> third-party file is in the repository yet. Nothing in this plan is downloaded until a human says so.
+> Status on 2 December 2026: every exhibit has a detailed model **built in code by the team**.
+> **Batch 1 is integrated** (section 3): eleven exhibits now show a real asset in place of one part of
+> their model. Batches 2 and 3 are not downloaded; they wait for a human go-ahead.
 
 ## 1. Where we stand
 
@@ -98,8 +99,10 @@ so a human has to download the file by hand.
 
 ### Totals
 
-- 35 exhibits, 35 models built in code, 0 placeholders, 0 third-party files.
-- 13 exhibits where a genuine asset would clearly improve the object (section 3, batches 1 and 2).
+- 35 exhibits, 35 models built in code, 0 placeholders.
+- 11 exhibits already show a real asset (batch 1, integrated): espace-05, planete-01, planete-03,
+  planete-f1, numerique-03, sante-01, sante-f2, societe-01, societe-03, societe-04, societe-f1.
+- 5 more exhibits where a genuine asset would clearly improve the object (batch 2).
 - 8 exhibits where nothing legal exists (Philae, LIGO, baby scale, Guinea-worm filter, Iberian lynx,
   tokamak, Raspberry Pi Model B, lipid nanoparticle): our own models stay, on purpose.
 
@@ -124,7 +127,26 @@ approved the downloads listed in it.
 | `screwdriver`, `pliers` glTF, 1k | polyhaven.com | 3.56 MB | CC0 | societe-03 |
 | Staghorn coral scan, low | 3d-api.si.edu | 1.48 MB | CC0 (Smithsonian) | planete-f1 |
 
-About 18 MB downloaded, about 9 MB shipped after resizing textures to 1024 px and compressing.
+**Done on 2 December 2026.** About 18 MB downloaded, 9.7 MB shipped in `public/models/` (28 files):
+the Earth maps are resized to 2048 x 1024, the microscope textures re-encoded, the tool textures
+resized to 512 px; the five `.glb` files are unchanged. Draco's decoder (0.76 MB, Apache-2.0, part of
+three.js) is served from `public/draco/` for the NASA and Smithsonian files, which are Draco-compressed.
+
+What is real and what is still ours, exhibit by exhibit:
+
+| Exhibit | Real asset | Still built in code |
+|---|---|---|
+| espace-05 | The whole telescope (NASA). Mirror and foil re-tinted. | Nothing. |
+| planete-01 | Colour and relief maps of the Earth (NASA). | Sphere, atmosphere, stand. |
+| planete-03 | Aura satellite (NASA); Earth maps. | Ozone layer, orbit. |
+| planete-f1 | Staghorn coral on the reef tile (Smithsonian), tinted. | Tiles, trees, water. |
+| numerique-03 | Night lights map (NASA). | Sphere, cables, relay points. |
+| sante-01 | Cas9 with its guide RNA and DNA (NIH 3D). | Nothing. |
+| sante-f2 | Sickle haemoglobin molecule (NIH 3D). | Red cells, DNA strand. |
+| societe-01 | Wheelchair (Poly Haven). | Braille page and lectern. |
+| societe-03 | Screwdriver and pliers (Poly Haven). | Toaster, bench, plug. |
+| societe-04 | Earth maps (NASA). | The seventeen panels, base. |
+| societe-f1 | Microscope (Poly Haven). | Tablet, table. |
 
 ### Batch 2: files with a credit or share-alike duty
 
@@ -151,10 +173,14 @@ manual download, cleaning and texture reduction.
    pack into one `.glb`. Blender does all of it; keep the script in `scripts/`.
 3. Load with `GLTFLoader` from `three/examples/jsm` (already part of `three`, no new dependency;
    `DRACOLoader` only for the two Smithsonian scans, or re-export them without Draco).
-4. In `objects.ts`, the exhibit gets a loader instead of a builder. **The code-built model stays as
-   the instant version and as the fallback**: the visit shows it at once, swaps in the real asset when
-   it has arrived, and keeps it if the network fails (logged through `logger`, never silent).
-5. Loading happens when the visitor enters the room, not at the start: the first screen stays light.
+4. In the exhibit's model function, wrap the part to replace in a group and call
+   `real(group, "<exhibit-id>/<file>", options)` from `_three/assets.ts` (or `realMap(material, slot,
+   file)` for a texture). The asset is scaled into the box of the part it replaces. **The code-built
+   model stays as the instant version and as the fallback**: the visit shows it at once, swaps in the
+   real asset when it has arrived, and keeps it if the file fails (logged through `logger`, never
+   silent). Visitors who asked their browser to save data keep the code-built models.
+5. Files are requested when the visit starts, in the background: the first screen never waits for
+   them. Loading per room is a possible refinement if more batches come in.
 6. Test the model inside its case (`/immersion?debug=1`, then `__musee3d.show("<id>")`), on desktop
    and on a phone, then add the credit line to `CREDITS.md` and, for CC BY and CC BY-SA, to the
    exhibit's panel.

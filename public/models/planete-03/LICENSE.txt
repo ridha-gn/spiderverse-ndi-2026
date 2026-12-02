@@ -1,0 +1,7 @@
+aura.glb — Aura satellite (B)
+Source   : NASA 3D Resources, https://github.com/nasa/NASA-3D-Resources/tree/master/3D%20Models/Aura%20(B)
+Credit   : NASA
+Licence  : public domain (NASA media usage guidelines, https://www.nasa.gov/nasa-brand-center/images-and-media/).
+           NASA does not endorse this project; no NASA logo is used.
+Retrieved: 2 December 2026
+Changes  : file unchanged.

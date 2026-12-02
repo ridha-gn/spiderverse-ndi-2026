@@ -1,0 +1,7 @@
+coral.glb — Staghorn coral, Acropora cervicornis, specimen USNM 1171477
+Source   : Smithsonian National Museum of Natural History, Smithsonian 3D Digitization,
+           https://3d-api.si.edu/content/document/3d_package:31d1de41-2c76-46bd-8484-afb32e969431/USNM_1171477-150k-1024-low.glb
+Credit   : Smithsonian Institution, National Museum of Natural History
+Licence  : CC0 1.0 (Smithsonian Open Access)
+Retrieved: 2 December 2026
+Changes  : file unchanged. The scan is a bleached skeleton; a warm tint is applied at display time.

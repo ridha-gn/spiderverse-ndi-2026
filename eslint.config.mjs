@@ -5,5 +5,6 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "drizzle/**"]),
+  // public/draco is the decoder shipped with three.js (third-party, minified): not ours to lint.
+  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "drizzle/**", "public/draco/**"]),
 ]);

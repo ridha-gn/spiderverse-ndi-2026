@@ -330,7 +330,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 </dl>
                 <p className="mt-4 text-sm text-mist">
                   Les pas font un léger bruit&nbsp;: le bouton «&nbsp;Son&nbsp;» en haut de l’écran le coupe. Les objets sont
-                  des maquettes réalisées par l’équipe.
+                  des maquettes réalisées par l’équipe&nbsp;; quelques-uns sont de vrais modèles, libres de droits (NASA,
+                  NIH, Smithsonian, Poly Haven).
                 </p>
               </>
             )}

@@ -1,0 +1,5 @@
+Draco geometry decoder (draco_decoder.js, draco_decoder.wasm, draco_wasm_wrapper.js)
+Source   : Google Draco, https://github.com/google/draco, as shipped with three.js
+           (node_modules/three/examples/jsm/libs/draco/gltf/)
+Licence  : Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+Changes  : files unchanged. Fetched by the browser only when a compressed 3D model is displayed.

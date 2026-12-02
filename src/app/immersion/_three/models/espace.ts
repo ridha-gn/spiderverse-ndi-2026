@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { TAU, V, around, ball, box, cyl, dark, glass, glow, hoop, lathe, lumpy, mat, noise, part, put, rod, slab, steel, white, type ExhibitObject } from "../kit";
+import { real } from "../assets";
 import { foilBump, gradientTexture, ringGlowTexture, rockTextures, solarTexture } from "../textures";
 
 /** 2014 · Philae on comet 67P/Churyumov-Gerasimenko: two lobes, a neck, and the lander on the "head". */
@@ -209,9 +210,11 @@ export function trouNoir(): ExhibitObject {
 /** 2022 · The James Webb telescope: 18 gold hexagonal mirrors above a five-layer sunshield. */
 export function webb(): ExhibitObject {
   const group = new THREE.Group();
+  // Everything below is the team's scale model: shown at once, then replaced by NASA's own model.
+  const maquette = put(group, new THREE.Group());
   const mirror = mat(0xf2c75c, 0.2, 1, { emissive: 0x7a5410, emissiveIntensity: 0.55 });
   const R = 0.034;
-  const optics = put(group, new THREE.Group(), 0, 0.1, 0);
+  const optics = put(maquette, new THREE.Group(), 0, 0.1, 0);
   const hexagon = new THREE.CylinderGeometry(R * 0.95, R * 0.95, 0.008, 6);
   for (let q = -2; q <= 2; q += 1) {
     for (let r = -2; r <= 2; r += 1) {
@@ -228,24 +231,44 @@ export function webb(): ExhibitObject {
   for (const [x, y] of [[-0.1, -0.12], [0.1, -0.12], [0, 0.14]] as const) rod(optics, V(x, y, 0), V(0, 0, 0.3), 0.003, dark());
   cyl(optics, 0.012, 0.016, 0.07, dark(), 0, 0, 0.035, 12).rotation.x = Math.PI / 2;
   // Tower between the mirror and the sunshield.
-  box(group, 0.05, 0.1, 0.05, dark(), 0, -0.08, -0.03);
+  box(maquette, 0.05, 0.1, 0.05, dark(), 0, -0.08, -0.03);
 
   // Sunshield: five thin layers the shape of a kite, each a little smaller.
   const bump = foilBump();
   bump.repeat.set(3, 3);
   const outline: [number, number][] = [[-0.46, 0], [-0.24, 0.17], [0.24, 0.17], [0.46, 0], [0.24, -0.17], [-0.24, -0.17]];
   for (let layer = 0; layer < 5; layer += 1) {
-    const sheet = slab(group, outline, 0.002, mat(layer === 0 ? 0xe4c9e6 : 0xcfd2dc, 0.22, 0.9, { bumpMap: bump, bumpScale: 0.6 }), 0, -0.14 - layer * 0.014, 0.05);
+    const sheet = slab(maquette, outline, 0.002, mat(layer === 0 ? 0xe4c9e6 : 0xcfd2dc, 0.22, 0.9, { bumpMap: bump, bumpScale: 0.6 }), 0, -0.14 - layer * 0.014, 0.05);
     sheet.rotation.x = Math.PI / 2;
     sheet.scale.setScalar(1 - layer * 0.035);
   }
   // Spacecraft bus, solar array and antenna, on the warm side.
-  box(group, 0.11, 0.06, 0.11, mat(0xd8a93c, 0.35, 1, { bumpMap: bump, bumpScale: 0.8 }), 0, -0.235, 0.05);
-  const array = box(group, 0.22, 0.004, 0.07, mat(0xffffff, 0.3, 0.4, { map: solarTexture(8, 2) }), 0, -0.25, -0.1);
+  box(maquette, 0.11, 0.06, 0.11, mat(0xd8a93c, 0.35, 1, { bumpMap: bump, bumpScale: 0.8 }), 0, -0.235, 0.05);
+  const array = box(maquette, 0.22, 0.004, 0.07, mat(0xffffff, 0.3, 0.4, { map: solarTexture(8, 2) }), 0, -0.25, -0.1);
   array.rotation.x = -0.35;
-  const dish = lathe(group, [[0, 0], [0.02, 0.003], [0.035, 0.012]], white(), 0.03, -0.275, 0.07, 24);
+  const dish = lathe(maquette, [[0, 0], [0.02, 0.003], [0.035, 0.012]], white(), 0.03, -0.275, 0.07, 24);
   dish.rotation.x = Math.PI;
   group.rotation.set(-0.12, 0.4, 0);
+  // NASA's model has flat paint colours: the mirrors and the foils get their metal back.
+  real(maquette, "espace-05/jwst.glb", {
+    rotate: [0, Math.PI / 2, 0],
+    prepare: (model) =>
+      model.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        for (const material of [child.material].flat() as THREE.MeshStandardMaterial[]) {
+          if (/gold|TopReflector|mirror/i.test(material.name)) {
+            material.color.set(0xf2c75c);
+            material.metalness = 1;
+            material.roughness = 0.22;
+            material.emissive.set(0x7a5410);
+            material.emissiveIntensity = 0.45;
+          } else if (/Foil|silver/i.test(material.name)) {
+            material.metalness = 0.85;
+            material.roughness = 0.32;
+          }
+        }
+      }),
+  });
   return { group };
 }
 

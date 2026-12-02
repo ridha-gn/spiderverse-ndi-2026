@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { TAU, V, around, ball, box, copies, cyl, dark, dna, glass, glow, gold, mat, part, put, rod, steel, type ExhibitObject } from "../kit";
+import { realMap } from "../assets";
 import { earthTexture, linesTexture, pcbTexture } from "../textures";
 
 /** 2012 · A 35-dollar computer: a credit-card-sized board with its ports, pins and chips. */
@@ -81,7 +82,11 @@ export function reseauMondial(): ExhibitObject {
   const R = 0.2;
   const spin = put(group, new THREE.Group());
   spin.rotation.z = 0.41;
-  part(spin, new THREE.SphereGeometry(R, 56, 36), mat(0xffffff, 0.85, 0.1, { map: earthTexture(true), emissive: 0xffffff, emissiveMap: earthTexture(true), emissiveIntensity: 0.9 }));
+  // City lights drawn by hand first; then NASA's Black Marble, the real Earth at night.
+  const night = mat(0xffffff, 0.85, 0.1, { map: earthTexture(true), emissive: 0xffffff, emissiveMap: earthTexture(true), emissiveIntensity: 0.9 });
+  part(spin, new THREE.SphereGeometry(R, 56, 36), night);
+  realMap(night, "map", "terre/earth-night.jpg");
+  realMap(night, "emissiveMap", "terre/earth-night.jpg");
   // Places spread over every inhabited continent, as [longitude, latitude].
   const places: [number, number][] = [[2, 48], [-74, 40], [-46, -23], [31, 30], [28, -26], [77, 28], [116, 40], [139, 35], [151, -33], [-99, 19], [3, 6], [106, -6], [37, 55], [-122, 37]];
   const point = ([lon, lat]: [number, number], radius = R) => {

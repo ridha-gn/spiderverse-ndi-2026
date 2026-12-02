@@ -1,7 +1,8 @@
 // The exhibits as 3D objects. Every exhibit of the museum has its own model,
-// built in code from the modelling kit (original work, no downloaded files).
-// docs/ASSETS_3D.md lists, exhibit by exhibit, what is modelled here and
-// which real scanned or agency models could replace it.
+// built in code from the modelling kit (original work). Some models then swap
+// one part for a real, freely licensed asset once it has loaded (assets.ts).
+// docs/ASSETS_3D.md lists, exhibit by exhibit, what is modelled here, what is
+// real, and which other scanned or agency models could still come in.
 
 import * as THREE from "three";
 import type { ExhibitObject } from "./kit";
