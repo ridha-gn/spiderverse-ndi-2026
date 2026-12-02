@@ -214,20 +214,30 @@ A second way to visit the same museum: a first-person 3D world. It never replace
 visit, which stays the accessible version (screen readers, weak phones, reduced motion).
 
 - **Engine:** Three.js, used directly (no React wrapper), loaded only when the visitor starts
-  the immersive visit. Geometry, objects and textures are generated in code: no model or image
-  files, so nothing to license.
-- **Files:** `_three/world.ts` (rotunda, rooms, colliders, doorways), `_three/objects.ts` (one 3D
-  object per exhibit icon), `_three/textures.ts` (labels and signs drawn on canvas),
-  `_three/engine.ts` (camera, walking, collisions, transitions, picking),
+  the immersive visit. Geometry, models, textures and sounds are generated in code: no model,
+  image or audio files, so nothing to license yet. Audit of every model and the plan to bring in
+  real, freely licensed assets: `docs/ASSETS_3D.md`.
+- **Files:** `_three/world.ts` (rotunda, five themed rooms, colliders, doorways),
+  `_three/kit.ts` (modelling helpers), `_three/models/<room>.ts` (one detailed model per exhibit),
+  `_three/objects.ts` (registry: exhibit id to model; a test checks it matches the content),
+  `_three/textures.ts` (labels, signs and surface textures drawn on canvas),
+  `_three/sound.ts` (footsteps and chimes synthesised with Web Audio),
+  `_three/engine.ts` (camera, walking, sprint, collisions, transitions, picking, examination),
   `_components/Immersion.tsx` (start screen, prompts, panel, phone joystick).
 - **Shared with the classic visit:** the content (`src/content/`), the exhibit and souvenir
   components shown in the panel, and the saved progress (`visit-store`), so the ticket is the same.
-- **Style:** dark hall with spotlights on each case; a skylight in the rotunda's dome. Real
-  exhibits are fully lit; a souvenir du futur is a faint wireframe ghost that turns solid, with
-  its spotlight, when the visitor saves it.
-- **Controls:** keys by position (WASD / ZQSD) or arrows, mouse look, E or click to examine,
-  Esc to release the mouse; on phones a joystick, drag to look, tap to examine.
-- **Status:** rotunda and Salle Espace. To add a room: give `buildRoom` its exhibits, add object
-  builders for its icons in `objects.ts`, and open its door in `page.tsx`.
-- **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()` and
-  `.step(frames)` report position and advance the simulation.
+- **Style:** dark hall with spotlights on each case; a skylight in the rotunda's dome. Each room
+  has its accent colour and its ceiling (stars, cells, canopy, circuits, lanterns). Real exhibits
+  are fully lit; a souvenir du futur is a faint wireframe ghost that turns solid, with its
+  spotlight, when the visitor saves it.
+- **Controls:** keys by position (WASD / ZQSD) or arrows, either Shift to run, mouse look,
+  E or click to examine, Esc to release the mouse; on phones a joystick, a « Courir » toggle,
+  drag to look, tap to examine.
+- **Examination:** E (or a tap) moves the camera itself to the object: it leaves the visitor's
+  eyes, glides to the case, narrows its lens and re-centres the object in the part of the screen the
+  panel leaves free. Drag to orbit, wheel or pinch to come closer, Esc or E to glide back. The
+  visitor cannot walk while examining. The panel is the same exhibit card as in the classic visit.
+- **Status:** rotunda and the five rooms (35 exhibits). Rooms are built when first entered.
+- **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()`
+  reports position, speed, camera and mode, `.step(frames)` advances the simulation and
+  `.show(id)` goes straight to an exhibit and examines it.
