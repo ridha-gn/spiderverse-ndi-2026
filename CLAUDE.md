@@ -2,7 +2,7 @@
 
 > Read this file fully before every task. It is the contract for this repo.
 > Reference docs: `docs/PLAN.md` · `docs/MUSEUM_SPEC.md` · `docs/LOGS_CHALLENGE_SPEC.md` ·
-> `docs/JURY_HUB_SPEC.md` · `docs/CURL_CHALLENGE_SPEC.md` ·
+> `docs/JURY_HUB_SPEC.md` · `docs/CURL_CHALLENGE_SPEC.md` · `docs/CYBER_ESCAPE_SPEC.md` ·
 > `docs/mockups/` (interface mockups). Read the relevant spec before working on a module.
 > Replace every «placeholder» right after the subject is revealed (16:39 Thursday).
 
@@ -28,9 +28,11 @@
 | `src/app/un-cafe-deux-sucres/` + `src/lib/logger/` + `src/app/admin/logs/` + `src/app/api/logs/` | Un café, deux sucres, trois erreurs dans les logs | «name» |
 | `src/app/immersion/` | Immersive 3D visit of the museum (prototype, `docs/MUSEUM_SPEC.md` §13) | «name» |
 | `src/app/terminal/` + `src/proxy.ts` | curl-moi ça — the museum as 80-column text for curl (`docs/CURL_CHALLENGE_SPEC.md`) | «name» |
+| `src/app/cyber-escape/` + `src/app/api/cyber-escape/` | Cyber Escape Challenge — a security escape game in the museum's backstage (`docs/CYBER_ESCAPE_SPEC.md`) | «name» |
 | `src/app/jury/` | Jury Hub (not a challenge) | «name» |
 
-Only these three are registered: the national subject, the logs challenge and « curl-moi ça ».
+Only these four are registered: the national subject, the logs challenge, « curl-moi ça » and the
+Cyber Escape Challenge (added on 2 December by the team lead; registration opens with the Night).
 Do not build features for any other challenge unless a human adds it to this table.
 
 **Stay inside your module's folder.** Touch shared files (`src/lib/`, `src/components/ui/`, layout, config) only when the task says so, and say which shared files you changed.
@@ -46,7 +48,8 @@ Do not build features for any other challenge unless a human adds it to this tab
 - Repo: https://github.com/ridha-gn/spiderverse-ndi-2026 (public, MIT)
 - Domain: `spiderverse-ndi.xyz` (app and national subject; `www.` redirects to it). **Every challenge has
   its own subdomain**, named after the challenge, all served by this app (`src/lib/subdomains.ts` + `src/proxy.ts`):
-  `curl-moi-ca.` (curl-moi ça) · `un-cafe-deux-sucres.` (logs dashboard) · `jury.` (Jury Hub).
+  `curl-moi-ca.` (curl-moi ça) · `un-cafe-deux-sucres.` (logs dashboard) · `cyber-escape.` (Cyber Escape) ·
+  `jury.` (Jury Hub).
   A new challenge = a new entry in `src/lib/subdomains.ts`, `vercel domains add`, and a CNAME at Porkbun (DNS is
   at Porkbun, not Vercel: a human adds the record).
 
@@ -89,7 +92,7 @@ A task is done only when all four pass **and** you have listed:
 
 - **Plan first** for anything bigger than one file: give a short plan, wait for "go".
 - **One challenge = its own branch and pull request.** Never mix two challenges in one branch.
-  Label every commit with its challenge: `musee` (national subject), `logs`, `terminal` (curl-moi ça),
+  Label every commit with its challenge: `musee` (national subject), `logs`, `terminal` (curl-moi ça), `cyber` (Cyber Escape),
   `jury` (Jury Hub), `domains`/`docs` for shared files. Each challenge folder has a `README.md`.
 - Small steps; commit after each working step (`feat(logs): group identical errors`).
 - If the request is ambiguous, ask one question instead of guessing.

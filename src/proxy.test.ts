@@ -36,6 +36,12 @@ describe("one subdomain per challenge", () => {
     expect(route("un-cafe-deux-sucres.spiderverse-ndi.xyz", "/salles", BROWSER)).toBe("next");
   });
 
+  it("serves the Cyber Escape challenge's entry page at cyber-escape.", () => {
+    expect(route("cyber-escape.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/cyber-escape");
+    expect(route("cyber-escape.spiderverse-ndi.xyz", "/", CURL)).toBe("/cyber-escape");
+    expect(route("cyber-escape.spiderverse-ndi.xyz", "/cyber-escape/mission", BROWSER)).toBe("next");
+  });
+
   it("keeps the Jury Hub at jury.", () => {
     expect(route("jury.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/jury");
     expect(route("jury.spiderverse-ndi.xyz", "/", CURL)).toBe("/terminal/jury");
