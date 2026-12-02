@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, QUESTIONS, openRooms } from "@/content/museum";
 import { sources } from "@/content/sources";
-import { ROOM_WELCOMES, exhibitNarration, sentences } from "./narration";
+import { HOST_LINES, ROOM_WELCOMES, exhibitNarration, hostLine, sentences } from "./narration";
 
 const words = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -61,6 +61,36 @@ describe("what the voice says of an exhibit", () => {
     expect(said).toContain("Souvenir du futur, imaginé.");
     expect(said).toContain("Ce souvenir s’efface.");
     expect(said).not.toContain(futur.cartel.slice(0, 30));
+  });
+});
+
+describe("what the receptionist says", () => {
+  it("is the welcome asked for, word for word, in French with « vous »", () => {
+    const flat = (text: string) => text.replace(/ /g, " ");
+    expect(Object.values(HOST_LINES).map(flat)).toEqual([
+      "Bonjour et bienvenue au musée ! Nous sommes ravis de vous accueillir.",
+      "Pour commencer votre visite, pourriez-vous me présenter votre badge, s’il vous plaît ?",
+      "Parfait, votre badge est reconnu !",
+      "Vous pouvez maintenant passer votre badge autour de votre cou.",
+      "Votre visite peut commencer. Je vous souhaite une excellente découverte !",
+    ]);
+    for (const text of Object.values(HOST_LINES)) expect(text).not.toMatch(/(tu|ton|ta|tes|toi)/i);
+  });
+
+  it("puts a non-breaking space before ! and ?, and never asks for anything personal", () => {
+    for (const text of Object.values(HOST_LINES)) {
+      expect(text).not.toMatch(/[^ ][!?]/);
+      expect(text).not.toMatch(/nom|adresse|identité|date de naissance|courriel|téléphone/i);
+    }
+  });
+
+  it("gives the narrator each line cut into its sentences", () => {
+    expect(hostLine("welcome")).toEqual({
+      id: "accueil:welcome",
+      kind: "reception",
+      sentences: ["Bonjour et bienvenue au musée !", "Nous sommes ravis de vous accueillir."],
+    });
+    expect(hostLine("farewell").sentences).toHaveLength(2);
   });
 });
 

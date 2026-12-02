@@ -86,10 +86,15 @@ function smooth(model: THREE.Object3D) {
  * wanted (data saving) or does not arrive: whatever needs it must work without it.
  */
 export async function loadScene(file: string): Promise<THREE.Group | null> {
+  return (await loadModel(file))?.scene ?? null;
+}
+
+/** The same, with the animations the file carries (the receptionist's gestures). */
+export async function loadModel(file: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] } | null> {
   if (!wanted()) return null;
   try {
     const gltf = await (await gltfLoader()).loadAsync(BASE + file);
-    return gltf.scene;
+    return { scene: gltf.scene, animations: gltf.animations };
   } catch (error) {
     failed(file, error);
     return null;

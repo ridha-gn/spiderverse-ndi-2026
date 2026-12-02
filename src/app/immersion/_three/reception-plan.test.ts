@@ -5,6 +5,7 @@ import {
   RECEPTION,
   RECEPTION_COLLIDERS,
   RECEPTION_SPAWN,
+  hostGreets,
   nearReceptionDoors,
   receptionCeiling,
   receptionConstrain,
@@ -94,6 +95,19 @@ describe("the reception hall", () => {
     expect(scanner.z).toBeGreaterThan(desk.z0);
     expect(scanner.z).toBeLessThan(desk.z1);
     expect(Math.hypot(scanner.x - guest.x, scanner.z - guest.z)).toBeLessThan(1.6);
+  });
+
+  it("stands the receptionist behind the counter, who greets a visitor walking in", () => {
+    const { host, desk, guest } = RECEPTION;
+    // Behind the counter, between its two returns, with room for the arms: not in the furniture.
+    expect(host.x).toBeGreaterThan(desk.x1 + 0.4);
+    expect(host.x).toBeLessThan(halfW - 0.4);
+    expect(host.z).toBeGreaterThan(desk.z0 + desk.wing);
+    expect(host.z).toBeLessThan(desk.z1 - desk.wing);
+    // Not at the street doors, but well before the visitor reaches the desk or the far doors.
+    expect(hostGreets(RECEPTION_SPAWN.x, RECEPTION_SPAWN.z)).toBe(false);
+    expect(hostGreets(guest.x, guest.z)).toBe(true);
+    expect(hostGreets(0, 0)).toBe(true);
   });
 
   it("opens its doors for a visitor who comes close, and has a lower ceiling under them", () => {

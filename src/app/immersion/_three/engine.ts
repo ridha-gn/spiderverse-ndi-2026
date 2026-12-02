@@ -16,8 +16,9 @@ import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage } from "./passage";
-import { buildReception } from "./reception";
-import { RECEPTION } from "./reception-plan";
+import { buildReception, type Reception } from "./reception";
+import { RECEPTION, hostGreets } from "./reception-plan";
+import type { Gesture } from "./receptionist";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -56,6 +57,8 @@ export type MuseumEvents = {
   onLight(on: boolean): void;
   /** The secret quest: an object has reached the visitor's hand, or the engraved code has been seen. */
   onQuest(event: QuestEvent): void;
+  /** In the hall: the visitor has come up to the desk ("greet"), or has presented their badge to the reader ("badge"). */
+  onReception(event: "greet" | "badge"): void;
   onLock(locked: boolean): void;
   /** The browser refuses to capture the mouse: the visitor must hold the button and drag to look around. */
   onLockRefused(): void;
@@ -143,6 +146,12 @@ export type MuseumApi = {
   setAudio(settings: AudioSettings): void;
   /** The narrator's voice is being heard: the atmosphere of the room is lowered meanwhile. */
   setNarrating(on: boolean): void;
+  /** The receptionist is the one talking: their hands and mouth move. */
+  hostSpeaks(on: boolean): void;
+  /** The receptionist waves, or shows the way to the rotunda. */
+  hostGesture(name: Gesture): void;
+  /** The badge reader on the desk can be used (the receptionist has asked for the badge) or not. */
+  setReader(on: boolean): void;
   /** Mouse and finger sensitivity: 1 is the default, 0.5 half as fast, 2 twice as fast. */
   setSensitivity(value: number): void;
   /** Test helper: what the sound engine is playing. */
@@ -175,7 +184,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -247,6 +256,9 @@ export function createMuseum(
 
   /** The chamber at the end of the secret quest, once it has been built. */
   let vault: Archives | null = null;
+  /** The reception hall, and whether its receptionist has already greeted this visitor. */
+  let hall: Reception | null = null;
+  let greeted = false;
 
   /** Rooms are built the first time they are entered (during the fade to black). The archives are one of them. */
   function roomArea(slug: string): Area | null {
@@ -254,7 +266,7 @@ export function createMuseum(
     if (existing) return existing;
     let built: Area;
     if (slug === RECEPTION.id) {
-      built = buildReception(content.rooms, highQuality, options.reducedMotion);
+      built = hall = buildReception(content.rooms, highQuality, options.reducedMotion);
     } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
     } else {
@@ -487,6 +499,9 @@ export function createMuseum(
       travel(() => (to && to !== rotunda.id ? roomArea(to) : rotunda), from);
     } else if (target.kind === "portal") {
       startOverview();
+    } else if (target.kind === "desk") {
+      sound.cue("granted", hall?.scannerCentre);
+      events.onReception("badge");
     } else if (target.kind === "quest") {
       const quest = area.quest;
       if (!quest) return;
@@ -1087,6 +1102,10 @@ export function createMuseum(
       sound.voice(closest?.id ?? null, closest?.centre ?? null, presence);
     }
 
+    if (area === hall && !greeted && hostGreets(position.x, position.z)) {
+      greeted = true;
+      events.onReception("greet");
+    }
     area.tick(time, dt, {
       focusId: exploring && nearby?.kind === "exhibit" ? nearby.id : null,
       inspectId: subject?.id ?? null,
@@ -1175,6 +1194,15 @@ export function createMuseum(
     },
     setNarrating(on) {
       sound.duck(on);
+    },
+    hostSpeaks(on) {
+      hall?.host.speaking(on);
+    },
+    hostGesture(name) {
+      hall?.host.gesture(name);
+    },
+    setReader(on) {
+      hall?.setReader(on);
     },
     setSensitivity(value) {
       sensitivity = THREE.MathUtils.clamp(value, 0.2, 3);
@@ -1313,7 +1341,7 @@ export function createMuseum(
         airborne: !body.grounded,
         yaw: round(yaw),
         pitch: round(pitch),
-        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.name}`) : null,
+        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" ? nearby.verb : nearby.name}`) : null,
         fps,
         locked,
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",
@@ -1328,6 +1356,7 @@ export function createMuseum(
         inspecting: inspectOn && subject ? subject.id : null,
         overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
         light: { on: torch.lit(), beam: round(torch.level() * beamShown) },
+        host: hall?.host.probe() ?? null,
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
       };

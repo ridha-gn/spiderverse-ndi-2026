@@ -22,7 +22,7 @@ export const RECEPTION = {
   /** The desk: a counter along the visitor's path, and two returns that join it to the wall. */
   desk: { x0: 2.7, x1: 3.7, z0: -2, z1: 2, height: 1.08, wing: 0.7 },
   /** Where the receptionist stands, behind the counter... */
-  host: { x: 4.75, z: 0 },
+  host: { x: 4.4, z: 0 },
   /** ... where a visitor stands to talk to them... */
   guest: { x: 1.85, z: 0 },
   /** ... and the badge reader, on the counter between the two. */
@@ -96,6 +96,9 @@ export const receptionExit = (x: number, z: number) => z < -HALF_D - 0.7 && Math
 
 /** The doors slide open for a visitor who comes close to them. */
 export const nearReceptionDoors = (x: number, z: number) => Math.hypot(x, z + HALF_D) < 4.6;
+
+/** The receptionist greets a visitor who has walked a few steps into the hall, towards the desk. */
+export const hostGreets = (x: number, z: number) => Math.hypot(x - RECEPTION.host.x, z - RECEPTION.host.z) < 6;
 
 /** Height of the ceiling: lower under the lintel and in the passage. */
 export const receptionCeiling = (z: number) => (z < -HALF_D + 0.3 ? RECEPTION.door.height : RECEPTION.height);

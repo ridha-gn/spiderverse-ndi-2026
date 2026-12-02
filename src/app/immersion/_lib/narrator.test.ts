@@ -134,6 +134,35 @@ describe("the museum's voice", () => {
     expect(voice.volumes).toEqual([0.4, 1]);
   });
 
+  it("tells a line's own listener how it ended: said to the end, or cut short", () => {
+    const { voice, narrator } = setup();
+    const ends: string[] = [];
+    const line = (id: string) => ({ ...WELCOME, id, end: (said: boolean) => ends.push(`${id}:${said}`) });
+    narrator.speak(line("a"));
+    voice.end();
+    expect(ends).toEqual(["a:true"]);
+    narrator.speak(line("b"));
+    narrator.stop();
+    expect(ends).toEqual(["a:true", "b:false"]);
+    narrator.speak(line("c"));
+    narrator.speak(line("d"));
+    expect(ends).toEqual(["a:true", "b:false", "c:false"]);
+    // Paused is not over: the listener waits for the end, or for the stop.
+    narrator.pause();
+    expect(ends).toHaveLength(3);
+    narrator.stop();
+    expect(ends[3]).toBe("d:false");
+  });
+
+  it("lets the end of a line start the next one, as in a dialogue", () => {
+    const { voice, narrator, last } = setup();
+    narrator.speak({ ...WELCOME, id: "question", end: (said) => said && narrator.speak({ ...WELCOME, id: "suite", sentences: ["Suite."] }) });
+    voice.end();
+    expect(last()).toMatchObject({ status: "speaking", id: "suite", sentence: "Suite." });
+    voice.end();
+    expect(last()).toBe(SILENT);
+  });
+
   it("says nothing for an empty line", () => {
     const { voice, narrator, last } = setup();
     narrator.speak({ id: "vide", kind: "room", sentences: [] });

@@ -3,7 +3,8 @@
 // reader on the visitor's right, a bench and the list of the rooms on their
 // left, and at the far end two glass doors that slide open on the rotunda.
 //
-// Everything is built in code, like the rest of the museum: no file to load.
+// The hall is built in code, like the rest of the museum; only the receptionist
+// behind the desk is a loaded character (receptionist.ts).
 // The plan (sizes, furniture, where one may walk) is in reception-plan.ts.
 
 import * as THREE from "three";
@@ -18,6 +19,7 @@ import {
   receptionConstrain,
   receptionExit,
 } from "./reception-plan";
+import { buildReceptionist, type Receptionist } from "./receptionist";
 import { gradientTexture, marbleTexture, portalTexture, signTexture } from "./textures";
 import { themeOf } from "./themes";
 import type { Area, RoomInfo, Target } from "./world";
@@ -29,6 +31,10 @@ export type Reception = Area & {
   doorsOpen(): number;
   /** The badge reader on the counter. */
   scannerCentre: THREE.Vector3;
+  /** The reader can be pointed at once the receptionist has asked for the badge. */
+  setReader(on: boolean): void;
+  /** Who stands behind the desk. */
+  host: Receptionist;
 };
 
 const W = RECEPTION.width;
@@ -350,7 +356,23 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     group.add(fill);
   }
 
+  // ---- The receptionist, behind the counter, facing the visitor ------------------------------
+  const host = buildReceptionist(reducedMotion);
+  put(group, host.group, RECEPTION.host.x, 0, RECEPTION.host.z).rotation.y = -Math.PI / 2;
+  const visitor = V(0, 0, 0);
+
+  const readerTarget: Target = { kind: "desk", verb: "Présenter le badge" };
+  const readerProxy = put(
+    group,
+    new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.46, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })),
+    scannerCentre.x,
+    scannerCentre.y + 0.02,
+    scannerCentre.z,
+  );
+  readerProxy.userData.target = readerTarget;
+
   let locked = false;
+  let reader = false;
   let opening = 0;
 
   const area: Reception = {
@@ -359,6 +381,10 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     group,
     colliders: RECEPTION_COLLIDERS,
     interactables: [exitProxy],
+    host,
+    setReader(on) {
+      reader = on;
+    },
     stations: [],
     ambient,
     ambientBase,
@@ -377,11 +403,12 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
       opening = reducedMotion ? wanted : THREE.MathUtils.clamp(opening + (wanted ? dt / 0.9 : -dt / 1.2), 0, 1);
       const slide = THREE.MathUtils.smootherstep(opening, 0, 1) * (LEAF - 0.04);
       for (const { leaf: panel, sign } of leaves) panel.position.x = sign * (LEAF / 2 + slide);
-      // Locked doors cannot be pointed at: there is nothing to do with them yet.
-      if (locked === area.interactables.includes(exitProxy)) {
-        if (locked) area.interactables.length = 0;
-        else area.interactables.push(exitProxy);
-      }
+      // Locked doors cannot be pointed at: there is nothing to do with them yet. Nor can the
+      // badge reader, until the badge is asked for.
+      area.interactables.length = 0;
+      if (!locked) area.interactables.push(exitProxy);
+      if (reader) area.interactables.push(readerProxy);
+      host.tick(time, dt, visitor.set(look.x, 1.62, look.z));
       signal.color.set(locked ? 0xffb347 : 0xdff5ea);
       padGlow.emissiveIntensity = reducedMotion ? 0.55 : 0.5 + 0.18 * Math.sin(time * 2.2);
     },

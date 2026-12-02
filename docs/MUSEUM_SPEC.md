@@ -342,6 +342,21 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   its own atmosphere (`accueil` in `soundscape.ts`). The plan of the museum (M) only opens from the
   rotunda on. `setLocked(true)` keeps the doors shut: the badge sequence will use it. There is no way
   back to the hall from the rotunda yet.
+- **Receptionist:** behind the desk stands a rigged character, the avatar « Business_Female_04 » of the
+  Microsoft Rocketbox library (MIT; `public/models/accueil/receptionist.glb`, 1.9 MB, made from the
+  library's files by `scripts/convert-receptionist.py`, credited in `CREDITS.md`). `_three/receptionist.ts`
+  blends the file's animations (standing, waving, talking, showing the way), turns chest, neck and head
+  towards the visitor, blinks, and moves the mouth while the voice speaks: the rhythm of speech, not true
+  lip-sync, because the device's voice does not say which sound it is making. The five lines are in
+  `_lib/narration.ts` (`HOST_LINES`) and go through the narrator like every other voice, with subtitles
+  marked « Accueil ». The receptionist waves and says the welcome when the visitor has walked a few
+  steps towards the desk (once per visit), then asks for the badge; the reader on the counter then
+  answers to « E · Présenter le badge », and the last three lines follow, the receptionist showing the
+  doors of the rotunda. Cutting the voice short (V) never blocks the sequence. The badge is fiction:
+  nothing personal is asked. With reduced motion the character keeps still (head and mouth only). A
+  visitor who saves data, or whose download fails, has the voice and the subtitles without the character.
+  Still to come: the badge in the visitor's hand, the scan, the badge around the neck, the doors locked
+  until then, and « Passer l’accueil ».
 - **Voice (audioguide):** `_lib/narrator.ts` says a text one sentence at a time and tells the interface
   which sentence it is on: that sentence is the subtitle. Only one thing is ever said at once (a new line
   ends the one before) and the room's atmosphere drops to 45 % while the voice is heard. The narrator

@@ -22,7 +22,16 @@ export type VoiceEngine = {
 
 /** What is being said: an exhibit's description, a room's welcome, the receptionist. */
 export type LineKind = "exhibit" | "room" | "reception";
-export type Line = { id: string; kind: LineKind; sentences: readonly string[] };
+export type Line = {
+  id: string;
+  kind: LineKind;
+  sentences: readonly string[];
+  /**
+   * Called once, when the line is over: true when it was said to its last sentence, false when it
+   * was cut short (stopped, or replaced by another line). What follows a line in a dialogue hangs here.
+   */
+  end?: (said: boolean) => void;
+};
 
 export type VoiceState = {
   status: "idle" | "speaking" | "paused";
@@ -85,14 +94,21 @@ export function createNarrator(engines: { voice: VoiceEngine; silent: VoiceEngin
     });
   }
 
+  /** The line is over: the interface is told first, then whoever was waiting for its end. */
+  function over(said: boolean, tell = true) {
+    const ended = line;
+    line = null;
+    status = "idle";
+    cut = null;
+    if (tell) publish();
+    ended?.end?.(said);
+  }
+
   function next(at: number) {
     if (!line) return;
     index = at;
     if (index >= line.sentences.length) {
-      line = null;
-      status = "idle";
-      cut = null;
-      publish();
+      over(true);
       return;
     }
     say(volume > 0 && engines.voice.ready() ? engines.voice : engines.silent);
@@ -101,6 +117,8 @@ export function createNarrator(engines: { voice: VoiceEngine; silent: VoiceEngin
   return {
     speak(next_) {
       halt();
+      // The line this one replaces was cut short; the interface only hears of the new one.
+      over(false, false);
       if (next_.sentences.length === 0) {
         line = null;
         status = "idle";
@@ -125,9 +143,7 @@ export function createNarrator(engines: { voice: VoiceEngine; silent: VoiceEngin
     stop() {
       if (status === "idle") return;
       halt();
-      line = null;
-      status = "idle";
-      publish();
+      over(false);
     },
     setVolume(next_) {
       volume = Math.min(1, Math.max(0, next_));

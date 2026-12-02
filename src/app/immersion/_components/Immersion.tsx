@@ -12,7 +12,7 @@ import { ASSET_CREDITS } from "../credits";
 import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
 import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
 import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
-import { ROOM_WELCOMES, exhibitNarration, sentences } from "../_lib/narration";
+import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
 import type { MuseumApi, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
@@ -115,6 +115,33 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
 
   const stopVoice = () => narrator.current?.stop();
 
+  /** The receptionist says one of their lines; `end` hears whether it was said to its last word. */
+  function hostSays(key: HostLine, end?: (said: boolean) => void) {
+    narrator.current?.speak({ ...hostLine(key), end });
+  }
+
+  /** The welcome at the desk. Cutting the voice short never blocks it: the visit goes on. */
+  function reception(event: "greet" | "badge") {
+    if (event === "greet") {
+      api.current?.hostGesture("wave");
+      hostSays("welcome", (said) => {
+        // The reader answers from the moment the badge is asked for, heard or not.
+        api.current?.setReader(true);
+        if (said) hostSays("badge");
+      });
+      return;
+    }
+    api.current?.setReader(false);
+    hostSays("recognised", (said) => {
+      if (!said) return;
+      hostSays("neck", (heard) => {
+        if (!heard) return;
+        api.current?.hostGesture("present");
+        hostSays("farewell");
+      });
+    });
+  }
+
   async function start() {
     if (!container.current) return;
     setPhase("loading");
@@ -123,6 +150,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       setVoice(state);
       // The room's atmosphere steps back while the voice is heard.
       api.current?.setNarrating(state.status === "speaking" && state.voiced);
+      api.current?.hostSpeaks(state.status === "speaking" && state.kind === "reception");
     });
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     const debug = new URLSearchParams(window.location.search).has("debug");
@@ -171,6 +199,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               setDoc(event.item);
             }
           },
+          onReception: reception,
           onLock: setLocked,
           onLockRefused: () => {
             setDragOnly(true);
@@ -329,7 +358,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
         ? { verb: nearby.to ? "Passer" : "Sortir", label: nearby.to ? nearby.name : "Retour à la rotonde" }
         : nearby.kind === "portal"
           ? { verb: nearby.name }
-          : nearby.kind === "quest"
+          : nearby.kind === "quest" || nearby.kind === "desk"
             ? { verb: nearby.verb, label: nearby.label }
             : nearby.open
               ? { verb: "Entrer", label: nearby.name }
@@ -620,6 +649,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               <div data-voice={voice.kind} className="pointer-events-auto flex max-w-2xl items-center gap-3 rounded-xl bg-black/85 py-1.5 pl-4 pr-1.5 text-left">
                 <p aria-live={voice.voiced ? "off" : "polite"} className="leading-snug">
                   {voice.status === "paused" && <span className="text-lavender">En pause · </span>}
+                  {voice.kind === "reception" && <span className="text-lavender">Accueil · </span>}
                   {subtitle}
                 </p>
                 <button
