@@ -213,12 +213,14 @@ export function pompe(): ExhibitObject {
   };
 }
 
-/** 2036 (imagined) · Every class helps research: a school microscope and the tablet where pupils share what they see. */
-export function microscope(): ExhibitObject {
-  const group = new THREE.Group();
+/**
+ * A school microscope: built in code, then replaced by the scan made for Poly Haven when it arrives.
+ * Also stands on the conservation bench of Salle Santé (quest-world.ts). Its eyepiece leans towards +z.
+ */
+export function schoolMicroscope(parent: THREE.Object3D, x = 0): THREE.Group {
   const body = mat(0xe9eef2, 0.35, 0.2);
   const metal = mat(0x2a2c33, 0.4, 0.7);
-  const scope = put(group, new THREE.Group(), -0.1, 0, 0);
+  const scope = put(parent, new THREE.Group(), x, 0, 0);
   box(scope, 0.17, 0.03, 0.22, metal, 0, -0.2, 0);
   // Curved arm.
   tube(scope, [V(0, -0.19, -0.08), V(0, -0.05, -0.1), V(0, 0.08, -0.08), V(0, 0.16, -0.02)], 0.024, body, false, 12);
@@ -241,6 +243,14 @@ export function microscope(): ExhibitObject {
   for (const side of [-1, 1]) cyl(scope, 0.022, 0.022, 0.016, metal, side * 0.036, -0.02, -0.09, 16).rotation.z = Math.PI / 2;
   // The real thing: a school microscope scanned for Poly Haven.
   real(scope, "societe-f1/vintage_microscope_1k.gltf", { onFloor: true });
+  return scope;
+}
+
+/** 2036 (imagined) · Every class helps research: a school microscope and the tablet where pupils share what they see. */
+export function microscope(): ExhibitObject {
+  const group = new THREE.Group();
+  const metal = mat(0x2a2c33, 0.4, 0.7);
+  schoolMicroscope(group, -0.1);
   // The tablet: results shared with a research team.
   const tablet = put(group, new THREE.Group(), 0.16, -0.12, 0.04);
   tablet.rotation.set(-0.5, -0.45, 0);

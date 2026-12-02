@@ -6,6 +6,7 @@
 
 import { useSyncExternalStore } from "react";
 import { clientLogger } from "@/lib/logger/client";
+import { resetQuest } from "./quest-store";
 
 const KEY = "musee-souvenirs-v1";
 const EMPTY: readonly string[] = [];
@@ -63,9 +64,10 @@ export function saveSouvenir(id: string): void {
   if (!current.includes(id)) write([...current, id]);
 }
 
-/** « Rejouer »: forget everything. */
+/** « Rejouer »: forget everything, the secret quest included. */
 export function resetVisit(): void {
   write([]);
+  resetQuest();
 }
 
 /** The site's origin (https://…), empty during server rendering. */

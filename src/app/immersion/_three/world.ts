@@ -28,6 +28,7 @@ import {
 } from "./plan";
 import { buildPodium } from "./podium";
 import { buildPortal } from "./portal";
+import { buildQuestProps, type QuestProps, type QuestSpot } from "./quest-world";
 import { surfaceOf } from "./soundscape";
 import { FLOOR_GAIN, floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture, surfaceTexture } from "./textures";
 import { themeOf, type Theme } from "./themes";
@@ -56,7 +57,9 @@ export type Target =
   | { kind: "exhibit"; id: string; title: string }
   | { kind: "door"; slug: string; name: string; open: boolean }
   | { kind: "exit"; name: string }
-  | { kind: "portal"; name: string };
+  | { kind: "portal"; name: string }
+  /** An object of the secret quest: a paper to pick up, the microscope, the locked case. */
+  | { kind: "quest"; id: QuestSpot; verb: string; label?: string };
 
 type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
 
@@ -94,6 +97,8 @@ export type Area = {
   colliders: Collider[];
   interactables: THREE.Object3D[];
   stations: Station[];
+  /** The objects of the secret quest that stand in this area, if any. */
+  quest?: QuestProps;
   ambient: THREE.HemisphereLight;
   ambientBase: number;
   constrain(p: THREE.Vector3): void;
@@ -794,6 +799,14 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     colliders.push({ x0: slot.x - 0.5, x1: slot.x + 0.5, z0: slot.z - 0.5, z1: slot.z + 0.5 });
   }
 
+  // The secret quest's objects, in the two rooms that have some.
+  const quest = buildQuestProps(room.slug, highQuality) ?? undefined;
+  if (quest) {
+    group.add(quest.group);
+    colliders.push(...quest.colliders);
+    interactables.push(...quest.interactables);
+  }
+
   const ambientBase = highQuality ? 0.5 : 0.9;
   const ambient = new THREE.HemisphereLight(0x8f96c8, 0x0a0a12, ambientBase);
   group.add(ambient);
@@ -811,6 +824,7 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     colliders,
     interactables,
     stations,
+    quest,
     ambient,
     ambientBase,
     ground: () => 0,
@@ -850,6 +864,7 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
         station.edges.material.color.copy(EDGE_IDLE).lerp(EDGE_FOCUS, f);
       }
       tickCeiling(time, dt);
+      quest?.tick(time, dt);
     },
   };
 }

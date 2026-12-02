@@ -13,6 +13,7 @@ import { createDust } from "./dust";
 import { createFlashlight } from "./flashlight";
 import { createViewmodel, type Viewmodel } from "./viewmodel";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
+import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
 import {
@@ -48,11 +49,15 @@ export type MuseumEvents = {
   onClosedDoor(name: string): void;
   /** The flashlight has been switched on or off. */
   onLight(on: boolean): void;
+  /** The secret quest: an object has reached the visitor's hand, or the engraved code has been seen. */
+  onQuest(event: QuestEvent): void;
   onLock(locked: boolean): void;
   /** The browser refuses to capture the mouse: the visitor must hold the button and drag to look around. */
   onLockRefused(): void;
   onFade(dark: boolean): void;
 };
+
+export type QuestEvent = { type: "collect"; item: QuestItem } | { type: "found"; what: "pin" };
 
 export type MuseumOptions = {
   touch: boolean;
@@ -90,15 +95,23 @@ export type MuseumState = {
   inspecting: string | null;
   /** The miniature museum: shown or not, which room is chosen, and how far the opening has gone (0 to 1). */
   overview: { open: boolean; room: string | null; reveal: number };
-  /** The flashlight: switched on or not, and how bright the beam really is (0 while examining an object). */
+  /** The flashlight: switched on or not, and how bright the beam really is (softer while examining an object, 0 over the miniature museum). */
   light: { on: boolean; beam: number };
   /** The hand that holds the flashlight: has the model arrived, is the light asked for, how far up the hand is (0 to 1). */
   hand: { ready: boolean; wanted: boolean; raised: number };
+  /** The secret quest: what is done, whether a paper is being read, how far the locked case has opened. */
+  quest: { steps: string[]; reading: boolean };
 };
 
 export type MuseumApi = {
   dispose(): void;
   setSaved(ids: readonly string[], animate: boolean): void;
+  /** The secret quest's progress: papers taken, case opened. With `animate` the visitor watches the change. */
+  setQuest(steps: readonly string[], animate: boolean): void;
+  /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
+  setReading(on: boolean): void;
+  /** The keypad's own sounds: a key pressed, a wrong code. */
+  questSound(name: "key" | "deny"): void;
   requestLock(): void;
   /** Joystick input: x = strafe, y = forward, each between -1 and 1. */
   setMove(x: number, y: number): void;
@@ -134,12 +147,18 @@ export type MuseumApi = {
   show(id: string): boolean;
   /** Test helper: put the visitor somewhere in the current area. */
   moveTo(x: number, z: number, yaw: number): void;
+  /** Test helper: walk straight into a room, without the fade. */
+  visit(slug: string): boolean;
+  /** Test helper: turn the visitor's eyes to a point of the area. */
+  aim(x: number, y: number, z: number): void;
   /** Test helper: the hand's settings and parts, to adjust its pose by eye. */
   hand(): ReturnType<Viewmodel["debug"]>;
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9 };
+/** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
+const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
 const ORBIT = { min: 0.74, max: 2.0, low: -0.2, high: 0.75 };
 /** The same for the miniature museum: it is looked at from above, and from further away. */
@@ -201,6 +220,9 @@ export function createMuseum(
   scene.add(rotunda.group);
   const rooms = new Map<string, Area>();
   let savedIds: readonly string[] = [];
+  let questSteps: readonly string[] = [];
+  let reading = false; // a paper or the journal is open over the scene
+  let pinSeen = false;
 
   /** Rooms are built the first time they are entered (during the fade to black). */
   function roomArea(slug: string): Area | null {
@@ -211,6 +233,7 @@ export function createMuseum(
     const built = buildRoom(info, content.exhibits.filter((e) => e.room === slug), highQuality);
     built.group.visible = false;
     setRestored(built, savedIds, false);
+    built.quest?.setSteps(questSteps, false);
     scene.add(built.group);
     rooms.set(slug, built);
     return built;
@@ -249,7 +272,10 @@ export function createMuseum(
 
   // ---- Examination state ---------------------------------------------------
   let inspectOn = false;
-  let subject: Station | null = null;
+  /** What is being examined: an exhibit (then `station` is its display case) or an object of the quest. */
+  let subject: Station | QuestSubject | null = null;
+  let station: Station | null = null;
+  let beamShown = 0;
   let blend = 0; // 0 = at the visitor's eyes, 1 = at the object
   const orbit = { distance: 1.25, azimuth: 0, elevation: 0.1 };
   const orbitGoal = { distance: 1.25, azimuth: 0, elevation: 0.1 };
@@ -268,6 +294,7 @@ export function createMuseum(
     area = next;
     blend = 0;
     subject = null;
+    station = null;
     mapShown = false;
     rotunda.group.visible = next === rotunda;
     for (const room of rooms.values()) room.group.visible = room === next;
@@ -309,17 +336,18 @@ export function createMuseum(
     }, options.reducedMotion ? 60 : 420);
   }
 
-  function startInspect(station: Station) {
+  function startInspect(what: Station | QuestSubject) {
     inspectOn = true;
-    subject = station;
-    const c = orbitCentre.copy(station.centre);
+    subject = what;
+    station = "object" in what ? what : null;
+    const c = orbitCentre.copy(what.centre);
     orbit.azimuth = orbitGoal.azimuth = Math.atan2(position.x - c.x, position.z - c.z);
     orbit.elevation = orbitGoal.elevation = 0.1;
-    orbit.distance = orbitGoal.distance = options.touch ? 1.45 : 1.25;
+    orbit.distance = orbitGoal.distance = ("distance" in what ? what.distance : 1.25) + (options.touch ? 0.2 : 0);
     keys.clear();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
-    sound.cue("examine", station.centre);
-    events.onInspect(station.id);
+    sound.cue("examine", what.centre);
+    events.onInspect(what.id);
   }
 
   function endInspect() {
@@ -418,9 +446,20 @@ export function createMuseum(
       travel(() => rotunda, from);
     } else if (target.kind === "portal") {
       startOverview();
+    } else if (target.kind === "quest") {
+      const quest = area.quest;
+      if (!quest) return;
+      if (target.id === "microscope" || target.id === "keypad") {
+        // Examined like an exhibit: the camera goes to the object and can turn around it.
+        const found = quest.subjects.find((s) => s.id === `quest:${target.id}`);
+        if (found) startInspect(found);
+      } else {
+        const item = target.id;
+        if (quest.collect(item, camera, () => events.onQuest({ type: "collect", item }))) sound.cue(item === "card" ? "card" : "paper");
+      }
     } else {
-      const station = area.stations.find((s) => s.id === target.id);
-      if (station) startInspect(station);
+      const found = area.stations.find((s) => s.id === target.id);
+      if (found) startInspect(found);
     }
   }
 
@@ -430,6 +469,7 @@ export function createMuseum(
   const pointer = new THREE.Vector2(0, 0);
   let pointerInside = false;
   function pick(ndc: THREE.Vector2, reachScale = 1): Target | null {
+    camera.updateMatrixWorld(); // the camera has just been placed: point from where it is now, not from the last drawn frame
     raycaster.setFromCamera(ndc, camera);
     raycaster.far = 9;
     const hit = raycaster.intersectObjects(area.interactables, false)[0];
@@ -502,8 +542,8 @@ export function createMuseum(
     turn(cap(event.movementX), cap(event.movementY), 0.0022 * sensitivity);
   };
   function toggleLight() {
-    // While an object or the miniature museum is examined the hand is lowered: nothing to switch.
-    if (inspectOn || blend > 0 || travelling) return;
+    // Over the miniature museum the hand is lowered: nothing to switch. Around an object the light stays in the hand.
+    if (travelling || reading || mapShown) return;
     if (hand.ready()) {
       hand.want(!hand.wanted());
       return;
@@ -514,11 +554,11 @@ export function createMuseum(
     events.onLight(torch.lit());
   }
   function tryJump() {
-    if (inspectOn || blend > 0 || travelling) return;
+    if (inspectOn || blend > 0 || travelling || reading) return;
     jumpWanted = JUMP.buffer;
   }
   function trySlide() {
-    if (inspectOn || blend > 0 || travelling || !body.grounded) return;
+    if (inspectOn || blend > 0 || travelling || reading || !body.grounded) return;
     if (startSlide(slide, velocity.x, velocity.z)) sound.slide(1);
   }
 
@@ -531,6 +571,7 @@ export function createMuseum(
   };
   const onPointerDown = (event: PointerEvent) => {
     sound.unlock();
+    if (reading) return;
     if (locked) {
       if (nearby) activate(nearby);
       return;
@@ -614,6 +655,7 @@ export function createMuseum(
 
   const onKeyDown = (event: KeyboardEvent) => {
     sound.unlock();
+    if (reading) return; // the paper on screen has its own keys
     if (event.code === "Escape" && inspectOn) {
       endInspect();
       return;
@@ -627,6 +669,7 @@ export function createMuseum(
     if (event.repeat) return;
     if (inspectOn) {
       if (event.code === "KeyE") endInspect();
+      else if (event.code === "KeyF" && !event.ctrlKey && !event.metaKey && !event.altKey) toggleLight();
     } else if (event.code === "Space") {
       tryJump();
     } else if (event.code === "KeyF" && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -724,13 +767,18 @@ export function createMuseum(
     const fov = THREE.MathUtils.lerp(baseFov + sprintKick, inspectFov, k);
     const offsetX = Math.round(panel.right * 0.5 * k);
     const offsetY = Math.round(panel.bottom * 0.5 * k);
-    const view = `${fov.toFixed(2)}|${offsetX}|${offsetY}|${width}|${height}`;
+    // The hand moves by the whole panel, so that it stays in the corner of what is left of the view.
+    const handX = Math.round(panel.right * k);
+    const handY = Math.round(panel.bottom * k);
+    const view = `${fov.toFixed(2)}|${handX}|${handY}|${width}|${height}`;
     if (view !== lastView) {
       lastView = view;
       camera.fov = fov;
       if (offsetX || offsetY) camera.setViewOffset(width, height, offsetX, offsetY, width, height);
       else if (camera.view) camera.clearViewOffset();
       camera.updateProjectionMatrix();
+      if (handX || handY) hand.camera.setViewOffset(width, height, handX, handY, width, height);
+      else if (hand.camera.view) hand.camera.clearViewOffset();
     }
   }
 
@@ -759,6 +807,7 @@ export function createMuseum(
     blend = THREE.MathUtils.clamp(blend + (inspectOn ? dt : -dt) / duration, 0, 1);
     if (blend === 0 && !inspectOn) {
       subject = null;
+      station = null;
       mapShown = false;
     }
 
@@ -777,7 +826,7 @@ export function createMuseum(
       orbit.distance += (orbitGoal.distance - orbit.distance) * ease;
     }
 
-    const exploring = !inspectOn && blend === 0 && !travelling;
+    const exploring = !inspectOn && blend === 0 && !travelling && !reading;
     if (exploring) {
       const forward = (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0) + move.y;
       const strafe = (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x;
@@ -917,7 +966,7 @@ export function createMuseum(
     voiceTime += dt;
     if (voiceTime > 0.2) {
       voiceTime = 0;
-      let closest: Station | null = subject;
+      let closest: Station | null = station;
       if (!closest && exploring) {
         let best = 4.6;
         for (const station of area.stations) {
@@ -942,8 +991,12 @@ export function createMuseum(
     });
     place();
     const walking = 1 - easeInOut(blend);
+    // Over the miniature museum the hand is lowered. Around an examined object it stays up, and the
+    // light is softened: from a metre away the full beam would burn the object out.
+    const holding = mapShown ? walking : 1;
+    beamShown = mapShown ? walking : THREE.MathUtils.lerp(INSPECT_BEAM, 1, walking);
     hand.tick(time, dt, {
-      allowed: travelling ? 0 : walking,
+      allowed: travelling ? 0 : holding,
       yaw,
       pitch,
       speed: Math.hypot(velocity.x, velocity.z),
@@ -954,8 +1007,14 @@ export function createMuseum(
       dip,
       daylight: area === rotunda ? 1 : 0.62, // the rooms are kept dim around their display cases
     });
-    hand.glow(torch.level() * walking);
-    torch.tick(time, dt, camera, walking, canvas.height, hand.visible() ? hand : null);
+    hand.glow(torch.level() * holding);
+    torch.tick(time, dt, camera, beamShown, canvas.height, hand.visible() ? hand : null);
+    // The engraved code: seen for good once the visitor has really looked at it.
+    if (!pinSeen && !travelling && !reading && area.quest?.sees(camera, torch.level(), dt)) {
+      pinSeen = true;
+      sound.cue("found");
+      events.onQuest({ type: "found", what: "pin" });
+    }
     ahead.set(0, 0, -1).applyQuaternion(camera.quaternion);
     sound.listener(camera.position, ahead.x, ahead.z);
   }
@@ -1035,6 +1094,40 @@ export function createMuseum(
       pitch = 0;
     },
     hand: () => hand.debug(),
+    visit(slug) {
+      const room = roomArea(slug);
+      if (!room) return false;
+      inspectOn = false;
+      enter(room, rotunda.id);
+      return true;
+    },
+    aim(x, y, z) {
+      const dx = x - position.x;
+      const dz = z - position.z;
+      yaw = Math.atan2(-dx, -dz);
+      pitch = THREE.MathUtils.clamp(Math.atan2(y - (EYE + eyeLift), Math.hypot(dx, dz)), -1.25, 1.25);
+    },
+    setQuest(steps, animate) {
+      const opened = animate && steps.includes("case") && !questSteps.includes("case");
+      questSteps = [...steps];
+      pinSeen = steps.includes("pin");
+      for (const room of rooms.values()) room.quest?.setSteps(steps, animate);
+      if (opened) sound.cue("unlatch", area.quest?.subjects.find((s) => s.id === "quest:keypad")?.centre);
+    },
+    setReading(on) {
+      if (reading === on) return;
+      reading = on;
+      keys.clear();
+      if (on) {
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+      } else {
+        requestLock();
+      }
+    },
+    questSound(name) {
+      sound.unlock();
+      sound.cue(name);
+    },
     setPanel(right, bottom) {
       panel.right = right;
       panel.bottom = bottom;
@@ -1083,7 +1176,7 @@ export function createMuseum(
         airborne: !body.grounded,
         yaw: round(yaw),
         pitch: round(pitch),
-        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.name}`) : null,
+        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.name}`) : null,
         fps,
         locked,
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",
@@ -1097,8 +1190,9 @@ export function createMuseum(
         orbit: subject ? { distance: round(orbit.distance), azimuth: round(orbit.azimuth), elevation: round(orbit.elevation) } : null,
         inspecting: inspectOn && subject ? subject.id : null,
         overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
-        light: { on: torch.lit(), beam: round(torch.level() * (1 - easeInOut(blend))) },
+        light: { on: torch.lit(), beam: round(torch.level() * beamShown) },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
+        quest: { steps: [...questSteps], reading },
       };
     },
     dispose() {

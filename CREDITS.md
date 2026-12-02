@@ -38,10 +38,10 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 - Titre en grandes lettres et dessins des salles de la version terminal (fusée, cœur, planète, écran,
   personnes) — dessinés en caractères par l’équipe (`src/app/terminal/art.ts`), licence MIT.
 
-- Maquettes 3D de la visite immersive (35 objets, décors, escalier, portail, musée en miniature, lampe torche et son faisceau, gant et manche du visiteur, textures) — modélisées en code par l’équipe
+- Maquettes 3D de la visite immersive (35 objets, décors, escalier, portail, musée en miniature, lampe torche et son faisceau, gant et manche du visiteur, objets de la quête secrète : feuillets pliés, vitrine à digicode, carte d’accès, établi, lampe d’atelier et plaque gravée, textures) — modélisées en code par l’équipe
   (`src/app/immersion/_three/`), licence MIT. Dans seize vitrines, une partie de la maquette est remplacée par
   un vrai modèle, une vraie carte ou une vraie image, listés ci-dessous. L’inventaire complet est dans `docs/ASSETS_3D.md`.
-- Sons de la visite immersive (pas selon le sol, saut et réception, glissade, interrupteur de la lampe, ambiance de chaque salle, son de chaque vitrine,
+- Sons de la visite immersive (pas selon le sol, saut et réception, glissade, interrupteur de la lampe, papier, touches et verrou de la quête secrète, ambiance de chaque salle, son de chaque vitrine,
   signaux de l’interface) — tous synthétisés en code par l’équipe (`src/app/immersion/_three/sound.ts`,
   recettes dans `soundscape.ts`), licence MIT. Aucun fichier audio. Ce sont des évocations artistiques :
   aucun n’est un enregistrement réel ni une sonification de données scientifiques.
@@ -65,7 +65,7 @@ concernée (`src/app/immersion/credits.ts`). Les fichiers que nous avons convert
 | `sante-f2/hbs.glb` | Hémoglobine S (structure PDB 2HBS) | [NIH 3D, 3DPX-000211](https://3d.nih.gov/entries/3DPX-000211) | Domaine public |
 | `planete-f1/coral.glb` | Corail corne de cerf, spécimen USNM 1171477 | Smithsonian Institution, National Museum of Natural History | CC0 |
 | `societe-01/wheelchair_01*` | Fauteuil roulant | Garreth Dean — [Poly Haven](https://polyhaven.com/a/wheelchair_01) | CC0 |
-| `societe-f1/vintage_microscope*` | Microscope | Luis José Fernández Rodríguez — [Poly Haven](https://polyhaven.com/a/vintage_microscope) | CC0 |
+| `societe-f1/vintage_microscope*` | Microscope (vitrine de la Salle Société et établi de la Salle Santé) | Luis José Fernández Rodríguez — [Poly Haven](https://polyhaven.com/a/vintage_microscope) | CC0 |
 | `societe-03/screwdriver*`, `pliers*` | Tournevis et pince | PierreB3D — [Poly Haven](https://polyhaven.com/a/screwdriver) | CC0 |
 | `espace-01/67p.glb` | Comète 67P (forme mesurée par Rosetta) | ESA/Rosetta/NAVCAM — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:67P-Churyumov-Gerasimenko.stl). Converti du format STL par l’équipe. | [CC BY-SA 3.0 IGO](https://creativecommons.org/licenses/by-sa/3.0/igo/) (le fichier converti reste sous cette licence) |
 | `espace-04/m87-eht.jpg` | Première image d’un trou noir, M87* | EHT Collaboration — [ESO, eso1907a](https://www.eso.org/public/images/eso1907a/). Recadrée et réduite par l’équipe. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |

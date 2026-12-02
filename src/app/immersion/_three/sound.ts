@@ -15,7 +15,24 @@ import { AMBIENCES, VOICES, surfaceOf, type Layer, type Surface } from "./sounds
 
 export type AudioSettings = { muted: boolean; master: number; ambience: number; effects: number };
 /** The short sounds of the interface and of the building. */
-export type Cue = "examine" | "close" | "door" | "arrive" | "locked" | "restore" | "complete" | "bump" | "portal" | "select";
+export type Cue =
+  | "examine"
+  | "close"
+  | "door"
+  | "arrive"
+  | "locked"
+  | "restore"
+  | "complete"
+  | "bump"
+  | "portal"
+  | "select"
+  // The secret quest: a paper or a card picked up, a key of the keypad, a wrong code, the case opening, a detail noticed.
+  | "paper"
+  | "card"
+  | "key"
+  | "deny"
+  | "unlatch"
+  | "found";
 type Point = { x: number; y: number; z: number };
 
 /** What the engine is playing right now. Used by the tests, which cannot listen. */
@@ -560,6 +577,35 @@ export function createSound(alwaysOn = false): Sound {
         ping(g, out, 1318.5, 0.45, 0.014, { delay: 0.06 });
       } else if (name === "complete") {
         [523.3, 659.3, 784, 1046.5, 1318.5].forEach((hz, index) => ping(g, out, hz, 1.8, 0.04, { delay: index * 0.12 }));
+      } else if (name === "paper") {
+        // A sheet of paper picked up: two soft rustles.
+        burst(g, out, "highpass", 3800, 0.6, 0.09, 0.05);
+        burst(g, out, "bandpass", 5200, 0.9, 0.12, 0.035, 0.07, 2600);
+      } else if (name === "card") {
+        // A plastic card lifted from its stand: a tick, and a small bright note.
+        burst(g, out, "bandpass", 4200, 3, 0.02, 0.07);
+        ping(g, out, 1568, 0.25, 0.018, { delay: 0.03 });
+      } else if (name === "key") {
+        // A key of the keypad: the rubber dome and its beep.
+        burst(g, out, "bandpass", 2100, 3, 0.02, 0.06);
+        ping(g, out, 1046.5, 0.07, 0.02);
+      } else if (name === "deny") {
+        // Wrong code: two low notes, never harsh.
+        ping(g, out, 196, 0.16, 0.06);
+        ping(g, out, 185, 0.22, 0.06, { delay: 0.17 });
+      } else if (name === "unlatch") {
+        // The case opens: two notes of approval, the wheel and the bolt, then the hood sliding up its columns.
+        ping(g, out, 1318.5, 0.12, 0.03);
+        ping(g, out, 1760, 0.2, 0.03, { delay: 0.1 });
+        burst(g, out, "bandpass", 900, 2, 0.05, 0.12, 0.25);
+        ping(g, out, 110, 0.12, 0.1, { glide: 0.6, delay: 0.25 });
+        burst(g, out, "bandpass", 1400, 3, 0.04, 0.1, 0.55);
+        burst(g, out, "bandpass", 700, 0.8, 1.2, 0.03, 0.65, 1500);
+        ping(g, out, 880, 1.2, 0.02, { delay: 1.9 });
+      } else if (name === "found") {
+        // A detail noticed: one quiet note that hangs in the air.
+        ping(g, out, 987.8, 0.9, 0.02);
+        ping(g, out, 1480, 1.1, 0.012, { delay: 0.12 });
       } else {
         ping(g, out, 80, 0.1, 0.14, { glide: 0.55 });
         burst(g, out, "bandpass", 600, 0.7, 0.1, 0.06);

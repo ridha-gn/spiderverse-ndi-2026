@@ -275,8 +275,9 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   edge. Its strength falls with distance more slowly than real light (exponent 1.15 instead of 2)
   so the pool reads across a room without burning what is one metre away. The dust of the air
   shows where the beam passes: a few hundred points in one small shader, drawn only while the
-  light is on. The light only adds: the museum's own lighting does not change. It is hidden while
-  an exhibit or the miniature museum is examined. It casts no shadows (cost).
+  light is on. The light only adds: the museum's own lighting does not change. While an exhibit is
+  examined it stays lit at a fifth of its power (F still switches it), enough to read a detail
+  without washing out the object; it is hidden over the miniature museum. It casts no shadows (cost).
 - **Hand:** `_three/viewmodel.ts` shows the visitor's right hand holding the flashlight, at the bottom
   right of the view. It is an extra layer: a small scene drawn after the museum with its own depth
   and a fixed lens (50°), so it never sinks into a wall and does not stretch when the view widens
@@ -290,8 +291,9 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
     handle, lens leaving on the little finger's side, thumb on the switch at the tail.
   - F: the hand rises (a light spring, about a third of a second), the thumb pushes the switch,
     and the light and the click come 0.07 s into the push. F again: push, click, light off, then
-    the hand goes down. While an exhibit or the miniature museum is examined the hand is put away
-    and comes back afterwards without a click.
+    the hand goes down. The hand stays up while an exhibit is examined (it is drawn in the part of
+    the screen the panel leaves free). Over the miniature museum it is put away and comes back
+    afterwards without a click.
   - Motion: it breathes at rest, sways with each step (more when running, where it is carried
     lower and tilted), tilts and rises in a slide, floats in a jump and dips on landing, and trails
     behind the gaze when the visitor turns. The beam leaves the lens and points where the
@@ -337,10 +339,43 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   eyes, glides to the case, narrows its lens and re-centres the object in the part of the screen the
   panel leaves free. Drag to orbit, wheel or pinch to come closer, Esc or E to glide back. The
   visitor cannot walk while examining. The panel is the same exhibit card as in the classic visit.
+- **Secret quest « Les Archives Oubliées » (optional, in progress):** a hidden side story that never
+  blocks the visit and is never announced: no marker shows where anything is. It is a game: nothing
+  in it is a fact about a real object, and the engraved code is fiction.
+  - **Rules and state:** `src/app/(app)/_lib/quest.ts` holds the rules as plain functions (tested in
+    `quest.test.ts`): the list of steps (`paper, clue, pin, case, card, note2, stairs, door,
+    archives, memory`), the two notes, the hint of the journal, and the one code, `QUEST.pin`, which
+    the engraved plate, the keypad and the journal all read. `quest-store.ts` keeps the steps done in
+    the browser (`localStorage`, key `musee-quete-v1`), next to the souvenirs: nothing is sent to the
+    server. React owns the state; the engine is told with `setQuest()` and reports with `onQuest`.
+  - **Objects:** `_three/quest-world.ts` builds them as real objects of the room, with their own
+    colliders and targets. Salle Numérique: a folded sheet on the floor behind a pedestal (out of the
+    walking path, no glow), and one locked case against the right wall (« Réserve · accès
+    restreint ») with a keypad, a red light, a bolt and a wheel. Salle Santé: a conservator's
+    workbench with a microscope, which is workshop equipment and not an exhibit (its panel says so).
+    The microscope is the Poly Haven scan already used in Salle Société (CC0).
+  - **Step 1 (built):** E picks up the sheet (it flies to the visitor, paper sound) and opens it as a
+    document. E on the microscope examines it with the exhibit camera; the four digits are engraved
+    on a brass plate at the back of its base, which the normal view does not show. The flashlight
+    makes them readable from further away (2.4 m instead of 0.85 m); looking at them for 0.8 s
+    writes the code in the journal. E on the case opens a keypad (keys or clicks, « Effacer »,
+    « Valider », no timer, no lock-out, a clear message on a wrong code). The right code turns the
+    wheel, draws the bolt and lifts the glass; inside, an access card and a second sheet are picked
+    up with E.
+  - **Journal:** once something is found, a « Carnet » button (key J) lists what to do next, the
+    documents to read again, the clues and objects found and the steps done. It never shows what the
+    visitor has not found. It also restarts the quest alone; « Rejouer » on the ticket resets the
+    souvenirs and the quest together.
+  - **Still to build:** the hidden stairs and the card-reader door under Salle Santé (step 2), the
+    chamber, « Le Noyau de Mémoire » and « Le Dernier Souvenir — 2046 », labelled « Souvenir du
+    futur — imaginé », with two lines on the ticket (step 3). Nothing of the quest goes to
+    production before step 3, because the second note promises a door.
 - **Status:** rotunda and the five rooms (35 exhibits). Rooms are built when first entered.
 - **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()`
-  reports position, height, speed, camera, mode, slide, floor, dust and the miniature museum's state,
-  `.step(frames)` advances the simulation, `.moveTo(x, z, yaw)` places the visitor, `.show(id)` goes
+  reports position, height, speed, camera, mode, slide, floor, dust, the miniature museum's state and
+  the quest (steps done, document open),
+  `.step(frames)` advances the simulation, `.moveTo(x, z, yaw)` places the visitor, `.visit(slug)`
+  puts them in a room without the portal, `.aim(x, y, z)` turns the gaze to a point, `.show(id)` goes
   straight to an exhibit and examines it, `.openOverview()`, `.pickRoom(slug)` and `.enterRoom(slug)`
   drive the portal, and `.audio()` reports what
   the sound engine plays: atmosphere, case sound, a log of the last sounds, and the last samples sent
