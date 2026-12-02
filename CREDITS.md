@@ -38,7 +38,7 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 - Titre en grandes lettres et dessins des salles de la version terminal (fusée, cœur, planète, écran,
   personnes) — dessinés en caractères par l’équipe (`src/app/terminal/art.ts`), licence MIT.
 
-- Maquettes 3D de la visite immersive (35 objets, décors, escalier, portail, musée en miniature, faisceau de la lampe torche, textures) — modélisées en code par l’équipe
+- Maquettes 3D de la visite immersive (35 objets, décors, escalier, portail, musée en miniature, lampe torche et son faisceau, gant et manche du visiteur, textures) — modélisées en code par l’équipe
   (`src/app/immersion/_three/`), licence MIT. Dans seize vitrines, une partie de la maquette est remplacée par
   un vrai modèle, une vraie carte ou une vraie image, listés ci-dessous. L’inventaire complet est dans `docs/ASSETS_3D.md`.
 - Sons de la visite immersive (pas selon le sol, saut et réception, glissade, interrupteur de la lampe, ambiance de chaque salle, son de chaque vitrine,
@@ -73,6 +73,7 @@ concernée (`src/app/immersion/credits.ts`). Les fichiers que nous avons convert
 | `sante-05/spike.glb` | Protéine Spike du SARS-CoV-2 (structure PDB 6VSB, Wrapp et al., 2020) | [NIH 3D, 3DPX-013050](https://3d.nih.gov/entries/3DPX-013050), déposé par cruzp2 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `sante-02/poliovirus.glb` | Capside du poliovirus (structure PDB 2PLV) | [NIH 3D, 3DPX-002406](https://3d.nih.gov/entries/3DPX-002406). Simplifiée par l’équipe. | Domaine public |
 | `terre/earth-clouds.jpg` | Nuages du globe terrestre | [Solar System Scope](https://www.solarsystemscope.com/textures/). Convertie en niveaux de gris par l’équipe. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `hand/right.glb` | Main du visiteur (main droite articulée, 25 articulations) qui tient la lampe torche | « generic-hand », [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), paquet `@webxr-input-profiles/assets` 1.0.20. Fichier inchangé ; la pose des doigts, le gant, la manche et la lampe sont réalisés par l’équipe. | MIT (texte dans `public/models/hand/LICENSE.txt`) |
 
 La NASA, l’ESA, l’ESO, les NIH, la Smithsonian Institution, Google DeepMind et l’EMBL-EBI ne soutiennent ni
 ne cautionnent ce projet ; aucun de leurs logos n’est utilisé.

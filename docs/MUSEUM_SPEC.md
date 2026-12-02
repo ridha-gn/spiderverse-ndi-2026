@@ -234,6 +234,7 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   `_three/sound.ts` (the sound engine: everything is synthesised with Web Audio, no audio file),
   `_three/motion.ts` (the rules of the slide and of height: steps, jumping, falling, landing; tested
   without a browser), `_three/dust.ts` (dust of a slide and of a landing),
+  `_three/flashlight.ts` (the beam) and `_three/viewmodel.ts` (the hand that holds it),
   `_three/engine.ts` (camera, walking, sprint, slide, jump, floor height, collisions, transitions, picking,
   examination, the camera around the miniature museum),
   `_components/Immersion.tsx` (start screen, prompts, panel, phone controls, immersive mode),
@@ -276,6 +277,28 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   shows where the beam passes: a few hundred points in one small shader, drawn only while the
   light is on. The light only adds: the museum's own lighting does not change. It is hidden while
   an exhibit or the miniature museum is examined. It casts no shadows (cost).
+- **Hand:** `_three/viewmodel.ts` shows the visitor's right hand holding the flashlight, at the bottom
+  right of the view. It is an extra layer: a small scene drawn after the museum with its own depth
+  and a fixed lens (50°), so it never sinks into a wall and does not stretch when the view widens
+  for a run. The walking code is untouched; `engine.ts` only tells the hand what the visitor does.
+  - The hand is a real rigged model, the WebXR « generic hand » (MIT, `public/models/hand/`, 94 KB).
+    Its 25 joints come side by side in the file; the code links them into fingers, then closes each
+    phalanx until it touches the handle. The thumb's pose was found by search. The glove material,
+    its ribbed cuff, the sleeve and the flashlight (lathe shapes, knurled handle, lens, tail switch)
+    are ours.
+  - The hold is the one used with a tail-switch flashlight: forearm from below, fist around the
+    handle, lens leaving on the little finger's side, thumb on the switch at the tail.
+  - F: the hand rises (a light spring, about a third of a second), the thumb pushes the switch,
+    and the light and the click come 0.07 s into the push. F again: push, click, light off, then
+    the hand goes down. While an exhibit or the miniature museum is examined the hand is put away
+    and comes back afterwards without a click.
+  - Motion: it breathes at rest, sways with each step (more when running, where it is carried
+    lower and tilted), tilts and rises in a slide, floats in a jump and dips on landing, and trails
+    behind the gaze when the visitor turns. The beam leaves the lens and points where the
+    flashlight points, so it moves with the hand. With `prefers-reduced-motion` only the rise, the
+    push and the lowering remain.
+  - If the model does not arrive (or the visitor saves data), the flashlight works without a hand,
+    as before.
 - **Sound:** every sound is synthesised by the team's code; the start screen and « Réglages » say
   that none is a real recording or a sonification of scientific data. Footsteps follow the speed
   (about two a second walking, three running) and the floor, which is also what the floor looks

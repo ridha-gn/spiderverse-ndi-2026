@@ -142,6 +142,40 @@ export function beamTexture() {
   return finish(element);
 }
 
+/** The diamond pattern cut into a flashlight's handle so that it does not slip (a relief, not a colour). */
+export function knurlTexture() {
+  const { element, g } = canvas(32, 32);
+  g.fillStyle = "#808080";
+  g.fillRect(0, 0, 32, 32);
+  g.strokeStyle = "#1c1c1c";
+  g.lineWidth = 5;
+  g.beginPath();
+  for (const [x0, y0, x1, y1] of [[-8, 16, 16, -8], [-8, 48, 48, -8], [16, 40, 40, 16], [-8, -16 + 32, 24, 40], [-8, -8, 40, 40], [8, -8, 40, 24]]) {
+    g.moveTo(x0, y0);
+    g.lineTo(x1, y1);
+  }
+  g.stroke();
+  return finish(element, false);
+}
+
+/** The relief of a fabric: a fine weave (a glove, a sleeve) or, `ribbed`, the vertical ribs of a knitted cuff. */
+export function weaveTexture(ribbed = false) {
+  const { element, g } = canvas(16, 16);
+  g.fillStyle = "#909090";
+  g.fillRect(0, 0, 16, 16);
+  if (ribbed) {
+    g.fillStyle = "#303030";
+    g.fillRect(0, 0, 6, 16);
+  } else {
+    g.fillStyle = "#585858";
+    g.fillRect(0, 0, 8, 2);
+    g.fillRect(8, 8, 8, 2);
+    g.fillRect(3, 2, 2, 6);
+    g.fillRect(11, 10, 2, 6);
+  }
+  return finish(element, false);
+}
+
 /** What you see at the end of a doorway: light coming from the room beyond. */
 export function portalTexture(open: boolean, tint = "#6b74e8") {
   const { element, g } = canvas(256, 512);

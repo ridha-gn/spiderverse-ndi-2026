@@ -1,0 +1,33 @@
+right.glb — rigged right hand (25 joints), the "generic-hand" asset of the WebXR Input Profiles
+Source   : npm package @webxr-input-profiles/assets 1.0.20, dist/profiles/generic-hand/right.glb
+           https://github.com/immersive-web/webxr-input-profiles
+           https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0.20/dist/profiles/generic-hand/right.glb
+Credit   : WebXR Input Profiles contributors (the licence text below names Amazon, 2019)
+Licence  : MIT (text below)
+Retrieved: 2 December 2026, sha256 (base64) KReQwU9/iKf5vTUzDEc5Ltjo05WuZyj0u3CJ8bwfK5Y=
+Changes  : the file is unchanged. At display time our code links the joints into fingers, closes them
+           around the flashlight and replaces the grey material with a cotton glove. The flashlight,
+           the glove's cuff and the sleeve are our own models (src/app/immersion/_three/viewmodel.ts).
+
+----------------------------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2019 Amazon
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished
+to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

@@ -81,6 +81,21 @@ function smooth(model: THREE.Object3D) {
  * Replaces the code-built content of `slot` by a real asset once it has loaded.
  * The asset is scaled and placed to occupy the same box, so the model still fits its display case.
  */
+/**
+ * A whole model that is not part of a display case (the visitor's hand). Null when it is not
+ * wanted (data saving) or does not arrive: whatever needs it must work without it.
+ */
+export async function loadScene(file: string): Promise<THREE.Group | null> {
+  if (!wanted()) return null;
+  try {
+    const gltf = await (await gltfLoader()).loadAsync(BASE + file);
+    return gltf.scene;
+  } catch (error) {
+    failed(file, error);
+    return null;
+  }
+}
+
 export function real(slot: THREE.Object3D, file: string, options: RealOptions = {}): void {
   if (!wanted()) return;
   const target = localBox(slot);

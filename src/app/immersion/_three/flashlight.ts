@@ -34,9 +34,17 @@ export type Flashlight = {
   level(): number;
   /**
    * Call every frame, once the camera is in place. `allowed` goes from 1 (walking) to 0 (examining an
-   * object: the hand is lowered), `viewHeight` is the height of the picture in pixels.
+   * object: the hand is lowered), `viewHeight` is the height of the picture in pixels. `held` is where
+   * the hand holds the lens and where it points, seen from the eyes; without a hand the beam follows the gaze.
    */
-  tick(time: number, dt: number, camera: THREE.PerspectiveCamera, allowed: number, viewHeight: number): void;
+  tick(
+    time: number,
+    dt: number,
+    camera: THREE.PerspectiveCamera,
+    allowed: number,
+    viewHeight: number,
+    held?: { lens: THREE.Vector3; axis: THREE.Vector3 } | null,
+  ): void;
 };
 
 const MOTES_VERTEX = /* glsl */ `
@@ -124,7 +132,7 @@ export function createFlashlight(highQuality: boolean, steady: boolean): Flashli
       on = value;
     },
     level: () => level,
-    tick(time, dt, camera, allowed, viewHeight) {
+    tick(time, dt, camera, allowed, viewHeight, held) {
       // The hand follows the head a moment later; on the first frame it is simply where the head is.
       if (!started || steady) aim.copy(camera.quaternion);
       else aim.slerp(camera.quaternion, 1 - Math.exp(-dt * TORCH.follow));
@@ -133,9 +141,16 @@ export function createFlashlight(highQuality: boolean, steady: boolean): Flashli
       if (!on && level < 0.002) level = 0;
       const shown = level * allowed;
 
-      light.position.copy(TORCH.lens).applyQuaternion(aim).add(camera.position);
-      // The beam meets the centre of the view about seven metres ahead.
-      spot.set(0, 0, -7).applyQuaternion(aim).add(camera.position);
+      if (held) {
+        // The light leaves the lens the hand holds, and goes where the hand points. The source never
+        // goes further from the eyes than the visitor's own radius, so it cannot end up behind a wall.
+        light.position.copy(held.lens).clampLength(0, 0.38).applyQuaternion(camera.quaternion).add(camera.position);
+        spot.copy(held.axis).multiplyScalar(7).applyQuaternion(camera.quaternion).add(light.position);
+      } else {
+        light.position.copy(TORCH.lens).applyQuaternion(aim).add(camera.position);
+        // The beam meets the centre of the view about seven metres ahead.
+        spot.set(0, 0, -7).applyQuaternion(aim).add(camera.position);
+      }
       light.target.position.copy(spot);
       light.intensity = TORCH.power * shown;
 
