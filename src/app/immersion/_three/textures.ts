@@ -1113,3 +1113,65 @@ export function readerTextures() {
     refused: screen(["CARTE", "REQUISE"], "#ff6a5c"),
   };
 }
+
+// ---- Les Archives Oubliées --------------------------------------------------
+
+/** The archives' timeline: one slot per year from the first to the last, then one empty slot before it starts again. */
+export const TIMELINE = { first: 2006, last: 2046, turn: 2027, slots: 42 } as const;
+
+/**
+ * The timeline unrolled, to be wrapped around a ring of light: the years of the real successes,
+ * then the years of the imagined souvenirs. The last year is missing: it has its own piece
+ * (lastYearTexture), which only lights up when the last memory is restored.
+ */
+export function timelineTexture() {
+  const width = 4096;
+  const { element, g } = canvas(width, 128);
+  const slot = width / TIMELINE.slots;
+  const colourOf = (year: number) => (year < TIMELINE.turn ? "#5eead4" : "#a5b4fc");
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (let year = TIMELINE.first; year < TIMELINE.last; year += 1) {
+    const x = (year - TIMELINE.first) * slot;
+    g.fillStyle = colourOf(year);
+    g.fillRect(x, 70, slot - 8, 3);
+    g.fillRect(x, 56, 3, 17);
+    g.font = `700 36px ${fontFamily()}`;
+    g.fillText(String(year), x + slot / 2, 32);
+  }
+  // Under the line, what each half of the ring holds.
+  g.font = `700 21px ${fontFamily()}`;
+  const caption = (text: string, year: number) => {
+    g.fillStyle = colourOf(year);
+    g.fillText(text, (year - TIMELINE.first + 0.5) * slot, 100);
+  };
+  for (const year of [2009, 2016, 2023]) caption("RÉUSSITES RÉELLES", year);
+  for (const year of [2030, 2036, 2042]) caption("SOUVENIRS IMAGINÉS", year);
+  // The place of the last year: an empty frame.
+  const x = (TIMELINE.last - TIMELINE.first) * slot;
+  g.strokeStyle = "rgba(165,180,252,0.55)";
+  g.lineWidth = 2;
+  g.setLineDash([7, 7]);
+  g.strokeRect(x + 6, 10, slot - 14, 108);
+  return finish(element);
+}
+
+/** The missing piece of the timeline: the last year, in gold, with the star of the imagined souvenirs. */
+export function lastYearTexture() {
+  const { element, g } = canvas(196, 256);
+  g.fillStyle = "#ffd27a";
+  g.fillRect(0, 140, 180, 6);
+  g.fillRect(0, 112, 6, 34);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = `800 74px ${fontFamily()}`;
+  g.fillText(String(TIMELINE.last), 98, 64);
+  g.beginPath();
+  g.moveTo(98, 172);
+  g.quadraticCurveTo(102, 198, 128, 202);
+  g.quadraticCurveTo(102, 206, 98, 232);
+  g.quadraticCurveTo(94, 206, 68, 202);
+  g.quadraticCurveTo(94, 198, 98, 172);
+  g.fill();
+  return finish(element);
+}

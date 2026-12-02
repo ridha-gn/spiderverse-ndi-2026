@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NOTES, QUEST, STEPS, STEP_LABELS, checkPin, notesOf, objective, parseSteps, withStep, type QuestStep } from "./quest";
+import { CORE_LINES, LAST_MEMORY, NOTES, QUEST, STEPS, STEP_LABELS, archiveStatus, checkPin, notesOf, objective, parseSteps, withStep, type QuestStep } from "./quest";
 
 describe("the secret quest's rules", () => {
   it("has one four-digit code", () => {
@@ -70,5 +70,28 @@ describe("the secret quest's rules", () => {
     // The stairs do not replace the hint of the paper the visitor is following.
     expect(objective(["stairs", "paper", "clue"])).toMatch(/instrument/);
     expect(objective(["paper", "clue", "pin", "case", "card", "note2", "stairs"])).toMatch(/porte/);
+  });
+});
+
+describe("the end of the quest", () => {
+  it("tells the ticket apart: nothing found, the archives found, the last memory restored", () => {
+    expect(archiveStatus([])).toBe("hidden");
+    expect(archiveStatus(["paper", "clue", "pin", "case", "card", "note2", "stairs", "door"])).toBe("hidden");
+    expect(archiveStatus(["stairs", "door", "archives"])).toBe("found");
+    expect(archiveStatus([...STEPS])).toBe("restored");
+    // A memory without the room it is kept in cannot be on the ticket.
+    expect(archiveStatus(["memory"])).toBe("hidden");
+  });
+
+  it("makes the core speak in four lines, and never shows the code", () => {
+    expect(CORE_LINES).toHaveLength(4);
+    for (const line of [...CORE_LINES, ...LAST_MEMORY.lines]) expect(line).not.toContain(QUEST.pin);
+  });
+
+  it("labels the last memory as imagined, in the last year of the museum", () => {
+    expect(LAST_MEMORY.label).toBe("Souvenir du futur — imaginé");
+    expect(LAST_MEMORY.year).toBe(2046);
+    // French typography: a colon is never stuck to the word before it.
+    for (const line of LAST_MEMORY.lines) expect(line).not.toMatch(/[^\u00a0\s]:| :/);
   });
 });

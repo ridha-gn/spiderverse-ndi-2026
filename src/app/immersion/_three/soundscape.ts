@@ -37,7 +37,7 @@ export type Ambience = {
   layers: Layer[];
 };
 
-/** Keyed by area id: "rotonde", then the slug of each room. */
+/** Keyed by area id: "rotonde", the slug of each room, and "archives" (the chamber of the secret quest). */
 export const AMBIENCES: Record<string, Ambience> = {
   // A large marble hall under a dome: mostly air, and a long echo.
   rotonde: {
@@ -106,6 +106,18 @@ export const AMBIENCES: Record<string, Ambience> = {
       { kind: "drone", notes: [220, 277.2, 329.6], level: 0.07, beat: 0.15 },
       { kind: "air", band: "band", hz: 500, q: 0.8, level: 0.24, sway: [0.5, 0.7] },
       { kind: "tones", notes: [523.3, 659.3, 784], every: [6, 14], level: 0.028, decay: 1.2 },
+    ],
+  },
+  // Under the museum, a round stone chamber that nobody has entered for a long time: a very low
+  // drone, still air, a long echo, and now and then a high note from the sleeping core.
+  archives: {
+    surface: "stone",
+    echo: 0.7,
+    key: 196,
+    layers: [
+      { kind: "drone", notes: [55, 82.4, 110.3], level: 0.07, beat: 0.05 },
+      { kind: "air", band: "band", hz: 220, q: 0.5, level: 0.14, sway: [0.04, 0.4] },
+      { kind: "tones", notes: [1318.5, 1975.5], every: [6, 14], level: 0.02, decay: 1.6 },
     ],
   },
 };

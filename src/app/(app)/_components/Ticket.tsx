@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { clientLogger } from "@/lib/logger/client";
+import { LAST_MEMORY, QUEST, archiveStatus } from "../_lib/quest";
+import { useQuestSteps } from "../_lib/quest-store";
 import { resetVisit, useOrigin, useSavedSouvenirs } from "../_lib/visit-store";
 
 type SouvenirSummary = { id: string; title: string; year: number; room: string; roomName: string };
@@ -17,6 +19,8 @@ export function Ticket({ souvenirs, sharedIds }: { souvenirs: SouvenirSummary[];
   const router = useRouter();
   const mine = useSavedSouvenirs();
   const origin = useOrigin();
+  // The secret quest is only on the visitor's own ticket: a shared link carries the saved souvenirs and nothing else.
+  const secret = archiveStatus(useQuestSteps());
   const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
 
   const savedIds = sharedIds ?? mine;
@@ -87,6 +91,40 @@ export function Ticket({ souvenirs, sharedIds }: { souvenirs: SouvenirSummary[];
             );
           })}
         </ul>
+        {!sharedIds && secret !== "hidden" && (
+          <section aria-labelledby="secret-title" className="border-t-2 border-dashed border-ink px-5 py-5 sm:px-7">
+            <h2 id="secret-title" className="font-display text-xl font-extrabold">
+              Découverte secrète&nbsp;: {QUEST.name}
+            </h2>
+            <p className="text-ink-muted">Une salle cachée sous le musée, hors de la visite. Tout y est imaginé pour le jeu.</p>
+            <ul className="mt-2 divide-y divide-line">
+              <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <span className="font-semibold">La salle des Archives</span>
+                <span className="font-semibold text-success-700">
+                  <Icon name="valide" className="mr-1" />
+                  Découverte
+                </span>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <span>
+                  <span className="font-semibold">{LAST_MEMORY.title}</span>
+                  <span className="text-ink-muted">
+                    {" "}
+                    · {LAST_MEMORY.year} · {LAST_MEMORY.label}
+                  </span>
+                </span>
+                {secret === "restored" ? (
+                  <span className="font-semibold text-success-700">
+                    <Icon name="valide" className="mr-1" />
+                    Restauré
+                  </span>
+                ) : (
+                  <span className="text-ink-muted">Pas encore restauré&nbsp;: il attend au centre de la salle</span>
+                )}
+              </li>
+            </ul>
+          </section>
+        )}
       </div>
 
       {sharedIds ? (

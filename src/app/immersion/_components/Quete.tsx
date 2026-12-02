@@ -1,12 +1,12 @@
 "use client";
 
 // The interface of the secret quest « Les Archives Oubliées »: the paper the
-// visitor reads, the keypad of the locked case, and the journal that keeps
-// what has been found. The objects themselves are in the 3D scene
+// visitor reads, the keypad of the locked case, the journal that keeps what
+// has been found, and the words of the core at the end. The objects themselves are in the 3D scene
 // (_three/quest-world.ts); the rules are in (app)/_lib/quest.ts.
 
 import { useEffect, useRef, useState } from "react";
-import { NOTES, QUEST, STEP_LABELS, checkPin, notesOf, objective, type QuestNote, type QuestSteps } from "../../(app)/_lib/quest";
+import { CORE_LINES, NOTES, QUEST, STEP_LABELS, checkPin, notesOf, objective, type QuestNote, type QuestSteps } from "../../(app)/_lib/quest";
 
 const kbd = "rounded bg-black/10 px-1.5 py-0.5 font-sans text-xs not-italic";
 
@@ -304,5 +304,101 @@ export function Carnet({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * What the core of the archives says, one line at a time, under the view of the core itself.
+ * The visitor sets the pace (E or the button); after the last line, the same key wakes the core.
+ * While the memory is being restored nothing is written over the scene.
+ */
+export function Noyau({
+  ref,
+  touch,
+  restoring,
+  onRestore,
+  onLeave,
+}: {
+  ref?: React.Ref<HTMLElement>;
+  touch: boolean;
+  restoring: boolean;
+  onRestore: () => void;
+  onLeave: () => void;
+}) {
+  const [line, setLine] = useState(0);
+  const next = useRef<HTMLButtonElement>(null);
+  const last = line === CORE_LINES.length - 1;
+
+  function advance() {
+    if (restoring) return;
+    if (last) onRestore();
+    else setLine(line + 1);
+  }
+
+  useEffect(() => next.current?.focus(), []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!restoring) onLeave();
+      } else if (event.key === "Enter" || event.code === "KeyE") {
+        event.preventDefault();
+        advance();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
+  const key = "ml-2 rounded bg-black/15 px-1.5 py-0.5 font-sans text-xs";
+  return (
+    <section
+      ref={ref}
+      aria-label="Le Noyau de Mémoire"
+      className={`pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center px-5 pb-7 pt-28 text-center ${
+        restoring ? "" : "bg-gradient-to-t from-[#03040a]/95 via-[#03040a]/75 to-transparent"
+      }`}
+    >
+      {!restoring && <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#9fe6ff]">Le Noyau de Mémoire</p>}
+      <div role="status" className="mt-3 flex min-h-[5.5rem] max-w-2xl items-center sm:min-h-24">
+        {restoring ? (
+          <p className="sr-only">Le Noyau se réveille. Le dernier souvenir revient et la salle s’illumine.</p>
+        ) : (
+          <p key={line} className="font-display text-2xl font-extrabold leading-snug transition duration-700 starting:translate-y-2 starting:opacity-0 sm:text-4xl">
+            {CORE_LINES[line]}
+          </p>
+        )}
+      </div>
+      {!restoring && (
+        <>
+          <div className="pointer-events-auto mt-4 flex flex-wrap items-center justify-center gap-3">
+            <button
+              ref={next}
+              type="button"
+              onClick={advance}
+              data-track={`3D : Noyau, ${last ? "réveiller" : "continuer"}`}
+              className="min-h-12 rounded-xl bg-white px-5 font-semibold text-ink hover:bg-white/85"
+            >
+              {last ? "Réveiller le Noyau" : "Continuer"}
+              {!touch && <kbd className={key}>E</kbd>}
+            </button>
+            <button
+              type="button"
+              onClick={onLeave}
+              data-track="3D : Noyau, reculer"
+              className="min-h-12 rounded-xl border-2 border-white/60 px-5 font-semibold hover:bg-white/10"
+            >
+              Reculer
+              {!touch && <kbd className="ml-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-xs">Échap</kbd>}
+            </button>
+          </div>
+          <p className="mt-3 text-sm text-lavender">
+            <span className="sr-only">Phrase </span>
+            {line + 1} sur {CORE_LINES.length}
+          </p>
+        </>
+      )}
+    </section>
   );
 }

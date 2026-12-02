@@ -18,12 +18,22 @@ import { KEYPAD_KEYS, cardTexture, engravingTextures, keypadTexture, labelTextur
 import type { Target } from "./world";
 
 /** What the visitor can point at. */
-export type QuestSpot = "paper" | "microscope" | "keypad" | "card" | "note2" | "panel" | "reader";
+export type QuestSpot = "paper" | "microscope" | "keypad" | "card" | "note2" | "panel" | "reader" | "core";
 /** What the visitor can pick up. */
 export type QuestItem = "paper" | "card" | "note2";
 
 /** Something the examination camera can turn around, like an exhibit. */
-export type QuestSubject = { id: string; centre: THREE.Vector3; distance: number };
+export type QuestSubject = {
+  id: string;
+  centre: THREE.Vector3;
+  distance: number;
+  /** For something much larger than an exhibit: how near and how far the camera may go, how low and how high. The room then stays lit around it. */
+  range?: { min: number; max: number; low: number; high: number; /** The camera never goes further than this, whatever the screen. */ reach?: number };
+  /** The height the camera starts at, as an angle above the object (0.1 by default). */
+  elevation?: number;
+  /** The camera turns slowly around it by itself while a text is on screen, in radians per second. */
+  drift?: number;
+};
 
 type BoxCollider = { x0: number; x1: number; z0: number; z1: number };
 

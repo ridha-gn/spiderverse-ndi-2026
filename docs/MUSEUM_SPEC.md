@@ -383,10 +383,38 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
     invisible boxes, the door cannot be pointed at from the room, nor the room's cases from the
     stairs. The panel can be found at any time, even before the first paper. Restarting the quest
     from behind the wall puts the visitor back at the room's entrance.
-  - **Still to build:** the chamber behind the door, « Le Noyau de Mémoire » and « Le Dernier
-    Souvenir — 2046 », labelled « Souvenir du futur — imaginé », with two lines on the ticket
-    (step 3). For now the tunnel behind the door ends in a wall of light after a few steps. Nothing
-    of the quest goes to production before step 3.
+  - **Step 3 (built), « Les Archives Oubliées »:** an area of its own, like a room, reached by
+    walking through the open armoured door (fade to black, as for the rooms) and left by its doorway
+    (« Remonter vers la Salle Santé », which puts the visitor back in the corridor). `_three/archive-plan.ts`
+    is its plan as numbers and plain tested functions; `_three/archives.ts` is the scenery: a round
+    stone chamber 19 m wide under a dome with an oculus, twelve ribs, a wall of 275 archive drawers,
+    brass lines in the floor and a platform of three round steps (real steps). On the platform, in
+    a cradle, floats « Le Noyau de Mémoire »: three brass rings around a cracked crystal. Around it
+    float glass fragments, each carrying the year and the title of a real exhibit of the museum
+    (14 on computers, 8 on phones), and above them turns a ring of the years 2006 to 2046, real
+    years in teal, imagined ones in indigo, with an empty frame at 2046.
+    E on the core examines it (the camera turns slowly around it) and shows the four sentences of
+    the story one at a time, over the view, not in a panel. The last one offers « Réveiller le
+    Noyau ». The restoration lasts ten seconds and is one number from 0 to 1 that drives
+    everything: the rings wake, the fragments fly to the core one by one, the rings line up, the
+    crystal opens on a golden miniature of the rotunda full of walking lights, the room lights up
+    (oculus, sconces, drawers' lamps), the fragments come back to rest under the ring of years, each
+    near its year, a gold wave runs round the ring and 2046 lights up. The sound is one cue of ten
+    seconds, synthesised, built from the notes of the five rooms. With `prefers-reduced-motion` the
+    same things happen without the camera pulling back. Then the core shows « Le Dernier
+    Souvenir — 2046 », the day the museum removed its last doors, labelled « Souvenir du futur —
+    imaginé », in the same side panel as an exhibit (a bottom sheet on phones), and it stays
+    examinable.
+    The step `archives` is saved on entering the chamber, the step `memory` only when the
+    restoration ends: leaving before the end restores nothing. The ticket (`Ticket.tsx`,
+    `archiveStatus()`) then shows a section « Découverte secrète : Les Archives Oubliées » with two
+    lines, the room (« Découverte ») and the last memory (« Restauré » or « Pas encore restauré »);
+    nothing is shown to a visitor who never found the room, nor on a shared ticket, whose link only
+    carries souvenirs. Coming back, or reloading the page, finds the chamber as it was left.
+    Restarting the quest from inside the chamber puts the visitor back at the entrance of Salle
+    Santé with the chamber asleep again.
+  - **Still to do (step 4):** the full test of every state of the quest on a real phone and a real
+    computer, then the decision to merge. Nothing of the quest is in production yet.
 - **Status:** rotunda and the five rooms (35 exhibits). Rooms are built when first entered.
 - **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()`
   reports position, height, speed, camera, mode, slide, floor, dust, the miniature museum's state and

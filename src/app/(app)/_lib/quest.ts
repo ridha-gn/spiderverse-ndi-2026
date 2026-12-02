@@ -102,3 +102,35 @@ export function objective(steps: QuestSteps): string | null {
   if (has("stairs")) return "Un escalier dérobé descend sous la Salle Santé.";
   return "Lire le feuillet.";
 }
+
+/** What the core of the archives says when the visitor wakes it, one line at a time. */
+export const CORE_LINES = [
+  "Vous pensiez visiter un musée consacré aux souvenirs de l’humanité.",
+  "Mais ce musée a lui-même oublié quelque chose.",
+  "Une dernière mémoire existe.",
+  "Elle n’a jamais été exposée.",
+] as const;
+
+/**
+ * The last memory, kept in the core. It is imagined, like every souvenir after 2026,
+ * and is never shown without its label.
+ */
+export const LAST_MEMORY = {
+  title: "Le Dernier Souvenir",
+  year: 2046,
+  label: "Souvenir du futur — imaginé",
+  lines: [
+    "Ce jour-là, le musée retire ses dernières portes. Plus de guichet, plus d’horaires, plus de seuil à franchir\u00a0: chacun peut entrer, d’où qu’il vienne.",
+    "Et chacun peut y déposer une réussite, la sienne ou celle d’un proche, pour qu’elle soit transmise à son tour.",
+    "Le musée gardait ce souvenir pour la fin, puis il l’avait oublié\u00a0: le jour où il est devenu le musée de tout le monde.",
+  ],
+} as const;
+
+/**
+ * What the ticket says about the quest: nothing until the archives have been entered,
+ * then whether their last memory has been restored. Finding the room is not restoring it.
+ */
+export function archiveStatus(steps: QuestSteps): "hidden" | "found" | "restored" {
+  if (!steps.includes("archives")) return "hidden";
+  return steps.includes("memory") ? "restored" : "found";
+}

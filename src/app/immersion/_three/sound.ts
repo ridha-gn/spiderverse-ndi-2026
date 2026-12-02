@@ -37,7 +37,9 @@ export type Cue =
   | "panel"
   | "reader"
   | "granted"
-  | "vault";
+  | "vault"
+  // The archives: the last memory coming back (ten seconds, in step with what the chamber shows).
+  | "memory";
 type Point = { x: number; y: number; z: number };
 
 /** What the engine is playing right now. Used by the tests, which cannot listen. */
@@ -641,6 +643,22 @@ export function createSound(alwaysOn = false): Sound {
         ping(g, out, 52, 0.5, 0.18, { glide: 0.5, delay: 3.4 });
         burst(g, out, "bandpass", 260, 1, 0.14, 0.1, 3.4);
         [146.8, 220, 329.6].forEach((hz, index) => ping(g, out, hz, 3.2, 0.025, { delay: 2.3 + index * 0.25 }));
+      } else if (name === "memory") {
+        // The core wakes: a low swell, and its rings gathering speed.
+        ping(g, out, 55, 3, 0.1, { swell: true });
+        burst(g, out, "bandpass", 300, 0.9, 2.5, 0.04, 0.2, 1400);
+        // The fragments come back one by one: the note of each room of the museum, higher and higher.
+        const rooms = ["espace", "sante", "planete", "numerique", "societe"].map((id) => AMBIENCES[id]?.key ?? 261.6);
+        for (let i = 0; i < 14; i += 1) ping(g, out, rooms[i % rooms.length] * 2 ** (1 + Math.floor(i / rooms.length)), 1.2, 0.022, { delay: 1.6 + i * 0.33 });
+        // The cracks close: everything rises together.
+        burst(g, out, "bandpass", 200, 0.8, 2.4, 0.07, 5, 4000);
+        ping(g, out, 110, 2.3, 0.05, { delay: 5, glide: 4, swell: true });
+        // The crystal opens on the memory: one deep stroke, a wide chord that hangs, and a shimmer.
+        ping(g, out, 49, 0.9, 0.2, { delay: 7.3, glide: 0.6 });
+        [73.4, 146.8, 220, 293.7, 370, 440, 587.3, 880].forEach((hz, index) => ping(g, out, hz, 5.5, index < 2 ? 0.08 : 0.04, { delay: 7.3 + index * 0.03 }));
+        burst(g, out, "highpass", 5000, 0.6, 1.8, 0.03, 7.3);
+        // The missing year lights up.
+        [1174.7, 1480, 1760].forEach((hz, index) => ping(g, out, hz, 2.6, 0.025, { delay: 9 + index * 0.15 }));
       } else {
         ping(g, out, 80, 0.1, 0.14, { glide: 0.55 });
         burst(g, out, "bandpass", 600, 0.7, 0.1, 0.06);

@@ -59,6 +59,11 @@ export function useQuestSteps(): QuestSteps {
   return useSyncExternalStore(subscribe, read, () => EMPTY);
 }
 
+/** Has this step been done already? Read from storage, for code that runs outside the page's rendering. */
+export function hasQuestStep(step: QuestStep): boolean {
+  return read().includes(step);
+}
+
 export function addQuestStep(step: QuestStep): void {
   const current = read();
   const next = withStep(current, step);

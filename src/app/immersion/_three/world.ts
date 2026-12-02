@@ -26,7 +26,8 @@ import {
   podiumHeight,
   roomSlots,
 } from "./plan";
-import { PASSAGE, keepInPassage, passageCeiling, passageGloom, passageGround } from "./passage";
+import { ARCHIVE } from "./archive-plan";
+import { PASSAGE, inPassage, keepInPassage, passageCeiling, passageGloom, passageGround } from "./passage";
 import { buildPodium } from "./podium";
 import { buildPortal } from "./portal";
 import { buildQuestProps, type QuestProps, type QuestSpot } from "./quest-world";
@@ -57,7 +58,8 @@ export type RoomInfo = { slug: string; name: string; open: boolean };
 export type Target =
   | { kind: "exhibit"; id: string; title: string }
   | { kind: "door"; slug: string; name: string; open: boolean }
-  | { kind: "exit"; name: string }
+  /** A way out: to the rotunda, or to another area when `to` names it. */
+  | { kind: "exit"; name: string; to?: string }
   | { kind: "portal"; name: string }
   /** An object of the secret quest: a paper to pick up, the microscope, the locked case. */
   | { kind: "quest"; id: QuestSpot; verb: string; label?: string };
@@ -862,9 +864,13 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
       p.z = allowed.z;
     },
     trigger(p) {
+      // Past the open armoured door, the light at the end of the tunnel leads to the archives.
+      if (way?.doorOpen() && inPassage(p.x) && p.z > PASSAGE.door.z + 0.55) return { kind: "exit", name: ARCHIVE.name, to: ARCHIVE.id };
       return p.z > -0.35 && Math.abs(p.x) < DOOR_W / 2 ? { kind: "exit", name: "Rotonde" } : null;
     },
-    spawn() {
+    spawn(from) {
+      // Back from the archives: in the corridor, the door behind, the stairs ahead.
+      if (way && from === ARCHIVE.id) return { x: (PASSAGE.well.x0 + PASSAGE.well.x1) / 2, z: PASSAGE.door.z - 1.3, yaw: 0 };
       return { x: 0, z: -2.6, yaw: 0 };
     },
     tick(time, dt, look) {

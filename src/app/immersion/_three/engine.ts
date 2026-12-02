@@ -12,8 +12,10 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createDust } from "./dust";
 import { createFlashlight } from "./flashlight";
 import { createViewmodel, type Viewmodel } from "./viewmodel";
+import { ARCHIVE } from "./archive-plan";
+import { buildArchives, type Archives } from "./archives";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
-import { inPassage } from "./passage";
+import { PASSAGE, inPassage } from "./passage";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -64,7 +66,11 @@ export type QuestEvent =
   /** The wall panel has been pushed, or the reader has accepted the card. */
   | { type: "open"; what: "stairs" | "door" }
   /** The armoured door was tried without a card. */
-  | { type: "refused"; what: "door" };
+  | { type: "refused"; what: "door" }
+  /** The visitor has walked into the archives. */
+  | { type: "enter"; what: "archives" }
+  /** The restoration of the last memory has played to its end. */
+  | { type: "restored" };
 
 export type MuseumOptions = {
   touch: boolean;
@@ -119,6 +125,8 @@ export type MuseumApi = {
   setReading(on: boolean): void;
   /** The keypad's own sounds: a key pressed, a wrong code. */
   questSound(name: "key" | "deny"): void;
+  /** In the archives: wakes the core and plays the restoration of the last memory. `onQuest` says when it has ended. */
+  restoreMemory(): boolean;
   requestLock(): void;
   /** Joystick input: x = strafe, y = forward, each between -1 and 1. */
   setMove(x: number, y: number): void;
@@ -233,13 +241,21 @@ export function createMuseum(
   /** The armoured door at work: the visitor stands still and their eyes go to it, for a few seconds. */
   let watch: { aim: THREE.Vector3; left: number } | null = null;
 
-  /** Rooms are built the first time they are entered (during the fade to black). */
+  /** The chamber at the end of the secret quest, once it has been built. */
+  let vault: Archives | null = null;
+
+  /** Rooms are built the first time they are entered (during the fade to black). The archives are one of them. */
   function roomArea(slug: string): Area | null {
     const existing = rooms.get(slug);
     if (existing) return existing;
-    const info = content.rooms.find((r) => r.slug === slug);
-    if (!info) return null;
-    const built = buildRoom(info, content.exhibits.filter((e) => e.room === slug), highQuality);
+    let built: Area;
+    if (slug === ARCHIVE.id) {
+      built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
+    } else {
+      const info = content.rooms.find((r) => r.slug === slug);
+      if (!info) return null;
+      built = buildRoom(info, content.exhibits.filter((e) => e.room === slug), highQuality);
+    }
     built.group.visible = false;
     setRestored(built, savedIds, false);
     built.quest?.setSteps(questSteps, false);
@@ -288,6 +304,8 @@ export function createMuseum(
   let blend = 0; // 0 = at the visitor's eyes, 1 = at the object
   const orbit = { distance: 1.25, azimuth: 0, elevation: 0.1 };
   const orbitGoal = { distance: 1.25, azimuth: 0, elevation: 0.1 };
+  /** How much of the view the page's panel hides (as the page says), and the same eased: the view never jumps when the panel changes. */
+  const panelGoal = { right: 0, bottom: 0 };
   const panel = { right: 0, bottom: 0 };
   // ---- The miniature museum (the same camera, around the portal's tray) -------
   let mapOn = false; // the visitor is looking at the miniature
@@ -297,7 +315,9 @@ export function createMuseum(
   /** What the camera turns around: an exhibit, the miniature museum, or one of its rooms. */
   const orbitCentre = new THREE.Vector3();
   const orbitCentreGoal = new THREE.Vector3();
-  const limits = () => (mapShown ? MAP_ORBIT : ORBIT);
+  /** Something of the quest far larger than an exhibit (the core of the archives): the camera keeps its distance and the room stays lit. */
+  const grand = () => (subject && !("object" in subject) ? (subject.range ?? null) : null);
+  const limits = () => (mapShown ? MAP_ORBIT : (grand() ?? ORBIT));
 
   function enter(next: Area, from?: string) {
     area = next;
@@ -320,6 +340,7 @@ export function createMuseum(
     events.onNearby(null);
     events.onArea(next.name);
     sound.area(next.id);
+    if (next === vault) events.onQuest({ type: "enter", what: "archives" });
   }
   enter(rotunda);
 
@@ -352,7 +373,7 @@ export function createMuseum(
     station = "object" in what ? what : null;
     const c = orbitCentre.copy(what.centre);
     orbit.azimuth = orbitGoal.azimuth = Math.atan2(position.x - c.x, position.z - c.z);
-    orbit.elevation = orbitGoal.elevation = 0.1;
+    orbit.elevation = orbitGoal.elevation = ("object" in what ? undefined : what.elevation) ?? 0.1;
     orbit.distance = orbitGoal.distance = ("distance" in what ? what.distance : 1.25) + (options.touch ? 0.2 : 0);
     keys.clear();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -453,13 +474,14 @@ export function createMuseum(
       }
     } else if (target.kind === "exit") {
       const from = area.id;
-      travel(() => rotunda, from);
+      const to = target.to;
+      travel(() => (to ? roomArea(to) : rotunda), from);
     } else if (target.kind === "portal") {
       startOverview();
     } else if (target.kind === "quest") {
       const quest = area.quest;
       if (!quest) return;
-      if (target.id === "microscope" || target.id === "keypad") {
+      if (target.id === "microscope" || target.id === "keypad" || target.id === "core") {
         // Examined like an exhibit: the camera goes to the object and can turn around it.
         const found = quest.subjects.find((s) => s.id === `quest:${target.id}`);
         if (found) startInspect(found);
@@ -787,7 +809,11 @@ export function createMuseum(
       const lens = Math.tan(THREE.MathUtils.degToRad(inspectFov) / 2);
       const across = 0.41 / lens / ((width - panel.right) / height);
       const upright = 0.27 / lens / ((height - panel.bottom) / height);
-      const distance = orbit.distance * (mapShown ? THREE.MathUtils.clamp(Math.max(across, upright), 1, 2.4) : 1);
+      // The core of the archives is tall: where a panel takes the bottom of the screen (a phone), the camera steps back as well.
+      const wide = grand();
+      const fit = mapShown ? THREE.MathUtils.clamp(Math.max(across, upright), 1, 2.4) : wide ? THREE.MathUtils.clamp(height / (height - panel.bottom), 1, 1.8) : 1;
+      // ... but never through the wall of the chamber.
+      const distance = Math.min(orbit.distance * fit, wide?.reach ?? Infinity);
       const flat = Math.cos(orbit.elevation) * distance;
       orbitPosition.set(c.x + Math.sin(orbit.azimuth) * flat, c.y + Math.sin(orbit.elevation) * distance, c.z + Math.cos(orbit.azimuth) * flat);
       orbitQuaternion.setFromRotationMatrix(lookMatrix.lookAt(orbitPosition, c, UP));
@@ -799,9 +825,11 @@ export function createMuseum(
       camera.quaternion.copy(walkQuaternion);
     }
     // Around an exhibit the rest of the room recedes; around the miniature museum the rotunda brightens instead.
-    keyLight.intensity = (mapShown ? 3 : 7) * k;
-    fog.density = 0.018 + (mapShown ? -0.006 : 0.04) * k;
-    area.ambient.intensity = area.ambientBase * (1 + (mapShown ? 0.4 : -0.35) * k);
+    // Around the core of the archives nothing changes: the room is part of what is shown.
+    const whole = grand() !== null;
+    keyLight.intensity = (mapShown ? 3 : whole ? 0 : 7) * k;
+    fog.density = 0.018 + (mapShown ? -0.006 : whole ? 0 : 0.04) * k;
+    area.ambient.intensity = area.ambientBase * (1 + (mapShown ? 0.4 : whole ? 0 : -0.35) * k);
 
     // Lens: a little wider when running, tighter on an object; and the object is
     // centred in the part of the screen that the information panel leaves free.
@@ -852,12 +880,26 @@ export function createMuseum(
       mapShown = false;
     }
 
+    for (const side of ["right", "bottom"] as const) {
+      const gap = panelGoal[side] - panel[side];
+      panel[side] = Math.abs(gap) < 1 ? panelGoal[side] : panel[side] + gap * (1 - Math.exp(-dt * 7));
+    }
     if (subject || mapShown) {
       if (inspectOn) {
         const sideways = (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0);
         const inOut = (held("KeyS", "ArrowDown", "Minus", "NumpadSubtract") ? 1 : 0) - (held("KeyW", "ArrowUp", "Equal", "NumpadAdd") ? 1 : 0);
         orbitGoal.azimuth += sideways * dt * 1.5;
         if (inOut) zoom(Math.exp(inOut * dt * 1.2));
+        if (reading && subject && !("object" in subject) && subject.drift && !options.reducedMotion) {
+          // A text is on screen: the camera turns slowly around the object by itself.
+          orbitGoal.azimuth += dt * subject.drift;
+          if (vault?.restoring()) {
+            // The last memory comes back: the camera steps back and looks up, to take in the whole room.
+            const ease = 1 - Math.exp(-dt * 0.7);
+            orbitGoal.distance += (5.6 - orbitGoal.distance) * ease;
+            orbitGoal.elevation += (-0.14 - orbitGoal.elevation) * ease;
+          }
+        }
       }
       // The miniature museum is heavier than an exhibit: the camera moves around it more slowly.
       const ease = 1 - Math.exp(-dt * (mapShown ? 4.5 : 11));
@@ -1179,6 +1221,19 @@ export function createMuseum(
         const from = area;
         enter(from, rotunda.id);
       }
+      if (area === vault && !steps.includes("door")) {
+        // ... or from the archives: the armoured door is locked again, so the visitor is taken back up to the room.
+        const room = roomArea(PASSAGE.room);
+        if (inspectOn) endInspect();
+        if (room) enter(room, rotunda.id);
+      }
+    },
+    restoreMemory() {
+      const chamber = vault;
+      if (!chamber || area !== chamber || !chamber.restore(() => events.onQuest({ type: "restored" }))) return false;
+      sound.unlock();
+      sound.cue("memory", chamber.coreCentre);
+      return true;
     },
     setReading(on) {
       if (reading === on) return;
@@ -1195,8 +1250,10 @@ export function createMuseum(
       sound.cue(name);
     },
     setPanel(right, bottom) {
-      panel.right = right;
-      panel.bottom = bottom;
+      panelGoal.right = right;
+      panelGoal.bottom = bottom;
+      // Nothing is being examined: no view to keep steady.
+      if (blend === 0) Object.assign(panel, panelGoal);
     },
     setSaved(ids, animate) {
       const fresh = ids.filter((id) => !savedIds.includes(id));
