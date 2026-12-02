@@ -33,6 +33,8 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 
 - Illustrations des œuvres du musée (comète, fusée, télescope…) — dessinées en code par l’équipe
   (`src/app/(app)/_components/ExhibitIcon.tsx`), licence MIT.
+- Titre en grandes lettres et dessins des salles de la version terminal (fusée, cœur, planète, écran,
+  personnes) — dessinés en caractères par l’équipe (`src/app/terminal/art.ts`), licence MIT.
 
 - Maquettes 3D de la visite immersive (35 objets, décors, textures) — modélisées en code par l’équipe
   (`src/app/immersion/_three/`), licence MIT. Dans seize vitrines, une partie de la maquette est remplacée par
