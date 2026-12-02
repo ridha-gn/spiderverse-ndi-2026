@@ -52,6 +52,8 @@ export type Sound = {
   jump(): void;
   /** Landing on both feet: `strength` is about 0.5 after a jump and 1 after a fall from the podium. */
   land(strength: number): void;
+  /** The flashlight's switch: a click, a little brighter when it comes on. */
+  torch(on: boolean): void;
   /** The slide: call every frame with its strength (1 = full speed), and with 0 when it ends. */
   slide(level: number): void;
   /** The display case the visitor is close to (or null), and how present it should be (0..1). */
@@ -448,6 +450,15 @@ export function createSound(alwaysOn = false): Sound {
       ping(g, g.effects, 74, 0.14, 0.05 * loud, { glide: 0.5 });
       if (floor === "metal") ping(g, g.effects, 540, 0.3, 0.012 * loud);
       note(g, `land:${floor}`);
+    },
+    torch(on) {
+      const g = live();
+      if (!g) return;
+      // A push button: the spring gives way, then the contact snaps home.
+      burst(g, g.effects, "highpass", 2600, 0.7, 0.012, 0.5);
+      burst(g, g.effects, "bandpass", on ? 3400 : 2300, 4, 0.03, 0.4, 0.028);
+      ping(g, g.effects, on ? 1250 : 880, 0.05, 0.03, { glide: 0.7, delay: 0.028 });
+      note(g, `torch:${on ? "on" : "off"}`);
     },
     slide(level) {
       const g = live();

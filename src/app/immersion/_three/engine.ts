@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createDust } from "./dust";
+import { createFlashlight } from "./flashlight";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -44,6 +45,8 @@ export type MuseumEvents = {
   onRoomPick(slug: string | null): void;
   /** The visitor tried a door that does not lead anywhere yet. */
   onClosedDoor(name: string): void;
+  /** The flashlight has been switched on or off. */
+  onLight(on: boolean): void;
   onLock(locked: boolean): void;
   /** The browser refuses to capture the mouse: the visitor must hold the button and drag to look around. */
   onLockRefused(): void;
@@ -86,6 +89,8 @@ export type MuseumState = {
   inspecting: string | null;
   /** The miniature museum: shown or not, which room is chosen, and how far the opening has gone (0 to 1). */
   overview: { open: boolean; room: string | null; reveal: number };
+  /** The flashlight: switched on or not, and how bright the beam really is (0 while examining an object). */
+  light: { on: boolean; beam: number };
 };
 
 export type MuseumApi = {
@@ -100,6 +105,8 @@ export type MuseumApi = {
   slide(): void;
   /** Jump button on phones (Space on a keyboard). Only from the ground. */
   jump(): void;
+  /** Flashlight button on phones (F on a keyboard): on, off. */
+  toggleLight(): void;
   setAudio(settings: AudioSettings): void;
   /** Mouse and finger sensitivity: 1 is the default, 0.5 half as fast, 2 twice as fast. */
   setSensitivity(value: number): void;
@@ -177,6 +184,8 @@ export function createMuseum(
   const sound = createSound(options.debug);
   const dust = createDust();
   scene.add(dust.points);
+  const torch = createFlashlight(highQuality, options.reducedMotion);
+  scene.add(torch.group);
   const rotunda = buildRotunda(content.rooms, content.exhibits, highQuality);
   scene.add(rotunda.group);
   const rooms = new Map<string, Area>();
@@ -481,6 +490,13 @@ export function createMuseum(
     const cap = (value: number) => THREE.MathUtils.clamp(value, -160, 160);
     turn(cap(event.movementX), cap(event.movementY), 0.0022 * sensitivity);
   };
+  function toggleLight() {
+    // While an object or the miniature museum is examined the hand is lowered: nothing to switch.
+    if (inspectOn || blend > 0 || travelling) return;
+    torch.set(!torch.lit());
+    sound.torch(torch.lit());
+    events.onLight(torch.lit());
+  }
   function tryJump() {
     if (inspectOn || blend > 0 || travelling) return;
     jumpWanted = JUMP.buffer;
@@ -597,6 +613,8 @@ export function createMuseum(
       if (event.code === "KeyE") endInspect();
     } else if (event.code === "Space") {
       tryJump();
+    } else if (event.code === "KeyF" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      toggleLight();
     } else if ((event.code === "KeyE" || event.code === "Enter") && nearby) {
       activate(nearby);
     } else if (event.code === "ControlLeft" || event.code === "ControlRight" || event.code === "KeyC") {
@@ -906,6 +924,7 @@ export function createMuseum(
       overview: mapOn,
     });
     place();
+    torch.tick(time, dt, camera, 1 - easeInOut(blend), canvas.height);
     ahead.set(0, 0, -1).applyQuaternion(camera.quaternion);
     sound.listener(camera.position, ahead.x, ahead.z);
   }
@@ -939,6 +958,10 @@ export function createMuseum(
     jump() {
       sound.unlock();
       tryJump();
+    },
+    toggleLight() {
+      sound.unlock();
+      toggleLight();
     },
     setAudio(settings) {
       sound.configure(settings);
@@ -1032,6 +1055,7 @@ export function createMuseum(
         orbit: subject ? { distance: round(orbit.distance), azimuth: round(orbit.azimuth), elevation: round(orbit.elevation) } : null,
         inspecting: inspectOn && subject ? subject.id : null,
         overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
+        light: { on: torch.lit(), beam: round(torch.level() * (1 - easeInOut(blend))) },
       };
     },
     dispose() {

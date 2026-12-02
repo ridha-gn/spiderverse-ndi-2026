@@ -114,6 +114,34 @@ export function glowTexture(color = "255,244,224") {
   return finish(element);
 }
 
+/**
+ * What a flashlight throws on a wall: a bright heart, a softer pool around it, the faint
+ * rings left by the reflector, and nothing beyond the edge of the cone.
+ */
+export function beamTexture() {
+  const { element, g } = canvas(256, 256);
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, 256, 256);
+  const pool = g.createRadialGradient(128, 128, 0, 128, 128, 126);
+  pool.addColorStop(0, "rgba(255,255,255,1)");
+  pool.addColorStop(0.22, "rgba(255,255,255,0.92)");
+  pool.addColorStop(0.36, "rgba(255,255,255,0.5)");
+  pool.addColorStop(0.7, "rgba(255,255,255,0.3)");
+  pool.addColorStop(0.9, "rgba(255,255,255,0.14)");
+  pool.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = pool;
+  g.fillRect(0, 0, 256, 256);
+  // The reflector's rings: barely there, but a perfectly smooth pool looks like a stage light.
+  for (const [radius, strength] of [[52, 0.07], [84, 0.05], [108, 0.06]] as const) {
+    g.strokeStyle = `rgba(255,255,255,${strength})`;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(128, 128, radius, 0, Math.PI * 2);
+    g.stroke();
+  }
+  return finish(element);
+}
+
 /** What you see at the end of a doorway: light coming from the room beyond. */
 export function portalTexture(open: boolean, tint = "#6b74e8") {
   const { element, g } = canvas(256, 512);

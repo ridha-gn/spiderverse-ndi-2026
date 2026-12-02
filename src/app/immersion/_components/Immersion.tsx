@@ -53,6 +53,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [running, setRunning] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The flashlight (F, or « Lampe » on phones). */
+  const [lightOn, setLightOn] = useState(false);
   /** Immersive mode: the scene fills the screen, the site's header and links are gone. */
   const [immersive, setImmersive] = useState(false);
   /** The interface over the scene (where you are, buttons, reminders) can be hidden with H. */
@@ -86,6 +88,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onOverview: setMapOpen,
           onRoomPick: setMapRoom,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
+          onLight: setLightOn,
           onLock: setLocked,
           onLockRefused: () => {
             setDragOnly(true);
@@ -164,7 +167,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       if (key === "m") toggleMap();
       else if (key === "n") toggleMute();
       else if (key === "h") toggleHud();
-      else if (key === "f") toggleImmersive();
+      else if (key === "p") toggleImmersive();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -440,7 +443,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   ["Ctrl ou C", "glisser"],
                   ["E", "examiner"],
                   ["M", "plan du musée"],
-                  ["F", "mode immersif"],
+                  ["F", "lampe torche"],
+                  ["P", "mode immersif"],
                   ["H", "interface"],
                   ["N", "son"],
                 ].map(([key, action], index) => (
@@ -513,6 +517,18 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 className="absolute bottom-[5.25rem] right-5 min-h-12 rounded-full border-2 border-white/80 bg-black/50 px-4 font-semibold"
               >
                 Sauter
+              </button>
+              <button
+                type="button"
+                onClick={() => api.current?.toggleLight()}
+                aria-pressed={lightOn}
+                aria-label="Lampe torche"
+                data-track={`3D : ${lightOn ? "éteindre la lampe" : "allumer la lampe"}`}
+                className={`absolute bottom-[9rem] right-5 min-h-12 rounded-full border-2 px-4 font-semibold ${
+                  lightOn ? "border-white bg-white text-ink" : "border-white/80 bg-black/50"
+                }`}
+              >
+                Lampe
               </button>
               {/* Beside « Sauter », within reach of the same thumb; the long hint stays in the middle of the screen. */}
               {prompt && nearby && (nearby.kind !== "door" || nearby.open) && (
@@ -695,14 +711,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                       Z&nbsp;Q&nbsp;S&nbsp;D (ou W&nbsp;A&nbsp;S&nbsp;D) ou les flèches, maintenez Maj pour courir, puis Ctrl ou C pour
                       glisser en pleine course. Espace pour sauter. E pour examiner une œuvre&nbsp;: glissez pour tourner autour, molette pour
                       vous approcher, Échap ou E pour revenir. En haut de l’escalier, E ouvre le portail&nbsp;; M l’ouvre de
-                      partout. F&nbsp;: mode immersif. H&nbsp;: masquer l’interface.
+                      partout. F&nbsp;: lampe torche. P&nbsp;: mode immersif. H&nbsp;: masquer l’interface.
                     </dd>
                   </div>
                   <div>
                     <dt className="font-semibold">Sur téléphone</dt>
                     <dd className="text-lavender">
-                      Manette en bas à gauche pour marcher, boutons «&nbsp;Courir&nbsp;», «&nbsp;Sauter&nbsp;» et
-                      «&nbsp;Glisser&nbsp;». Faites
+                      Manette en bas à gauche pour marcher, boutons «&nbsp;Courir&nbsp;», «&nbsp;Sauter&nbsp;»,
+                      «&nbsp;Glisser&nbsp;» et «&nbsp;Lampe&nbsp;». Faites
                       glisser le doigt sur la scène pour regarder. Touchez une vitrine ou une porte&nbsp;; pincez pour vous
                       approcher d’une œuvre. «&nbsp;Plan&nbsp;» et «&nbsp;Mode immersif&nbsp;» en haut de l’écran.
                     </dd>
