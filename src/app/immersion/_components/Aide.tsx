@@ -95,6 +95,16 @@ export function Aide({ touch, onClose }: Props) {
           {touch ? [phone, computer] : [computer, phone]}
 
           <section>
+            <h3 className="font-display text-lg font-extrabold">À l’accueil</h3>
+            <p className="mt-2 text-sm leading-relaxed text-lavender">
+              L’hôtesse d’accueil vous demande votre badge : prenez-le, puis présentez-le au lecteur posé sur le comptoir. Il
+              passe ensuite autour de votre cou et les portes de la rotonde s’ouvrent. Ce badge fait partie du jeu : aucune
+              information personnelle ne vous est demandée. Lors d’une nouvelle visite, le bouton « Passer l’accueil »
+              vous mène droit aux portes.
+            </p>
+          </section>
+
+          <section>
             <h3 className="font-display text-lg font-extrabold">Le son et la voix</h3>
             <p className="mt-2 text-sm leading-relaxed text-lavender">
               Chaque salle a son ambiance sonore et chaque vitrine son propre son. Tous sont fabriqués par l’équipe avec un

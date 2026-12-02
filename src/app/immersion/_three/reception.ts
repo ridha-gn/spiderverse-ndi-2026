@@ -31,8 +31,12 @@ export type Reception = Area & {
   doorsOpen(): number;
   /** The badge reader on the counter. */
   scannerCentre: THREE.Vector3;
-  /** The reader can be pointed at once the receptionist has asked for the badge. */
+  /** The reader can be pointed at while the visitor holds their badge. */
   setReader(on: boolean): void;
+  /** The reader reads the badge held out to it: its light sweeps until `confirm`. */
+  scan(): void;
+  /** The badge is recognised: the reader turns green and stays so. */
+  confirm(): void;
   /** Who stands behind the desk. */
   host: Receptionist;
 };
@@ -277,6 +281,14 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
   cyl(head, 0.1, 0.1, 0.022, darkMetal, 0, 0, 0, 32);
   const padGlow = mat(0x9fdcff, 0.25, 0, { emissive: 0x6fc6ff, emissiveIntensity: 0.55 });
   cyl(head, 0.078, 0.078, 0.006, padGlow, 0, 0.014, 0, 32).castShadow = false;
+  // While it reads, a bar of light sweeps the pad; once the badge is recognised, a green ring lights up around it.
+  const sweep = box(head, 0.014, 0.004, 0.14, lit(0xe8f7ff), 0, 0.02, 0);
+  sweep.castShadow = false;
+  sweep.visible = false;
+  const okRing = hoop(head, 0.094, 0.006, lit(0x4dff9a), 0, 0.02, 0);
+  okRing.castShadow = false;
+  okRing.visible = false;
+  const readerLight = put(group, new THREE.PointLight(0x6fc6ff, 0, 2.6, 2), scannerCentre.x - 0.12, scannerCentre.y + 0.22, scannerCentre.z);
   hoop(head, 0.092, 0.006, brass, 0, 0.013, 0).castShadow = false;
 
   // Three pendant lamps over the counter.
@@ -361,19 +373,24 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
   put(group, host.group, RECEPTION.host.x, 0, RECEPTION.host.z).rotation.y = -Math.PI / 2;
   const visitor = V(0, 0, 0);
 
-  const readerTarget: Target = { kind: "desk", verb: "Présenter le badge" };
+  // Easy to point at: the reader, and the stretch of counter around it.
+  const readerTarget: Target = { kind: "desk", id: "reader", verb: "Présenter le badge", label: "au lecteur" };
   const readerProxy = put(
     group,
-    new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.46, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })),
+    new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.9), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })),
     scannerCentre.x,
-    scannerCentre.y + 0.02,
+    scannerCentre.y + 0.08,
     scannerCentre.z,
   );
   readerProxy.userData.target = readerTarget;
 
-  let locked = false;
+  // The doors stay shut until the badge has been read (the engine unlocks them).
+  let locked = true;
   let reader = false;
   let opening = 0;
+  /** Seconds since the reader started reading; negative when it is not. */
+  let scanning = -1;
+  let recognised = false;
 
   const area: Reception = {
     id: RECEPTION.id,
@@ -384,6 +401,13 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     host,
     setReader(on) {
       reader = on;
+    },
+    scan() {
+      if (!recognised) scanning = 0;
+    },
+    confirm() {
+      scanning = -1;
+      recognised = true;
     },
     stations: [],
     ambient,
@@ -409,8 +433,25 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
       if (!locked) area.interactables.push(exitProxy);
       if (reader) area.interactables.push(readerProxy);
       host.tick(time, dt, visitor.set(look.x, 1.62, look.z));
-      signal.color.set(locked ? 0xffb347 : 0xdff5ea);
-      padGlow.emissiveIntensity = reducedMotion ? 0.55 : 0.5 + 0.18 * Math.sin(time * 2.2);
+      signal.color.set(locked ? 0xffb347 : 0x7dffb4);
+      // The reader: a slow breath while it waits (stronger once the badge is in the visitor's hand),
+      // a sweeping bar while it reads, steady green once the badge is recognised.
+      if (scanning >= 0) scanning += dt;
+      const reading = scanning >= 0;
+      padGlow.emissive.set(recognised ? 0x4dff9a : 0x6fc6ff);
+      padGlow.color.set(recognised ? 0xa8ffcf : 0x9fdcff);
+      padGlow.emissiveIntensity = recognised
+        ? 1.3
+        : reading
+          ? 1.5 + (reducedMotion ? 0 : 0.6 * Math.sin(scanning * 24))
+          : reducedMotion
+            ? 0.55
+            : (reader ? 0.85 : 0.5) + (reader ? 0.4 : 0.18) * Math.sin(time * (reader ? 4.4 : 2.2));
+      sweep.visible = reading && !reducedMotion;
+      sweep.position.x = Math.sin(scanning * 7) * 0.062;
+      okRing.visible = recognised;
+      readerLight.color.set(recognised ? 0x4dff9a : 0x6fc6ff);
+      readerLight.intensity = recognised ? 1.1 : reading ? 2.2 : 0;
     },
   };
   return area;

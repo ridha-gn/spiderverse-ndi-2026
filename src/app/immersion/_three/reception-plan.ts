@@ -100,6 +100,9 @@ export const nearReceptionDoors = (x: number, z: number) => Math.hypot(x, z + HA
 /** The receptionist greets a visitor who has walked a few steps into the hall, towards the desk. */
 export const hostGreets = (x: number, z: number) => Math.hypot(x - RECEPTION.host.x, z - RECEPTION.host.z) < 6;
 
+/** Right against the doors to the rotunda: where a visitor without a badge is told why they stay shut. */
+export const atReceptionDoors = (x: number, z: number) => z < -HALF_D + 1.2 && Math.abs(x) < RECEPTION.door.width / 2 + 0.5;
+
 /** Height of the ceiling: lower under the lintel and in the passage. */
 export const receptionCeiling = (z: number) => (z < -HALF_D + 0.3 ? RECEPTION.door.height : RECEPTION.height);
 

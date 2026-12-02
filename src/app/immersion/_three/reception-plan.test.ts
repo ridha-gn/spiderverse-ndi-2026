@@ -5,6 +5,7 @@ import {
   RECEPTION,
   RECEPTION_COLLIDERS,
   RECEPTION_SPAWN,
+  atReceptionDoors,
   hostGreets,
   nearReceptionDoors,
   receptionCeiling,
@@ -108,6 +109,16 @@ describe("the reception hall", () => {
     expect(hostGreets(RECEPTION_SPAWN.x, RECEPTION_SPAWN.z)).toBe(false);
     expect(hostGreets(guest.x, guest.z)).toBe(true);
     expect(hostGreets(0, 0)).toBe(true);
+  });
+
+  it("knows when a visitor stands against the doors, to say why they are still shut", () => {
+    expect(atReceptionDoors(RECEPTION_SPAWN.x, RECEPTION_SPAWN.z)).toBe(false);
+    expect(atReceptionDoors(RECEPTION.guest.x, RECEPTION.guest.z)).toBe(false);
+    // Stopped by the closed doors, the visitor is right there.
+    const stopped = walk(RECEPTION_SPAWN, { x: 0, z: -halfD - 1 }, false);
+    expect(atReceptionDoors(stopped.x, stopped.z)).toBe(true);
+    // Against the wall beside them, they are not.
+    expect(atReceptionDoors(5, -halfD + 0.5)).toBe(false);
   });
 
   it("opens its doors for a visitor who comes close, and has a lower ceiling under them", () => {

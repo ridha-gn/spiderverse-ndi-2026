@@ -13,8 +13,9 @@ import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
 import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
 import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
+import { knowsTheWelcome, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
-import type { MuseumApi, RoomInfo, Target } from "../_three/engine";
+import type { MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
 import { Aide } from "./Aide";
 import { Ecoute } from "./Ecoute";
@@ -90,6 +91,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [restoring, setRestoring] = useState(false);
   /** What the narrator is saying: the sentence is the subtitle. */
   const [voice, setVoice] = useState<VoiceState>(SILENT);
+  /** The badge of the welcome: asked for, in the hand, read, around the neck. */
+  const [badge, setBadge] = useState<"none" | "asked" | "held" | "presented" | "read" | "worn">("none");
+  /** This browser has been through the welcome before: it may skip it. */
+  const [returning, setReturning] = useState(false);
 
   function say(message: string) {
     setNotice(message);
@@ -120,26 +125,50 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     narrator.current?.speak({ ...hostLine(key), end });
   }
 
-  /** The welcome at the desk. Cutting the voice short never blocks it: the visit goes on. */
-  function reception(event: "greet" | "badge") {
+  /**
+   * The welcome at the desk, step by step. Each step follows what the visitor does, not what was
+   * heard: cutting the voice short never blocks it, the badge still gets read and the doors still open.
+   */
+  function reception(event: ReceptionEvent) {
     if (event === "greet") {
       api.current?.hostGesture("wave");
       hostSays("welcome", (said) => {
-        // The reader answers from the moment the badge is asked for, heard or not.
-        api.current?.setReader(true);
+        // The badge can be taken out from the moment it is asked for.
+        api.current?.askBadge();
+        setBadge((step) => (step === "none" ? "asked" : step));
         if (said) hostSays("badge");
       });
-      return;
-    }
-    api.current?.setReader(false);
-    hostSays("recognised", (said) => {
-      if (!said) return;
-      hostSays("neck", (heard) => {
-        if (!heard) return;
+    } else if (event === "taken") {
+      setBadge("held");
+    } else if (event === "presented") {
+      setBadge("presented");
+    } else if (event === "read") {
+      setBadge("read");
+      const open = () => {
+        api.current?.openHall();
         api.current?.hostGesture("present");
-        hostSays("farewell");
+      };
+      hostSays("recognised", (said) => {
+        api.current?.wearBadge();
+        if (!said) return open();
+        hostSays("neck", (heard) => {
+          open();
+          if (heard) hostSays("farewell");
+        });
       });
-    });
+    } else if (event === "worn") {
+      setBadge("worn");
+      rememberWelcome();
+    } else {
+      say("Les portes s’ouvriront dès que votre badge aura été lu à l’accueil.");
+    }
+  }
+
+  /** « Passer l’accueil »: a returning visitor keeps their badge on and walks straight to the doors. */
+  function skipReception() {
+    api.current?.skipReception();
+    narrator.current?.stop();
+    api.current?.hostGesture("present");
   }
 
   async function start() {
@@ -155,6 +184,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     const debug = new URLSearchParams(window.location.search).has("debug");
     setTouch(isTouch);
+    setReturning(knowsTheWelcome());
     try {
       const { createMuseum } = await import("../_three/engine");
       const museum = createMuseum(
@@ -546,6 +576,24 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   <span className="max-sm:hidden">Réécouter l’accueil</span>
                 </button>
               )}
+              {badge === "worn" && !busy && (
+                <p className="flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm">
+                  <Icon name="valide" size={16} />
+                  <span>
+                    Badge<span className="max-sm:sr-only"> visiteur</span>
+                  </span>
+                </p>
+              )}
+              {returning && badge !== "worn" && areaName === RECEPTION.name && !busy && (
+                <button
+                  type="button"
+                  onClick={skipReception}
+                  data-track="3D : passer l’accueil"
+                  className="pointer-events-auto flex min-h-11 items-center rounded-lg bg-black/55 px-3 text-sm font-semibold hover:bg-black/75"
+                >
+                  Passer l’accueil
+                </button>
+              )}
               <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-lg bg-black/45">
                 {/* The journal only exists once something has been found: until then nothing hints at a quest. */}
                 {quest.length > 0 && !busy && (
@@ -637,6 +685,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   <strong className="font-semibold">{prompt.verb}</strong>
                   {prompt.label && <span className="text-lavender"> · {prompt.label}</span>}
                 </p>
+              )}
+              {badge === "held" && nearby?.kind !== "desk" && !busy && !reading && (
+                <p className="rounded-xl bg-black/70 px-4 py-2 text-sm">Présentez votre badge au lecteur, sur le comptoir</p>
               )}
               {!touch && dragOnly && !locked && !busy && !prompt && hud && (
                 <p className="rounded-xl bg-black/60 px-4 py-2 text-sm text-lavender">

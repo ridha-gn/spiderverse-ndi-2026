@@ -18,6 +18,7 @@
 
 import * as THREE from "three";
 import { loadScene } from "./assets";
+import { buildHeldBadge } from "./badge";
 import { knurlTexture, weaveTexture } from "./textures";
 
 /** How the hand holds the flashlight. Lengths in metres, angles in degrees, in the hand model's own axes. */
@@ -66,7 +67,13 @@ export const VIEW = {
   /** Seconds between the thumb's push and the click, and for the whole push. */
   click: 0.07,
   push: 0.2,
+  /** The badge held out to the reader, then lifted to pass its lanyard over the head: how far the hand moves. */
+  offer: { x: -0.085, y: 0.04, z: -0.1 },
+  lift: { x: -0.1, y: 0.12, z: 0.1 },
 };
+
+/** What the hand holds: the flashlight, or the visitor's badge at the reception desk. */
+export type Carried = "torch" | "badge";
 
 /** What the engine tells the hand each frame. */
 export type HandInput = {
@@ -85,6 +92,9 @@ export type HandInput = {
   dip: number;
   /** How bright the place is, from 0.5 (a dim room) to 1 (the rotunda): the hand is lit like its surroundings. */
   daylight: number;
+  /** 0 to 1: the badge is held out to the reader; lifted towards the head. */
+  offer: number;
+  lift: number;
 };
 
 export type Viewmodel = {
@@ -95,6 +105,12 @@ export type Viewmodel = {
   /** The visitor wants the light on or off: the hand comes up, the thumb pushes the switch. */
   want(on: boolean): void;
   wanted(): boolean;
+  /** What the hand should hold. To change, it goes down, swaps, and comes back up; the light is switched off first. */
+  carry(item: Carried): void;
+  /** What it holds now. */
+  carried(): Carried;
+  /** A coloured glow on what the hand holds: the reader's light on the badge. */
+  flash(color: number, intensity: number): void;
   /** Something to draw this frame? */
   visible(): boolean;
   /** 0 = put away, 1 = held up. */
@@ -294,8 +310,16 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
   scene.add(rig);
   const torch = buildTorch();
   rig.add(torch.group, spill);
+  // The badge takes the flashlight's place in the fist when the receptionist asks for it.
+  const badge = buildHeldBadge();
+  badge.visible = false;
+  const flash = new THREE.PointLight(0x6fc6ff, 0, 0.6, 2);
+  flash.position.set(0, 0.09, -0.11);
+  rig.add(badge, flash);
+  let item: Carried = "torch";
+  let wantItem: Carried = "torch";
 
-  const parts: Record<string, THREE.Object3D> = { torch: torch.group };
+  const parts: Record<string, THREE.Object3D> = { torch: torch.group, badge };
   const lens = new THREE.Vector3(0.2, -0.2, -0.3);
   const axis = new THREE.Vector3(0, 0, -1);
   let ready = false;
@@ -446,7 +470,17 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
     camera,
     ready: () => ready,
     want(on) {
-      wish = on;
+      // No light while the badge is in the hand.
+      wish = on && wantItem === "torch";
+    },
+    carry(next) {
+      wantItem = next;
+      if (next !== "torch") wish = false;
+    },
+    carried: () => item,
+    flash(color, intensity) {
+      flash.color.set(color);
+      flash.intensity = intensity;
     },
     wanted: () => wish,
     visible: () => ready && raise > 0.012,
@@ -483,8 +517,17 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
       }
       const pressing = push >= 0 ? Math.sin((Math.PI * push) / VIEW.push) : 0;
 
-      // Up while the light is on, wanted, or being switched; put away otherwise, and during an examination.
-      const goal = up && (wish || lit || push >= 0) ? 1 : 0;
+      // A change of object happens out of sight: down, swap, up again.
+      const swapping = wantItem !== item;
+      if (swapping && !lit && push < 0 && raise < 0.03) {
+        item = wantItem;
+        torch.group.visible = item === "torch";
+        badge.visible = item === "badge";
+        raiseSpeed = 0;
+      }
+      // Up while the light is on, wanted, or being switched, and while the badge is held;
+      // put away otherwise, and during an examination.
+      const goal = up && !swapping && (item === "badge" || wish || lit || push >= 0) ? 1 : 0;
       if (steady) {
         raise += (goal - raise) * (1 - Math.exp(-dt * 16));
       } else {
@@ -540,6 +583,12 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
           Math.sin(time * 1.7) * 0.0022 * breath,
         home.z + away * VIEW.away.z + 0.03 * run + 0.03 * input.crouch,
       );
+      // The badge held out to the reader, then lifted towards the head.
+      if (item === "badge") {
+        rig.position.x += VIEW.offer.x * input.offer + VIEW.lift.x * input.lift;
+        rig.position.y += VIEW.offer.y * input.offer + VIEW.lift.y * input.lift;
+        rig.position.z += VIEW.offer.z * input.offer + VIEW.lift.z * input.lift;
+      }
       // At rest the beam meets the middle of the view seven metres ahead.
       rig.quaternion.setFromRotationMatrix(look.lookAt(rig.position, far, UP));
       offset.set(

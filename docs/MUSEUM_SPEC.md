@@ -340,8 +340,9 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   the museum covers on the far wall, and two glass doors that slide open when the visitor comes close.
   Walking through them fades to the rotunda, where the visitor arrives facing the stairs. The hall has
   its own atmosphere (`accueil` in `soundscape.ts`). The plan of the museum (M) only opens from the
-  rotunda on. `setLocked(true)` keeps the doors shut: the badge sequence will use it. There is no way
-  back to the hall from the rotunda yet.
+  rotunda on. The doors are locked until the visitor's badge has been read (see « Badge »): their lamp
+  is amber, then green, and a visitor who walks up to them too early is told why. There is no way back
+  to the hall from the rotunda yet.
 - **Receptionist:** behind the desk stands a rigged character, the avatar « Business_Female_04 » of the
   Microsoft Rocketbox library (MIT; `public/models/accueil/receptionist.glb`, 1.9 MB, made from the
   library's files by `scripts/convert-receptionist.py`, credited in `CREDITS.md`). `_three/receptionist.ts`
@@ -350,13 +351,26 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   lip-sync, because the device's voice does not say which sound it is making. The five lines are in
   `_lib/narration.ts` (`HOST_LINES`) and go through the narrator like every other voice, with subtitles
   marked « Accueil ». The receptionist waves and says the welcome when the visitor has walked a few
-  steps towards the desk (once per visit), then asks for the badge; the reader on the counter then
-  answers to « E · Présenter le badge », and the last three lines follow, the receptionist showing the
-  doors of the rotunda. Cutting the voice short (V) never blocks the sequence. The badge is fiction:
-  nothing personal is asked. With reduced motion the character keeps still (head and mouth only). A
-  visitor who saves data, or whose download fails, has the voice and the subtitles without the character.
-  Still to come: the badge in the visitor's hand, the scan, the badge around the neck, the doors locked
-  until then, and « Passer l’accueil ».
+  steps towards the desk (once per visit), then asks for the badge, and says the last three lines as
+  the badge is read and worn, showing the doors of the rotunda at the end. With reduced motion the
+  character keeps still (head and mouth only). A visitor who saves data, or whose download fails, has
+  the voice and the subtitles without the character.
+- **Badge:** a prop of the museum's game, built in code (`_three/badge.ts`): a card that says
+  « VISITEUR », the museum's name and « 2006 – 2046 », on an indigo lanyard. No name, no number, and
+  nothing is asked of the visitor. The engine keeps the step (`state().badge.step`):
+  `asked` (« E · Prendre le badge », from anywhere in the hall: it is in the visitor's own pocket; the
+  hand comes up holding the badge in place of the flashlight, `viewmodel.ts` `carry("badge")`) →
+  `held` (the reader pulses; pointing at it gives « E · Présenter le badge ») → `scanning` (the hand
+  holds the badge out, the visitor watches, a bar of light sweeps the pad for 1.5 s) → `read` (green
+  ring, green light, sound; « Parfait, votre badge est reconnu ! ») → `wearing` (the lanyard passes over
+  the head, 1.1 s) → `worn`. From then on the badge hangs on the chest for the whole visit: it comes
+  into view when the visitor looks down, and the top bar shows « Badge visiteur ». The doors unlock
+  with the receptionist's last line. Every step follows what the visitor does, not what was heard:
+  cutting the voice short (V) never blocks it. Without the hand's model (data saving) the steps and
+  the prompts work the same, unseen. The flashlight is put away while the badge is in the hand.
+  **« Passer l’accueil »:** a browser that has been through the welcome once (one flag in
+  `localStorage`, `_lib/returning.ts`) is offered this button in the hall: badge on, doors unlocked,
+  no speech.
 - **Voice (audioguide):** `_lib/narrator.ts` says a text one sentence at a time and tells the interface
   which sentence it is on: that sentence is the subtitle. Only one thing is ever said at once (a new line
   ends the one before) and the room's atmosphere drops to 45 % while the voice is heard. The narrator

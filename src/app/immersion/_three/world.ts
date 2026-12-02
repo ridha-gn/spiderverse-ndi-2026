@@ -61,8 +61,8 @@ export type Target =
   /** A way out: to the rotunda, or to another area when `to` names it. */
   | { kind: "exit"; name: string; to?: string }
   | { kind: "portal"; name: string }
-  /** Something on the reception desk: the badge reader. */
-  | { kind: "desk"; verb: string; label?: string }
+  /** At the reception desk: the badge in the visitor's pocket, then the reader on the counter. */
+  | { kind: "desk"; id: "pocket" | "reader"; verb: string; label?: string }
   /** An object of the secret quest: a paper to pick up, the microscope, the locked case. */
   | { kind: "quest"; id: QuestSpot; verb: string; label?: string };
 
