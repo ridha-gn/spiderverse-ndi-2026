@@ -10,9 +10,13 @@ import type { AudioSettings } from "../_three/sound";
 export type Settings = AudioSettings & {
   /** 1 = default speed of the mouse or the finger; 0.5 = half as fast. */
   sensitivity: number;
+  /** Volume of the narrator's voice (descriptions, welcomes). At 0 only the subtitles are left. */
+  voice: number;
+  /** Is the short welcome said when the visitor walks into a room? */
+  welcomes: boolean;
 };
 
-export const DEFAULT_SETTINGS: Settings = { muted: false, master: 0.8, ambience: 0.7, effects: 0.8, sensitivity: 1 };
+export const DEFAULT_SETTINGS: Settings = { muted: false, master: 0.8, ambience: 0.7, effects: 0.8, sensitivity: 1, voice: 0.9, welcomes: true };
 
 const KEY = "musee-3d-reglages-v1";
 const COMPONENT = "Musée · Immersion";
@@ -31,6 +35,8 @@ export function loadSettings(): Settings {
       ambience: between(stored.ambience, 0, 1, DEFAULT_SETTINGS.ambience),
       effects: between(stored.effects, 0, 1, DEFAULT_SETTINGS.effects),
       sensitivity: between(stored.sensitivity, 0.4, 2, DEFAULT_SETTINGS.sensitivity),
+      voice: between(stored.voice, 0, 1, DEFAULT_SETTINGS.voice),
+      welcomes: stored.welcomes !== false,
     };
   } catch (error) {
     clientLogger.exception(COMPONENT, error, { step: "lecture des réglages" });
@@ -56,7 +62,10 @@ type Props = {
 
 const percent = (value: number) => `${Math.round(value * 100)} %`;
 
-/** The « Réglages » panel: sound on or off, three volumes, and the speed of the view. */
+/** How loud the narrator speaks: nothing when the sound is cut, otherwise its own volume under the general one. */
+export const voiceVolume = (settings: Settings): number => (settings.muted ? 0 : settings.master * settings.voice);
+
+/** The « Réglages » panel: sound on or off, the volumes (voice, atmosphere, effects), and the speed of the view. */
 export function Reglages({ settings, touch, onChange, onClose, className = "" }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
@@ -64,7 +73,7 @@ export function Reglages({ settings, touch, onChange, onClose, className = "" }:
     box.current?.querySelector("button")?.focus({ preventScroll: true });
   }, []);
 
-  const slider = (key: "master" | "ambience" | "effects" | "sensitivity", label: string, min: number, max: number, step: number) => {
+  const slider = (key: "master" | "voice" | "ambience" | "effects" | "sensitivity", label: string, min: number, max: number, step: number) => {
     const value = settings[key];
     const shown = key === "sensitivity" ? `× ${value.toFixed(1).replace(".", ",")}` : percent(value);
     return (
@@ -126,13 +135,30 @@ export function Reglages({ settings, touch, onChange, onClose, className = "" }:
       </button>
 
       {slider("master", "Volume général", 0, 1, 0.05)}
+      {slider("voice", "Voix : descriptions et accueil", 0, 1, 0.05)}
       {slider("ambience", "Ambiance des salles", 0, 1, 0.05)}
       {slider("effects", "Effets : pas, vitrines, portes", 0, 1, 0.05)}
       {slider("sensitivity", touch ? "Vitesse du regard (doigt)" : "Sensibilité de la souris", 0.4, 2, 0.1)}
 
+      <button
+        type="button"
+        role="switch"
+        aria-checked={settings.welcomes}
+        onClick={() => onChange({ ...settings, welcomes: !settings.welcomes })}
+        data-track={`3D : accueil des salles ${settings.welcomes ? "désactivé" : "activé"}`}
+        className="mt-3 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border-2 border-white/40 px-4 text-left text-sm font-semibold hover:bg-white/10"
+      >
+        <span>Accueil parlé à l’entrée des salles</span>
+        <span className="shrink-0 tabular-nums text-lavender">{settings.welcomes ? "Activé" : "Désactivé"}</span>
+      </button>
+
       <p className="mt-3 border-t border-white/15 pt-3 text-xs leading-relaxed text-lavender">
         Tous les sons du musée sont fabriqués par l’équipe avec un synthétiseur. Ce sont des évocations
         artistiques&nbsp;: ni des enregistrements réels, ni des données scientifiques.
+      </p>
+      <p className="mt-2 text-xs leading-relaxed text-lavender">
+        La voix est celle de votre appareil&nbsp;: elle lit les textes du musée tels qu’ils sont affichés, sans rien y
+        ajouter. Les sous-titres restent visibles même sans le son.
       </p>
 
       {!touch && (
@@ -145,6 +171,7 @@ export function Reglages({ settings, touch, onChange, onClose, className = "" }:
             ["E", "examiner, entrer, revenir"],
             ["Échap", "libérer la souris"],
             ["F", "lampe torche"],
+            ["V", "arrêter la voix"],
             ["P", "mode immersif"],
             ["H", "masquer ou afficher l’interface"],
           ].map(([key, action]) => (

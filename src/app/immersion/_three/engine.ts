@@ -139,6 +139,8 @@ export type MuseumApi = {
   /** Flashlight button on phones (F on a keyboard): on, off. */
   toggleLight(): void;
   setAudio(settings: AudioSettings): void;
+  /** The narrator's voice is being heard: the atmosphere of the room is lowered meanwhile. */
+  setNarrating(on: boolean): void;
   /** Mouse and finger sensitivity: 1 is the default, 0.5 half as fast, 2 twice as fast. */
   setSensitivity(value: number): void;
   /** Test helper: what the sound engine is playing. */
@@ -1163,6 +1165,9 @@ export function createMuseum(
     setAudio(settings) {
       sound.configure(settings);
       sound.unlock();
+    },
+    setNarrating(on) {
+      sound.duck(on);
     },
     setSensitivity(value) {
       sensitivity = THREE.MathUtils.clamp(value, 0.2, 3);

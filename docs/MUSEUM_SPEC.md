@@ -329,7 +329,25 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   moves to it and the panel shows the room's introduction, its counts and the list of its exhibits
   (souvenirs labelled « Souvenir du futur — imaginé »), with « Entrer dans la salle ». Esc, E or M
   closes it.
-- **Réglages:** sound on or off (key N; M is the plan), general volume, atmosphere, effects, look sensitivity.
+- **Voice (audioguide):** `_lib/narrator.ts` says a text one sentence at a time and tells the interface
+  which sentence it is on: that sentence is the subtitle. Only one thing is ever said at once (a new line
+  ends the one before) and the room's atmosphere drops to 45 % while the voice is heard. The narrator
+  speaks through a "voice engine": today the browser's own French voice (`speechSynthesis`, free, no key,
+  nothing sent by us; quality depends on the device), with a silent engine that keeps the subtitles
+  rolling when there is no French voice, when the sound is cut or when a sentence fails. Recorded files
+  or a speech service chosen by the team can replace the engine without touching the rest.
+  Pause is "stop and remember the sentence", resume says that sentence again: it works on phones whose
+  browser cannot pause speech.
+  - *« Écouter la description »* on every exhibit card: play, pause, resume, « Réécouter », « Arrêter ».
+    `_lib/narration.ts` builds what is said from the stored content only, word for word: title, year,
+    « Fait réel » or « Souvenir du futur, imaginé », the cartel, the story, the source (publisher and
+    title). A souvenir not yet saved is not read (its card does not show it either): the voice says it
+    is fading and how to save it. A test checks this for all 35 exhibits. The description goes on if
+    the card is closed (V or « Arrêter » on the subtitle ends it) and ends when the visitor changes area.
+  - *Room welcomes:* two sentences per room, said once per visit when the visitor walks in, cut when
+    they leave; « Réécouter l’accueil » beside the room's name says it again. No fact in them.
+- **Réglages:** sound on or off (key N; M is the plan), general volume, voice, atmosphere, effects, look
+  sensitivity, and a switch for the spoken room welcomes.
   Saved in the browser (`localStorage`), nothing is sent to the server.
 - **Immersive mode:** the « Mode immersif » button (key P; F is the flashlight) puts the visit in full screen and hides
   the site's header and links; where the browser has no full screen for pages (iPhone) or refuses

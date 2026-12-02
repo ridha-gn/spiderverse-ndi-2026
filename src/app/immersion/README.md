@@ -18,6 +18,9 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_three/plan.ts`, `motion.ts` | Sizes, walls and movement as plain tested functions |
 | `_three/objects.ts`, `assets.ts`, `models/` | The 35 objects: made in code, some replaced by a real free model |
 | `_three/sound.ts`, `soundscape.ts` | Every sound, synthesised in code: no audio file |
+| `_lib/narrator.ts` | The museum's voice: one sentence at a time, subtitles, pause and resume; speaks through a replaceable "voice engine" (today the browser's French voice) |
+| `_lib/narration.ts` | What the voice says: an exhibit's stored texts word for word, and the five room welcomes |
+| `_components/Ecoute.tsx` | « Écouter la description » on an exhibit's card |
 | `_three/quest-world.ts` | Quest objects in the rooms: the folded sheets, the locked case, the workbench |
 | `_three/passage.ts`, `quest-passage.ts` | The hidden stairs and the armoured door (plan, then scenery) |
 | `_three/archive-plan.ts`, `archives.ts` | « Les Archives Oubliées »: the chamber, the core, the restoration |
@@ -48,10 +51,13 @@ souvenirs and the quest together.
 
 `/immersion?debug=1` exposes `window.__musee3d` (no mouse capture needed): `state()`, `step(frames)`,
 `moveTo(x, z, yaw)`, `aim(x, y, z)`, `visit(slug)`, `show(exhibitId)`, `interact()`, `endInspect()`,
-`setMove(x, y)`, `audio().log`. Details in `docs/MUSEUM_SPEC.md` §13.
+`setMove(x, y)`, `audio().log`, `audio().ducked`. Details in `docs/MUSEUM_SPEC.md` §13.
+The same address exposes `window.__museeVoix`, the narrator: `state()` (what is being said, and whether
+it is heard or only shown), `stop()`, `canSpeak()`.
 
-Mouse capture, full screen, real sound and frame rate must be checked by hand on a real computer and
-a real phone: a test pane cannot do it.
+Mouse capture, full screen, real sound, the voice (which one the device offers, how it sounds, whether
+it starts on a phone) and frame rate must be checked by hand on a real computer and a real phone: a
+test pane cannot do it.
 
 ## Git
 
