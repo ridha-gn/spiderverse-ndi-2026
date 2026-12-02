@@ -9,7 +9,17 @@ import * as THREE from "three";
 import { makeObject, type ExhibitObject } from "./objects";
 import { floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture } from "./textures";
 
-export type Exhibit3D = { id: string; kind: "reel" | "futur"; year: number; title: string; icon: string };
+export type Exhibit3D = { id: string; room: string; kind: "reel" | "futur"; year: number; title: string };
+
+/** What the visitor is paying attention to, so that the room can react. */
+export type Look = {
+  /** The case being looked at (within reach), if any. */
+  focusId: string | null;
+  /** The case being examined up close, if any. */
+  inspectId: string | null;
+  /** 0 = walking around, 1 = fully into an examination. */
+  k: number;
+};
 export type RoomInfo = { slug: string; name: string; open: boolean };
 
 export type Target =
@@ -24,10 +34,22 @@ export type Station = {
   futur: boolean;
   object: ExhibitObject;
   spin: THREE.Group;
+  /** Where the object is, in the room: what the camera looks at during an examination. */
+  centre: THREE.Vector3;
   light: THREE.SpotLight | null;
   cone: THREE.Mesh;
   pool: THREE.Mesh;
   ring: THREE.Mesh;
+  edges: THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial>;
+  /** Brightness set by the restoration; the room modulates it every frame. */
+  lightBase: number;
+  coneBase: number;
+  poolBase: number;
+  /** 0 = ignored, 1 = looked at: eases in and out. */
+  focus: number;
+  phase: number;
+  /** Parts that are not meshes (points, lines): hidden while a souvenir is a ghost. */
+  extras: THREE.Object3D[];
   restored: boolean;
   /** Progress of the restoration animation: 1 = finished. */
   progress: number;
@@ -41,11 +63,24 @@ export type Area = {
   colliders: Collider[];
   interactables: THREE.Object3D[];
   stations: Station[];
+  ambient: THREE.HemisphereLight;
+  ambientBase: number;
   constrain(p: THREE.Vector3): void;
   trigger(p: THREE.Vector3): Target | null;
   spawn(from?: string): { x: number; z: number; yaw: number };
-  tick(time: number, dt: number): void;
+  tick(time: number, dt: number, look: Look): void;
 };
+
+/** Each room has its own colour and its own ceiling, so that you know where you are. */
+type Theme = { accent: number; tint: string; glow: string; wall: number; floor: number; ceiling: "stars" | "cells" | "canopy" | "circuits" | "lanterns" };
+const THEMES: Record<string, Theme> = {
+  espace: { accent: 0x9aa6ff, tint: "#6b74e8", glow: "154,166,255", wall: 0x1e2036, floor: 0x14162a, ceiling: "stars" },
+  sante: { accent: 0x5eead4, tint: "#2bb6a3", glow: "94,234,212", wall: 0x1a2a33, floor: 0x121f27, ceiling: "cells" },
+  planete: { accent: 0x86efac, tint: "#3fa866", glow: "134,239,172", wall: 0x1b2a24, floor: 0x121e19, ceiling: "canopy" },
+  numerique: { accent: 0x67e8f9, tint: "#2a9fc0", glow: "103,232,249", wall: 0x18243a, floor: 0x0f1728, ceiling: "circuits" },
+  societe: { accent: 0xfbbf6b, tint: "#d08a3a", glow: "251,191,107", wall: 0x2a2230, floor: 0x1a1622, ceiling: "lanterns" },
+};
+const themeOf = (slug: string) => THEMES[slug] ?? THEMES.espace;
 
 export const PLAYER_RADIUS = 0.42;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -245,7 +280,7 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
     add(g, new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.9, 0.32, 0.55), frame), 0, DOOR_H + 0.16, -(R - 0.2));
     add(
       g,
-      new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W, DOOR_H), new THREE.MeshBasicMaterial({ map: portalTexture(open), fog: false })),
+      new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W, DOOR_H), new THREE.MeshBasicMaterial({ map: portalTexture(open, themeOf(door.room.slug).tint), fog: false })),
       0,
       DOOR_H / 2,
       -(R + LANE - 0.35),
@@ -268,7 +303,7 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
     const target: Target = { kind: "door", slug: door.room.slug, name: door.room.name, open };
     interactables.push(add(g, proxy(new THREE.PlaneGeometry(DOOR_W, DOOR_H), target), 0, DOOR_H / 2, -(R - 0.3)));
     if (open) {
-      add(g, new THREE.PointLight(0x9aa6ff, 30, 11, 2), 0, 2.3, -(R + 1.4));
+      add(g, new THREE.PointLight(themeOf(door.room.slug).accent, 30, 11, 2), 0, 2.3, -(R + 1.4));
     } else {
       // A rope across the doorway: this room is not open in 3D yet.
       for (const side of [-1, 1]) {
@@ -281,8 +316,29 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
     group.add(g);
   }
 
+  // Dust drifting in the shaft of daylight: the room is never perfectly still.
+  const MOTES = 170;
+  const motePositions = new Float32Array(MOTES * 3);
+  const moteSpeeds = Float32Array.from({ length: MOTES }, () => 0.02 + Math.random() * 0.06);
+  for (let i = 0; i < MOTES; i += 1) {
+    const radius = 0.3 + Math.random() * 2.3;
+    const angle = Math.random() * Math.PI * 2;
+    motePositions.set([Math.cos(angle) * radius, 0.4 + Math.random() * (oculusY - 0.6), Math.sin(angle) * radius], i * 3);
+  }
+  const moteGeometry = new THREE.BufferGeometry();
+  const moteAttribute = new THREE.BufferAttribute(motePositions, 3);
+  moteAttribute.setUsage(THREE.DynamicDrawUsage);
+  moteGeometry.setAttribute("position", moteAttribute);
+  const motes = new THREE.Points(
+    moteGeometry,
+    new THREE.PointsMaterial({ color: 0xfff3dd, size: 0.028, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+  );
+  motes.frustumCulled = false;
+  group.add(motes);
+
   // Light: a dim cool fill, and the daylight from the oculus (the only shadow caster).
-  group.add(new THREE.HemisphereLight(0x9aa4d8, 0x0b0c14, 0.42));
+  const ambient = new THREE.HemisphereLight(0x9aa4d8, 0x0b0c14, 0.42);
+  group.add(ambient);
   const sun = new THREE.SpotLight(0xfff1dc, 620, 40, 0.5, 0.75, 2);
   sun.position.set(1.2, oculusY + 3, 0.8);
   sun.target.position.set(0, 0, 0);
@@ -305,6 +361,8 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
     colliders,
     interactables,
     stations: [],
+    ambient,
+    ambientBase: 0.42,
     constrain(p) {
       const distance = Math.hypot(p.x, p.z);
       if (distance <= limit) return;
@@ -340,7 +398,15 @@ export function buildRotunda(rooms: RoomInfo[], highQuality: boolean): Area {
       // Coming back from a room: just inside its doorway, facing the centre.
       return { x: door.dx * (R - 2.6), z: door.dz * (R - 2.6), yaw: Math.atan2(door.dx, door.dz) };
     },
-    tick(time) {
+    tick(time, dt) {
+      for (let i = 0; i < MOTES; i += 1) {
+        let y = motePositions[i * 3 + 1] + moteSpeeds[i] * dt;
+        if (y > oculusY - 0.2) y = 0.4;
+        motePositions[i * 3 + 1] = y;
+      }
+      moteAttribute.needsUpdate = true;
+      motes.rotation.y = time * 0.02;
+      (shaft.material as THREE.MeshBasicMaterial).opacity = 0.05 + 0.012 * Math.sin(time * 0.4);
       rings[0].rotation.set(time * 0.21, time * 0.13, 0);
       rings[1].rotation.set(Math.PI / 2 + time * 0.17, 0, time * 0.19);
       rings[2].rotation.set(0, time * 0.25, Math.PI / 3 + time * 0.11);
@@ -376,12 +442,12 @@ function buildStation(exhibit: Exhibit3D, highQuality: boolean): { group: THREE.
   add(group, glass, 0, 1.51, 0);
   const edges = new THREE.LineSegments(
     new THREE.EdgesGeometry(glassGeometry),
-    new THREE.LineBasicMaterial({ color: 0xb8bce0, transparent: true, opacity: 0.55 }),
+    new THREE.LineBasicMaterial({ color: 0xb8bce0, transparent: true, opacity: 0.5 }),
   );
   add(group, edges, 0, 1.51, 0);
 
   // The object itself, turning slowly inside the case.
-  const object = makeObject(exhibit.icon);
+  const object = makeObject(exhibit.id);
   const spin = add(group, new THREE.Group(), 0, 1.5, 0);
   spin.add(object.group);
 
@@ -429,13 +495,35 @@ function buildStation(exhibit: Exhibit3D, highQuality: boolean): { group: THREE.
   );
   group.userData.proxy = proxyMesh;
 
-  const station: Station = { id: exhibit.id, futur, object, spin, light, cone, pool, ring, restored: !futur, progress: 1, solid: new Map() };
+  const station: Station = {
+    id: exhibit.id,
+    futur,
+    object,
+    spin,
+    centre: new THREE.Vector3(),
+    light,
+    cone,
+    pool,
+    ring,
+    edges,
+    lightBase: 70,
+    coneBase: 0.05,
+    poolBase: 0.34,
+    focus: 0,
+    phase: Math.random() * 6,
+    extras: [],
+    restored: !futur,
+    progress: 1,
+    solid: new Map(),
+  };
   if (futur) {
     // A fading memory: a faint wireframe ghost in near darkness.
     object.group.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         station.solid.set(child, child.material);
         child.material = ghostMaterial;
+      } else if (child instanceof THREE.Points || child instanceof THREE.Line || child instanceof THREE.Sprite) {
+        station.extras.push(child);
       }
     });
     applyRestoration(station, 0);
@@ -453,12 +541,11 @@ function applyRestoration(station: Station, progress: number) {
     }
   });
   station.spin.scale.setScalar(0.8 + 0.2 * ease + (progress < 1 ? 0.12 * Math.sin(progress * Math.PI) : 0));
-  if (station.light) {
-    station.light.intensity = 5 + 65 * ease;
-    station.light.color.setRGB(0.56 + 0.44 * ease, 0.61 + 0.35 * ease, 1 - 0.12 * ease);
-  }
-  (station.cone.material as THREE.MeshBasicMaterial).opacity = 0.05 * ease;
-  (station.pool.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.28 * ease;
+  for (const extra of station.extras) extra.visible = solid;
+  station.lightBase = 5 + 65 * ease;
+  station.light?.color.setRGB(0.56 + 0.44 * ease, 0.61 + 0.35 * ease, 1 - 0.12 * ease);
+  station.coneBase = 0.05 * ease;
+  station.poolBase = 0.06 + 0.28 * ease;
   const flash = station.ring.material as THREE.MeshBasicMaterial;
   flash.opacity = progress > 0 && progress < 1 ? 0.9 * (1 - progress) : 0;
   station.ring.scale.setScalar(1 + progress * 3.2);
@@ -474,48 +561,139 @@ export function setRestored(area: Area, savedIds: readonly string[], animate: bo
   }
 }
 
+/** The ceiling of each room: its own light and its own slow movement. Returns the animation. */
+function buildCeiling(group: THREE.Group, theme: Theme): (time: number, dt: number) => void {
+  const y = ROOM_H - 0.06;
+  if (theme.ceiling === "stars") {
+    const count = 420;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) positions.set([(Math.random() - 0.5) * ROOM_W, y - Math.random() * 0.5, -Math.random() * ROOM_D], i * 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const stars = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xdfe6ff, size: 0.055, transparent: true, opacity: 0.9, fog: false }));
+    group.add(stars);
+    return (time) => (stars.material.opacity = 0.75 + 0.15 * Math.sin(time * 0.7));
+  }
+  if (theme.ceiling === "cells") {
+    // Santé: soft round lights, breathing slowly like living cells.
+    const glowMap = glowTexture(theme.glow);
+    const discs = Array.from({ length: 16 }, (_, i) => {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.7 + Math.random() * 0.9, 32), additive(glowMap, 0xffffff, 0.5));
+      disc.rotation.x = Math.PI / 2;
+      add(group, disc, (Math.random() - 0.5) * (ROOM_W - 3), y - i * 0.002, -1.5 - (i / 16) * (ROOM_D - 3) - Math.random());
+      return disc;
+    });
+    return (time) => discs.forEach((disc, i) => ((disc.material as THREE.MeshBasicMaterial).opacity = 0.32 + 0.2 * Math.sin(time * 0.6 + i * 1.9)));
+  }
+  if (theme.ceiling === "canopy") {
+    // Planète: a long glass roof with daylight behind it, and pollen in the air.
+    const sky = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.6, ROOM_D - 3),
+      new THREE.MeshBasicMaterial({ color: 0xbfe9d6, fog: false, toneMapped: false }),
+    );
+    sky.rotation.x = Math.PI / 2;
+    add(group, sky, 0, y, -ROOM_D / 2);
+    const beam = std(0x15201b, 0.8, 0.3);
+    for (let i = 0; i <= 8; i += 1) add(group, new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.12, 0.1), beam), 0, y - 0.06, -1.5 - (i / 8) * (ROOM_D - 3));
+    for (const x of [-2.35, 0, 2.35]) add(group, new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, ROOM_D - 3), beam), x, y - 0.07, -ROOM_D / 2);
+    const count = 220;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) positions.set([(Math.random() - 0.5) * 6, 0.6 + Math.random() * (ROOM_H - 1), -1 - Math.random() * (ROOM_D - 2)], i * 3);
+    const geometry = new THREE.BufferGeometry();
+    const attribute = new THREE.BufferAttribute(positions, 3);
+    attribute.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("position", attribute);
+    const pollen = new THREE.Points(
+      geometry,
+      new THREE.PointsMaterial({ color: 0xeaffc8, size: 0.03, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    );
+    pollen.frustumCulled = false;
+    group.add(pollen);
+    return (time, dt) => {
+      for (let i = 0; i < count; i += 1) {
+        positions[i * 3] += Math.sin(time * 0.3 + i) * 0.02 * dt;
+        let height = positions[i * 3 + 1] - (0.02 + (i % 7) * 0.004) * dt;
+        if (height < 0.3) height = ROOM_H - 0.4;
+        positions[i * 3 + 1] = height;
+      }
+      attribute.needsUpdate = true;
+    };
+  }
+  if (theme.ceiling === "circuits") {
+    // Numérique: copper tracks on the ceiling, with signals running along them.
+    const points: number[] = [];
+    const tracks: { from: THREE.Vector3; to: THREE.Vector3 }[] = [];
+    for (let i = 0; i < 46; i += 1) {
+      let x = (Math.random() - 0.5) * (ROOM_W - 1);
+      let z = -0.5 - Math.random() * (ROOM_D - 1);
+      for (let k = 0; k < 4; k += 1) {
+        const nx = k % 2 === 0 ? x : clamp(x + (Math.random() - 0.5) * 5, -ROOM_W / 2 + 0.4, ROOM_W / 2 - 0.4);
+        const nz = k % 2 === 0 ? clamp(z - 1 - Math.random() * 4, -ROOM_D + 0.4, -0.4) : z;
+        points.push(x, y, z, nx, y, nz);
+        if (k === 0) tracks.push({ from: new THREE.Vector3(x, y - 0.01, z), to: new THREE.Vector3(nx, y - 0.01, nz) });
+        x = nx;
+        z = nz;
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(points), 3));
+    const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: theme.accent, transparent: true, opacity: 0.55, fog: false }));
+    group.add(lines);
+    const signal = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false });
+    const signals = tracks.slice(0, 18).map((track) => ({ track, mesh: add(group, new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.07), signal)) }));
+    return (time) => {
+      lines.material.opacity = 0.45 + 0.12 * Math.sin(time * 0.9);
+      signals.forEach(({ track, mesh }, i) => mesh.position.lerpVectors(track.from, track.to, (time * 0.25 + i * 0.173) % 1));
+    };
+  }
+  // Société: warm lanterns hanging at different heights, as in a hall where people gather.
+  const lanterns = Array.from({ length: 11 }, (_, i) => {
+    const pivot = add(group, new THREE.Group(), (i % 3 === 0 ? 0 : i % 3 === 1 ? -1.7 : 1.7) + (Math.random() - 0.5) * 0.8, ROOM_H, -2 - (i / 11) * (ROOM_D - 4));
+    const drop = 0.9 + Math.random() * 1.1;
+    add(pivot, new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, drop, 6), std(0x15131a, 0.8)), 0, -drop / 2, 0);
+    add(pivot, new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false, toneMapped: false })), 0, -drop - 0.14, 0);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(theme.glow), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    halo.scale.setScalar(1.5);
+    add(pivot, halo, 0, -drop - 0.14, 0);
+    return pivot;
+  });
+  return (time) => lanterns.forEach((pivot, i) => pivot.rotation.set(0.03 * Math.sin(time * 0.7 + i), 0, 0.035 * Math.sin(time * 0.55 + i * 2.1)));
+}
+
+const EDGE_IDLE = new THREE.Color(0xb8bce0);
+const EDGE_FOCUS = new THREE.Color(0xfff1c8);
+
 export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibit3D[], highQuality: boolean): Area {
   const group = new THREE.Group();
   const colliders: Collider[] = [];
   const interactables: THREE.Object3D[] = [];
   const stations: Station[] = [];
   const halfW = ROOM_W / 2;
+  const theme = themeOf(room.slug);
 
-  const floor = add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), std(0x14162a, 0.36, 0.3)), 0, 0, -ROOM_D / 2);
+  const floor = add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), std(theme.floor, 0.36, 0.3)), 0, 0, -ROOM_D / 2);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   const ceiling = add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), std(0x05060c, 1)), 0, ROOM_H, -ROOM_D / 2);
   ceiling.rotation.x = Math.PI / 2;
 
-  const wall = std(0x1e2036, 0.94);
+  const wall = std(theme.wall, 0.94);
   add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), wall), -halfW, ROOM_H / 2, -ROOM_D / 2).rotation.y = Math.PI / 2;
   add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), wall), halfW, ROOM_H / 2, -ROOM_D / 2).rotation.y = -Math.PI / 2;
   add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wall), 0, ROOM_H / 2, -ROOM_D);
   add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wall), 0, ROOM_H / 2, 0).rotation.y = Math.PI;
-  // A pale skirting line all around: it gives the dark room its edges.
+  // A brass skirting line gives the dark room its edges; a line of the room's colour runs under the ceiling.
+  const accentLine = new THREE.MeshBasicMaterial({ color: theme.accent, fog: false });
   for (const [w, x, z, rot] of [
     [ROOM_D, -halfW + 0.03, -ROOM_D / 2, Math.PI / 2],
     [ROOM_D, halfW - 0.03, -ROOM_D / 2, Math.PI / 2],
     [ROOM_W, 0, -ROOM_D + 0.03, 0],
   ] as const) {
     add(group, new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.04), std(0x9a8250, 0.36, 0.9)), x, 0.06, z).rotation.y = rot;
+    add(group, new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, 0.035), accentLine), x, ROOM_H - 0.55, z).rotation.y = rot;
   }
 
-  // Salle Espace keeps the one idea from the "starry void" style: a ceiling of stars.
-  const starCount = 420;
-  const starPositions = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i += 1) {
-    starPositions[i * 3] = (Math.random() - 0.5) * ROOM_W;
-    starPositions[i * 3 + 1] = ROOM_H - 0.06 - Math.random() * 0.5;
-    starPositions[i * 3 + 2] = -Math.random() * ROOM_D;
-  }
-  const starGeometry = new THREE.BufferGeometry();
-  starGeometry.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
-  const stars = new THREE.Points(
-    starGeometry,
-    new THREE.PointsMaterial({ color: 0xdfe6ff, size: 0.055, transparent: true, opacity: 0.9, fog: false }),
-  );
-  group.add(stars);
+  const tickCeiling = buildCeiling(group, theme);
 
   // The way back: a doorway in the wall behind the visitor.
   const frame = std(0x9a8250, 0.36, 0.9);
@@ -550,6 +728,7 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     const { group: stationGroup, station } = buildStation(exhibit, highQuality);
     stationGroup.rotation.y = rotation;
     add(group, stationGroup, x, 0, z);
+    station.centre.set(x, 1.5, z);
     stations.push(station);
     interactables.push(stationGroup.userData.proxy as THREE.Object3D);
     colliders.push({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.5, z1: z + 0.5 });
@@ -562,7 +741,9 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     place(exhibit, (index - (futurs.length - 1) / 2) * 4.6, -ROOM_D + 2.6, 0);
   });
 
-  group.add(new THREE.HemisphereLight(0x8f96c8, 0x0a0a12, highQuality ? 0.5 : 0.9));
+  const ambientBase = highQuality ? 0.5 : 0.9;
+  const ambient = new THREE.HemisphereLight(0x8f96c8, 0x0a0a12, ambientBase);
+  group.add(ambient);
   if (!highQuality) {
     // Phones: one soft light instead of a spotlight per exhibit.
     const fill = new THREE.DirectionalLight(0xfff0dd, 1.6);
@@ -577,6 +758,8 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     colliders,
     interactables,
     stations,
+    ambient,
+    ambientBase,
     constrain(p) {
       const inDoorway = Math.abs(p.x) < DOOR_W / 2 - PLAYER_RADIUS + 0.1;
       p.x = clamp(p.x, -halfW + PLAYER_RADIUS, halfW - PLAYER_RADIUS);
@@ -588,16 +771,30 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     spawn() {
       return { x: 0, z: -2.6, yaw: 0 };
     },
-    tick(time, dt) {
+    tick(time, dt, look) {
+      const ease = 1 - Math.exp(-dt * 7);
       for (const station of stations) {
-        station.spin.rotation.y += dt * 0.35;
+        const inspected = station.id === look.inspectId;
+        // The object keeps turning, but almost stops while you study it.
+        station.spin.rotation.y += dt * 0.35 * (inspected ? 1 - 0.85 * look.k : 1);
         station.object.tick?.(time);
         if (station.restored && station.progress < 1) {
           station.progress = Math.min(1, station.progress + dt / 1.8);
           applyRestoration(station, station.progress);
         }
+        // A case answers when you look at it; the others step back during an examination.
+        station.focus += ((inspected || station.id === look.focusId ? 1 : 0) - station.focus) * ease;
+        const f = station.focus;
+        const dim = inspected ? 0 : look.k;
+        if (station.light) {
+          station.light.intensity = station.lightBase * (1 + 0.45 * f) * (1 - 0.6 * dim) * (1 + 0.03 * Math.sin(time * 1.3 + station.phase));
+        }
+        (station.cone.material as THREE.MeshBasicMaterial).opacity = station.coneBase * (1 + 0.8 * f) * (1 - 0.6 * dim);
+        (station.pool.material as THREE.MeshBasicMaterial).opacity = station.poolBase * (1 + 0.3 * f) * (1 - 0.5 * dim);
+        station.edges.material.opacity = 0.5 + 0.5 * f;
+        station.edges.material.color.copy(EDGE_IDLE).lerp(EDGE_FOCUS, f);
       }
-      stars.material.opacity = 0.75 + 0.15 * Math.sin(time * 0.7);
+      tickCeiling(time, dt);
     },
   };
 }

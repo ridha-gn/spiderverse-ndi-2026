@@ -176,10 +176,39 @@ html {
   }
 }
 
+/* Immersive visit: the information panel slides in while the camera reaches the object. */
+.panel-in {
+  animation: panel-in-up 0.55s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (min-width: 640px) {
+  .panel-in {
+    animation-name: panel-in-side;
+  }
+}
+@keyframes panel-in-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes panel-in-side {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
 /* People who ask for less motion get a still museum: no sway, no spin easing. */
 @media (prefers-reduced-motion: reduce) {
   .case-box {
     animation: none;
     transform: none;
+  }
+  .panel-in {
+    animation: none;
   }
 }

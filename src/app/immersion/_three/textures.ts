@@ -14,9 +14,10 @@ function canvas(width: number, height: number) {
   return { element, g: context };
 }
 
-function finish(element: HTMLCanvasElement) {
+function finish(element: HTMLCanvasElement, colour = true) {
   const texture = new THREE.CanvasTexture(element);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  // Bump maps are data, not colours: they must not be gamma-corrected.
+  texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.anisotropy = 4;
   return texture;
 }
@@ -94,13 +95,13 @@ export function glowTexture(color = "255,244,224") {
 }
 
 /** What you see at the end of a doorway: light coming from the room beyond. */
-export function portalTexture(open: boolean) {
+export function portalTexture(open: boolean, tint = "#6b74e8") {
   const { element, g } = canvas(256, 512);
   const gradient = g.createLinearGradient(0, 0, 0, 512);
   if (open) {
-    gradient.addColorStop(0, "#1b1e4a");
-    gradient.addColorStop(0.55, "#6b74e8");
-    gradient.addColorStop(1, "#e8ecff");
+    gradient.addColorStop(0, "#12142e");
+    gradient.addColorStop(0.55, tint);
+    gradient.addColorStop(1, "#f1f3ff");
   } else {
     gradient.addColorStop(0, "#090a12");
     gradient.addColorStop(1, "#1a1c2e");
@@ -138,4 +139,402 @@ export function floorTexture(doorAngles: number[]) {
     g.stroke();
   }
   return finish(element);
+}
+
+// ---------------------------------------------------------------------------
+// Surfaces for the exhibit models
+// ---------------------------------------------------------------------------
+
+const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+/** Rough ground seen from above: speckles and craters. Returns a colour map and a matching bump map. */
+export function rockTextures(base: string, light: string, shadow: string, craters = 26) {
+  const size = 512;
+  const colour = canvas(size, size);
+  const bump = canvas(size, size);
+  colour.g.fillStyle = base;
+  colour.g.fillRect(0, 0, size, size);
+  bump.g.fillStyle = "#808080";
+  bump.g.fillRect(0, 0, size, size);
+  for (let i = 0; i < 5200; i += 1) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = rand(0.6, 3.2);
+    const up = Math.random() > 0.5;
+    colour.g.fillStyle = up ? light : shadow;
+    colour.g.globalAlpha = rand(0.08, 0.3);
+    colour.g.beginPath();
+    colour.g.arc(x, y, r, 0, Math.PI * 2);
+    colour.g.fill();
+    bump.g.fillStyle = up ? "#ffffff" : "#000000";
+    bump.g.globalAlpha = rand(0.08, 0.3);
+    bump.g.beginPath();
+    bump.g.arc(x, y, r * 1.4, 0, Math.PI * 2);
+    bump.g.fill();
+  }
+  for (let i = 0; i < craters; i += 1) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = rand(6, 30);
+    const pit = bump.g.createRadialGradient(x, y, 0, x, y, r);
+    pit.addColorStop(0, "rgba(0,0,0,0.75)");
+    pit.addColorStop(0.72, "rgba(0,0,0,0.35)");
+    pit.addColorStop(0.86, "rgba(255,255,255,0.6)");
+    pit.addColorStop(1, "rgba(128,128,128,0)");
+    bump.g.globalAlpha = 1;
+    bump.g.fillStyle = pit;
+    bump.g.fillRect(x - r, y - r, r * 2, r * 2);
+    const shade = colour.g.createRadialGradient(x, y, 0, x, y, r);
+    shade.addColorStop(0, "rgba(0,0,0,0.3)");
+    shade.addColorStop(0.8, "rgba(0,0,0,0.12)");
+    shade.addColorStop(1, "rgba(0,0,0,0)");
+    colour.g.globalAlpha = 1;
+    colour.g.fillStyle = shade;
+    colour.g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  const map = finish(colour.element);
+  const bumpMap = finish(bump.element, false);
+  for (const texture of [map, bumpMap]) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+/** Crinkled metal foil (spacecraft insulation): a bump map of random creases. */
+export function foilBump() {
+  const size = 256;
+  const { element, g } = canvas(size, size);
+  g.fillStyle = "#808080";
+  g.fillRect(0, 0, size, size);
+  for (let i = 0; i < 420; i += 1) {
+    g.strokeStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.35)";
+    g.lineWidth = rand(1, 4);
+    g.beginPath();
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    g.moveTo(x, y);
+    g.lineTo(x + rand(-40, 40), y + rand(-40, 40));
+    g.stroke();
+  }
+  const texture = finish(element, false);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+/** A photovoltaic surface: dark blue cells, silver busbars, pale gaps. */
+export function solarTexture(columns = 6, rows = 10) {
+  const w = 384;
+  const h = 640;
+  const { element, g } = canvas(w, h);
+  g.fillStyle = "#d5dbe6";
+  g.fillRect(0, 0, w, h);
+  const cw = w / columns;
+  const ch = h / rows;
+  for (let c = 0; c < columns; c += 1) {
+    for (let r = 0; r < rows; r += 1) {
+      const x = c * cw + 2;
+      const y = r * ch + 2;
+      const cell = g.createLinearGradient(x, y, x + cw, y + ch);
+      cell.addColorStop(0, "#0d2350");
+      cell.addColorStop(0.5, "#16377a");
+      cell.addColorStop(1, "#0b1d44");
+      g.fillStyle = cell;
+      g.fillRect(x, y, cw - 4, ch - 4);
+      g.fillStyle = "rgba(205,215,235,0.75)";
+      for (let k = 1; k <= 3; k += 1) g.fillRect(x + ((cw - 4) * k) / 4 - 1, y, 2, ch - 4);
+      g.fillStyle = "rgba(205,215,235,0.16)";
+      for (let k = 1; k < 12; k += 1) g.fillRect(x, y + ((ch - 4) * k) / 12, cw - 4, 1);
+    }
+  }
+  return finish(element);
+}
+
+/** A printed circuit board: green solder mask, traces, gold pads, white markings. */
+export function pcbTexture() {
+  const w = 680;
+  const h = 448;
+  const { element, g } = canvas(w, h);
+  g.fillStyle = "#0e6a3a";
+  g.fillRect(0, 0, w, h);
+  g.lineCap = "round";
+  for (let i = 0; i < 150; i += 1) {
+    g.strokeStyle = "rgba(60,170,105,0.9)";
+    g.lineWidth = rand(1.5, 3.5);
+    let x = Math.random() * w;
+    let y = Math.random() * h;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 4; k += 1) {
+      if (k % 2 === 0) x += rand(-90, 90);
+      else y += rand(-70, 70);
+      g.lineTo(x, y);
+    }
+    g.stroke();
+    g.fillStyle = "#d9b24c";
+    g.beginPath();
+    g.arc(x, y, 3.2, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#0a3d22";
+    g.beginPath();
+    g.arc(x, y, 1.3, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.strokeStyle = "rgba(255,255,255,0.8)";
+  g.lineWidth = 1.5;
+  for (let i = 0; i < 26; i += 1) g.strokeRect(Math.random() * (w - 40), Math.random() * (h - 20), rand(12, 38), rand(6, 16));
+  g.fillStyle = "#d9b24c";
+  for (const [x, y] of [[22, 22], [w - 22, 22], [22, h - 22], [w - 22, h - 22]]) {
+    g.beginPath();
+    g.arc(x, y, 12, 0, Math.PI * 2);
+    g.fill();
+  }
+  return finish(element);
+}
+
+// Very simplified coastlines as [longitude, latitude] points: enough for a
+// globe to read as the Earth. This is a drawing, not a map to navigate by.
+const LAND: [number, number][][] = [
+  [[-168, 66], [-140, 70], [-95, 72], [-80, 62], [-60, 52], [-78, 35], [-82, 25], [-97, 26], [-105, 20], [-88, 15], [-83, 9], [-95, 16], [-110, 24], [-124, 40], [-135, 58], [-165, 60]],
+  [[-80, 9], [-62, 10], [-50, 0], [-35, -7], [-40, -22], [-58, -38], [-68, -54], [-74, -45], [-70, -18], [-81, -5]],
+  [[-17, 21], [-6, 35], [10, 37], [32, 31], [43, 11], [51, 11], [40, -15], [33, -28], [20, -35], [13, -12], [9, 4], [-10, 5], [-17, 13]],
+  [[-10, 36], [-9, 44], [-2, 48], [4, 52], [8, 57], [5, 61], [15, 70], [30, 70], [42, 66], [60, 68], [60, 50], [40, 45], [28, 40], [22, 37], [12, 44], [3, 42]],
+  [[60, 68], [100, 77], [140, 73], [179, 68], [170, 60], [142, 50], [128, 38], [121, 30], [108, 20], [105, 10], [98, 8], [94, 18], [88, 22], [78, 8], [72, 20], [60, 25], [50, 28], [35, 36], [28, 40], [40, 45], [60, 50]],
+  [[35, 30], [48, 30], [58, 22], [52, 13], [44, 12], [38, 22]],
+  [[114, -22], [130, -12], [142, -11], [153, -26], [147, -38], [133, -32], [116, -34]],
+  [[44, -16], [50, -13], [48, -25], [44, -23]],
+  [[-6, 50], [1, 51], [-2, 58], [-6, 57]],
+  [[131, 32], [140, 36], [142, 44], [137, 37]],
+  [[96, 5], [105, -5], [118, -8], [120, 0], [110, 2]],
+  [[132, -2], [148, -6], [142, -9]],
+  [[167, -45], [174, -36], [178, -38], [170, -46]],
+];
+const ICE: [number, number][][] = [[[-55, 60], [-22, 70], [-25, 82], [-60, 82], [-70, 76]]];
+const DESERTS: [number, number, number, number][] = [[10, 22, 28, 8], [46, 23, 9, 7], [133, -25, 13, 7], [64, 42, 14, 6], [-108, 34, 8, 6], [100, 42, 12, 5]];
+
+/** The Earth as an equirectangular texture. `night` gives a dark globe with city lights. */
+export function earthTexture(night = false) {
+  const w = 1024;
+  const h = 512;
+  const px = (lon: number) => ((lon + 180) / 360) * w;
+  const py = (lat: number) => ((90 - lat) / 180) * h;
+  const trace = (g: CanvasRenderingContext2D, outline: [number, number][]) => {
+    g.beginPath();
+    outline.forEach(([lon, lat], index) => (index === 0 ? g.moveTo(px(lon), py(lat)) : g.lineTo(px(lon), py(lat))));
+    g.closePath();
+  };
+
+  const land = canvas(w, h);
+  land.g.lineJoin = "round";
+  land.g.fillStyle = night ? "#182036" : "#4c8c48";
+  land.g.strokeStyle = land.g.fillStyle;
+  land.g.lineWidth = 7;
+  for (const outline of LAND) {
+    trace(land.g, outline);
+    land.g.fill();
+    land.g.stroke();
+  }
+  // Everything drawn from here only lands on the continents.
+  land.g.globalCompositeOperation = "source-atop";
+  if (night) {
+    for (let i = 0; i < 1500; i += 1) {
+      const cx = Math.random() * w;
+      const cy = h * (0.18 + Math.random() * 0.5);
+      land.g.fillStyle = `rgba(255,${200 + Math.round(Math.random() * 40)},130,${rand(0.4, 1)})`;
+      for (let k = 0; k < 5; k += 1) land.g.fillRect(cx + rand(-9, 9), cy + rand(-7, 7), 1.6, 1.6);
+    }
+  } else {
+    for (const [lon, lat, rx, ry] of DESERTS) {
+      const sand = land.g.createRadialGradient(px(lon), py(lat), 0, px(lon), py(lat), (rx / 360) * w);
+      sand.addColorStop(0, "rgba(214,188,128,0.95)");
+      sand.addColorStop(1, "rgba(214,188,128,0)");
+      land.g.fillStyle = sand;
+      land.g.save();
+      land.g.translate(px(lon), py(lat));
+      land.g.scale(1, ry / rx);
+      land.g.translate(-px(lon), -py(lat));
+      land.g.fillRect(0, -h, w, h * 3);
+      land.g.restore();
+    }
+    for (let i = 0; i < 2400; i += 1) {
+      land.g.fillStyle = Math.random() > 0.5 ? "rgba(30,80,40,0.25)" : "rgba(150,170,90,0.2)";
+      land.g.fillRect(Math.random() * w, Math.random() * h, rand(2, 7), rand(2, 5));
+    }
+  }
+
+  const { element, g } = canvas(w, h);
+  const sea = g.createLinearGradient(0, 0, 0, h);
+  if (night) {
+    sea.addColorStop(0, "#05070f");
+    sea.addColorStop(1, "#070a16");
+  } else {
+    sea.addColorStop(0, "#0c3566");
+    sea.addColorStop(0.5, "#1c64a6");
+    sea.addColorStop(1, "#0c3566");
+  }
+  g.fillStyle = sea;
+  g.fillRect(0, 0, w, h);
+  g.drawImage(land.element, 0, 0);
+  // Ice: Greenland, the Arctic rim and Antarctica.
+  g.fillStyle = night ? "#2a3350" : "#eef3f8";
+  g.strokeStyle = g.fillStyle;
+  g.lineWidth = 6;
+  g.lineJoin = "round";
+  for (const outline of ICE) {
+    trace(g, outline);
+    g.fill();
+    g.stroke();
+  }
+  g.beginPath();
+  g.moveTo(0, h);
+  for (let x = 0; x <= w; x += 16) g.lineTo(x, py(-70 + 4 * Math.sin(x * 0.03) + 2 * Math.sin(x * 0.11)));
+  g.lineTo(w, h);
+  g.closePath();
+  g.fill();
+  g.fillRect(0, 0, w, py(84));
+  return finish(element);
+}
+
+/** The ozone layer as a see-through veil, thinner over the South Pole (texture alpha). */
+export function ozoneTexture() {
+  const w = 512;
+  const h = 256;
+  const { element, g } = canvas(w, h);
+  const veil = g.createLinearGradient(0, 0, 0, h);
+  veil.addColorStop(0, "rgba(120,150,255,0.5)");
+  veil.addColorStop(0.72, "rgba(120,150,255,0.5)");
+  veil.addColorStop(0.86, "rgba(190,120,255,0.22)");
+  veil.addColorStop(1, "rgba(255,120,200,0.03)");
+  g.fillStyle = veil;
+  g.fillRect(0, 0, w, h);
+  return finish(element);
+}
+
+/** Rows of short bars that read as printed text or code from a distance. */
+export function linesTexture(background: string, colours: string[], rows = 14, width = 256, height = 320, indent = false) {
+  const { element, g } = canvas(width, height);
+  g.fillStyle = background;
+  g.fillRect(0, 0, width, height);
+  const step = height / (rows + 2);
+  for (let row = 0; row < rows; row += 1) {
+    let x = width * 0.1 + (indent ? Math.floor(Math.random() * 3) * width * 0.07 : 0);
+    const y = step * (row + 1.2);
+    const end = width * (indent ? rand(0.4, 0.9) : row % 5 === 4 ? rand(0.4, 0.7) : 0.9);
+    while (x < end) {
+      const length = Math.min(end - x, rand(width * 0.05, width * 0.22));
+      g.fillStyle = colours[Math.floor(Math.random() * colours.length)];
+      g.fillRect(x, y, length, step * 0.38);
+      x += length + width * 0.025;
+    }
+  }
+  return finish(element);
+}
+
+/** The famous blurry ring: a glowing circle, brighter on one side, around a dark centre. */
+export function ringGlowTexture() {
+  const size = 512;
+  const { element, g } = canvas(size, size);
+  g.fillStyle = "#000000";
+  g.fillRect(0, 0, size, size);
+  const c = size / 2;
+  for (let i = 0; i < 360; i += 1) {
+    const angle = (i / 360) * Math.PI * 2;
+    // Brighter towards the bottom, as in the published image.
+    const strength = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(angle - 0.25), 1.6);
+    const x = c + Math.cos(angle) * size * 0.2;
+    const y = c + Math.sin(angle) * size * 0.2;
+    const blob = g.createRadialGradient(x, y, 0, x, y, size * 0.13);
+    blob.addColorStop(0, `rgba(255,${Math.round(150 + 90 * strength)},${Math.round(40 + 120 * strength)},${0.1 * strength})`);
+    blob.addColorStop(1, "rgba(255,90,0,0)");
+    g.fillStyle = blob;
+    g.fillRect(0, 0, size, size);
+  }
+  const shadow = g.createRadialGradient(c, c, 0, c, c, size * 0.14);
+  shadow.addColorStop(0, "rgba(0,0,0,0.9)");
+  shadow.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = shadow;
+  g.fillRect(0, 0, size, size);
+  return finish(element);
+}
+
+/** A top-to-bottom gradient (soot on a rocket, water depth, sky). */
+export function gradientTexture(stops: [number, string][], size = 256) {
+  const { element, g } = canvas(8, size);
+  const gradient = g.createLinearGradient(0, 0, 0, size);
+  for (const [offset, colour] of stops) gradient.addColorStop(offset, colour);
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, 8, size);
+  return finish(element);
+}
+
+/** The face of a weighing scale: ticks around a circle. */
+export function dialTexture() {
+  const size = 256;
+  const { element, g } = canvas(size, size);
+  g.fillStyle = "#f7f5ee";
+  g.fillRect(0, 0, size, size);
+  g.translate(size / 2, size / 2);
+  for (let i = 0; i < 60; i += 1) {
+    g.rotate((Math.PI * 2) / 60);
+    g.fillStyle = i % 5 === 4 ? "#14172b" : "#6b7088";
+    g.fillRect(-1.5, -size * 0.46, i % 5 === 4 ? 3.5 : 2, i % 5 === 4 ? 22 : 12);
+  }
+  return finish(element);
+}
+
+/** A small screen showing a rising chart (tablet, monitor). */
+export function chartTexture() {
+  const w = 320;
+  const h = 220;
+  const { element, g } = canvas(w, h);
+  g.fillStyle = "#0e1230";
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = "rgba(255,255,255,0.12)";
+  for (let i = 1; i < 5; i += 1) {
+    g.beginPath();
+    g.moveTo(20, (h * i) / 5);
+    g.lineTo(w - 20, (h * i) / 5);
+    g.stroke();
+  }
+  g.strokeStyle = "#5eead4";
+  g.lineWidth = 5;
+  g.lineJoin = "round";
+  g.beginPath();
+  for (let i = 0; i <= 8; i += 1) {
+    const x = 24 + (i * (w - 48)) / 8;
+    const y = h - 30 - (i / 8) * (h - 70) - 14 * Math.sin(i * 1.7);
+    if (i === 0) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
+  g.stroke();
+  g.fillStyle = "#9aa6ff";
+  for (let i = 0; i < 6; i += 1) g.fillRect(30 + i * 46, h - 22, 30, 8);
+  return finish(element);
+}
+
+/** Raised dots of a Braille page, as a bump map and a matching colour map. */
+export function brailleTextures() {
+  const w = 256;
+  const h = 320;
+  const colour = canvas(w, h);
+  const bump = canvas(w, h);
+  colour.g.fillStyle = "#f3efe4";
+  colour.g.fillRect(0, 0, w, h);
+  bump.g.fillStyle = "#000000";
+  bump.g.fillRect(0, 0, w, h);
+  for (let row = 0; row < 9; row += 1) {
+    for (let cell = 0; cell < 9; cell += 1) {
+      for (let dot = 0; dot < 6; dot += 1) {
+        if (Math.random() < 0.45) continue;
+        const x = 24 + cell * 24 + (dot % 2) * 9;
+        const y = 26 + row * 32 + Math.floor(dot / 2) * 9;
+        bump.g.fillStyle = "#ffffff";
+        bump.g.beginPath();
+        bump.g.arc(x, y, 3.2, 0, Math.PI * 2);
+        bump.g.fill();
+        colour.g.fillStyle = "rgba(120,110,90,0.35)";
+        colour.g.beginPath();
+        colour.g.arc(x + 1, y + 1, 3.2, 0, Math.PI * 2);
+        colour.g.fill();
+      }
+    }
+  }
+  return { map: finish(colour.element), bumpMap: finish(bump.element, false) };
 }

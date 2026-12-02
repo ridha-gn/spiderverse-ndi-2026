@@ -46,3 +46,11 @@ describe("collide (the visitor cannot walk through things)", () => {
     expect(p.y).toBe(1.65);
   });
 });
+
+describe("3D models", () => {
+  it("has a model for every exhibit of the museum, and no model without an exhibit", async () => {
+    const { MODEL_IDS } = await import("./objects");
+    const { EXHIBITS } = await import("@/content/museum");
+    expect([...MODEL_IDS].sort()).toEqual(EXHIBITS.map((e) => e.id).sort());
+  });
+});
