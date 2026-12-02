@@ -1,5 +1,5 @@
-// The puff of dust raised by a slide: a few dozen soft points near the
-// visitor's feet that rise, spread and fade in under a second.
+// The puff of dust raised by a slide or by a landing: a few dozen soft points
+// near the visitor's feet that rise, spread and fade in under a second.
 
 import * as THREE from "three";
 import { glowTexture } from "./textures";
@@ -8,6 +8,8 @@ export type Dust = {
   points: THREE.Points;
   /** Call every frame of a slide: where the visitor is, which way they slide, how fast, and how high the floor is. */
   emit(x: number, z: number, directionX: number, directionZ: number, speed: number, dt: number, floor?: number): void;
+  /** Landing after a jump or a fall: one ring of dust around the feet. `strength` goes from 0 to 1. */
+  puff(x: number, z: number, floor: number, strength: number): void;
   update(dt: number): void;
   /** How many grains are in the air. */
   count(): number;
@@ -53,6 +55,19 @@ export function createDust(max = 56): Dust {
           i * 3,
         );
         span[i] = life[i] = 0.45 + Math.random() * 0.4;
+      }
+    },
+    puff(x, z, floor, strength) {
+      const grains = Math.round(6 + 10 * strength);
+      for (let k = 0; k < grains; k += 1) {
+        const i = next;
+        next = (next + 1) % max;
+        const angle = Math.random() * Math.PI * 2;
+        const reach = 0.15 + Math.random() * 0.25;
+        const push = (0.8 + Math.random() * 0.9) * (0.5 + strength);
+        position.set([x + Math.cos(angle) * reach, floor + 0.03 + Math.random() * 0.06, z + Math.sin(angle) * reach], i * 3);
+        velocity.set([Math.cos(angle) * push, 0.25 + Math.random() * 0.4, Math.sin(angle) * push], i * 3);
+        span[i] = life[i] = 0.4 + Math.random() * 0.35;
       }
     },
     update(dt) {

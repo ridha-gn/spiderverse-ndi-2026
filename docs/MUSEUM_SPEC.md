@@ -232,9 +232,9 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   `_three/soundscape.ts` (the sound design as data: floor of each room, its atmosphere, the sound of
   each of the 35 cases; a test checks it matches the content),
   `_three/sound.ts` (the sound engine: everything is synthesised with Web Audio, no audio file),
-  `_three/motion.ts` (the rules of the slide and of height: steps, falling, landing; tested without a
-  browser), `_three/dust.ts` (dust of a slide),
-  `_three/engine.ts` (camera, walking, sprint, slide, floor height, collisions, transitions, picking,
+  `_three/motion.ts` (the rules of the slide and of height: steps, jumping, falling, landing; tested
+  without a browser), `_three/dust.ts` (dust of a slide and of a landing),
+  `_three/engine.ts` (camera, walking, sprint, slide, jump, floor height, collisions, transitions, picking,
   examination, the camera around the miniature museum),
   `_components/Immersion.tsx` (start screen, prompts, panel, phone controls, immersive mode),
   `_components/Reglages.tsx` (the « Réglages » panel and its saved values).
@@ -244,8 +244,9 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   has its accent colour and its ceiling (stars, cells, canopy, circuits, lanterns). Real exhibits
   are fully lit; a souvenir du futur is a faint wireframe ghost that turns solid, with its
   spotlight, when the visitor saves it.
-- **Controls:** keys by position (WASD / ZQSD) or arrows, either Shift to run, E or click to
-  examine; on phones a joystick, a « Courir » toggle, a « Glisser » button, drag to look, tap to examine.
+- **Controls:** keys by position (WASD / ZQSD) or arrows, either Shift to run, Space to jump, E, Enter
+  or click to examine; on phones a joystick, a « Courir » toggle, « Sauter » and « Glisser » buttons,
+  drag to look, tap to examine.
 - **Mouse look:** one press on the scene captures the mouse (Pointer Lock); Esc releases it, a click
   takes it back. The first movement after the capture is ignored and each movement is capped, so the
   view never jumps. Sensitivity is set in « Réglages ». If the browser refuses the capture twice, the
@@ -255,6 +256,17 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   loses speed with friction and ends after 1.2 s at most. Walls, columns and cases stop it like they
   stop a walk; a short pause prevents chaining slides. With `prefers-reduced-motion` the camera
   barely drops, does not roll, and there is no dust.
+- **Jump:** Space (« Sauter » on phones). Space no longer activates what the visitor looks at: that
+  is E or Enter. Take-off at 4.7 m/s under the same gravity as a fall (20 m/s²): the feet rise about
+  55 cm and are back in under half a second. Only from the ground, so there is no second jump in the
+  air; a press up to 0.12 s before touching the ground starts the next jump on landing. In the air
+  the visitor keeps their momentum and steers only a little, there are no footsteps and no head bob,
+  and a slide cannot start. Jumping out of a slide ends it and keeps its speed. Every area gives the
+  height of its ceiling (lower in the doorways) and the head (1.85 m above the feet) stops there.
+  Walls, cases, the balustrade and the sides of the stairs block a jump like a walk: the highest
+  jump is lower than the balustrade and the podium. Landing plays a thud that depends on the floor,
+  bends the knees (the view sinks 5 to 16 cm and comes back) and raises a ring of dust; with
+  `prefers-reduced-motion` there is no knee bend and no dust.
 - **Sound:** every sound is synthesised by the team's code; the start screen and « Réglages » say
   that none is a real recording or a sonification of scientific data. Footsteps follow the speed
   (about two a second walking, three running) and the floor, which is also what the floor looks

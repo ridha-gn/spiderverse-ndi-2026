@@ -436,6 +436,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 {[
                   ["Z Q S D", "marcher"],
                   ["Maj", "courir"],
+                  ["Espace", "sauter"],
                   ["Ctrl ou C", "glisser"],
                   ["E", "examiner"],
                   ["M", "plan du musée"],
@@ -505,14 +506,23 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               >
                 Glisser
               </button>
+              <button
+                type="button"
+                onClick={() => api.current?.jump()}
+                data-track="3D : sauter"
+                className="absolute bottom-[5.25rem] right-5 min-h-12 rounded-full border-2 border-white/80 bg-black/50 px-4 font-semibold"
+              >
+                Sauter
+              </button>
+              {/* Beside « Sauter », within reach of the same thumb; the long hint stays in the middle of the screen. */}
               {prompt && nearby && (nearby.kind !== "door" || nearby.open) && (
                 <button
                   type="button"
                   onClick={() => api.current?.interact()}
                   data-track={`3D : ${prompt.verb}`}
-                  className="absolute bottom-[5.5rem] right-5 min-h-14 rounded-full bg-primary px-6 text-lg font-semibold shadow-lg"
+                  className="absolute bottom-[5.25rem] right-[6.75rem] min-h-12 rounded-full bg-primary px-5 text-lg font-semibold shadow-lg"
                 >
-                  {prompt.verb}
+                  {nearby.kind === "portal" ? "Explorer" : prompt.verb}
                 </button>
               )}
             </>
@@ -683,7 +693,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                     <dd className="text-lavender">
                       Cliquez une fois dans la scène&nbsp;: la souris dirige le regard, Échap la libère. Marchez avec
                       Z&nbsp;Q&nbsp;S&nbsp;D (ou W&nbsp;A&nbsp;S&nbsp;D) ou les flèches, maintenez Maj pour courir, puis Ctrl ou C pour
-                      glisser en pleine course. E pour examiner une œuvre&nbsp;: glissez pour tourner autour, molette pour
+                      glisser en pleine course. Espace pour sauter. E pour examiner une œuvre&nbsp;: glissez pour tourner autour, molette pour
                       vous approcher, Échap ou E pour revenir. En haut de l’escalier, E ouvre le portail&nbsp;; M l’ouvre de
                       partout. F&nbsp;: mode immersif. H&nbsp;: masquer l’interface.
                     </dd>
@@ -691,7 +701,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   <div>
                     <dt className="font-semibold">Sur téléphone</dt>
                     <dd className="text-lavender">
-                      Manette en bas à gauche pour marcher, boutons «&nbsp;Courir&nbsp;» et «&nbsp;Glisser&nbsp;». Faites
+                      Manette en bas à gauche pour marcher, boutons «&nbsp;Courir&nbsp;», «&nbsp;Sauter&nbsp;» et
+                      «&nbsp;Glisser&nbsp;». Faites
                       glisser le doigt sur la scène pour regarder. Touchez une vitrine ou une porte&nbsp;; pincez pour vous
                       approcher d’une œuvre. «&nbsp;Plan&nbsp;» et «&nbsp;Mode immersif&nbsp;» en haut de l’écran.
                     </dd>
