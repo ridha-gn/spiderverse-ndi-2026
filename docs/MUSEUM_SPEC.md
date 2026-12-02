@@ -329,6 +329,19 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   moves to it and the panel shows the room's introduction, its counts and the list of its exhibits
   (souvenirs labelled « Souvenir du futur — imaginé »), with « Entrer dans la salle ». Esc, E or M
   closes it.
+- **Entrance screen:** one doorway of light, the museum's name, « Entrer dans le musée », « Aide et
+  commandes » and « Préférer la visite classique ». The instructions that used to fill this screen are
+  in `_components/Aide.tsx`, also opened from « Réglages »; while it is open the visitor stands still.
+- **Reception hall (« Accueil »):** every visit starts here, not in the rotunda. `_three/reception-plan.ts`
+  holds the plan as numbers (14 × 18 m, 5.2 m high; desk on the visitor's right with the badge reader on
+  its counter; bench and the museum's name on the left; rope barriers, a plant in each corner) and the
+  walking rules, tested; `_three/reception.ts` builds the scenery in code: marble floor and carpet,
+  walnut panelling, street doors behind the visitor (scenery), the list of the open rooms and the dates
+  the museum covers on the far wall, and two glass doors that slide open when the visitor comes close.
+  Walking through them fades to the rotunda, where the visitor arrives facing the stairs. The hall has
+  its own atmosphere (`accueil` in `soundscape.ts`). The plan of the museum (M) only opens from the
+  rotunda on. `setLocked(true)` keeps the doors shut: the badge sequence will use it. There is no way
+  back to the hall from the rotunda yet.
 - **Voice (audioguide):** `_lib/narrator.ts` says a text one sentence at a time and tells the interface
   which sentence it is on: that sentence is the subtitle. Only one thing is ever said at once (a new line
   ends the one before) and the room's atmosphere drops to 45 % while the voice is heard. The narrator

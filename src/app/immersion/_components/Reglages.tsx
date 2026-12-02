@@ -57,6 +57,8 @@ type Props = {
   touch: boolean;
   onChange: (next: Settings) => void;
   onClose: () => void;
+  /** Opens « Aide et commandes ». */
+  onHelp: () => void;
   className?: string;
 };
 
@@ -66,7 +68,7 @@ const percent = (value: number) => `${Math.round(value * 100)} %`;
 export const voiceVolume = (settings: Settings): number => (settings.muted ? 0 : settings.master * settings.voice);
 
 /** The « Réglages » panel: sound on or off, the volumes (voice, atmosphere, effects), and the speed of the view. */
-export function Reglages({ settings, touch, onChange, onClose, className = "" }: Props) {
+export function Reglages({ settings, touch, onChange, onClose, onHelp, className = "" }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -160,6 +162,15 @@ export function Reglages({ settings, touch, onChange, onClose, className = "" }:
         La voix est celle de votre appareil&nbsp;: elle lit les textes du musée tels qu’ils sont affichés, sans rien y
         ajouter. Les sous-titres restent visibles même sans le son.
       </p>
+
+      <button
+        type="button"
+        onClick={onHelp}
+        data-track="3D : aide et commandes"
+        className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-white/40 px-4 text-sm font-semibold hover:bg-white/10"
+      >
+        Aide et commandes
+      </button>
 
       {!touch && (
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-white/15 pt-3 text-xs text-lavender">

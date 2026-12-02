@@ -15,6 +15,8 @@ import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import { ROOM_WELCOMES, exhibitNarration, sentences } from "../_lib/narration";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
 import type { MuseumApi, RoomInfo, Target } from "../_three/engine";
+import { RECEPTION } from "../_three/reception-plan";
+import { Aide } from "./Aide";
 import { Ecoute } from "./Ecoute";
 import { Carnet, Digicode, Feuillet, Noyau } from "./Quete";
 import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, voiceVolume, type Settings } from "./Reglages";
@@ -56,7 +58,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [touch, setTouch] = useState(false);
-  const [areaName, setAreaName] = useState("Rotonde");
+  const [areaName, setAreaName] = useState<string>(RECEPTION.name);
   const [nearby, setNearby] = useState<Target | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   /** The portal is open: the miniature museum is shown, with the plan beside it. */
@@ -69,6 +71,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [running, setRunning] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** « Aide et commandes », opened from the entrance screen or from « Réglages ». */
+  const [help, setHelp] = useState(false);
   /** The flashlight (F, or « Lampe » on phones). */
   const [lightOn, setLightOn] = useState(false);
   /** Immersive mode: the scene fills the screen, the site's header and links are gone. */
@@ -211,8 +215,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   // While a paper, the journal or the words of the core are on screen the visitor stands still and the mouse is free.
   const telling = openId === "quest:core" && !quest.includes("memory");
   useEffect(() => {
-    api.current?.setReading(Boolean(doc) || journal || telling);
-  }, [doc, journal, telling]);
+    api.current?.setReading(Boolean(doc) || journal || telling || help);
+  }, [doc, journal, telling, help]);
 
   // Tell the engine how much of the view the panel hides, so that the examined
   // object stays centred in what is left (beside the panel, or above it on a phone).
@@ -265,7 +269,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
-      if (doc || journal) return; // the paper and the journal have their own keys
+      if (doc || journal || help) return; // the paper, the journal and the help have their own keys
       const key = event.key.toLowerCase();
       if (key === "j" && quest.length > 0 && !busy) setJournal(true);
       else if (key === "m") toggleMap();
@@ -363,7 +367,16 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
 
   function toggleMap() {
     if (mapOpen) api.current?.endInspect();
+    // The portal that shows the museum is in the rotunda: the hall comes first.
+    else if (areaName === RECEPTION.name) say("Le plan du musée se consulte depuis la rotonde, juste après l’accueil.");
     else if (!open) api.current?.openOverview();
+  }
+
+  function openHelp() {
+    // Before the visit starts, the kind of device is not known yet: the help shows its controls first.
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
+    setSettingsOpen(false);
+    setHelp(true);
   }
 
   function toggleHud() {
@@ -1003,6 +1016,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           touch={touch}
           onChange={changeSettings}
           onClose={() => setSettingsOpen(false)}
+          onHelp={openHelp}
           className={`absolute right-3 max-h-[calc(100dvh-7.5rem)] sm:right-5 ${immersive ? "top-14" : "top-[6.5rem]"} ${
             beside ? "sm:right-[29.25rem]" : ""
           }`}
@@ -1020,9 +1034,17 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       )}
       {phase === "running" && doc && <Feuillet id={doc} touch={touch} onClose={() => setDoc(null)} />}
 
+      {/* The entrance: one door to push. How to move is in « Aide et commandes ». */}
       {phase !== "running" && (
-        <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-[#06070d]/92 px-4 py-20">
-          <div className="w-full max-w-xl">
+        <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-[#06070d]/92 px-4 py-24">
+          {/* A doorway of light behind the words: the hall is on the other side. */}
+          {phase !== "error" && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-1/2 h-[min(34rem,76dvh)] w-[min(23rem,82vw)] -translate-x-1/2 -translate-y-1/2 rounded-t-full border border-[#b4975a]/45 bg-[linear-gradient(to_top,rgba(197,138,82,0.3),rgba(79,70,229,0.16)_45%,transparent_88%)]"
+            />
+          )}
+          <div className="relative w-full max-w-md text-center">
             {phase === "error" ? (
               <>
                 <h1 className="font-display text-4xl font-extrabold">La visite immersive ne peut pas démarrer ici</h1>
@@ -1032,52 +1054,34 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               </>
             ) : (
               <>
-                <h1 className="font-display text-4xl font-extrabold leading-tight sm:text-5xl">Entrez dans le musée</h1>
-                <p className="mt-3 text-lg text-lavender">
-                  Marchez dans la rotonde, montez l’escalier jusqu’au portail qui montre tout le musée en miniature, poussez
-                  la porte des {rooms.length} salles, examinez chaque œuvre de près et sauvez les souvenirs du futur.
-                </p>
-                <dl className="mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="font-semibold">Sur ordinateur</dt>
-                    <dd className="text-lavender">
-                      Cliquez une fois dans la scène&nbsp;: la souris dirige le regard, Échap la libère. Marchez avec
-                      Z&nbsp;Q&nbsp;S&nbsp;D (ou W&nbsp;A&nbsp;S&nbsp;D) ou les flèches, maintenez Maj pour courir, puis Ctrl ou C pour
-                      glisser en pleine course. Espace pour sauter. E pour examiner une œuvre&nbsp;: glissez pour tourner autour, molette pour
-                      vous approcher, Échap ou E pour revenir. En haut de l’escalier, E ouvre le portail&nbsp;; M l’ouvre de
-                      partout. F&nbsp;: lampe torche. P&nbsp;: mode immersif. H&nbsp;: masquer l’interface.
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold">Sur téléphone</dt>
-                    <dd className="text-lavender">
-                      Manette en bas à gauche pour marcher, boutons «&nbsp;Courir&nbsp;», «&nbsp;Sauter&nbsp;»,
-                      «&nbsp;Glisser&nbsp;» et «&nbsp;Lampe&nbsp;». Faites
-                      glisser le doigt sur la scène pour regarder. Touchez une vitrine ou une porte&nbsp;; pincez pour vous
-                      approcher d’une œuvre. «&nbsp;Plan&nbsp;» et «&nbsp;Mode immersif&nbsp;» en haut de l’écran.
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-4 text-sm text-mist">
-                  Chaque salle a son ambiance sonore et chaque vitrine son propre son. Tous sont fabriqués par l’équipe
-                  avec un synthétiseur&nbsp;: ce ne sont ni des enregistrements réels, ni des données scientifiques. Le
-                  bouton «&nbsp;Réglages&nbsp;» ajuste les volumes ou coupe le son (touche N). Les objets sont des maquettes
-                  réalisées par l’équipe&nbsp;; près de la moitié montrent aussi de vrais modèles ou de vraies images sous
-                  licence libre (NASA, ESA, NIH, Smithsonian…), crédités dans chaque fiche.
+                <p className="text-sm font-semibold uppercase tracking-[0.22em] text-glow">Visite immersive</p>
+                <h1 className="mt-3 font-display text-4xl font-extrabold leading-tight sm:text-5xl">Le Musée qui s’efface</h1>
+                <p className="mx-auto mt-4 max-w-xs text-lg text-lavender">
+                  L’accueil vous attend derrière la porte, puis la rotonde et ses {rooms.length} salles.
                 </p>
               </>
             )}
-            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <div className="mt-8 flex flex-col items-center gap-3">
               {phase !== "error" && (
-                <button
-                  type="button"
-                  onClick={start}
-                  disabled={phase === "loading"}
-                  data-track="Entrer dans le musée (3D)"
-                  className="min-h-12 rounded-xl bg-primary px-6 text-lg font-semibold hover:bg-primary-700 disabled:opacity-70"
-                >
-                  {phase === "loading" ? "Ouverture des portes…" : "Entrer dans le musée"}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={start}
+                    disabled={phase === "loading"}
+                    data-track="Entrer dans le musée (3D)"
+                    className="min-h-14 w-full max-w-xs rounded-xl bg-primary px-6 text-lg font-semibold shadow-lg hover:bg-primary-700 disabled:opacity-70"
+                  >
+                    {phase === "loading" ? "Ouverture des portes…" : "Entrer dans le musée"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openHelp}
+                    data-track="3D : aide et commandes (entrée)"
+                    className="min-h-12 w-full max-w-xs rounded-xl border-2 border-white/40 px-6 font-semibold hover:bg-white/10"
+                  >
+                    Aide et commandes
+                  </button>
+                </>
               )}
               <Link href="/salles" className="inline-flex min-h-11 items-center font-semibold text-glow underline underline-offset-4">
                 Préférer la visite classique
@@ -1086,6 +1090,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           </div>
         </div>
       )}
+
+      {help && <Aide touch={touch} onClose={() => setHelp(false)} />}
     </div>
   );
 }

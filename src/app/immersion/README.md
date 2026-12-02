@@ -15,12 +15,14 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_components/Quete.tsx` | The interface of the secret quest: documents, keypad, journal, the core's words |
 | `_three/engine.ts` | The engine: camera, movement, examination, travel between areas, the test hooks |
 | `_three/world.ts` | The rotunda and the rooms, built from the content |
+| `_three/reception-plan.ts`, `reception.ts` | The reception hall where every visit starts: desk, badge reader, glass doors to the rotunda (plan, then scenery) |
 | `_three/plan.ts`, `motion.ts` | Sizes, walls and movement as plain tested functions |
 | `_three/objects.ts`, `assets.ts`, `models/` | The 35 objects: made in code, some replaced by a real free model |
 | `_three/sound.ts`, `soundscape.ts` | Every sound, synthesised in code: no audio file |
 | `_lib/narrator.ts` | The museum's voice: one sentence at a time, subtitles, pause and resume; speaks through a replaceable "voice engine" (today the browser's French voice) |
 | `_lib/narration.ts` | What the voice says: an exhibit's stored texts word for word, and the five room welcomes |
 | `_components/Ecoute.tsx` | « Écouter la description » on an exhibit's card |
+| `_components/Aide.tsx` | « Aide et commandes »: how to move, on a computer and on a phone; opened from the entrance screen and from « Réglages » |
 | `_three/quest-world.ts` | Quest objects in the rooms: the folded sheets, the locked case, the workbench |
 | `_three/passage.ts`, `quest-passage.ts` | The hidden stairs and the armoured door (plan, then scenery) |
 | `_three/archive-plan.ts`, `archives.ts` | « Les Archives Oubliées »: the chamber, the core, the restoration |
@@ -51,7 +53,8 @@ souvenirs and the quest together.
 
 `/immersion?debug=1` exposes `window.__musee3d` (no mouse capture needed): `state()`, `step(frames)`,
 `moveTo(x, z, yaw)`, `aim(x, y, z)`, `visit(slug)`, `show(exhibitId)`, `interact()`, `endInspect()`,
-`setMove(x, y)`, `audio().log`, `audio().ducked`. Details in `docs/MUSEUM_SPEC.md` §13.
+`setMove(x, y)`, `audio().log`, `audio().ducked`. The visit starts in the hall (`state().area` is `"accueil"`);
+`visit("accueil")` goes back there. Details in `docs/MUSEUM_SPEC.md` §13.
 The same address exposes `window.__museeVoix`, the narrator: `state()` (what is being said, and whether
 it is heard or only shown), `stop()`, `canSpeak()`.
 

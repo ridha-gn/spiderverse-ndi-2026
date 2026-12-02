@@ -37,8 +37,19 @@ export type Ambience = {
   layers: Layer[];
 };
 
-/** Keyed by area id: "rotonde", the slug of each room, and "archives" (the chamber of the secret quest). */
+/** Keyed by area id: "accueil", "rotonde", the slug of each room, and "archives" (the chamber of the secret quest). */
 export const AMBIENCES: Record<string, Ambience> = {
+  // The reception hall: marble and carpet, the quiet breath of the ventilation, a warm low note.
+  accueil: {
+    surface: "marble",
+    echo: 0.4,
+    key: 261.6,
+    layers: [
+      { kind: "air", band: "band", hz: 260, q: 0.5, level: 0.13, sway: [0.04, 0.25] },
+      { kind: "air", band: "band", hz: 900, q: 0.7, level: 0.03, sway: [0.06, 0.5] },
+      { kind: "drone", notes: [130.8, 196], level: 0.01, beat: 0.07 },
+    ],
+  },
   // A large marble hall under a dome: mostly air, and a long echo.
   rotonde: {
     surface: "marble",

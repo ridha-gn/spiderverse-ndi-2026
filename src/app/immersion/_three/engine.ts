@@ -16,6 +16,8 @@ import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage } from "./passage";
+import { buildReception } from "./reception";
+import { RECEPTION } from "./reception-plan";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -251,7 +253,9 @@ export function createMuseum(
     const existing = rooms.get(slug);
     if (existing) return existing;
     let built: Area;
-    if (slug === ARCHIVE.id) {
+    if (slug === RECEPTION.id) {
+      built = buildReception(content.rooms, highQuality, options.reducedMotion);
+    } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
     } else {
       const info = content.rooms.find((r) => r.slug === slug);
@@ -344,7 +348,8 @@ export function createMuseum(
     sound.area(next.id);
     if (next === vault) events.onQuest({ type: "enter", what: "archives" });
   }
-  enter(rotunda);
+  // Every visit starts in the reception hall; the rotunda is behind its glass doors.
+  enter(roomArea(RECEPTION.id) ?? rotunda);
 
   /** Walk through a doorway: fade to black, change room, fade back in. `then` runs once the visitor has arrived. */
   function travel(destination: () => Area | null, from: string, then?: () => void) {
@@ -405,6 +410,8 @@ export function createMuseum(
   /** Opens the portal: the camera leaves the visitor, rises, and circles the miniature museum. */
   function startOverview() {
     if (travelling || inspectOn || blend > 0) return;
+    // The portal and its miniature museum are in the rotunda: the reception hall comes first.
+    if (area.id === RECEPTION.id) return;
     if (area !== rotunda) {
       // From a room: back to the rotunda first, then the portal opens.
       const from = area.id;
@@ -477,7 +484,7 @@ export function createMuseum(
     } else if (target.kind === "exit") {
       const from = area.id;
       const to = target.to;
-      travel(() => (to ? roomArea(to) : rotunda), from);
+      travel(() => (to && to !== rotunda.id ? roomArea(to) : rotunda), from);
     } else if (target.kind === "portal") {
       startOverview();
     } else if (target.kind === "quest") {
@@ -1104,7 +1111,7 @@ export function createMuseum(
       crouch,
       rise: body.grounded ? 0 : body.vy,
       dip,
-      daylight: area === rotunda ? 1 : 0.62, // the rooms are kept dim around their display cases
+      daylight: area === rotunda || area.id === RECEPTION.id ? 1 : 0.62, // the rooms are kept dim around their display cases
     });
     hand.glow(torch.level() * holding);
     torch.tick(time, dt, camera, beamShown, canvas.height, hand.visible() ? hand : null);
