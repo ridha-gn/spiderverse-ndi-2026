@@ -4,6 +4,9 @@ Challenge (Niort Tech): the jury runs `curl -sL --max-time 10 https://spidervers
 readable text version of the site, laid out on 80 columns. A browser at the same address still gets the
 normal site. Same app, same content, another client.
 
+Our own subdomain for this challenge: `https://curl-moi-ca.spiderverse-ndi.xyz` (same behaviour as the main
+domain: text for curl, the museum for a browser).
+
 ## How it works
 
 1. `src/proxy.ts` runs before every page address (not `/api`, `/admin`, `/_next`, or files with an extension).

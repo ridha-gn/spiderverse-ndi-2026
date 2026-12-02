@@ -44,7 +44,11 @@ Do not build features for any other challenge unless a human adds it to this tab
 - Database = Neon Postgres via Drizzle ORM (`src/db/`); connection string in `DATABASE_URL`
 - Hosting = Vercel project `spiderverse-ndi-2026` (Hobby); every merge to `main` deploys to production
 - Repo: https://github.com/ridha-gn/spiderverse-ndi-2026 (public, MIT)
-- Domain: `spiderverse-ndi.xyz` (app; `www.` redirects to it) · `jury.spiderverse-ndi.xyz` (Jury Hub, to add on Thursday)
+- Domain: `spiderverse-ndi.xyz` (app and national subject; `www.` redirects to it). **Every challenge has
+  its own subdomain**, named after the challenge, all served by this app (`src/lib/subdomains.ts` + `src/proxy.ts`):
+  `curl-moi-ca.` (curl-moi ça) · `un-cafe-deux-sucres.` (logs dashboard) · `jury.` (Jury Hub).
+  A new challenge = a new entry in `src/lib/subdomains.ts`, `vercel domains add`, and a CNAME at Porkbun (DNS is
+  at Porkbun, not Vercel: a human adds the record).
 
 Do not add a dependency unless it saves real work; say why when you add one.
 Three.js (`three`) is allowed for the immersive visit only and must stay lazy-loaded from `src/app/immersion/`.

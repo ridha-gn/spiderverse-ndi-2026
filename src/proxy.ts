@@ -1,25 +1,30 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { wantsText } from "./app/terminal/client";
+import { subdomainOf } from "./lib/subdomains";
 
 // Two jobs, before any page is served:
 //
 // 1. A terminal (curl, wget…) gets the museum as plain text, at the same address
 //    as the web page (challenge « curl-moi ça », src/app/terminal/).
-// 2. jury.spiderverse-ndi.xyz shows the Jury Hub at its root. Every other path on
-//    that host is the same app, so relative links from the hub keep working.
+// 2. Each challenge has its own subdomain (src/lib/subdomains.ts): its root shows
+//    that challenge's page. Every other path on a subdomain is the same app, so
+//    links between pages keep working.
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
-  const host = request.headers.get("host") ?? "";
-  const jury = host.startsWith("jury.") && pathname === "/";
+  const site = pathname === "/" ? subdomainOf(request.headers.get("host")) : null;
+  const rewrite = (path: string) => {
+    const target = request.nextUrl.clone();
+    target.pathname = path;
+    return NextResponse.rewrite(target);
+  };
+
+  if (wantsText(request.headers, searchParams)) {
+    if (site?.text || site?.home) return rewrite(site.text ?? site.home!);
+    return rewrite(`/terminal${pathname === "/" ? "" : pathname}`);
+  }
 
   // An answer to a souvenir only exists in the terminal: a browser opening it goes to the souvenir.
   const answer = /^\/salles\/([a-z]+)\/([a-z0-9-]+)(\/\d+)?\/?$/.exec(pathname);
-
-  if (wantsText(request.headers, searchParams)) {
-    const target = request.nextUrl.clone();
-    target.pathname = `/terminal${jury ? "/jury" : pathname === "/" ? "" : pathname}`;
-    return NextResponse.rewrite(target);
-  }
   if (answer) {
     const target = request.nextUrl.clone();
     target.pathname = `/salles/${answer[1]}`;
@@ -27,7 +32,7 @@ export function proxy(request: NextRequest) {
     target.hash = answer[2];
     return NextResponse.redirect(target);
   }
-  if (jury) return NextResponse.rewrite(new URL("/jury", request.url));
+  if (site?.home) return rewrite(site.home);
   return NextResponse.next();
 }
 
