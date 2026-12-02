@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import type { Exhibit, Question } from "@/content/museum";
 import { clientLogger } from "@/lib/logger/client";
@@ -11,9 +12,15 @@ import { ASSET_CREDITS } from "../credits";
 import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
 import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
 import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
-import type { MuseumApi, RoomInfo, Target } from "../_three/engine";
+import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
+import { knowsTheWelcome, rememberWelcome } from "../_lib/returning";
+import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
+import type { MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
+import { RECEPTION } from "../_three/reception-plan";
+import { Aide } from "./Aide";
+import { Ecoute } from "./Ecoute";
 import { Carnet, Digicode, Feuillet, Noyau } from "./Quete";
-import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, type Settings } from "./Reglages";
+import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, voiceVolume, type Settings } from "./Reglages";
 
 type Props = {
   /** `intro` is the room's own introduction, shown on the plan of the museum. */
@@ -37,6 +44,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const api = useRef<MuseumApi | null>(null);
+  /** The museum's voice: descriptions of the exhibits, welcome of each room. Only one thing is said at a time. */
+  const narrator = useRef<Narrator | null>(null);
+  /** The rooms whose welcome has been said during this visit: it is not said twice by itself. */
+  const welcomed = useRef(new Set<string>());
+  /** The visitor's choice (« Réglages »), read when a door is crossed. */
+  const welcomesOn = useRef(true);
   const noticeTimer = useRef<number | undefined>(undefined);
   const tipsTimer = useRef<number | undefined>(undefined);
   const caseTimer = useRef<number | undefined>(undefined);
@@ -46,7 +59,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [touch, setTouch] = useState(false);
-  const [areaName, setAreaName] = useState("Rotonde");
+  const [areaName, setAreaName] = useState<string>(RECEPTION.name);
   const [nearby, setNearby] = useState<Target | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   /** The portal is open: the miniature museum is shown, with the plan beside it. */
@@ -59,6 +72,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [running, setRunning] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** « Aide et commandes », opened from the entrance screen or from « Réglages ». */
+  const [help, setHelp] = useState(false);
   /** The flashlight (F, or « Lampe » on phones). */
   const [lightOn, setLightOn] = useState(false);
   /** Immersive mode: the scene fills the screen, the site's header and links are gone. */
@@ -74,6 +89,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [journal, setJournal] = useState(false);
   /** In the archives: the core has been woken and the last memory is coming back. */
   const [restoring, setRestoring] = useState(false);
+  /** What the narrator is saying: the sentence is the subtitle. */
+  const [voice, setVoice] = useState<VoiceState>(SILENT);
+  /** The badge of the welcome: asked for, in the hand, read, around the neck. */
+  const [badge, setBadge] = useState<"none" | "asked" | "held" | "presented" | "read" | "worn">("none");
+  /** This browser has been through the welcome before: it may skip it. */
+  const [returning, setReturning] = useState(false);
 
   function say(message: string) {
     setNotice(message);
@@ -81,21 +102,102 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     noticeTimer.current = window.setTimeout(() => setNotice(null), 4500);
   }
 
+  /** The narrator says a room's welcome, from its first word. */
+  function welcome(slug: string) {
+    const text = ROOM_WELCOMES[slug];
+    if (text) narrator.current?.speak({ id: `salle:${slug}`, kind: "room", sentences: sentences(text) });
+  }
+
+  function enterArea(name: string) {
+    setAreaName(name);
+    // What was being said belongs to the place the visitor has just left.
+    narrator.current?.stop();
+    const room = rooms.find((r) => r.name === name);
+    if (!room || !welcomesOn.current || welcomed.current.has(room.slug)) return;
+    welcomed.current.add(room.slug);
+    welcome(room.slug);
+  }
+
+  const stopVoice = () => narrator.current?.stop();
+
+  /** The receptionist says one of their lines; `end` hears whether it was said to its last word. */
+  function hostSays(key: HostLine, end?: (said: boolean) => void) {
+    narrator.current?.speak({ ...hostLine(key), end });
+  }
+
+  /**
+   * The welcome at the desk, step by step. Each step follows what the visitor does, not what was
+   * heard: cutting the voice short never blocks it, the badge still gets read and the doors still open.
+   */
+  function reception(event: ReceptionEvent) {
+    if (event === "greet") {
+      api.current?.hostGesture("wave");
+      hostSays("welcome", (said) => {
+        // The badge can be taken out from the moment it is asked for.
+        api.current?.askBadge();
+        setBadge((step) => (step === "none" ? "asked" : step));
+        if (said) hostSays("badge");
+      });
+    } else if (event === "taken") {
+      setBadge("held");
+    } else if (event === "presented") {
+      setBadge("presented");
+    } else if (event === "read") {
+      setBadge("read");
+      const open = () => {
+        api.current?.openHall();
+        api.current?.hostGesture("present");
+      };
+      hostSays("recognised", (said) => {
+        api.current?.wearBadge();
+        if (!said) return open();
+        hostSays("neck", (heard) => {
+          open();
+          if (heard) hostSays("farewell");
+        });
+      });
+    } else if (event === "worn") {
+      setBadge("worn");
+      rememberWelcome();
+    } else {
+      say("Les portes s’ouvriront dès que votre badge aura été lu à l’accueil.");
+    }
+  }
+
+  /** « Passer l’accueil »: a returning visitor keeps their badge on and walks straight to the doors. */
+  function skipReception() {
+    api.current?.skipReception();
+    narrator.current?.stop();
+    api.current?.hostGesture("present");
+  }
+
   async function start() {
     if (!container.current) return;
     setPhase("loading");
+    // Created on the visitor's click: browsers only let a page speak after one.
+    narrator.current ??= createNarrator({ voice: browserVoice(), silent: silentVoice() }, (state) => {
+      setVoice(state);
+      // The room's atmosphere steps back while the voice is heard.
+      api.current?.setNarrating(state.status === "speaking" && state.voiced);
+      api.current?.hostSpeaks(state.status === "speaking" && state.kind === "reception");
+    });
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     const debug = new URLSearchParams(window.location.search).has("debug");
     setTouch(isTouch);
+    setReturning(knowsTheWelcome());
     try {
       const { createMuseum } = await import("../_three/engine");
       const museum = createMuseum(
         container.current,
         { rooms, exhibits: exhibits.map(({ id, room, kind, year, title }) => ({ id, room, kind, year, title })) },
         {
-          onArea: setAreaName,
+          onArea: enterArea,
           onNearby: setNearby,
-          onInspect: setOpenId,
+          onInspect: (id) => {
+            setOpenId(id);
+            // A description left on pause has no button once its card is closed: it ends there.
+            if (!id && narrator.current?.state().status === "paused") narrator.current.stop();
+          },
           onOverview: setMapOpen,
           onRoomPick: setMapRoom,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
@@ -127,6 +229,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               setDoc(event.item);
             }
           },
+          onReception: reception,
           onLock: setLocked,
           onLockRefused: () => {
             setDragOnly(true);
@@ -142,8 +245,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       museum.setQuest(quest, false);
       museum.setAudio(stored);
       museum.setSensitivity(stored.sensitivity);
+      narrator.current.setVolume(voiceVolume(stored));
+      welcomesOn.current = stored.welcomes;
       api.current = museum;
-      if (debug) (window as unknown as { __musee3d?: MuseumApi }).__musee3d = museum;
+      if (debug) {
+        (window as unknown as { __musee3d?: MuseumApi }).__musee3d = museum;
+        (window as unknown as { __museeVoix?: Narrator }).__museeVoix = narrator.current;
+      }
       setPhase("running");
       showTips();
       museum.requestLock();
@@ -166,8 +274,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   // While a paper, the journal or the words of the core are on screen the visitor stands still and the mouse is free.
   const telling = openId === "quest:core" && !quest.includes("memory");
   useEffect(() => {
-    api.current?.setReading(Boolean(doc) || journal || telling);
-  }, [doc, journal, telling]);
+    api.current?.setReading(Boolean(doc) || journal || telling || help);
+  }, [doc, journal, telling, help]);
 
   // Tell the engine how much of the view the panel hides, so that the examined
   // object stays centred in what is left (beside the panel, or above it on a phone).
@@ -220,11 +328,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
-      if (doc || journal) return; // the paper and the journal have their own keys
+      if (doc || journal || help) return; // the paper, the journal and the help have their own keys
       const key = event.key.toLowerCase();
       if (key === "j" && quest.length > 0 && !busy) setJournal(true);
       else if (key === "m") toggleMap();
       else if (key === "n") toggleMute();
+      else if (key === "v") stopVoice();
       else if (key === "h") toggleHud();
       else if (key === "p") toggleImmersive();
     };
@@ -237,6 +346,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       window.clearTimeout(noticeTimer.current);
       window.clearTimeout(tipsTimer.current);
       window.clearTimeout(caseTimer.current);
+      narrator.current?.stop();
       api.current?.dispose();
       api.current = null;
     },
@@ -247,6 +357,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const question = open ? questions.find((q) => q.restores === open.id) : undefined;
   const about = question ? exhibits.find((e) => e.id === question.about) : undefined;
   const savedCount = souvenirIds.filter((id) => saved.includes(id)).length;
+  /** The room the visitor stands in (none in the rotunda or the archives). */
+  const here = rooms.find((r) => r.name === areaName && ROOM_WELCOMES[r.slug]);
+  /** The narrator is on the description of the exhibit whose card is open: its sentences are shown in the card. */
+  const listening = Boolean(open) && voice.kind === "exhibit" && voice.id === open?.id;
+  /** Why the voice is not heard, when the sentences only roll as text. */
+  const unheard = voice.status === "idle" || voice.voiced ? null : voiceVolume(settings) === 0 ? "muted" : "no-voice";
+  const subtitle = listening ? null : voice.sentence;
 
   /** An object of the quest examined like an exhibit: the bench's microscope, or the locked case and its keypad. */
   const prop = openId === "quest:microscope" ? "microscope" : openId === "quest:keypad" ? "keypad" : openId === "quest:core" ? "core" : null;
@@ -271,7 +388,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
         ? { verb: nearby.to ? "Passer" : "Sortir", label: nearby.to ? nearby.name : "Retour à la rotonde" }
         : nearby.kind === "portal"
           ? { verb: nearby.name }
-          : nearby.kind === "quest"
+          : nearby.kind === "quest" || nearby.kind === "desk"
             ? { verb: nearby.verb, label: nearby.label }
             : nearby.open
               ? { verb: "Entrer", label: nearby.name }
@@ -288,6 +405,18 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     saveSettings(next);
     api.current?.setAudio(next);
     api.current?.setSensitivity(next.sensitivity);
+    welcomesOn.current = next.welcomes;
+    const speaker = narrator.current;
+    if (!speaker) return;
+    const before = voiceVolume(settings);
+    const after = voiceVolume(next);
+    speaker.setVolume(after);
+    // Sound cut or brought back in the middle of a sentence: it starts again, heard or as a subtitle only.
+    if ((before === 0) !== (after === 0) && speaker.state().status === "speaking") {
+      speaker.pause();
+      speaker.resume();
+    }
+    if (!next.welcomes && speaker.state().kind === "room") speaker.stop();
   }
 
   function toggleMute() {
@@ -297,7 +426,16 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
 
   function toggleMap() {
     if (mapOpen) api.current?.endInspect();
+    // The portal that shows the museum is in the rotunda: the hall comes first.
+    else if (areaName === RECEPTION.name) say("Le plan du musée se consulte depuis la rotonde, juste après l’accueil.");
     else if (!open) api.current?.openOverview();
+  }
+
+  function openHelp() {
+    // Before the visit starts, the kind of device is not known yet: the help shows its controls first.
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
+    setSettingsOpen(false);
+    setHelp(true);
   }
 
   function toggleHud() {
@@ -425,6 +563,38 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   <span className="sr-only"> souvenirs sauvés</span>
                 </span>
               </p>
+              {here && !busy && (
+                <button
+                  type="button"
+                  onClick={() => welcome(here.slug)}
+                  aria-label={`Réécouter l’accueil de la ${here.name}`}
+                  data-track="3D : réécouter l’accueil de la salle"
+                  className="pointer-events-auto flex min-h-11 items-center gap-2 rounded-lg bg-black/55 px-3 text-sm font-semibold hover:bg-black/75"
+                >
+                  <Icon name="lecture" size={16} />
+                  <span className="sm:hidden">Accueil</span>
+                  <span className="max-sm:hidden">Réécouter l’accueil</span>
+                </button>
+              )}
+              {/* Kept narrow on a phone, so it shares a line with the buttons at 360 px instead of taking its own. */}
+              {badge === "worn" && !busy && (
+                <p className="flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm max-sm:gap-1 max-sm:px-1.5 max-sm:text-xs">
+                  <Icon name="valide" size={16} />
+                  <span>
+                    Badge<span className="max-sm:sr-only"> visiteur</span>
+                  </span>
+                </p>
+              )}
+              {returning && badge !== "worn" && areaName === RECEPTION.name && !busy && (
+                <button
+                  type="button"
+                  onClick={skipReception}
+                  data-track="3D : passer l’accueil"
+                  className="pointer-events-auto flex min-h-11 items-center rounded-lg bg-black/55 px-3 text-sm font-semibold hover:bg-black/75"
+                >
+                  Passer l’accueil
+                </button>
+              )}
               <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-lg bg-black/45">
                 {/* The journal only exists once something has been found: until then nothing hints at a quest. */}
                 {quest.length > 0 && !busy && (
@@ -500,25 +670,51 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             </p>
           )}
 
+          {/* Messages, the hint of what E does, and under them the narrator's subtitle. Beside a card on a
+              computer, above it on a phone; on a touch screen, clear of the buttons under the thumbs. */}
           <div
-            role="status"
             className={`pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center ${
-              touch ? "bottom-40" : "bottom-12"
-            }`}
+              touch ? "bottom-52" : "bottom-12"
+            } ${busy ? "max-sm:bottom-[57dvh]" : ""} ${beside ? "sm:right-[28rem]" : ""}`}
           >
-            {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
-            {prompt && !busy && !reading && (
-              <p className="rounded-xl bg-black/70 px-4 py-2">
-                {!touch && nearby?.kind !== "door" && <kbd className="mr-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-sm">E</kbd>}
-                {!touch && nearby?.kind === "door" && nearby.open && <span className="mr-2 text-sm text-lavender">Avancez ou</span>}
-                <strong className="font-semibold">{prompt.verb}</strong>
-                {prompt.label && <span className="text-lavender"> · {prompt.label}</span>}
-              </p>
-            )}
-            {!touch && dragOnly && !locked && !busy && !prompt && hud && (
-              <p className="rounded-xl bg-black/60 px-4 py-2 text-sm text-lavender">
-                Maintenez le clic et faites glisser pour regarder autour de vous
-              </p>
+            <div role="status" className="flex flex-col items-center gap-2">
+              {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
+              {prompt && !busy && !reading && (
+                <p className="rounded-xl bg-black/70 px-4 py-2">
+                  {!touch && nearby?.kind !== "door" && <kbd className="mr-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-sm">E</kbd>}
+                  {!touch && nearby?.kind === "door" && nearby.open && <span className="mr-2 text-sm text-lavender">Avancez ou</span>}
+                  <strong className="font-semibold">{prompt.verb}</strong>
+                  {prompt.label && <span className="text-lavender"> · {prompt.label}</span>}
+                </p>
+              )}
+              {badge === "held" && nearby?.kind !== "desk" && !busy && !reading && (
+                <p className="rounded-xl bg-black/70 px-4 py-2 text-sm">Présentez votre badge au lecteur, sur le comptoir</p>
+              )}
+              {!touch && dragOnly && !locked && !busy && !prompt && hud && (
+                <p className="rounded-xl bg-black/60 px-4 py-2 text-sm text-lavender">
+                  Maintenez le clic et faites glisser pour regarder autour de vous
+                </p>
+              )}
+            </div>
+            {/* Outside the messages above: a screen reader announces the sentence only when no voice says it. */}
+            {subtitle && (
+              <div data-voice={voice.kind} className="pointer-events-auto flex max-w-2xl items-center gap-3 rounded-xl bg-black/85 py-1.5 pl-4 pr-1.5 text-left">
+                <p aria-live={voice.voiced ? "off" : "polite"} className="leading-snug">
+                  {voice.status === "paused" && <span className="text-lavender">En pause · </span>}
+                  {voice.kind === "reception" && <span className="text-lavender">Accueil · </span>}
+                  {subtitle}
+                </p>
+                <button
+                  type="button"
+                  onClick={stopVoice}
+                  aria-label="Arrêter la voix"
+                  data-track="3D : arrêter la voix"
+                  className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-lavender hover:bg-white/10 hover:text-white"
+                >
+                  Arrêter
+                  {!touch && <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans text-xs text-white">V</kbd>}
+                </button>
+              </div>
             )}
           </div>
 
@@ -649,9 +845,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   type="button"
                   onClick={() => api.current?.interact()}
                   data-track={`3D : ${prompt.verb}`}
-                  className="absolute bottom-[5.25rem] right-[6.75rem] min-h-12 rounded-full bg-primary px-5 text-lg font-semibold shadow-lg"
+                  className="absolute bottom-[5.25rem] right-[6.75rem] min-h-12 rounded-full bg-primary px-5 text-lg max-sm:px-4 font-semibold shadow-lg"
                 >
-                  {nearby.kind === "portal" ? "Explorer" : prompt.verb}
+                  {/* Short words here, so the button stays clear of the joystick; the hint above says it in full. */}
+                  {nearby.kind === "portal" ? "Explorer" : nearby.kind === "desk" ? (nearby.id === "pocket" ? "Prendre" : "Présenter") : prompt.verb}
                 </button>
               )}
             </>
@@ -674,6 +871,21 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           >
             <span aria-hidden="true">← </span>Reprendre la visite
           </button>
+          <Ecoute
+            status={listening ? voice.status : "idle"}
+            sentence={listening ? voice.sentence : null}
+            silent={listening ? unheard : null}
+            onPlay={() =>
+              narrator.current?.speak({
+                id: open.id,
+                kind: "exhibit",
+                sentences: exhibitNarration(open, { saved: saved.includes(open.id), question }),
+              })
+            }
+            onPause={() => narrator.current?.pause()}
+            onResume={() => narrator.current?.resume()}
+            onStop={stopVoice}
+          />
           {open.kind === "futur" && question && about ? (
             <SouvenirCard
               exhibit={open}
@@ -887,6 +1099,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           touch={touch}
           onChange={changeSettings}
           onClose={() => setSettingsOpen(false)}
+          onHelp={openHelp}
           className={`absolute right-3 max-h-[calc(100dvh-7.5rem)] sm:right-5 ${immersive ? "top-14" : "top-[6.5rem]"} ${
             beside ? "sm:right-[29.25rem]" : ""
           }`}
@@ -904,9 +1117,17 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       )}
       {phase === "running" && doc && <Feuillet id={doc} touch={touch} onClose={() => setDoc(null)} />}
 
+      {/* The entrance: one door to push. How to move is in « Aide et commandes ». */}
       {phase !== "running" && (
-        <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-[#06070d]/92 px-4 py-20">
-          <div className="w-full max-w-xl">
+        <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-[#06070d]/92 px-4 py-24">
+          {/* A doorway of light behind the words: the hall is on the other side. */}
+          {phase !== "error" && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-1/2 h-[min(34rem,76dvh)] w-[min(23rem,82vw)] -translate-x-1/2 -translate-y-1/2 rounded-t-full border border-[#b4975a]/45 bg-[linear-gradient(to_top,rgba(197,138,82,0.3),rgba(79,70,229,0.16)_45%,transparent_88%)]"
+            />
+          )}
+          <div className="relative w-full max-w-md text-center">
             {phase === "error" ? (
               <>
                 <h1 className="font-display text-4xl font-extrabold">La visite immersive ne peut pas démarrer ici</h1>
@@ -916,52 +1137,34 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               </>
             ) : (
               <>
-                <h1 className="font-display text-4xl font-extrabold leading-tight sm:text-5xl">Entrez dans le musée</h1>
-                <p className="mt-3 text-lg text-lavender">
-                  Marchez dans la rotonde, montez l’escalier jusqu’au portail qui montre tout le musée en miniature, poussez
-                  la porte des {rooms.length} salles, examinez chaque œuvre de près et sauvez les souvenirs du futur.
-                </p>
-                <dl className="mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="font-semibold">Sur ordinateur</dt>
-                    <dd className="text-lavender">
-                      Cliquez une fois dans la scène&nbsp;: la souris dirige le regard, Échap la libère. Marchez avec
-                      Z&nbsp;Q&nbsp;S&nbsp;D (ou W&nbsp;A&nbsp;S&nbsp;D) ou les flèches, maintenez Maj pour courir, puis Ctrl ou C pour
-                      glisser en pleine course. Espace pour sauter. E pour examiner une œuvre&nbsp;: glissez pour tourner autour, molette pour
-                      vous approcher, Échap ou E pour revenir. En haut de l’escalier, E ouvre le portail&nbsp;; M l’ouvre de
-                      partout. F&nbsp;: lampe torche. P&nbsp;: mode immersif. H&nbsp;: masquer l’interface.
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold">Sur téléphone</dt>
-                    <dd className="text-lavender">
-                      Manette en bas à gauche pour marcher, boutons «&nbsp;Courir&nbsp;», «&nbsp;Sauter&nbsp;»,
-                      «&nbsp;Glisser&nbsp;» et «&nbsp;Lampe&nbsp;». Faites
-                      glisser le doigt sur la scène pour regarder. Touchez une vitrine ou une porte&nbsp;; pincez pour vous
-                      approcher d’une œuvre. «&nbsp;Plan&nbsp;» et «&nbsp;Mode immersif&nbsp;» en haut de l’écran.
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-4 text-sm text-mist">
-                  Chaque salle a son ambiance sonore et chaque vitrine son propre son. Tous sont fabriqués par l’équipe
-                  avec un synthétiseur&nbsp;: ce ne sont ni des enregistrements réels, ni des données scientifiques. Le
-                  bouton «&nbsp;Réglages&nbsp;» ajuste les volumes ou coupe le son (touche N). Les objets sont des maquettes
-                  réalisées par l’équipe&nbsp;; près de la moitié montrent aussi de vrais modèles ou de vraies images sous
-                  licence libre (NASA, ESA, NIH, Smithsonian…), crédités dans chaque fiche.
+                <p className="text-sm font-semibold uppercase tracking-[0.22em] text-glow">Visite immersive</p>
+                <h1 className="mt-3 font-display text-4xl font-extrabold leading-tight sm:text-5xl">Le Musée qui s’efface</h1>
+                <p className="mx-auto mt-4 max-w-xs text-lg text-lavender">
+                  L’accueil vous attend derrière la porte, puis la rotonde et ses {rooms.length} salles.
                 </p>
               </>
             )}
-            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <div className="mt-8 flex flex-col items-center gap-3">
               {phase !== "error" && (
-                <button
-                  type="button"
-                  onClick={start}
-                  disabled={phase === "loading"}
-                  data-track="Entrer dans le musée (3D)"
-                  className="min-h-12 rounded-xl bg-primary px-6 text-lg font-semibold hover:bg-primary-700 disabled:opacity-70"
-                >
-                  {phase === "loading" ? "Ouverture des portes…" : "Entrer dans le musée"}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={start}
+                    disabled={phase === "loading"}
+                    data-track="Entrer dans le musée (3D)"
+                    className="min-h-14 w-full max-w-xs rounded-xl bg-primary px-6 text-lg font-semibold shadow-lg hover:bg-primary-700 disabled:opacity-70"
+                  >
+                    {phase === "loading" ? "Ouverture des portes…" : "Entrer dans le musée"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openHelp}
+                    data-track="3D : aide et commandes (entrée)"
+                    className="min-h-12 w-full max-w-xs rounded-xl border-2 border-white/40 px-6 font-semibold hover:bg-white/10"
+                  >
+                    Aide et commandes
+                  </button>
+                </>
               )}
               <Link href="/salles" className="inline-flex min-h-11 items-center font-semibold text-glow underline underline-offset-4">
                 Préférer la visite classique
@@ -970,6 +1173,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           </div>
         </div>
       )}
+
+      {help && <Aide touch={touch} onClose={() => setHelp(false)} />}
     </div>
   );
 }

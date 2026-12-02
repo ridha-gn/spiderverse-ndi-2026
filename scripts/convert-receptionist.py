@@ -1,0 +1,154 @@
+# Turns the receptionist's source files into public/models/accueil/receptionist.glb.
+#
+# The sources are not in this repository (about 66 MB): the avatar "Business_Female_04" of the
+# Microsoft Rocketbox Avatar Library (MIT), its textures and five animations, listed in
+# public/models/accueil/LICENSE.txt. Download them into one folder, then run, with Blender 5.x:
+#
+#   blender --background --factory-startup --python scripts/convert-receptionist.py -- <sources folder> <out.glb> [preview.png]
+#
+# What it does: keeps 14 face shapes, halves the textures, fits each animation to this avatar's
+# skeleton (the animations are made for a generic one) and writes everything as one GLB.
+import bpy, sys, math
+from mathutils import Vector
+from bpy_extras import anim_utils
+
+args = sys.argv[sys.argv.index("--") + 1:]
+raw, out = args[0], args[1]
+preview = args[2] if len(args) > 2 else None
+
+CLIPS = {
+    "idle": "f_idle_neutral_01",
+    "breathe": "f_idle_breathe_01",
+    "wave": "f_wave_01",
+    "talk": "f_gestic_talk_neutral_01",
+    "present": "f_gestic_presentation_right_01",
+}
+KEEP_SHAPES = {
+    "Basis", "AA_VI_01_PP", "AA_VI_10_aa", "AA_VI_11_E", "AA_VI_13_O", "AA_VI_14_U", "AK_25_JawOpen",
+    "AU_45_Blink", "HB_07_MouthSmile", "AU_01_InnerBrowRaiser",
+    "AU_61_EyesTurnLeft", "AU_62_EyesTurnRight", "AU_63_EyesUp", "AU_64_EyesDown",
+}
+FACE = ("Eye", "Jaw", "Lip", "lip", "Tongue", "Mouth", "Masseter", "Caninus", "Cheek", "Eyebrow", "Nose")
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+bpy.ops.import_scene.fbx(filepath=raw + "/Business_Female_04_facial.fbx")
+av = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+mesh = next(o for o in bpy.data.objects if o.type == "MESH")
+av.name = "Receptionist"
+mesh.name = "ReceptionistBody"
+if av.animation_data:
+    av.animation_data.action = None
+for a in list(bpy.data.actions):
+    bpy.data.actions.remove(a)
+
+# Shape keys: keep the few the museum drives (mouth, blink, eyes, smile).
+names = [k.name for k in mesh.data.shape_keys.key_blocks]
+print("ALL SHAPES", names)
+for name in names:
+    if name not in KEEP_SHAPES:
+        mesh.shape_key_remove(mesh.data.shape_keys.key_blocks[name])
+print("KEPT", [k.name for k in mesh.data.shape_keys.key_blocks])
+
+# Materials: drop the textures that were not downloaded, halve the others.
+for mat in bpy.data.materials:
+    tree = mat.node_tree
+    for node in list(tree.nodes):
+        if node.type == "TEX_IMAGE" and (node.image is None or not node.image.has_data):
+            if node.image:
+                try:
+                    node.image.reload()
+                except Exception:
+                    pass
+            if node.image is None or node.image.size[0] == 0:
+                tree.nodes.remove(node)
+    bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = 0.7
+    bsdf.inputs["Metallic"].default_value = 0.0
+    print("MAT", mat.name, [(l.from_node.type, l.from_socket.name, l.to_node.type, l.to_socket.name) for l in tree.links])
+for img in bpy.data.images:
+    if img.size[0] > 1024:
+        img.scale(1024, 1024)
+        print("IMG", img.name, img.size[:])
+
+pelvis_rest = (av.matrix_world @ av.data.bones["Bip01 Pelvis"].head_local).z
+print("PELVIS", pelvis_rest)
+
+def options():
+    wanted = dict(only_selected=False, do_pose=True, do_object=False, do_visual_keying=True,
+                  do_constraint_clear=False, do_parents_clear=False, do_clean=False,
+                  do_location=True, do_rotation=True, do_scale=False, do_bbone=False, do_custom_props=False)
+    import dataclasses
+    return anim_utils.BakeOptions(**{f.name: wanted.get(f.name, False) for f in dataclasses.fields(anim_utils.BakeOptions)})
+
+start_at = 0
+for clip, file in CLIPS.items():
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=f"{raw}/{file}.max.fbx")
+    new = [o for o in bpy.data.objects if o not in before]
+    src = next(o for o in new if o.type == "ARMATURE")
+    action = src.animation_data.action
+    f0, f1 = (int(round(v)) for v in action.frame_range)
+    scene.frame_set(f0)
+    bpy.context.view_layer.update()
+    # The animation skeleton is a generic one: fit its hip height to this avatar's.
+    src_pelvis = (src.matrix_world @ src.data.bones["Bip01 Pelvis"].head_local).z
+    constraints = []
+    for pb in av.pose.bones:
+        if pb.name not in src.pose.bones or any(part in pb.name for part in FACE):
+            continue
+        c = pb.constraints.new("COPY_ROTATION")
+        c.target, c.subtarget = src, pb.name
+        constraints.append((pb, c))
+        if pb.name == "Bip01 Pelvis":
+            c = pb.constraints.new("COPY_LOCATION")
+            c.target, c.subtarget = src, pb.name
+            constraints.append((pb, c))
+    baked = anim_utils.bake_action(av, action=None, frames=range(f0, f1 + 1), bake_options=options())
+    baked.name = clip
+    for pb, c in constraints:
+        pb.constraints.remove(c)
+    print("CLIP", clip, f0, f1, "src pelvis", round(src_pelvis, 3), "src bones", len(src.pose.bones), "constraints", len(constraints))
+    av.animation_data.action = None
+    track = av.animation_data.nla_tracks.new()
+    track.name = clip
+    track.strips.new(clip, f0, baked)
+    track.mute = True
+    for o in new:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for pb in av.pose.bones:
+        pb.matrix_basis.identity()
+
+for a in list(bpy.data.actions):
+    if a.name not in CLIPS:
+        bpy.data.actions.remove(a)
+for t in av.animation_data.nla_tracks:
+    t.mute = False
+
+bpy.ops.export_scene.gltf(
+    filepath=out, export_format="GLB", export_animations=True, export_animation_mode="NLA_TRACKS",
+    export_anim_slide_to_zero=True, export_frame_step=2, export_image_format="WEBP", export_image_quality=82,
+    export_morph=True, export_morph_normal=False, export_skins=True, export_optimize_animation_size=True,
+    export_yup=True, export_cameras=False, export_lights=False,
+)
+print("EXPORTED", out)
+
+if preview:
+    try:
+        for t in av.animation_data.nla_tracks:
+            t.mute = t.name != "wave"
+        scene.frame_set(60)
+        cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+        scene.collection.objects.link(cam)
+        cam.location = (0, -3.4, 1.2)
+        cam.rotation_euler = (math.radians(88), 0, 0)
+        scene.camera = cam
+        scene.render.engine = "BLENDER_WORKBENCH"
+        scene.display.shading.color_type = "TEXTURE"
+        scene.display.shading.light = "FLAT"
+        scene.render.resolution_x, scene.render.resolution_y = 600, 800
+        scene.render.filepath = preview
+        bpy.ops.render.render(write_still=True)
+        print("PREVIEW", preview)
+    except Exception as error:
+        print("PREVIEW FAILED", error)

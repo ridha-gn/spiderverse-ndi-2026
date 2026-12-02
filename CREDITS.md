@@ -74,8 +74,9 @@ concernée (`src/app/immersion/credits.ts`). Les fichiers que nous avons convert
 | `sante-02/poliovirus.glb` | Capside du poliovirus (structure PDB 2PLV) | [NIH 3D, 3DPX-002406](https://3d.nih.gov/entries/3DPX-002406). Simplifiée par l’équipe. | Domaine public |
 | `terre/earth-clouds.jpg` | Nuages du globe terrestre | [Solar System Scope](https://www.solarsystemscope.com/textures/). Convertie en niveaux de gris par l’équipe. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `hand/right.glb` | Main du visiteur (main droite articulée, 25 articulations) qui tient la lampe torche | « generic-hand », [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), paquet `@webxr-input-profiles/assets` 1.0.20. Fichier inchangé ; la pose des doigts, le gant, la manche et la lampe sont réalisés par l’équipe. | MIT (texte dans `public/models/hand/LICENSE.txt`) |
+| `accueil/receptionist.glb` | Personnage de l’accueil (hôtesse animée derrière le comptoir) | Avatar « Business_Female_04 » et cinq animations de la [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft. Converti par l’équipe (`scripts/convert-receptionist.py`) : textures réduites, 14 expressions du visage conservées, animations ajustées au squelette. Le regard, les clignements et le mouvement de la bouche sont réalisés par l’équipe. | MIT (texte dans `public/models/accueil/LICENSE.txt`) |
 
-La NASA, l’ESA, l’ESO, les NIH, la Smithsonian Institution, Google DeepMind et l’EMBL-EBI ne soutiennent ni
+La NASA, l’ESA, l’ESO, les NIH, la Smithsonian Institution, Google DeepMind, l’EMBL-EBI et Microsoft ne soutiennent ni
 ne cautionnent ce projet ; aucun de leurs logos n’est utilisé.
 
 Aucun autre média pour l’instant. Chaque image, son ou vidéo ajouté doit être listé ici avec son auteur et sa licence.

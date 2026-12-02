@@ -4,7 +4,7 @@ import { AMBIENCES, VOICES, surfaceOf } from "./soundscape";
 
 describe("museum soundscape", () => {
   it("gives the rotunda and every open room an atmosphere of its own", () => {
-    for (const id of ["rotonde", ...openRooms().map((room) => room.slug)]) {
+    for (const id of ["accueil", "rotonde", ...openRooms().map((room) => room.slug)]) {
       expect(AMBIENCES[id], id).toBeDefined();
       expect(AMBIENCES[id].layers.length, id).toBeGreaterThan(1);
     }

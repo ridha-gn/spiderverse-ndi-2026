@@ -12,10 +12,14 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createDust } from "./dust";
 import { createFlashlight } from "./flashlight";
 import { createViewmodel, type Viewmodel } from "./viewmodel";
+import { createWornBadge } from "./badge";
 import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage } from "./passage";
+import { buildReception, type Reception } from "./reception";
+import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
+import type { Gesture } from "./receptionist";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -54,6 +58,13 @@ export type MuseumEvents = {
   onLight(on: boolean): void;
   /** The secret quest: an object has reached the visitor's hand, or the engraved code has been seen. */
   onQuest(event: QuestEvent): void;
+  /**
+   * In the hall, in the order of the welcome: the visitor has come up to the desk ("greet"), has taken
+   * their badge out ("taken"), holds it out to the reader ("presented"), the reader has recognised it
+   * ("read"), it hangs around their neck ("worn").
+   * "locked": they have walked up to the doors before their badge was read.
+   */
+  onReception(event: ReceptionEvent): void;
   onLock(locked: boolean): void;
   /** The browser refuses to capture the mouse: the visitor must hold the button and drag to look around. */
   onLockRefused(): void;
@@ -116,6 +127,10 @@ export type MuseumState = {
   quest: { steps: string[]; reading: boolean; watching: boolean };
 };
 
+export type ReceptionEvent = "greet" | "taken" | "presented" | "read" | "worn" | "locked";
+/** Where the visitor is with their badge. */
+export type BadgeStep = "none" | "asked" | "held" | "scanning" | "read" | "wearing" | "worn";
+
 export type MuseumApi = {
   dispose(): void;
   setSaved(ids: readonly string[], animate: boolean): void;
@@ -139,6 +154,20 @@ export type MuseumApi = {
   /** Flashlight button on phones (F on a keyboard): on, off. */
   toggleLight(): void;
   setAudio(settings: AudioSettings): void;
+  /** The narrator's voice is being heard: the atmosphere of the room is lowered meanwhile. */
+  setNarrating(on: boolean): void;
+  /** The receptionist is the one talking: their hands and mouth move. */
+  hostSpeaks(on: boolean): void;
+  /** The receptionist waves, or shows the way to the rotunda. */
+  hostGesture(name: Gesture): void;
+  /** The receptionist has asked for the badge: the visitor can take it out of their pocket. */
+  askBadge(): void;
+  /** Once the reader has recognised the badge: its lanyard goes over the visitor's head. */
+  wearBadge(): void;
+  /** The doors of the hall open for whoever comes close. */
+  openHall(): void;
+  /** A returning visitor skips the welcome: badge around the neck, doors unlocked. */
+  skipReception(): void;
   /** Mouse and finger sensitivity: 1 is the default, 0.5 half as fast, 2 twice as fast. */
   setSensitivity(value: number): void;
   /** Test helper: what the sound engine is playing. */
@@ -171,7 +200,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -243,13 +272,28 @@ export function createMuseum(
 
   /** The chamber at the end of the secret quest, once it has been built. */
   let vault: Archives | null = null;
+  /** The reception hall, and whether its receptionist has already greeted this visitor. */
+  let hall: Reception | null = null;
+  let greeted = false;
+  /** The badge: asked for at the desk, taken out, read, then worn until the end of the visit. */
+  let badgeStep: BadgeStep = "none";
+  const worn = createWornBadge(options.reducedMotion);
+  hand.scene.add(worn.group);
+  const pocket: Target = { kind: "desk", id: "pocket", verb: "Prendre le badge" };
+  /** Seconds the reader still needs; how far the hand holds the badge out; when the locked doors last said why. */
+  let scanLeft = 0;
+  let offer = 0;
+  let lockedToldAt = -60;
+  const SCAN = 1.5;
 
   /** Rooms are built the first time they are entered (during the fade to black). The archives are one of them. */
   function roomArea(slug: string): Area | null {
     const existing = rooms.get(slug);
     if (existing) return existing;
     let built: Area;
-    if (slug === ARCHIVE.id) {
+    if (slug === RECEPTION.id) {
+      built = hall = buildReception(content.rooms, highQuality, options.reducedMotion);
+    } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
     } else {
       const info = content.rooms.find((r) => r.slug === slug);
@@ -342,7 +386,8 @@ export function createMuseum(
     sound.area(next.id);
     if (next === vault) events.onQuest({ type: "enter", what: "archives" });
   }
-  enter(rotunda);
+  // Every visit starts in the reception hall; the rotunda is behind its glass doors.
+  enter(roomArea(RECEPTION.id) ?? rotunda);
 
   /** Walk through a doorway: fade to black, change room, fade back in. `then` runs once the visitor has arrived. */
   function travel(destination: () => Area | null, from: string, then?: () => void) {
@@ -403,6 +448,8 @@ export function createMuseum(
   /** Opens the portal: the camera leaves the visitor, rises, and circles the miniature museum. */
   function startOverview() {
     if (travelling || inspectOn || blend > 0) return;
+    // The portal and its miniature museum are in the rotunda: the reception hall comes first.
+    if (area.id === RECEPTION.id) return;
     if (area !== rotunda) {
       // From a room: back to the rotunda first, then the portal opens.
       const from = area.id;
@@ -475,9 +522,30 @@ export function createMuseum(
     } else if (target.kind === "exit") {
       const from = area.id;
       const to = target.to;
-      travel(() => (to ? roomArea(to) : rotunda), from);
+      travel(() => (to && to !== rotunda.id ? roomArea(to) : rotunda), from);
     } else if (target.kind === "portal") {
       startOverview();
+    } else if (target.kind === "desk") {
+      if (!hall) return;
+      if (target.id === "pocket" && badgeStep === "asked") {
+        // Out of the pocket: the hand comes up with the badge and its rolled lanyard.
+        badgeStep = "held";
+        hand.carry("badge");
+        hall.setReader(true);
+        sound.cue("paper");
+        events.onReception("taken");
+      } else if (target.id === "reader" && badgeStep === "held") {
+        // Held out to the reader: the visitor watches it being read, without walking away.
+        badgeStep = "scanning";
+        scanLeft = SCAN;
+        hall.setReader(false);
+        hall.scan();
+        sound.cue("reader", hall.scannerCentre);
+        watch = { aim: hall.scannerCentre, left: SCAN + 0.4 };
+        events.onReception("presented");
+      } else return;
+      nearby = null;
+      events.onNearby(null);
     } else if (target.kind === "quest") {
       const quest = area.quest;
       if (!quest) return;
@@ -607,6 +675,8 @@ export function createMuseum(
   function toggleLight() {
     // Over the miniature museum the hand is lowered: nothing to switch. Around an object the light stays in the hand.
     if (travelling || reading || mapShown) return;
+    // The hand is busy with the badge.
+    if (hand.carried() === "badge" || badgeStep === "held" || badgeStep === "scanning" || badgeStep === "read" || badgeStep === "wearing") return;
     if (hand.ready()) {
       hand.want(!hand.wanted());
       return;
@@ -1034,7 +1104,8 @@ export function createMuseum(
       if (pickTime > 0.09) {
         pickTime = 0;
         const cursor = aimsWithCursor();
-        const target = pick(cursor ? pointer : centre, cursor ? 1.3 : 1);
+        // The badge is in the visitor's own pocket: it can be taken from anywhere in the hall.
+        const target = pick(cursor ? pointer : centre, cursor ? 1.3 : 1) ?? (area === hall && badgeStep === "asked" ? pocket : null);
         if (JSON.stringify(target) !== JSON.stringify(nearby)) {
           nearby = target;
           events.onNearby(target);
@@ -1078,6 +1149,32 @@ export function createMuseum(
       sound.voice(closest?.id ?? null, closest?.centre ?? null, presence);
     }
 
+    if (area === hall && !greeted && hostGreets(position.x, position.z)) {
+      greeted = true;
+      events.onReception("greet");
+    }
+    // The badge: the reader takes its time, then turns green; the lanyard takes its time over the head.
+    if (badgeStep === "scanning") {
+      scanLeft -= dt;
+      if (scanLeft <= 0) {
+        badgeStep = "read";
+        hall?.confirm();
+        sound.cue("granted", hall?.scannerCentre);
+        events.onReception("read");
+      }
+    } else if (badgeStep === "wearing" && worn.worn()) {
+      badgeStep = "worn";
+      hand.carry("torch");
+      events.onReception("worn");
+    }
+    offer += ((badgeStep === "scanning" ? 1 : 0) - offer) * (options.reducedMotion ? 1 : 1 - Math.exp(-dt * 9));
+    hand.flash(badgeStep === "scanning" ? 0x6fc6ff : 0x4dff9a, badgeStep === "scanning" ? 0.5 * offer : badgeStep === "read" ? 0.35 : 0);
+    worn.tick(time, dt, { pitch, speed: Math.hypot(velocity.x, velocity.z), stride });
+    if (area === hall && badgeStep !== "worn" && time - lockedToldAt > 8 && atReceptionDoors(position.x, position.z)) {
+      lockedToldAt = time;
+      sound.cue("locked");
+      events.onReception("locked");
+    }
     area.tick(time, dt, {
       focusId: exploring && nearby?.kind === "exhibit" ? nearby.id : null,
       inspectId: subject?.id ?? null,
@@ -1102,7 +1199,10 @@ export function createMuseum(
       crouch,
       rise: body.grounded ? 0 : body.vy,
       dip,
-      daylight: area === rotunda ? 1 : 0.62, // the rooms are kept dim around their display cases
+      daylight: area === rotunda || area.id === RECEPTION.id ? 1 : 0.62, // the rooms are kept dim around their display cases
+      offer,
+      // The hand lifts the badge while the lanyard comes up, and lets go as it passes over the head.
+      lift: badgeStep === "wearing" ? Math.sin(Math.min(1, worn.progress() / 0.8) * Math.PI * 0.5) : 0,
     });
     hand.glow(torch.level() * holding);
     torch.tick(time, dt, camera, beamShown, canvas.height, hand.visible() ? hand : null);
@@ -1119,7 +1219,7 @@ export function createMuseum(
   /** The museum first; then the hand over it, with a depth of its own so that it never sinks into a wall. */
   function draw() {
     renderer.render(scene, camera);
-    if (!hand.visible()) return;
+    if (!hand.visible() && !worn.visible()) return;
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(hand.scene, hand.camera);
@@ -1163,6 +1263,39 @@ export function createMuseum(
     setAudio(settings) {
       sound.configure(settings);
       sound.unlock();
+    },
+    setNarrating(on) {
+      sound.duck(on);
+    },
+    hostSpeaks(on) {
+      hall?.host.speaking(on);
+    },
+    hostGesture(name) {
+      hall?.host.gesture(name);
+    },
+    askBadge() {
+      if (badgeStep === "none") badgeStep = "asked";
+    },
+    wearBadge() {
+      if (badgeStep !== "read") return;
+      badgeStep = "wearing";
+      worn.putOn(options.reducedMotion);
+      sound.cue("paper");
+    },
+    openHall() {
+      hall?.setLocked(false);
+    },
+    skipReception() {
+      greeted = true;
+      if (badgeStep !== "worn") {
+        badgeStep = "worn";
+        worn.putOn(true);
+        hand.carry("torch");
+        hall?.setReader(false);
+        hall?.confirm();
+        events.onReception("worn");
+      }
+      hall?.setLocked(false);
     },
     setSensitivity(value) {
       sensitivity = THREE.MathUtils.clamp(value, 0.2, 3);
@@ -1301,7 +1434,7 @@ export function createMuseum(
         airborne: !body.grounded,
         yaw: round(yaw),
         pitch: round(pitch),
-        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.name}`) : null,
+        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" ? nearby.id : nearby.name}`) : null,
         fps,
         locked,
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",
@@ -1316,6 +1449,8 @@ export function createMuseum(
         inspecting: inspectOn && subject ? subject.id : null,
         overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
         light: { on: torch.lit(), beam: round(torch.level() * beamShown) },
+        host: hall?.host.probe() ?? null,
+        badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0) },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
       };

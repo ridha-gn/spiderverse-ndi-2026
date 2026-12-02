@@ -102,6 +102,46 @@ export function signTexture(title: string, subtitle?: string) {
   return finish(element);
 }
 
+/**
+ * The face of the visitor's badge: the museum's name, « VISITEUR », the years it covers.
+ * A prop of the museum's game: no name, no photo, nothing personal.
+ */
+export function badgeTexture() {
+  const { element, g } = canvas(512, 768);
+  g.fillStyle = "#f6f7fb";
+  g.fillRect(0, 0, 512, 768);
+  g.fillStyle = "#4f46e5";
+  g.fillRect(0, 0, 512, 232);
+  g.fillStyle = "#14172b";
+  g.fillRect(196, 26, 120, 24); // the slot the clip goes through
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#ffffff";
+  g.font = `800 46px ${fontFamily()}`;
+  g.fillText("LE MUSÉE", 256, 118);
+  g.fillText("QUI S’EFFACE", 256, 176);
+  g.fillStyle = "#14172b";
+  g.font = `800 88px ${fontFamily()}`;
+  g.fillText("VISITEUR", 256, 352);
+  g.fillStyle = "#4f46e5";
+  g.font = `700 44px ${fontFamily()}`;
+  g.fillText("2006 – 2046", 256, 446);
+  g.fillStyle = "#4b5068";
+  g.font = `600 30px ${fontFamily()}`;
+  g.fillText("Laissez-passer · toutes les salles", 256, 524);
+  // A row of bars, as on any pass: decoration, it encodes nothing.
+  g.fillStyle = "#14172b";
+  let x = 96;
+  for (let i = 0; x < 416; i += 1) {
+    const width = 4 + ((i * 7) % 5) * 3;
+    g.fillRect(x, 610, width, 86);
+    x += width + 5 + ((i * 3) % 4) * 2;
+  }
+  const texture = finish(element);
+  texture.anisotropy = 8;
+  return texture;
+}
+
 /** Soft round glow, used for pools of light on the floor. */
 export function glowTexture(color = "255,244,224") {
   const { element, g } = canvas(256, 256);

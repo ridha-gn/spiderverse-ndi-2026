@@ -50,6 +50,8 @@ export type SoundProbe = {
   sliding: boolean;
   surface: Surface;
   settings: AudioSettings;
+  /** True while the atmosphere is lowered under the narrator's voice. */
+  ducked: boolean;
   /** Loudness of the last few milliseconds (0 = silence) and its peak. */
   rms: number;
   peak: number;
@@ -64,6 +66,8 @@ export type Sound = {
   /** Browsers only allow sound after a click or a key press: call this from one. */
   unlock(): void;
   configure(settings: AudioSettings): void;
+  /** The narrator is speaking (or has finished): the atmosphere steps back so the voice stays clear. */
+  duck(on: boolean): void;
   /** Where the visitor's ears are and which way they face, for spatial sounds. */
   listener(at: Point, forwardX: number, forwardZ: number): void;
   /** The visitor is now in this area: changes the atmosphere, the echo and the floor. */
@@ -268,6 +272,9 @@ function play(g: Graph, layers: Layer[], out: AudioNode): () => void {
   };
 }
 
+/** How much of the atmosphere is left while the narrator speaks. */
+const DUCKED = 0.45;
+
 /**
  * @param alwaysOn Test mode: keep playing when the page is in the background, so that the levels can be measured.
  */
@@ -276,6 +283,7 @@ export function createSound(alwaysOn = false): Sound {
   let failed = false;
   let unlocked = false;
   let settings: AudioSettings = { muted: false, master: 0.8, ambience: 0.7, effects: 0.8 };
+  let ducked = false;
   let wanted = "rotonde";
   let floor: Surface = "marble";
   let ambience: { id: string; gain: GainNode; stop: () => void } | null = null;
@@ -339,7 +347,7 @@ export function createSound(alwaysOn = false): Sound {
     if (!graph) return;
     const now = graph.audio.currentTime;
     graph.master.gain.setTargetAtTime(settings.master, now, 0.05);
-    graph.ambience.gain.setTargetAtTime(settings.ambience, now, 0.05);
+    graph.ambience.gain.setTargetAtTime(settings.ambience * (ducked ? DUCKED : 1), now, 0.05);
     graph.effects.gain.setTargetAtTime(settings.effects, now, 0.05);
     const awake = !settings.muted && unlocked && (alwaysOn || !document.hidden);
     if (awake && graph.audio.state === "suspended") graph.audio.resume().then(sync, () => {});
@@ -395,6 +403,12 @@ export function createSound(alwaysOn = false): Sound {
     configure(next) {
       settings = { ...next };
       apply();
+    },
+    duck(on) {
+      if (ducked === on) return;
+      ducked = on;
+      // Slower than a volume change: the room fades back a little, it is not switched off.
+      graph?.ambience.gain.setTargetAtTime(settings.ambience * (ducked ? DUCKED : 1), graph.audio.currentTime, 0.3);
     },
     listener(at, forwardX, forwardZ) {
       const g = live();
@@ -673,6 +687,7 @@ export function createSound(alwaysOn = false): Sound {
         sliding: sliding !== null,
         surface: floor,
         settings: { ...settings },
+        ducked,
         rms: 0,
         peak: 0,
         wave: null,

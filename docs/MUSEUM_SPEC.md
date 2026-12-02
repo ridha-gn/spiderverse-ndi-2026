@@ -329,7 +329,67 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   moves to it and the panel shows the room's introduction, its counts and the list of its exhibits
   (souvenirs labelled « Souvenir du futur — imaginé »), with « Entrer dans la salle ». Esc, E or M
   closes it.
-- **Réglages:** sound on or off (key N; M is the plan), general volume, atmosphere, effects, look sensitivity.
+- **Entrance screen:** one doorway of light, the museum's name, « Entrer dans le musée », « Aide et
+  commandes » and « Préférer la visite classique ». The instructions that used to fill this screen are
+  in `_components/Aide.tsx`, also opened from « Réglages »; while it is open the visitor stands still.
+- **Reception hall (« Accueil »):** every visit starts here, not in the rotunda. `_three/reception-plan.ts`
+  holds the plan as numbers (14 × 18 m, 5.2 m high; desk on the visitor's right with the badge reader on
+  its counter; bench and the museum's name on the left; rope barriers, a plant in each corner) and the
+  walking rules, tested; `_three/reception.ts` builds the scenery in code: marble floor and carpet,
+  walnut panelling, street doors behind the visitor (scenery), the list of the open rooms and the dates
+  the museum covers on the far wall, and two glass doors that slide open when the visitor comes close.
+  Walking through them fades to the rotunda, where the visitor arrives facing the stairs. The hall has
+  its own atmosphere (`accueil` in `soundscape.ts`). The plan of the museum (M) only opens from the
+  rotunda on. The doors are locked until the visitor's badge has been read (see « Badge »): their lamp
+  is amber, then green, and a visitor who walks up to them too early is told why. There is no way back
+  to the hall from the rotunda yet.
+- **Receptionist:** behind the desk stands a rigged character, the avatar « Business_Female_04 » of the
+  Microsoft Rocketbox library (MIT; `public/models/accueil/receptionist.glb`, 1.9 MB, made from the
+  library's files by `scripts/convert-receptionist.py`, credited in `CREDITS.md`). `_three/receptionist.ts`
+  blends the file's animations (standing, waving, talking, showing the way), turns chest, neck and head
+  towards the visitor, blinks, and moves the mouth while the voice speaks: the rhythm of speech, not true
+  lip-sync, because the device's voice does not say which sound it is making. The five lines are in
+  `_lib/narration.ts` (`HOST_LINES`) and go through the narrator like every other voice, with subtitles
+  marked « Accueil ». The receptionist waves and says the welcome when the visitor has walked a few
+  steps towards the desk (once per visit), then asks for the badge, and says the last three lines as
+  the badge is read and worn, showing the doors of the rotunda at the end. With reduced motion the
+  character keeps still (head and mouth only). A visitor who saves data, or whose download fails, has
+  the voice and the subtitles without the character.
+- **Badge:** a prop of the museum's game, built in code (`_three/badge.ts`): a card that says
+  « VISITEUR », the museum's name and « 2006 – 2046 », on an indigo lanyard. No name, no number, and
+  nothing is asked of the visitor. The engine keeps the step (`state().badge.step`):
+  `asked` (« E · Prendre le badge », from anywhere in the hall: it is in the visitor's own pocket; the
+  hand comes up holding the badge in place of the flashlight, `viewmodel.ts` `carry("badge")`) →
+  `held` (the reader pulses; pointing at it gives « E · Présenter le badge ») → `scanning` (the hand
+  holds the badge out, the visitor watches, a bar of light sweeps the pad for 1.5 s) → `read` (green
+  ring, green light, sound; « Parfait, votre badge est reconnu ! ») → `wearing` (the lanyard passes over
+  the head, 1.1 s) → `worn`. From then on the badge hangs on the chest for the whole visit: it comes
+  into view when the visitor looks down, and the top bar shows « Badge visiteur ». The doors unlock
+  with the receptionist's last line. Every step follows what the visitor does, not what was heard:
+  cutting the voice short (V) never blocks it. Without the hand's model (data saving) the steps and
+  the prompts work the same, unseen. The flashlight is put away while the badge is in the hand.
+  **« Passer l’accueil »:** a browser that has been through the welcome once (one flag in
+  `localStorage`, `_lib/returning.ts`) is offered this button in the hall: badge on, doors unlocked,
+  no speech.
+- **Voice (audioguide):** `_lib/narrator.ts` says a text one sentence at a time and tells the interface
+  which sentence it is on: that sentence is the subtitle. Only one thing is ever said at once (a new line
+  ends the one before) and the room's atmosphere drops to 45 % while the voice is heard. The narrator
+  speaks through a "voice engine": today the browser's own French voice (`speechSynthesis`, free, no key,
+  nothing sent by us; quality depends on the device), with a silent engine that keeps the subtitles
+  rolling when there is no French voice, when the sound is cut or when a sentence fails. Recorded files
+  or a speech service chosen by the team can replace the engine without touching the rest.
+  Pause is "stop and remember the sentence", resume says that sentence again: it works on phones whose
+  browser cannot pause speech.
+  - *« Écouter la description »* on every exhibit card: play, pause, resume, « Réécouter », « Arrêter ».
+    `_lib/narration.ts` builds what is said from the stored content only, word for word: title, year,
+    « Fait réel » or « Souvenir du futur, imaginé », the cartel, the story, the source (publisher and
+    title). A souvenir not yet saved is not read (its card does not show it either): the voice says it
+    is fading and how to save it. A test checks this for all 35 exhibits. The description goes on if
+    the card is closed (V or « Arrêter » on the subtitle ends it) and ends when the visitor changes area.
+  - *Room welcomes:* two sentences per room, said once per visit when the visitor walks in, cut when
+    they leave; « Réécouter l’accueil » beside the room's name says it again. No fact in them.
+- **Réglages:** sound on or off (key N; M is the plan), general volume, voice, atmosphere, effects, look
+  sensitivity, and a switch for the spoken room welcomes.
   Saved in the browser (`localStorage`), nothing is sent to the server.
 - **Immersive mode:** the « Mode immersif » button (key P; F is the flashlight) puts the visit in full screen and hides
   the site's header and links; where the browser has no full screen for pages (iPhone) or refuses
