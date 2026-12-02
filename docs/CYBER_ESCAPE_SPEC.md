@@ -57,11 +57,20 @@ phone and with a keyboard alone.
    key `cyber-escape-v1`). No account, no name, nothing stored on the server.
 7. **Fiction is labelled:** the intruder, the portal and the Archives are imagined, and the entry page
    says so. No fact about the real world is claimed, so nothing here needs a source.
+8. **The site practises what the game teaches.** Every response of the whole site (museum, game, API)
+   carries security headers (`src/lib/security-headers.ts`, wired in `next.config.ts`): a content
+   security policy with no outside site allowed, `X-Frame-Options`, `X-Content-Type-Options`,
+   `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`. Inline scripts stay allowed
+   because the pages are static (nonces would make every page dynamic). `public/.well-known/security.txt`
+   (RFC 9116) gives a contact, and « Comment ce jeu est protégé » (`/cyber-escape/securite`) explains all
+   this to players and judges, limits included, with the headers read from the same file as those sent.
 
 ## Where the code lives
 
 See `src/app/cyber-escape/README.md`. Shared files touched: `src/lib/subdomains.ts` (the subdomain),
 `src/proxy.test.ts` (its test), `src/components/ui/Icon.tsx` (two icons: padlock, shield), `CLAUDE.md`.
+The site-wide security headers and `security.txt` (rule 8) are shared files, changed in their own pull
+request (labelled `domains`); the game only explains them.
 
 ## Steps
 

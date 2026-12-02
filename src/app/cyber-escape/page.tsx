@@ -90,6 +90,14 @@ export default function CyberEscapePage() {
               </li>
             ))}
           </ul>
+          <Link
+            href="/cyber-escape/securite"
+            data-track="Cyber : comment ce jeu est protégé"
+            className="mt-5 inline-flex min-h-11 items-center rounded-xl border-2 border-thread px-5 font-semibold hover:bg-thread"
+          >
+            <Icon name="bouclier" className="mr-2 text-mint" />
+            Comment ce jeu est protégé
+          </Link>
         </section>
 
         <section aria-labelledby="museum-title" className="mt-5 rounded-2xl border border-mint/40 bg-[#0f3d36] p-6">
