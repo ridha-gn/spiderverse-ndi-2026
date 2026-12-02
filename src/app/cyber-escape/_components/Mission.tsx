@@ -10,11 +10,21 @@ import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import { CHALLENGE, LOCKS, MISSION, currentLock, lockOf, reachable, type Lock, type LockId } from "../_lib/mission";
 import { askHint, markSolved, resetMission, useProgress } from "../_lib/store";
+import { Badge } from "./Badge";
+import { Chiffre } from "./Chiffre";
+import { Fichier } from "./Fichier";
 import { Portail } from "./Portail";
+import { Reseau } from "./Reseau";
+import { Verificateur } from "./Verificateur";
 
 /** The puzzle of each lock that is built. */
 const PUZZLES: Partial<Record<LockId, ComponentType<{ solved: boolean; onSolved: () => void }>>> = {
   web: Portail,
+  crypto: Chiffre,
+  traces: Fichier,
+  reseau: Reseau,
+  reverse: Verificateur,
+  pwn: Badge,
 };
 
 const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-700";

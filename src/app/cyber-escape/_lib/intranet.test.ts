@@ -46,8 +46,10 @@ describe("checking answers", () => {
     expect(isRight("web", "")).toBe(false);
   });
 
-  it("opens nothing for a lock that is not built", () => {
-    expect(isRight("pwn", "")).toBe(false);
-    expect(isRight("pwn", "admin")).toBe(false);
+  it("opens nothing with an empty or oversized answer", () => {
+    for (const lock of ["web", "crypto", "traces", "reseau", "reverse", "pwn"] as const) {
+      expect(isRight(lock, "")).toBe(false);
+      expect(isRight(lock, "a".repeat(81))).toBe(false);
+    }
   });
 });

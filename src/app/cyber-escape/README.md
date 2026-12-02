@@ -14,7 +14,15 @@ challenge. Everything is simulated: the game attacks nothing and adds no real we
 | `src/app/cyber-escape/mission/` | The game's page |
 | `_components/Mission.tsx` | The frame: progress, story, hints, lesson, restart |
 | `_components/Portail.tsx` | Lock 1: a pretend browser on a pretend maintenance portal |
+| `_components/Chiffre.tsx` | Lock 2: an intercepted message and a cipher wheel |
+| `_components/Fichier.tsx` | Lock 3: one file seen three ways (picture, properties, raw bytes) |
+| `_components/Reseau.tsx` | Lock 4: the network log, with sorting and an « outside only » filter |
+| `_components/Verificateur.tsx` | Lock 5: the intruder's password checker, as code, and a table of letter codes |
+| `_components/Badge.tsx` | Lock 6: the badge reader's memory, drawn cell by cell |
+| `_components/AnswerForm.tsx` | The answer field shared by locks 2 to 5 |
 | `_lib/mission.ts` | The six locks, their hints and lessons, the progress rules (no answer in it) |
+| `_lib/pieces.ts` | What the player is given for locks 2 to 5 (message, file, network log, program) |
+| `_lib/badge.ts` | The pretend badge reader of lock 6, used to draw it and to judge it on the server |
 | `_lib/store.ts` | Progress kept in the browser (`localStorage`, key `cyber-escape-v1`) |
 | `_lib/answers.ts` | **Server only.** Checks an answer against its fingerprint |
 | `_lib/intranet.ts` | **Server only.** The pages of lock 1's pretend portal |
@@ -22,6 +30,8 @@ challenge. Everything is simulated: the game attacks nothing and adds no real we
 | `src/app/api/cyber-escape/intranet/` | One page of the pretend portal at a time |
 
 `_lib/bundle.test.ts` fails if a file that runs in the browser imports one of the two server-only files.
+`_lib/intranet.test.ts` and `_lib/locks.test.ts` solve every lock from what the player is shown, without
+writing any answer in the test.
 
 ## Link with the museum
 

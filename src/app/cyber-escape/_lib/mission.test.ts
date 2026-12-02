@@ -14,8 +14,10 @@ describe("the mission", () => {
     ]);
   });
 
-  it("gives every playable lock three hints and a lesson", () => {
-    for (const lock of LOCKS.filter((l) => l.ready)) {
+  it("gives every lock a story, three hints and a lesson", () => {
+    for (const lock of LOCKS) {
+      expect(lock.ready, lock.id).toBe(true);
+      expect(lock.story.length).toBeGreaterThan(40);
       expect(lock.hints).toHaveLength(3);
       expect(lock.lesson.length).toBeGreaterThan(40);
     }

@@ -50,11 +50,17 @@ export const LOCKS: readonly Lock[] = [
     category: "Cryptography",
     field: "Cryptographie",
     title: "Le message intercepté",
-    brief: "L’intrus a laissé un message illisible. Les lettres sont là, mais pas à leur place.",
-    story: "",
-    lesson: "",
-    hints: [],
-    ready: false,
+    brief: "L’intrus a écrit à un complice. Chaque lettre de son message en cache une autre.",
+    story:
+      "Derrière le portail, une boîte d’envoi. L’intrus a écrit à un complice à 02\u00a0h\u00a006, avec une méthode de chiffrement très ancienne. Son message donne le mot de passe de la suite.",
+    lesson:
+      "Un chiffrement qui n’a que quelques clés possibles se casse en les essayant toutes\u00a0: le chiffre de César n’en a que 25. Pour protéger un vrai message, on utilise un algorithme reconnu avec une clé bien trop longue pour être essayée, jamais une méthode inventée soi-même.",
+    hints: [
+      "Chaque lettre a été remplacée par celle qui se trouve toujours le même nombre de places plus loin dans l’alphabet.",
+      "C’est le chiffre de César\u00a0: il n’y a que 25 décalages possibles. Tournez la roue jusqu’à lire du français.",
+      "Avec un décalage de 7, le message devient lisible. Le mot de passe est son dernier mot.",
+    ],
+    ready: true,
   },
   {
     id: "traces",
@@ -62,21 +68,33 @@ export const LOCKS: readonly Lock[] = [
     field: "Analyse de traces",
     title: "Le fichier suspect",
     brief: "Un fichier est apparu cette nuit dans les Archives. Ce qu’il montre compte moins que ce qu’il transporte.",
-    story: "",
-    lesson: "",
-    hints: [],
-    ready: false,
+    story:
+      "Une affiche est apparue cette nuit dans les Archives, une fausse exposition déposée par l’intrus. Il a effacé son nom des propriétés du fichier. Mais un fichier garde souvent plus de traces qu’on ne le croit\u00a0: trouvez le nom d’utilisateur de celui qui l’a créé.",
+    lesson:
+      "Une photo ou un document emporte des métadonnées\u00a0: appareil, date, parfois un lieu ou un nom d’utilisateur. Avant de publier un fichier, on les retire avec un outil fait pour ça, car vider un champ ne suffit pas toujours.",
+    hints: [
+      "L’image ne montre rien d’utile, et les propriétés ont été nettoyées. Regardez le fichier autrement.",
+      "Ouvrez «\u00a0Octets bruts\u00a0» et lisez la colonne de droite, là où les octets deviennent du texte.",
+      "Un chemin de fichier commence par C:\\Users\\ puis le nom du compte. Le nom d’utilisateur est le mot qui suit.",
+    ],
+    ready: true,
   },
   {
     id: "reseau",
     category: "Network Security",
     field: "Sécurité réseau",
     title: "La fuite",
-    brief: "Des centaines d’échanges sur le réseau du musée, et un seul qui n’a rien à faire là.",
-    story: "",
-    lesson: "",
-    hints: [],
-    ready: false,
+    brief: "Des dizaines d’échanges sur le réseau du musée, et un seul qui n’a rien à faire là.",
+    story:
+      "Les souvenirs ne sont pas seulement effacés\u00a0: ils sont copiés ailleurs avant de disparaître. Voici le journal du réseau des Archives entre 02\u00a0h\u00a000 et 02\u00a0h\u00a015. Une machine du musée envoie les souvenirs à l’extérieur. Laquelle\u00a0?",
+    lesson:
+      "Une fuite se voit souvent dans les volumes\u00a0: une machine qui envoie beaucoup, la nuit, vers une adresse inconnue. Surveiller ce qui sort d’un réseau, et pas seulement ce qui y entre, permet de la repérer à temps.",
+    hints: [
+      "Une fuite, c’est un échange qui part du musée vers l’extérieur et qui transporte beaucoup.",
+      "Gardez seulement ce qui sort du musée, puis triez par volume. Les grosses sauvegardes qui restent à l’intérieur ne sont pas une fuite.",
+      "Une seule machine envoie des dizaines de mégaoctets vers «\u00a0inconnu\u00a0». Donnez son adresse, celle qui commence par 10.",
+    ],
+    ready: true,
   },
   {
     id: "reverse",
@@ -84,10 +102,16 @@ export const LOCKS: readonly Lock[] = [
     field: "Rétro-ingénierie",
     title: "Le vérificateur",
     brief: "Un petit programme brouillé décide si un mot de passe est le bon. Il suffit de le lire à l’envers.",
-    story: "",
-    lesson: "",
-    hints: [],
-    ready: false,
+    story:
+      "Le poste de l’intrus est verrouillé par un petit programme qui vérifie son mot de passe. Il est brouillé, mais un programme ne peut pas cacher ce qu’il doit lui-même comparer. Lisez-le.",
+    lesson:
+      "Tout programme qui tourne chez quelqu’un peut être lu, même brouillé\u00a0: y cacher un mot de passe ne le protège pas. Un secret se vérifie sur un serveur, comme vos réponses dans ce jeu.",
+    hints: [
+      "Le mot de passe n’est pas écrit en clair, mais la liste «\u00a0cle\u00a0» contient tout ce qu’il faut pour le reconstruire.",
+      "Pour la lettre n°\u00a0i, le programme prend la liste en partant de la fin et retire 3. Le résultat est le code d’une lettre\u00a0: ouvrez la table des codes.",
+      "La première lettre vient du dernier nombre\u00a0: 100 − 3 = 97, c’est «\u00a0a\u00a0». Continuez avec 120, 117, 114…",
+    ],
+    ready: true,
   },
   {
     id: "pwn",
@@ -95,10 +119,16 @@ export const LOCKS: readonly Lock[] = [
     field: "Exploitation",
     title: "Le lecteur de badge",
     brief: "Le dernier verrou lit un nom de huit lettres. Personne n’a prévu ce qui arrive avec neuf.",
-    story: "",
-    lesson: "",
-    hints: [],
-    ready: false,
+    story:
+      "Dernière porte\u00a0: la console de restauration ne s’ouvre qu’avec un badge d’administrateur, et vous n’en avez pas. Mais son lecteur a été écrit à la hâte. Regardez ce qu’il fait de sa mémoire quand vous tapez un nom.",
+    lesson:
+      "Un programme qui copie une saisie sans vérifier sa longueur peut écraser la mémoire voisine\u00a0: c’est un dépassement de tampon, l’une des plus anciennes failles. On vérifie toujours la taille de ce que l’on reçoit, et beaucoup de langages le font pour vous.",
+    hints: [
+      "Le lecteur a huit cases pour le nom. Regardez ce qui vient juste après.",
+      "Rien n’empêche de taper neuf caractères\u00a0: le neuvième tombe dans la case du rôle.",
+      "Tapez huit lettres puis A, par exemple ARCHIVES suivi de A.",
+    ],
+    ready: true,
   },
 ];
 

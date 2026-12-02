@@ -22,11 +22,11 @@ analyst on duty and opens them, in order.
 | # | Lock | Category | The puzzle | Status |
 |---|---|---|---|---|
 | 1 | Le portail oublié | Web Security | A forgotten maintenance portal asks for a login and a password. The login is in a comment of the page's source; the comment points to `robots.txt`, which names a folder; the folder holds a note with the password. | built |
-| 2 | Le message intercepté | Cryptography | A message in a simple cipher; the key is in the museum. | step 2 |
-| 3 | Le fichier suspect | Digital Forensics | A file whose details say who made it and when. | step 2 |
-| 4 | La fuite | Network Security | A list of network exchanges: find the machine sending data out. | step 2 |
-| 5 | Le vérificateur | Reverse Engineering | A small scrambled function that checks a password: read it to find the password. | step 2 |
-| 6 | Le lecteur de badge | Pwn | A reader that accepts more characters than it has room for: overflow it, shown cell by cell. | step 2 |
+| 2 | Le message intercepté | Cryptography | The intruder's message to an accomplice, in Caesar's cipher. A wheel reads it with any of the 25 shifts; one gives French and the password. | built |
+| 3 | Le fichier suspect | Digital Forensics | A fake exhibition poster. Its properties had the author wiped, but its raw bytes (a hex viewer) still hold the original path, `C:\Users\<name>\…`: the answer is that user name. | built |
+| 4 | La fuite | Network Security | Fifteen exchanges on the Archives' network. Keeping only what leaves the museum (addresses not in `10.`) and sorting by volume shows the one machine sending tens of megabytes to an unknown address; the biggest exchange overall is an internal backup, a decoy. The address or the machine's name opens it. | built |
+| 5 | Le vérificateur | Reverse Engineering | A small JavaScript function checks a password against a list of numbers, read from the end, minus 3. With the table of letter codes, the player rebuilds the word. | built |
+| 6 | Le lecteur de badge | Pwn | The reader copies the badge name into 8 cells with no length check; the 9th cell holds the role (V visiteur, G gardien, A administrateur). Nine characters ending in A overwrite the role; ten crash the reader. The memory is drawn cell by cell as the player types. | built |
 
 Every lock has a short story, three hints (from the vaguest to the most direct, shown only when asked
 for) and, once open, « Ce qu’il faut retenir »: the real mistake it stages and how to avoid it, in two
@@ -40,13 +40,17 @@ phone and with a keyboard alone.
    The game adds no real weakness to the site and asks nobody to attack anything.
 2. **Answers are checked on the server** (`POST /api/cyber-escape/check` → `{ ok: true | false }`).
    The right answer is never sent to the browser and a wrong one is not echoed.
-3. **The browser only gets what the player has opened.** The pages of the pretend portal are served
-   one at a time (`GET /api/cyber-escape/intranet?path=…`). `_lib/bundle.test.ts` fails if a file that
-   runs in the browser imports the answers or those pages.
+3. **The browser only gets what the player has opened** for lock 1: the pages of the pretend portal
+   are served one at a time (`GET /api/cyber-escape/intranet?path=…`). Locks 2 to 5 give the player a
+   piece to study (`_lib/pieces.ts`), which is in the page like any puzzle: working the answer out of
+   it is the game. `_lib/bundle.test.ts` fails if a file that runs in the browser imports the answers
+   or the portal's pages.
 4. **The public repository does not spoil the game** where that is possible: `answers.ts` holds
-   SHA-256 fingerprints, not answers, compared in constant time. This is honest but modest: a short
-   answer can be found by trying, and lock 1's password is by nature written in the pretend page that
-   reveals it (`intranet.ts`). Nothing of value is protected.
+   SHA-256 fingerprints, not answers, compared in constant time, and the tests solve each lock from
+   its piece without writing the answer. This is honest but modest: a short answer can be found by
+   trying, and each answer can by nature be worked out from its piece. Lock 6 has many right answers,
+   so the server judges it with the same pretend reader the page draws (`_lib/badge.ts`). Nothing of
+   value is protected.
 5. **Guessing is slowed down:** 20 answers a minute per address (the logger's in-memory limiter, per
    server instance: a brake, not a wall).
 6. **Nothing personal:** progress (locks open, hints asked) stays in the browser (`localStorage`,
@@ -63,7 +67,8 @@ See `src/app/cyber-escape/README.md`. Shared files touched: `src/lib/subdomains.
 
 1. **Foundations (built):** this spec, the challenge in `CLAUDE.md`, the folder and its README, the
    entry page, the game's frame, answer checking, lock 1.
-2. The five other locks.
+2. **The five other locks (built).** Outside addresses in lock 4 come from the ranges reserved for
+   documentation (RFC 5737), so they belong to nobody.
 3. The ending, and the links with the museum in both directions; phone and keyboard pass.
 4. Tests, the subdomain (`vercel domains add`, then a CNAME at Porkbun added by a human), pull request.
    Going live is a human decision.
