@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import { logout, leaveScenario } from "../_lib/actions";
 import { requireAdmin } from "../_lib/auth";
@@ -60,7 +61,8 @@ export default async function AdminLogsLayout({ children }: { children: ReactNod
           <div role="status" className="border-b border-warning/40 bg-[#3a2e14] px-4 py-2 text-sm md:px-8">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4">
               <p className="font-medium text-white">
-                <span aria-hidden="true">⏱ </span>Mode scénario&nbsp;: vous voyez les journaux simulés de votre
+                <Icon name="chrono" className="mr-1.5 text-warning" />
+                Mode scénario&nbsp;: vous voyez les journaux simulés de votre
                 partie.
               </p>
               <Link href="/admin/logs/scenario" className="inline-flex min-h-11 items-center font-semibold text-glow underline underline-offset-4">
