@@ -33,7 +33,7 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 
 - Illustrations des œuvres du musée (comète, fusée, télescope…) — dessinées en code par l’équipe
   (`src/app/(app)/_components/ExhibitIcon.tsx`), licence MIT.
-- Icônes de l’interface (tasse de café, éclair, coche, croix, clé, étoile) — dessinées en code par
+- Icônes de l’interface (tasse de café, éclair, coche, croix, clé, étoile, chrono, lecture) — dessinées en code par
   l’équipe (`src/components/ui/Icon.tsx`), licence MIT. Elles remplacent les émojis.
 - Titre en grandes lettres et dessins des salles de la version terminal (fusée, cœur, planète, écran,
   personnes) — dessinés en caractères par l’équipe (`src/app/terminal/art.ts`), licence MIT.

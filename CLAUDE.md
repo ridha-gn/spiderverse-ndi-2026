@@ -88,6 +88,9 @@ A task is done only when all four pass **and** you have listed:
 ## 6. Working style
 
 - **Plan first** for anything bigger than one file: give a short plan, wait for "go".
+- **One challenge = its own branch and pull request.** Never mix two challenges in one branch.
+  Label every commit with its challenge: `musee` (national subject), `logs`, `terminal` (curl-moi ça),
+  `jury` (Jury Hub), `domains`/`docs` for shared files. Each challenge folder has a `README.md`.
 - Small steps; commit after each working step (`feat(logs): group identical errors`).
 - If the request is ambiguous, ask one question instead of guessing.
 - Prefer simple, readable code over clever code — a human must explain it to a jury.

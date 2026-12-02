@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import type { ReactNode } from "react";
 import { DisplayCase } from "../(app)/_components/DisplayCase";
@@ -55,7 +56,7 @@ const DOORS = [
     cta: "Lancer le scénario",
     visual: (
       <div className="flex h-full flex-col items-center justify-center rounded-[10px] bg-gradient-to-br from-[#fdf0c4] to-[#fbe08a] p-4 text-[#92400e]" aria-hidden="true">
-        <span className="text-4xl">☕</span>
+        <Icon name="cafe" size={40} />
         <span className="font-mono text-2xl font-bold">05:00</span>
         <span className="text-sm">Le café refroidit…</span>
       </div>
@@ -69,7 +70,10 @@ const DOORS = [
     cta: "Essayer",
     visual: (
       <div className="flex h-full flex-col items-center justify-center rounded-[10px] bg-gradient-to-br from-[#3730a3] to-primary p-4 text-center text-white" aria-hidden="true">
-        <span className="font-bold">⚡ Déclencher une erreur réelle</span>
+        <span className="font-bold">
+          <Icon name="eclair" className="mr-1.5" />
+          Déclencher une erreur réelle
+        </span>
         <span className="mt-1 text-sm text-white/85">elle apparaît en quelques secondes</span>
       </div>
     ),
@@ -120,7 +124,8 @@ export default function JuryHubPage() {
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link href="/" data-track="Lancer l’application (hub)" className="rounded-xl bg-primary px-5 py-3 font-semibold text-white hover:bg-primary-700">
-                  <span aria-hidden="true">▶ </span>Lancer l’application
+                  <Icon name="lecture" className="mr-1.5" />
+                  Lancer l’application
                 </Link>
                 <a href="#demo" className="rounded-xl border border-line bg-white px-5 py-3 font-semibold hover:bg-surface">
                   Voir la démo (90&nbsp;s)
@@ -175,7 +180,10 @@ export default function JuryHubPage() {
             </div>
           </div>
           <div className="rounded-2xl border border-line p-6">
-            <p className="inline-block rounded-full bg-warning-50 px-3 py-1 text-sm font-bold text-warning-700">⏱ 30 secondes</p>
+            <p className="inline-block rounded-full bg-warning-50 px-3 py-1 text-sm font-bold text-warning-700">
+              <Icon name="chrono" className="mr-1.5" />
+              30 secondes
+            </p>
             <h3 className="mt-3 text-2xl font-extrabold">Tester en 30&nbsp;secondes</h3>
             <p className="text-sm text-ink-muted">Le chemin le plus court vers nos meilleures fonctionnalités.</p>
             <ol className="mt-5 space-y-4">
@@ -203,7 +211,8 @@ export default function JuryHubPage() {
           <div className="mx-auto max-w-6xl px-4 py-16">
             <p className="text-sm font-bold uppercase tracking-widest text-primary-700">Pour le jury du défi · Campus la Futaie</p>
             <h2 id="logs-title" className="mt-1 text-3xl font-extrabold tracking-tight">
-              <span aria-hidden="true">☕ </span>Un café, deux sucres, trois erreurs dans les logs
+              <Icon name="cafe" className="mr-2 text-primary-700" />
+              Un café, deux sucres, trois erreurs dans les logs
             </h2>
             <p className="mt-2 max-w-3xl text-ink-muted">
               Un plantage signalé hier, sans heure ni capture&nbsp;: notre système permet de comprendre ce qui s’est passé en
@@ -223,7 +232,7 @@ export default function JuryHubPage() {
               ))}
             </ul>
             <p className="mt-6 flex flex-wrap items-center gap-2 rounded-xl bg-white px-4 py-3">
-              <span aria-hidden="true">🔑</span> Accès admin de démonstration&nbsp;: identifiant
+              <Icon name="cle" className="text-primary-700" /> Accès admin de démonstration&nbsp;: identifiant
               <code className="rounded-md border border-line bg-surface px-2 py-0.5 font-mono font-bold">jury</code>
               mot de passe
               <code className="rounded-md border border-line bg-surface px-2 py-0.5 font-mono font-bold">{DEMO_PASSWORD}</code>
