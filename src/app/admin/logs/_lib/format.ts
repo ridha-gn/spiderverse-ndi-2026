@@ -77,5 +77,3 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export const LEVEL_LABEL = { error: "Erreur", warning: "Alerte", info: "Info" } as const;
 
-/** Short public id for an incident: first 6 hex chars, upper case. */
-export const shortId = (fingerprint: string) => `#${fingerprint.slice(0, 6).toUpperCase()}`;

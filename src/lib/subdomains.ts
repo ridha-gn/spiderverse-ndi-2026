@@ -10,8 +10,9 @@ export type Subdomain = { challenge: string; home?: string; text?: string };
 export const SUBDOMAINS: Record<string, Subdomain> = {
   // « curl-moi ça »: like the main domain, a browser gets the museum and curl gets the text version.
   "curl-moi-ca": { challenge: "curl-moi ça" },
-  // « Un café, deux sucres, trois erreurs dans les logs »: the logs dashboard (behind its login).
-  "un-cafe-deux-sucres": { challenge: "Un café, deux sucres, trois erreurs dans les logs", home: "/admin/logs" },
+  // « Un café, deux sucres, trois erreurs dans les logs »: the challenge's own entry page,
+  // which leads to the dashboard (behind its login) and to the museum it watches.
+  "un-cafe-deux-sucres": { challenge: "Un café, deux sucres, trois erreurs dans les logs", home: "/un-cafe-deux-sucres" },
   // Not a challenge: the Jury Hub.
   jury: { challenge: "Jury Hub", home: "/jury", text: "/terminal/jury" },
 };

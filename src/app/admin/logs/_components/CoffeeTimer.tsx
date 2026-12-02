@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/ui/Icon";
 
 function mmss(totalSeconds: number) {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -37,9 +38,7 @@ export function CoffeeTimer({
 
   return (
     <div className="mt-8 flex items-center gap-4">
-      <span aria-hidden="true" className={`text-4xl ${cold ? "grayscale" : ""}`}>
-        ☕
-      </span>
+      <Icon name="cafe" size={40} className={cold ? "text-white/40" : "text-warning"} />
       <div className="flex-1">
         <div
           role="progressbar"

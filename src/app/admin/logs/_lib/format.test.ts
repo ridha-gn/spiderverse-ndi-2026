@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAgo, formatTime, parisDateAt, shortId, startOfParisDay } from "./format";
+import { formatAgo, formatTime, parisDateAt, startOfParisDay } from "./format";
 
 describe("parisDateAt", () => {
   it("uses UTC+1 in winter", () => {
@@ -42,8 +42,3 @@ describe("formatAgo", () => {
   });
 });
 
-describe("shortId", () => {
-  it("shows the first 6 hex chars, upper case", () => {
-    expect(shortId("e582bc60ed9e1ac4")).toBe("#E582BC");
-  });
-});

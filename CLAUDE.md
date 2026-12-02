@@ -25,7 +25,7 @@
 | Folder | Challenge | Human owner |
 |---|---|---|
 | `src/app/(app)/` + `src/content/` | National subject — the museum (`docs/MUSEUM_SPEC.md`) | «name» |
-| `src/lib/logger/` + `src/app/admin/logs/` + `src/app/api/logs/` | Un café, deux sucres, trois erreurs dans les logs | «name» |
+| `src/app/un-cafe-deux-sucres/` + `src/lib/logger/` + `src/app/admin/logs/` + `src/app/api/logs/` | Un café, deux sucres, trois erreurs dans les logs | «name» |
 | `src/app/immersion/` | Immersive 3D visit of the museum (prototype, `docs/MUSEUM_SPEC.md` §13) | «name» |
 | `src/app/terminal/` + `src/proxy.ts` | curl-moi ça — the museum as 80-column text for curl (`docs/CURL_CHALLENGE_SPEC.md`) | «name» |
 | `src/app/jury/` | Jury Hub (not a challenge) | «name» |

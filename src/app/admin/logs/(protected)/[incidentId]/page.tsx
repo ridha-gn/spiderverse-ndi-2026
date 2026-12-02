@@ -5,7 +5,7 @@ import type { Breadcrumb, LogEvent } from "@/db/schema";
 import { diagnose, type Diagnosis } from "@/lib/logger/diagnose";
 import { CopyButton } from "../../_components/CopyButton";
 import { LevelBadge } from "../../_components/LevelBadge";
-import { LEVEL_LABEL, formatDateTime, formatTime, formatTimeSec, shortId } from "../../_lib/format";
+import { LEVEL_LABEL, formatDateTime, formatTime, formatTimeSec } from "../../_lib/format";
 import { getIncident, getPrecedingSignals, type IncidentDetail } from "../../_lib/queries";
 import { getScope } from "../../_lib/scope";
 
@@ -35,7 +35,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
       <header className="mt-4">
         <div className="flex flex-wrap items-center gap-3">
           <LevelBadge level={incident.level} />
-          <span className="text-sm text-mist">Incident {shortId(incident.fingerprint)}</span>
+          <span className="text-sm text-mist">Premier signalement&nbsp;: {formatDateTime(incident.firstSeen)}</span>
         </div>
         <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{incident.component}</h1>
         <p className="mt-1 text-lg text-lavender">{incident.message}</p>
@@ -200,7 +200,7 @@ function devSummary(incident: IncidentDetail, d: Diagnosis, crumbs: Breadcrumb[]
     ? crumbs.map((c, i) => `${i + 1}. ${c.type === "page" ? `Ouvrir ${c.label}` : `Cliquer sur « ${c.label} »`}`).join("\n")
     : "1. Non disponible (erreur serveur) : voir la route ci-dessus.";
   return [
-    `## Incident ${shortId(incident.fingerprint)} — ${incident.component}`,
+    `## Incident — ${incident.component}`,
     "",
     `**Quoi :** ${incident.message} (${LEVEL_LABEL[incident.level].toLowerCase()})`,
     `**Quand :** première fois ${formatDateTime(incident.firstSeen)}, dernière fois ${formatDateTime(incident.lastSeen)} (heure de Paris)`,

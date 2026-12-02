@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Icon } from "@/components/ui/Icon";
 import { clientLogger, trackingHeaders } from "@/lib/logger/client";
 
 /**
@@ -47,7 +48,7 @@ export function TriggerErrorButton({ variant = "primary" }: { variant?: "primary
         data-track="Déclencher une erreur"
         className={`rounded-xl px-4 py-2.5 font-semibold disabled:opacity-60 ${style}`}
       >
-        <span aria-hidden="true">⚡ </span>
+        <Icon name="eclair" className="mr-1.5" />
         {state === "sending" ? "Déclenchement…" : "Déclencher une erreur"}
       </button>
       <p role="status" className="text-sm text-mint empty:hidden">

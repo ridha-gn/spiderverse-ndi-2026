@@ -38,6 +38,14 @@ when, which component, what the user was doing, and what to do next.
 6. **Live error** — « Déclencher une erreur » causes a real, harmless error in the app; it
    appears in the dashboard within seconds.
 
+## Entry page and address
+
+The challenge has its own entry page, separate from the museum: `src/app/un-cafe-deux-sucres/`,
+served at the root of https://un-cafe-deux-sucres.spiderverse-ndi.xyz. It gives the full title, the
+dashboard and the timed scenario, the « Déclencher une erreur » button (public, rate-limited), and a
+link to the museum it watches. Incidents are named by their component, never by a code like
+`#04FFB8` (it looked like a colour).
+
 ## Done when
 
 - A juror who has never seen the app finds the crash, its component and the action in

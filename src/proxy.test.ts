@@ -30,9 +30,9 @@ describe("one subdomain per challenge", () => {
     expect(route("curl-moi-ca.spiderverse-ndi.xyz", "/", BROWSER)).toBe("next");
   });
 
-  it("serves the logs dashboard at un-cafe-deux-sucres.", () => {
-    expect(route("un-cafe-deux-sucres.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/admin/logs");
-    expect(route("un-cafe-deux-sucres.spiderverse-ndi.xyz", "/", CURL)).toBe("/admin/logs");
+  it("serves the logs challenge's entry page at un-cafe-deux-sucres.", () => {
+    expect(route("un-cafe-deux-sucres.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/un-cafe-deux-sucres");
+    expect(route("un-cafe-deux-sucres.spiderverse-ndi.xyz", "/", CURL)).toBe("/un-cafe-deux-sucres");
     expect(route("un-cafe-deux-sucres.spiderverse-ndi.xyz", "/salles", BROWSER)).toBe("next");
   });
 

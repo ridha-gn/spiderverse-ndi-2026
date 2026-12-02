@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useState, type ReactNode } from "react";
+import { Icon } from "@/components/ui/Icon";
 import { checkAnswers, type CheckResult } from "../_lib/scenario";
 import type { Option } from "../_lib/scenario-data";
 import { CoffeeTimer } from "./CoffeeTimer";
@@ -78,10 +79,16 @@ export function ScenarioQuiz({
                   </label>
                 ))}
               </div>
-              {ok === true && <p className="mt-2 text-sm font-semibold text-mint">✓ Exact</p>}
+              {ok === true && (
+                <p className="mt-2 text-sm font-semibold text-mint">
+                  <Icon name="valide" className="mr-1" />
+                  Exact
+                </p>
+              )}
               {ok === false && (
                 <p className="mt-2 text-sm text-bug">
-                  ✗ Pas encore. Indice&nbsp;: {q.hint}
+                  <Icon name="croix" className="mr-1" />
+                  Pas encore. Indice&nbsp;: {q.hint}
                 </p>
               )}
             </fieldset>
@@ -98,7 +105,7 @@ export function ScenarioQuiz({
           {solvedMs != null ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-mint/40 bg-[#0f3d36] px-5 py-4 text-mint">
               <p className="font-display text-xl font-extrabold">
-                <span aria-hidden="true">🎉 </span>
+                <Icon name="bravo" className="mr-2" />
                 {hot ? "Le café est encore chaud !" : "Diagnostic juste… le café a refroidi !"}
               </p>
               <p className="font-bold">Diagnostic en {duration(solvedMs)}</p>

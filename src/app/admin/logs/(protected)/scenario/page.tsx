@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
 import { getDb } from "@/db";
 import { scenarios } from "@/db/schema";
 import { ScenarioQuiz } from "../../_components/ScenarioQuiz";
@@ -42,7 +43,8 @@ export default async function ScenarioPage() {
     return (
       <main id="contenu" className="mx-auto max-w-3xl px-4 py-8 md:px-8">
         <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-          <span aria-hidden="true">☕ </span>Scénario jury chronométré
+          <Icon name="cafe" className="mr-2 text-warning" />
+          Scénario jury chronométré
         </h1>
         <div className="mt-6 rounded-2xl border border-thread bg-panel p-6 text-white">
           <Story />

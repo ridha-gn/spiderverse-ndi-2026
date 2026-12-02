@@ -7,7 +7,7 @@ import { AutoRefresh } from "../_components/AutoRefresh";
 import { IncidentWeb } from "../_components/IncidentWeb";
 import { LevelBadge } from "../_components/LevelBadge";
 import { TriggerErrorButton } from "../_components/TriggerErrorButton";
-import { LEVEL_LABEL, formatAgo, formatDateTime, formatTime, shortId } from "../_lib/format";
+import { LEVEL_LABEL, formatAgo, formatDateTime, formatTime } from "../_lib/format";
 import {
   PERIODS,
   getKpis,
@@ -74,7 +74,7 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
               href={`/admin/logs/${worst.fingerprint}`}
               className="inline-flex min-h-11 items-center font-semibold text-glow underline underline-offset-4"
             >
-              Ouvrir le diagnostic {shortId(worst.fingerprint)}
+              Ouvrir le diagnostic
             </Link>
           </div>
         )}
