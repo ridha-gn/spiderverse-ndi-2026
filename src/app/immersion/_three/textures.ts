@@ -53,7 +53,26 @@ export function plaqueTexture(year: number, title: string, kind: "reel" | "futur
   g.fillText(String(year), 44, 16);
   g.fillStyle = band;
   g.font = `700 30px ${fontFamily()}`;
-  g.fillText(kind === "reel" ? "✓ Fait réel" : "✦ Souvenir du futur — imaginé", 46, 116);
+  // A drawn mark instead of an emoji-like symbol: a check for a real fact, a star for a souvenir.
+  g.strokeStyle = band;
+  g.lineWidth = 6;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.beginPath();
+  if (kind === "reel") {
+    g.moveTo(48, 132);
+    g.lineTo(58, 142);
+    g.lineTo(76, 120);
+    g.stroke();
+  } else {
+    g.moveTo(62, 114);
+    g.quadraticCurveTo(64, 129, 79, 131);
+    g.quadraticCurveTo(64, 133, 62, 148);
+    g.quadraticCurveTo(60, 133, 45, 131);
+    g.quadraticCurveTo(60, 129, 62, 114);
+    g.fill();
+  }
+  g.fillText(kind === "reel" ? "Fait réel" : "Souvenir du futur — imaginé", 92, 116);
   g.fillStyle = "#14172b";
   g.font = `700 40px ${fontFamily()}`;
   wrap(g, title, 690)

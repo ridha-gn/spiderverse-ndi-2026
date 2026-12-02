@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Icon } from "@/components/ui/Icon";
 import { clientLogger } from "@/lib/logger/client";
 import { resetVisit, useOrigin, useSavedSouvenirs } from "../_lib/visit-store";
 
@@ -68,7 +69,10 @@ export function Ticket({ souvenirs, sharedIds }: { souvenirs: SouvenirSummary[];
                   </span>
                 </span>
                 {ok ? (
-                  <span className="font-semibold text-success-700">✓ Sauvé</span>
+                  <span className="font-semibold text-success-700">
+                    <Icon name="valide" className="mr-1" />
+                    Sauvé
+                  </span>
                 ) : sharedIds ? (
                   <span className="text-ink-muted">Pas encore sauvé</span>
                 ) : (

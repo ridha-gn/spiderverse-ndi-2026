@@ -37,6 +37,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             Espace jury
           </Link>
           <a
+            href="https://un-cafe-deux-sucres.spiderverse-ndi.xyz"
+            className="inline-flex min-h-11 items-center font-medium text-primary-700 underline underline-offset-4"
+          >
+            Coulisses&nbsp;: nos logs
+          </a>
+          <a
             href="https://github.com/ridha-gn/spiderverse-ndi-2026"
             className="inline-flex min-h-11 items-center font-medium text-primary-700 underline underline-offset-4"
           >
