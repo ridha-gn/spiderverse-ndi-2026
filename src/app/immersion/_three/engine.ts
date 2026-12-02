@@ -1230,7 +1230,9 @@ export function createMuseum(
     },
     restoreMemory() {
       const chamber = vault;
-      if (!chamber || area !== chamber || !chamber.restore(() => events.onQuest({ type: "restored" }))) return false;
+      // Only while the core is being examined: not if the visitor has stepped back in the same instant.
+      if (!chamber || area !== chamber || !inspectOn || subject?.id !== "quest:core") return false;
+      if (!chamber.restore(() => events.onQuest({ type: "restored" }))) return false;
       sound.unlock();
       sound.cue("memory", chamber.coreCentre);
       return true;

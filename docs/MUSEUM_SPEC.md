@@ -413,8 +413,17 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
     carries souvenirs. Coming back, or reloading the page, finds the chamber as it was left.
     Restarting the quest from inside the chamber puts the visitor back at the entrance of Salle
     Santé with the chamber asleep again.
-  - **Still to do (step 4):** the full test of every state of the quest on a real phone and a real
-    computer, then the decision to merge. Nothing of the quest is in production yet.
+  - **Step 4 (done), the full test:** played in the browser through the test hooks, at computer
+    size and at phone size (375 × 812 and 360 × 740, with the touch buttons): a visit that never
+    touches the quest (no « Carnet » button, exhibits, jump, lamp and doorways as before); the case
+    with short and wrong codes, before and after the paper; the door without the card; the panel
+    found before the first paper (steps may be done out of order); the code read with the lamp on a
+    phone; the card taken alone, leaving, coming back for the second sheet; the door, the archives,
+    stepping back before waking the core, the restoration, the last memory; a reload after each
+    stage; the restart from the journal inside the archives, then the first paper picked up again.
+    The core can only be woken while it is being examined. Still to check by hand on a real
+    computer and a real phone: mouse capture, full screen, real sound, frame rate. Nothing of the
+    quest is in production yet: going live is a human decision.
 - **Status:** rotunda and the five rooms (35 exhibits). Rooms are built when first entered.
 - **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()`
   reports position, height, speed, camera, mode, slide, floor, dust, the miniature museum's state and
