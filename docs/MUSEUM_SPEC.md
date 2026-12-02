@@ -267,6 +267,15 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   jump is lower than the balustrade and the podium. Landing plays a thud that depends on the floor,
   bends the knees (the view sinks 5 to 16 cm and comes back) and raises a ring of dust; with
   `prefers-reduced-motion` there is no knee bend and no dust.
+- **Flashlight:** F (« Lampe » on phones) switches it on and off, with a click; there is no battery.
+  `_three/flashlight.ts`: one spotlight that leaves the hand (20 cm right of and below the eyes),
+  aims where the visitor looks and catches up with the gaze with a slight delay (none with
+  `prefers-reduced-motion`). A projected texture gives the round pool its bright heart and soft
+  edge. Its strength falls with distance more slowly than real light (exponent 1.15 instead of 2)
+  so the pool reads across a room without burning what is one metre away. The dust of the air
+  shows where the beam passes: a few hundred points in one small shader, drawn only while the
+  light is on. The light only adds: the museum's own lighting does not change. It is hidden while
+  an exhibit or the miniature museum is examined. It casts no shadows (cost).
 - **Sound:** every sound is synthesised by the team's code; the start screen and « Réglages » say
   that none is a real recording or a sonification of scientific data. Footsteps follow the speed
   (about two a second walking, three running) and the floor, which is also what the floor looks
@@ -297,7 +306,7 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   closes it.
 - **Réglages:** sound on or off (key N; M is the plan), general volume, atmosphere, effects, look sensitivity.
   Saved in the browser (`localStorage`), nothing is sent to the server.
-- **Immersive mode:** the « Mode immersif » button (key F) puts the visit in full screen and hides
+- **Immersive mode:** the « Mode immersif » button (key P; F is the flashlight) puts the visit in full screen and hides
   the site's header and links; where the browser has no full screen for pages (iPhone) or refuses
   it, the header is hidden all the same. Leaving full screen (Esc) leaves the mode. Key H hides the
   whole interface; an « Afficher l’interface » button (or H) brings it back.

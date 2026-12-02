@@ -140,10 +140,12 @@ export function Reglages({ settings, touch, onChange, onClose, className = "" }:
           {[
             ["Z Q S D", "marcher (ou les flèches)"],
             ["Maj", "courir"],
+            ["Espace", "sauter"],
             ["Ctrl ou C", "glisser en pleine course"],
             ["E", "examiner, entrer, revenir"],
             ["Échap", "libérer la souris"],
-            ["F", "mode immersif"],
+            ["F", "lampe torche"],
+            ["P", "mode immersif"],
             ["H", "masquer ou afficher l’interface"],
           ].map(([key, action]) => (
             <div key={key} className="contents">
