@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { TAU, V, around, ball, box, cyl, dark, glass, glow, hoop, lathe, lumpy, mat, noise, part, put, rod, slab, steel, white, type ExhibitObject } from "../kit";
-import { real } from "../assets";
+import { real, realMap } from "../assets";
 import { foilBump, gradientTexture, ringGlowTexture, rockTextures, solarTexture } from "../textures";
 
 /** 2014 · Philae on comet 67P/Churyumov-Gerasimenko: two lobes, a neck, and the lander on the "head". */
@@ -14,12 +14,13 @@ export function philae(): ExhibitObject {
   const stone = mat(0xffffff, 0.97, 0, { map: rock.map, bumpMap: rock.bumpMap, bumpScale: 1.6 });
 
   // The large lobe ("body"), flattened on top where the neck begins.
-  const body = part(group, lumpy(0.2, (d) => 1 + 0.15 * noise(d, 2.2, 1) + 0.06 * noise(d, 6, 2) - 0.14 * Math.max(0, d.y) ** 2), stone);
+  const comet = put(group, new THREE.Group());
+  const body = part(comet, lumpy(0.2, (d) => 1 + 0.15 * noise(d, 2.2, 1) + 0.06 * noise(d, 6, 2) - 0.14 * Math.max(0, d.y) ** 2), stone);
   body.scale.set(1.28, 0.8, 1.02);
   // The small lobe ("head") and the neck between the two.
-  const head = part(group, lumpy(0.135, (d) => 1 + 0.17 * noise(d, 2.6, 5) + 0.06 * noise(d, 7, 3)), stone, 0.215, 0.15, 0.01);
+  const head = part(comet, lumpy(0.135, (d) => 1 + 0.17 * noise(d, 2.6, 5) + 0.06 * noise(d, 7, 3)), stone, 0.215, 0.15, 0.01);
   head.scale.set(1.1, 0.88, 1);
-  part(group, lumpy(0.082, (d) => 1 + 0.1 * noise(d, 4, 8)), stone, 0.125, 0.085, 0).scale.set(1.15, 1, 0.95);
+  part(comet, lumpy(0.082, (d) => 1 + 0.1 * noise(d, 4, 8)), stone, 0.125, 0.085, 0).scale.set(1.15, 1, 0.95);
 
   // Faint jets of dust and gas leaving the neck, as the comet warms up.
   const jet = new THREE.MeshBasicMaterial({ color: 0xcfd8ff, transparent: true, opacity: 0.03, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -70,6 +71,24 @@ export function philae(): ExhibitObject {
   rod(lander, V(0.02, 0.012, 0.05), V(0.06, -0.03, 0.14), 0.0022, steel());
   cyl(lander, 0.0035, 0.0012, 0.03, dark(), 0.062, -0.045, 0.142, 8);
   cyl(lander, 0.004, 0.004, 0.05, steel(), -0.03, -0.022, -0.035, 8);
+
+  // The real thing: the shape of comet 67P measured by Rosetta's navigation camera.
+  real(comet, "espace-01/67p.glb", {
+    size: 0.96,
+    // The comet is as dark as charcoal; a little lighter here so that its relief can be read.
+    prepare: (model) =>
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) child.material = mat(0x55504a, 1);
+      }),
+    // Philae then stands on the real ground: we look for it straight below the lander.
+    placed: () => {
+      group.updateWorldMatrix(true, true);
+      const above = group.localToWorld(V(lander.position.x, 1, lander.position.z));
+      const down = V(0, -1, 0).transformDirection(group.matrixWorld);
+      const ground = new THREE.Raycaster(above, down).intersectObject(comet, true)[0];
+      if (ground) lander.position.y = group.worldToLocal(ground.point).y + 0.068;
+    },
+  });
 
   return {
     group,
@@ -177,13 +196,20 @@ export function fusee(): ExhibitObject {
 /** 2019 · The first image of a black hole: a ring of light, brighter on one side, around a shadow. */
 export function trouNoir(): ExhibitObject {
   const group = new THREE.Group();
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(0.062, 32, 24), new THREE.MeshBasicMaterial({ color: 0x000000 })));
+  const shadow = new THREE.Mesh(new THREE.SphereGeometry(0.062, 32, 24), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+  group.add(shadow);
   // The glow always faces the visitor, like the published picture.
   const glare = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: ringGlowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
   );
   glare.scale.setScalar(0.62);
   group.add(glare);
+  // The real thing: the picture published by the Event Horizon Telescope in 2019.
+  // The black sphere is then sized to the shadow seen in the picture.
+  realMap(glare.material, "map", "espace-04/m87-eht.jpg", () => {
+    glare.scale.setScalar(0.8);
+    shadow.scale.setScalar(0.82);
+  });
   // Hot gas spiralling in, seen in 3D when you walk around the case.
   const count = 900;
   const positions = new Float32Array(count * 3);

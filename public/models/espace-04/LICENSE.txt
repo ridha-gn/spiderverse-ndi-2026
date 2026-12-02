@@ -1,0 +1,7 @@
+m87-eht.jpg — first image of a black hole, M87* (eso1907a)
+Source   : European Southern Observatory, https://www.eso.org/public/images/eso1907a/
+Credit   : EHT Collaboration
+Licence  : Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Retrieved: 2 December 2026
+Changes  : cropped to a square around the ring, resized to 768 x 768 pixels, background darkened to pure black.
+           In the visit the picture is drawn over a black sphere; the moving gas around it is our own model.

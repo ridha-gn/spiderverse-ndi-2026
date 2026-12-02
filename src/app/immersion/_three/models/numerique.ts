@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { TAU, V, around, ball, box, copies, cyl, dark, dna, glass, glow, gold, mat, part, put, rod, steel, type ExhibitObject } from "../kit";
-import { realMap } from "../assets";
+import { real, realMap } from "../assets";
 import { earthTexture, linesTexture, pcbTexture } from "../textures";
 
 /** 2012 · A 35-dollar computer: a credit-card-sized board with its ports, pins and chips. */
@@ -195,8 +195,16 @@ export function proteine(): ExhibitObject {
     colours.set([colour.r, colour.g, colour.b], i * 3);
   }
   geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-  const ribbon = part(group, geometry, mat(0xffffff, 0.4, 0.05, { vertexColors: true }));
+  const chain = put(group, new THREE.Group());
+  const ribbon = part(chain, geometry, mat(0xffffff, 0.4, 0.05, { vertexColors: true }));
   ribbon.scale.set(1, 1, 1.6);
+  // The real thing: AlphaFold's prediction for a chain of human haemoglobin, in its own confidence colours.
+  real(chain, "numerique-05/af-p69905.glb", {
+    prepare: (model) =>
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) (child.material as THREE.MeshStandardMaterial).roughness = 0.4;
+      }),
+  });
   return { group };
 }
 

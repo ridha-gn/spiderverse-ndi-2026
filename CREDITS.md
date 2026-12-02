@@ -35,8 +35,8 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   (`src/app/(app)/_components/ExhibitIcon.tsx`), licence MIT.
 
 - Maquettes 3D de la visite immersive (35 objets, décors, textures) — modélisées en code par l’équipe
-  (`src/app/immersion/_three/`), licence MIT. Dans onze vitrines, une partie de la maquette est remplacée par
-  un vrai modèle ou une vraie carte, listés ci-dessous. L’inventaire complet est dans `docs/ASSETS_3D.md`.
+  (`src/app/immersion/_three/`), licence MIT. Dans seize vitrines, une partie de la maquette est remplacée par
+  un vrai modèle, une vraie carte ou une vraie image, listés ci-dessous. L’inventaire complet est dans `docs/ASSETS_3D.md`.
 - Sons de la visite immersive (pas, carillon) — synthétisés en code (`src/app/immersion/_three/sound.ts`),
   licence MIT. Aucun fichier audio.
 
@@ -44,7 +44,9 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 
 Ces fichiers ne sont **pas** sous licence MIT : chacun garde sa licence d’origine. Ils sont dans
 `public/models/`, avec un fichier `LICENSE.txt` par dossier (source, auteur, licence, modifications).
-Récupérés le 2 décembre 2026.
+Récupérés le 2 décembre 2026. Dans la visite, le crédit est aussi affiché sous la fiche de chaque vitrine
+concernée (`src/app/immersion/credits.ts`). Les fichiers que nous avons convertis ou allégés l’ont été avec
+`scripts/prepare-3d-assets.mjs`.
 
 | Fichier | Vitrine | Auteur et source | Licence |
 |---|---|---|---|
@@ -59,8 +61,14 @@ Récupérés le 2 décembre 2026.
 | `societe-01/wheelchair_01*` | Fauteuil roulant | Garreth Dean — [Poly Haven](https://polyhaven.com/a/wheelchair_01) | CC0 |
 | `societe-f1/vintage_microscope*` | Microscope | Luis José Fernández Rodríguez — [Poly Haven](https://polyhaven.com/a/vintage_microscope) | CC0 |
 | `societe-03/screwdriver*`, `pliers*` | Tournevis et pince | PierreB3D — [Poly Haven](https://polyhaven.com/a/screwdriver) | CC0 |
+| `espace-01/67p.glb` | Comète 67P (forme mesurée par Rosetta) | ESA/Rosetta/NAVCAM — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:67P-Churyumov-Gerasimenko.stl). Converti du format STL par l’équipe. | [CC BY-SA 3.0 IGO](https://creativecommons.org/licenses/by-sa/3.0/igo/) (le fichier converti reste sous cette licence) |
+| `espace-04/m87-eht.jpg` | Première image d’un trou noir, M87* | EHT Collaboration — [ESO, eso1907a](https://www.eso.org/public/images/eso1907a/). Recadrée et réduite par l’équipe. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `numerique-05/af-p69905.glb` | Structure prédite de l’hémoglobine alpha (AF-P69905-F1) | [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk/entry/P69905), Google DeepMind et EMBL-EBI. Tracé de la chaîne réalisé par l’équipe à partir des coordonnées. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `sante-05/spike.glb` | Protéine Spike du SARS-CoV-2 (structure PDB 6VSB, Wrapp et al., 2020) | [NIH 3D, 3DPX-013050](https://3d.nih.gov/entries/3DPX-013050), déposé par cruzp2 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `sante-02/poliovirus.glb` | Capside du poliovirus (structure PDB 2PLV) | [NIH 3D, 3DPX-002406](https://3d.nih.gov/entries/3DPX-002406). Simplifiée par l’équipe. | Domaine public |
+| `terre/earth-clouds.jpg` | Nuages du globe terrestre | [Solar System Scope](https://www.solarsystemscope.com/textures/). Convertie en niveaux de gris par l’équipe. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-La NASA, les NIH et la Smithsonian Institution ne soutiennent ni ne cautionnent ce projet ; aucun de leurs
-logos n’est utilisé.
+La NASA, l’ESA, l’ESO, les NIH, la Smithsonian Institution, Google DeepMind et l’EMBL-EBI ne soutiennent ni
+ne cautionnent ce projet ; aucun de leurs logos n’est utilisé.
 
 Aucun autre média pour l’instant. Chaque image, son ou vidéo ajouté doit être listé ici avec son auteur et sa licence.

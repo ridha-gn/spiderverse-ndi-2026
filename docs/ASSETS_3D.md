@@ -3,8 +3,8 @@
 > Scope: the 35 objects shown in the display cases of `/immersion`.
 > Code: `src/app/immersion/_three/models/*.ts` (one function per exhibit), registered in `_three/objects.ts`.
 > Status on 2 December 2026: every exhibit has a detailed model **built in code by the team**.
-> **Batch 1 is integrated** (section 3): eleven exhibits now show a real asset in place of one part of
-> their model. Batches 2 and 3 are not downloaded; they wait for a human go-ahead.
+> **Batches 1 and 2 are integrated** (section 3): sixteen exhibits now show a real asset in place of
+> one part of their model. Batch 3 is not downloaded; it waits for a human go-ahead.
 
 ## 1. Where we stand
 
@@ -100,9 +100,9 @@ so a human has to download the file by hand.
 ### Totals
 
 - 35 exhibits, 35 models built in code, 0 placeholders.
-- 11 exhibits already show a real asset (batch 1, integrated): espace-05, planete-01, planete-03,
-  planete-f1, numerique-03, sante-01, sante-f2, societe-01, societe-03, societe-04, societe-f1.
-- 5 more exhibits where a genuine asset would clearly improve the object (batch 2).
+- 16 exhibits show a real asset. Batch 1: espace-05, planete-01, planete-03, planete-f1,
+  numerique-03, sante-01, sante-f2, societe-01, societe-03, societe-04, societe-f1. Batch 2:
+  espace-01, espace-04, numerique-05, sante-02, sante-05 (and the clouds of planete-01).
 - 8 exhibits where nothing legal exists (Philae, LIGO, baby scale, Guinea-worm filter, Iberian lynx,
   tokamak, Raspberry Pi Model B, lipid nanoparticle): our own models stay, on purpose.
 
@@ -159,6 +159,24 @@ What is real and what is still ours, exhibit by exhibit:
 | Poliovirus 2PLV GLB (3DPX-002406) | 3d.nih.gov | 13.36 MB | Public domain; **must be reduced** before it ships | sante-02 |
 | `2k_earth_clouds.jpg` | solarsystemscope.com | 0.97 MB | CC BY 4.0: credit Solar System Scope | planete-01 |
 
+**Done on 2 December 2026.** 21.6 MB downloaded, 4.5 MB shipped. `scripts/prepare-3d-assets.mjs`
+converts the comet from STL (shape untouched, 1.25 MB), simplifies the poliovirus from 443,000 to
+80,000 triangles (1.13 MB) and draws the AlphaFold prediction as a backbone tube in its confidence
+colours (0.3 MB). The black hole picture is cropped and resized (24 KB), the cloud map converted to
+greyscale (0.29 MB), the spike file unchanged (1.51 MB). The comet file stays under CC BY-SA 3.0 IGO.
+
+| Exhibit | Real asset | Still built in code |
+|---|---|---|
+| espace-01 | Shape of comet 67P (ESA/Rosetta/NAVCAM). | Philae (no reusable model exists), jets. Philae is placed on the real ground by a ray cast. |
+| espace-04 | The 2019 picture of M87* (EHT Collaboration). | Black sphere, moving gas. |
+| numerique-05 | AlphaFold's prediction for haemoglobin alpha, as a backbone tube. | Nothing. |
+| sante-02 | Poliovirus capsid (NIH 3D), simplified. | Nothing. |
+| sante-05 | Spike protein (NIH 3D). | Lipid nanoparticle and RNA strand (no model exists). |
+| planete-01 | Cloud layer (Solar System Scope), on top of the NASA maps. | Stand, atmosphere. |
+
+The credit that CC BY and CC BY-SA ask for is shown under the exhibit, in the panel of the visit
+(`src/app/immersion/credits.ts`), for every exhibit with a real asset.
+
 ### Batch 3: needs a human with a free Sketchfab account (optional)
 
 Falcon 9 (Forest Katsch, CC BY 4.0, 13.4 MB, logos to remove), humpback whale (Allie2k, CC BY 4.0,
@@ -169,8 +187,8 @@ manual download, cleaning and texture reduction.
 
 1. Download into `public/models/<exhibit-id>/` with a `LICENSE.txt` next to it (source URL, author,
    licence, date, what we changed).
-2. Prepare: convert STL to GLB, reduce to at most about 50k triangles, resize textures to 1024 px,
-   pack into one `.glb`. Blender does all of it; keep the script in `scripts/`.
+2. Prepare: convert STL to GLB, reduce heavy meshes to at most about 100k triangles, resize textures
+   to 1024 px. `scripts/prepare-3d-assets.mjs` does the conversions we needed without Blender.
 3. Load with `GLTFLoader` from `three/examples/jsm` (already part of `three`, no new dependency;
    `DRACOLoader` only for the two Smithsonian scans, or re-export them without Draco).
 4. In the exhibit's model function, wrap the part to replace in a group and call
@@ -182,8 +200,8 @@ manual download, cleaning and texture reduction.
 5. Files are requested when the visit starts, in the background: the first screen never waits for
    them. Loading per room is a possible refinement if more batches come in.
 6. Test the model inside its case (`/immersion?debug=1`, then `__musee3d.show("<id>")`), on desktop
-   and on a phone, then add the credit line to `CREDITS.md` and, for CC BY and CC BY-SA, to the
-   exhibit's panel.
+   and on a phone, then add the credit line to `CREDITS.md` and to `src/app/immersion/credits.ts`
+   (shown in the exhibit's panel; required for CC BY and CC BY-SA).
 
 ## 5. Rejected, and why
 

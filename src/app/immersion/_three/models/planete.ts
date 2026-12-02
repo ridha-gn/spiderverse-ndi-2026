@@ -6,7 +6,7 @@ import { real, realMap } from "../assets";
 import { earthTexture, gradientTexture, ozoneTexture, rockTextures, solarTexture } from "../textures";
 
 /** A globe of the Earth, tilted on its axis. */
-function globe(parent: THREE.Object3D, radius: number, night = false) {
+function globe(parent: THREE.Object3D, radius: number, night = false, clouds = false) {
   const tilt = put(parent, new THREE.Group());
   tilt.rotation.z = 0.41; // 23.4 degrees
   // Continents drawn by hand first; then NASA's satellite maps (Blue Marble, relief, night lights).
@@ -14,14 +14,24 @@ function globe(parent: THREE.Object3D, radius: number, night = false) {
   const earth = part(tilt, new THREE.SphereGeometry(radius, 56, 36), surface);
   realMap(surface, "map", night ? "terre/earth-night.jpg" : "terre/earth-colour.jpg");
   if (!night) realMap(surface, "bumpMap", "terre/earth-relief.jpg");
-  return { tilt, earth };
+  // Clouds only exist as a real map: the layer stays hidden until it has arrived.
+  let sky: THREE.Mesh | null = null;
+  if (clouds) {
+    const veil = mat(0xffffff, 0.9, 0, { transparent: true, depthWrite: false });
+    const layer = part(tilt, new THREE.SphereGeometry(radius * 1.012, 56, 36), veil);
+    layer.castShadow = false;
+    layer.visible = false;
+    realMap(veil, "alphaMap", "terre/earth-clouds.jpg", () => (layer.visible = true));
+    sky = layer;
+  }
+  return { tilt, earth, sky };
 }
 
 /** 2015 · The Paris Agreement: one planet, on a desk globe every country can gather around. */
 export function accordParis(): ExhibitObject {
   const group = new THREE.Group();
   const brass = mat(0xc9a45c, 0.3, 1);
-  const { tilt, earth } = globe(group, 0.2);
+  const { tilt, earth, sky } = globe(group, 0.2, false, true);
   // Thin blue line of the atmosphere.
   part(tilt, new THREE.SphereGeometry(0.208, 40, 24), mat(0x7fb8ff, 0.4, 0, { transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false }));
   // Meridian ring, axis and stand.
@@ -31,7 +41,13 @@ export function accordParis(): ExhibitObject {
   ball(tilt, 0.011, brass, 0, 0.238, 0, 12);
   cyl(group, 0.012, 0.016, 0.08, brass, -0.085, -0.265, 0, 16);
   lathe(group, [[0, 0], [0.13, 0], [0.135, 0.012], [0.07, 0.03], [0.02, 0.04], [0, 0.04]], mat(0x2b2118, 0.5, 0.1), -0.085, -0.34, 0);
-  return { group, tick: (time) => (earth.rotation.y = time * 0.25) };
+  return {
+    group,
+    tick: (time) => {
+      earth.rotation.y = time * 0.25;
+      if (sky) sky.rotation.y = time * 0.28; // the clouds drift a little faster than the ground
+    },
+  };
 }
 
 /** 2020 · Cheap solar power: two photovoltaic panels on their ground mount. */

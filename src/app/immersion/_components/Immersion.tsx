@@ -7,6 +7,7 @@ import type { Exhibit, Question } from "@/content/museum";
 import { clientLogger } from "@/lib/logger/client";
 import { ExhibitCard } from "../../(app)/_components/ExhibitCard";
 import { SouvenirCard } from "../../(app)/_components/SouvenirCard";
+import { ASSET_CREDITS } from "../credits";
 import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import type { MuseumApi, RoomInfo, Target } from "../_three/engine";
 
@@ -291,6 +292,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           ) : (
             <ExhibitCard exhibit={open} />
           )}
+          {ASSET_CREDITS[open.id] && (
+            <p className="mt-4 border-t border-ink/15 pt-3 text-xs text-ink/75">
+              <span className="font-semibold">Dans la vitrine.</span> {ASSET_CREDITS[open.id]}
+            </p>
+          )}
         </aside>
       )}
 
@@ -330,8 +336,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 </dl>
                 <p className="mt-4 text-sm text-mist">
                   Les pas font un léger bruit&nbsp;: le bouton «&nbsp;Son&nbsp;» en haut de l’écran le coupe. Les objets sont
-                  des maquettes réalisées par l’équipe&nbsp;; quelques-uns sont de vrais modèles, libres de droits (NASA,
-                  NIH, Smithsonian, Poly Haven).
+                  des maquettes réalisées par l’équipe&nbsp;; près de la moitié montrent aussi de vrais modèles ou de vraies
+                  images sous licence libre (NASA, ESA, NIH, Smithsonian…), crédités dans chaque fiche.
                 </p>
               </>
             )}

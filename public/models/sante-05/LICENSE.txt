@@ -1,0 +1,8 @@
+spike.glb — SARS-CoV-2 spike glycoprotein, prefusion (PDB 6VSB)
+Source   : NIH 3D, entry 3DPX-013050, https://3d.nih.gov/entries/3DPX-013050
+Credit   : SARS-CoV-2 spike glycoprotein (PDB 6VSB, Wrapp et al., Science, 2020), NIH 3D 3DPX-013050,
+           submitted by cruzp2
+Licence  : Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Retrieved: 2 December 2026
+Changes  : file unchanged. Surface roughness is adjusted at display time.
+           The lipid nanoparticle beside it is our own model.

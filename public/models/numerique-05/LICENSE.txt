@@ -1,0 +1,10 @@
+af-p69905.glb — predicted structure of human haemoglobin subunit alpha (UniProt P69905)
+Source   : AlphaFold Protein Structure Database, https://alphafold.ebi.ac.uk/entry/P69905
+           file AF-P69905-F1-model_v6.pdb
+Credit   : AlphaFold Protein Structure Database, Google DeepMind and EMBL-EBI
+           (Jumper et al., Nature, 2021; Varadi et al., Nucleic Acids Research, 2024)
+Licence  : Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Retrieved: 2 December 2026
+Changes  : the file here is a tube drawn through the alpha carbons of the prediction, coloured with
+           AlphaFold's confidence colours (pLDDT), built by scripts/prepare-3d-assets.mjs.
+           The coordinates and confidence values are unchanged.

@@ -41,7 +41,8 @@ export function crispr(): ExhibitObject {
 /** 2020 · The poliovirus: a capsid of sixty repeated units, shown here much enlarged. */
 export function poliovirus(): ExhibitObject {
   const group = new THREE.Group();
-  ball(group, 0.2, mat(0x30395e, 0.8), 0, 0, 0, 40);
+  const maquette = put(group, new THREE.Group());
+  ball(maquette, 0.2, mat(0x30395e, 0.8), 0, 0, 0, 40);
   // Bumps placed on the vertices of a subdivided icosahedron, in three families
   // (the usual blue / green / red convention for the three surface proteins).
   const base = new THREE.IcosahedronGeometry(1, 3);
@@ -65,11 +66,18 @@ export function poliovirus(): ExhibitObject {
   const heights = [0.228, 0.212, 0.2];
   const sizes = [0.03, 0.027, 0.025];
   families.forEach((family, k) =>
-    copies(group, bead, mat(colours[k], 0.5), family.length, (i, o) => {
+    copies(maquette, bead, mat(colours[k], 0.5), family.length, (i, o) => {
       o.position.copy(family[i]).multiplyScalar(heights[k]);
       o.scale.setScalar(sizes[k]);
     }),
   );
+  // The real thing: the shell of the poliovirus, from its measured structure (PDB 2PLV).
+  real(maquette, "sante-02/poliovirus.glb", {
+    prepare: (model) =>
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) (child.material as THREE.MeshStandardMaterial).roughness = 0.55;
+      }),
+  });
   return { group };
 }
 
@@ -168,6 +176,17 @@ export function arnMessager(): ExhibitObject {
     path.push(V(Math.cos(a) * r, (t - 0.5) * 0.24 + 0.03 * Math.sin(a * 2.3), Math.sin(a) * r * Math.cos(t * 3)));
   }
   const strand = tube(group, path, 0.008, mat(0xff8f3d, 0.4, 0, { emissive: 0x7a2c00, emissiveIntensity: 0.5 }));
+  // What the recipe is for: the spike protein that our cells learn to make. First a rough shape,
+  // then the real molecule (PDB 6VSB).
+  const spike = put(group, new THREE.Group(), 0.16, 0.36, 0.14);
+  part(spike, lumpy(0.06, (d) => 1 + 0.25 * noise(d, 2.4, 3)), mat(0xc9a3d9, 0.6)).scale.set(1, 1.5, 1);
+  real(spike, "sante-05/spike.glb", {
+    rotate: [-Math.PI / 2, 0, 0],
+    prepare: (model) =>
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) (child.material as THREE.MeshStandardMaterial).roughness = 0.5;
+      }),
+  });
   return { group, tick: (time) => (strand.rotation.y = time * 0.5) };
 }
 

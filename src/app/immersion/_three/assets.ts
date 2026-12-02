@@ -44,9 +44,11 @@ function localBox(slot: THREE.Object3D): THREE.Box3 {
   const part = new THREE.Box3();
   slot.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
-    child.geometry.computeBoundingBox();
-    if (!child.geometry.boundingBox) return;
-    box.union(part.copy(child.geometry.boundingBox).applyMatrix4(child.matrixWorld).applyMatrix4(inverse));
+    // Many copies of one shape (the beads of a virus): the box must cover every copy, not the shape alone.
+    const source = child instanceof THREE.InstancedMesh ? child : child.geometry;
+    source.computeBoundingBox();
+    if (!source.boundingBox) return;
+    box.union(part.copy(source.boundingBox).applyMatrix4(child.matrixWorld).applyMatrix4(inverse));
   });
   return box;
 }
@@ -60,7 +62,20 @@ export type RealOptions = {
   size?: number;
   /** Last touches on the loaded asset: materials, hidden parts. */
   prepare?: (model: THREE.Object3D) => void;
+  /** Called once the asset stands in the model, to adjust what surrounds it. */
+  placed?: () => void;
 };
+
+/** Files without normals (converted scans) would look faceted: give them smooth shading. */
+function smooth(model: THREE.Object3D) {
+  model.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || child.geometry.attributes.normal) return;
+    child.geometry.computeVertexNormals();
+    const material = child.material as THREE.MeshStandardMaterial;
+    material.flatShading = false;
+    material.needsUpdate = true;
+  });
+}
 
 /**
  * Replaces the code-built content of `slot` by a real asset once it has loaded.
@@ -89,6 +104,7 @@ export function real(slot: THREE.Object3D, file: string, options: RealOptions = 
         to.y = target.min.y;
       }
       fitted.position.copy(to).addScaledVector(from, -scale);
+      smooth(model);
       options.prepare?.(model);
 
       for (const child of [...slot.children]) {
@@ -100,19 +116,25 @@ export function real(slot: THREE.Object3D, file: string, options: RealOptions = 
       slot.add(fitted);
       // The display case may have to dress the newcomer (a souvenir that is still a ghost).
       for (let parent: THREE.Object3D | null = slot; parent; parent = parent.parent) parent.userData.onSwap?.();
+      options.placed?.();
     })
     .catch((error: unknown) => failed(file, error));
 }
 
 const textures = new Map<string, Promise<THREE.Texture>>();
 
-/** Replaces a texture drawn in code by a real image (a satellite map) once it has loaded. */
-export function realMap(material: THREE.MeshStandardMaterial, slot: "map" | "bumpMap" | "emissiveMap", file: string): void {
+type MapSlot = "map" | "bumpMap" | "emissiveMap" | "alphaMap";
+
+/**
+ * Replaces a texture drawn in code by a real image (a satellite map, a telescope picture) once it has loaded.
+ * `ready` is called at that moment, for what depends on the image being there.
+ */
+export function realMap(material: THREE.MeshStandardMaterial | THREE.SpriteMaterial, slot: MapSlot, file: string, ready?: () => void): void {
   if (!wanted()) return;
   let texture = textures.get(file);
   if (!texture) {
     texture = new THREE.TextureLoader().loadAsync(BASE + file).then((loaded) => {
-      loaded.colorSpace = slot === "bumpMap" ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+      loaded.colorSpace = slot === "bumpMap" || slot === "alphaMap" ? THREE.NoColorSpace : THREE.SRGBColorSpace;
       loaded.anisotropy = 4;
       return loaded;
     });
@@ -120,8 +142,9 @@ export function realMap(material: THREE.MeshStandardMaterial, slot: "map" | "bum
   }
   texture
     .then((loaded) => {
-      material[slot] = loaded;
+      (material as unknown as Record<MapSlot, THREE.Texture>)[slot] = loaded;
       material.needsUpdate = true;
+      ready?.();
     })
     .catch((error: unknown) => failed(file, error));
 }

@@ -1,0 +1,9 @@
+67p.glb — shape model of comet 67P/Churyumov-Gerasimenko
+Source   : Wikimedia Commons, https://commons.wikimedia.org/wiki/File:67P-Churyumov-Gerasimenko.stl
+Credit   : ESA/Rosetta/NAVCAM – CC BY-SA IGO 3.0
+Licence  : Creative Commons Attribution-ShareAlike 3.0 IGO, https://creativecommons.org/licenses/by-sa/3.0/igo/
+           This converted file is shared under the same licence. It is NOT covered by the MIT licence of the code.
+Retrieved: 2 December 2026
+Changes  : converted from STL to binary glTF and the repeated corners welded (scripts/prepare-3d-assets.mjs).
+           The shape is unchanged (104,192 triangles). A grey material is applied at display time.
+           The Philae lander standing on it is our own model, shown far larger than its real size.
