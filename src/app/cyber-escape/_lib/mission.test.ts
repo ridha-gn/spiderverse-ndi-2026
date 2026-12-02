@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { FRESH, LOCKS, LOCK_IDS, currentLock, parseProgress, reachable, withHint, withSolved } from "./mission";
+import {
+  FRESH,
+  HINTS_TOTAL,
+  LOCKS,
+  LOCK_IDS,
+  currentLock,
+  duration,
+  grade,
+  hintsUsed,
+  parseProgress,
+  reachable,
+  withHint,
+  withReport,
+  withSolved,
+  withStart,
+} from "./mission";
 
 describe("the mission", () => {
   it("has six locks, one per category of the challenge", () => {
@@ -40,7 +55,41 @@ describe("the mission", () => {
     expect(withHint(progress, "web")).toBe(progress);
   });
 
+  it("times the mission from its first opening to the report", () => {
+    const started = withStart(FRESH, 1_000);
+    expect(started.started).toBe(1_000);
+    expect(withStart(started, 9_000)).toBe(started);
+    // A mission begun before the clock existed gets no start rather than a wrong one.
+    const older = withSolved(FRESH, "web");
+    expect(withStart(older, 9_000)).toBe(older);
+
+    expect(withReport(withSolved(started, "web"), 5_000).finished).toBeUndefined();
+    const all = LOCK_IDS.reduce((progress, id) => withSolved(progress, id), started);
+    const done = withReport(all, 1_000 + 23 * 60_000);
+    expect(done.finished).toBe(1_000 + 23 * 60_000);
+    expect(withReport(done, 99_999_999)).toBe(done);
+    expect(duration(done)).toBe("23 min");
+    expect(duration({ ...done, finished: 1_000 + 65 * 60_000 })).toBe("1 h 05");
+    expect(duration({ ...done, started: undefined })).toBeNull();
+  });
+
+  it("grades the analyst by the hints asked for, every grade being a success", () => {
+    expect(HINTS_TOTAL).toBe(18);
+    expect(hintsUsed({ solved: [], hints: { web: 2, pwn: 3 } })).toBe(5);
+    expect(grade(0)).toEqual({ stars: 3, title: "Analyste d’élite" });
+    expect(grade(3).stars).toBe(3);
+    expect(grade(4).stars).toBe(2);
+    expect(grade(9).stars).toBe(2);
+    expect(grade(10).stars).toBe(1);
+    expect(grade(HINTS_TOTAL).stars).toBe(1);
+  });
+
   it("reads stored progress whatever it contains", () => {
+    expect(parseProgress({ solved: [], hints: {}, started: 5 })).toEqual({ solved: [], hints: {}, started: 5 });
+    expect(parseProgress({ solved: [...LOCK_IDS], hints: {}, finished: 9 }).finished).toBe(9);
+    // No ending before the six locks are open, and no odd times.
+    expect(parseProgress({ solved: ["web"], hints: {}, started: "5", finished: 9 })).toEqual({ solved: ["web"], hints: {} });
+    expect(parseProgress({ solved: [], hints: {}, started: -1 })).toBe(FRESH);
     expect(parseProgress(null)).toBe(FRESH);
     expect(parseProgress("pwn")).toBe(FRESH);
     expect(parseProgress({ solved: ["crypto", "web", "web", "inconnu", 4], hints: { web: 99, crypto: -1, pwn: "2" } })).toEqual({

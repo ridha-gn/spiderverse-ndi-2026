@@ -20,6 +20,9 @@ challenge. Everything is simulated: the game attacks nothing and adds no real we
 | `_components/Verificateur.tsx` | Lock 5: the intruder's password checker, as code, and a table of letter codes |
 | `_components/Badge.tsx` | Lock 6: the badge reader's memory, drawn cell by cell |
 | `_components/AnswerForm.tsx` | The answer field shared by locks 2 to 5 |
+| `_components/Rapport.tsx` | The incident report, once the six locks are open: seven parts to choose |
+| `_components/Finale.tsx` | « Mission accomplie »: the souvenirs restored, the player's record and grade, the six lessons |
+| `_lib/report.ts` | The report's questions and options (no answer in it) |
 | `_lib/mission.ts` | The six locks, their hints and lessons, the progress rules (no answer in it) |
 | `_lib/pieces.ts` | What the player is given for locks 2 to 5 (message, file, network log, program) |
 | `_lib/badge.ts` | The pretend badge reader of lock 6, used to draw it and to judge it on the server |
@@ -28,6 +31,7 @@ challenge. Everything is simulated: the game attacks nothing and adds no real we
 | `_lib/intranet.ts` | **Server only.** The pages of lock 1's pretend portal |
 | `src/app/api/cyber-escape/check/` | « Is this the right answer? » → yes or no, rate limited |
 | `src/app/api/cyber-escape/intranet/` | One page of the pretend portal at a time |
+| `src/app/api/cyber-escape/report/` | « Is the report right? » → which parts to redo, never the right options; same rate limit |
 
 `_lib/bundle.test.ts` fails if a file that runs in the browser imports one of the two server-only files.
 `_lib/intranet.test.ts` and `_lib/locks.test.ts` solve every lock from what the player is shown, without

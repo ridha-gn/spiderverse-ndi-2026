@@ -5,15 +5,17 @@
 // puzzle is a component of its own.
 
 import Link from "next/link";
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import { CHALLENGE, LOCKS, MISSION, currentLock, lockOf, reachable, type Lock, type LockId } from "../_lib/mission";
-import { askHint, markSolved, resetMission, useProgress } from "../_lib/store";
+import { askHint, markReported, markSolved, markStarted, resetMission, useProgress } from "../_lib/store";
 import { Badge } from "./Badge";
 import { Chiffre } from "./Chiffre";
 import { Fichier } from "./Fichier";
+import { Finale } from "./Finale";
 import { Portail } from "./Portail";
+import { Rapport } from "./Rapport";
 import { Reseau } from "./Reseau";
 import { Verificateur } from "./Verificateur";
 
@@ -30,14 +32,24 @@ const PUZZLES: Partial<Record<LockId, ComponentType<{ solved: boolean; onSolved:
 const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-700";
 const quiet = "inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-thread px-4 font-semibold text-white hover:bg-thread";
 
-export function Mission() {
+export function Mission({ souvenirs }: { souvenirs: number }) {
   const progress = useProgress();
-  /** The lock the player chose to look at; otherwise the first one still shut. */
-  const [picked, setPicked] = useState<LockId | null>(null);
+  /** The lock the player chose to look at, or the end of the mission; otherwise the first lock still shut. */
+  const [picked, setPicked] = useState<LockId | "fin" | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** Set when the player moves to the report or the ending by a button: the focus follows, the restoration plays. */
+  const [moved, setMoved] = useState(false);
+
+  // The clock of the ending starts the first time the mission is opened.
+  useEffect(markStarted, []);
 
   const next = currentLock(progress);
-  const active = lockOf(picked && reachable(progress, picked) ? picked : (next ?? LOCKS[LOCKS.length - 1]).id);
+  const allOpen = next === null;
+  /** Once the six locks are open: the incident report, then the ending. */
+  const atEnd = allOpen && (picked === null || picked === "fin");
+  const finished = progress.finished !== undefined;
+  const lockPicked = picked && picked !== "fin" && reachable(progress, picked) ? picked : null;
+  const active = lockOf(lockPicked ?? (next ?? LOCKS[LOCKS.length - 1]).id);
   const number = LOCKS.indexOf(active) + 1;
   const solved = progress.solved.includes(active.id);
   const following = LOCKS[number] ?? null;
@@ -64,7 +76,7 @@ export function Mission() {
         <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">
           {LOCKS.map((lock, index) => {
             const open = progress.solved.includes(lock.id);
-            const here = lock.id === active.id;
+            const here = !atEnd && lock.id === active.id;
             const can = reachable(progress, lock.id);
             return (
               <li key={lock.id}>
@@ -89,52 +101,94 @@ export function Mission() {
             );
           })}
         </ol>
+        {/* The last step appears once the six locks are open: the report, then the ending. */}
+        {allOpen && (
+          <button
+            type="button"
+            aria-current={atEnd ? "step" : undefined}
+            onClick={() => setPicked("fin")}
+            data-track={`Cyber : ${finished ? "bilan" : "rapport"}`}
+            className={`mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl border-2 px-3 text-left text-sm font-semibold ${
+              atEnd ? "border-glow bg-raised" : "border-thread bg-panel hover:bg-raised"
+            }`}
+          >
+            <Icon name={finished ? "bouclier" : "lecture"} className={finished ? "text-mint" : "text-glow"} />
+            {finished ? "Bilan de la mission" : "Dernière étape : le rapport d’incident"}
+          </button>
+        )}
       </nav>
 
-      <section aria-labelledby="lock-title" className="mt-6 rounded-2xl border border-thread bg-panel p-4 sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-widest text-glow">
-          Verrou {number} sur {LOCKS.length} · {active.field} <span lang="en">({active.category})</span>
-        </p>
-        <h2 id="lock-title" className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
-          {active.title}
-        </h2>
-
-        {!active.ready || !Puzzle ? (
-          <p className="mt-4 rounded-xl bg-night p-4 text-lavender">
-            <Icon name="cadenas" className="mr-2 text-mist" />
-            Ce verrou est en cours d’installation. {active.brief}
-          </p>
+      {atEnd ? (
+        finished ? (
+          <Finale progress={progress} souvenirs={souvenirs} arriving={moved} />
         ) : (
-          <>
-            <p className="mt-3 max-w-3xl text-lavender">{active.story}</p>
-            {solved && (
-              <div role="status" className="mt-4 rounded-xl border border-mint/40 bg-[#0f3d36] p-4">
-                <p className="font-display text-xl font-extrabold text-mint">
-                  <Icon name="valide" className="mr-2" />
-                  Verrou {number} ouvert
-                </p>
-                <p className="mt-2 text-sm font-bold uppercase tracking-widest text-mint">Ce qu’il faut retenir</p>
-                <p className="mt-1 text-white/90">{active.lesson}</p>
-                {following && (
-                  <button type="button" onClick={() => setPicked(following.id)} className={`${primary} mt-4`} data-track="Cyber : verrou suivant">
-                    Verrou suivant&nbsp;: {following.title}
-                  </button>
-                )}
+          <Rapport
+            focus={moved}
+            onFiled={() => {
+              setMoved(true);
+              markReported();
+            }}
+          />
+        )
+      ) : (
+        <section aria-labelledby="lock-title" className="mt-6 rounded-2xl border border-thread bg-panel p-4 sm:p-6">
+          <p className="text-xs font-bold uppercase tracking-widest text-glow">
+            Verrou {number} sur {LOCKS.length} · {active.field} <span lang="en">({active.category})</span>
+          </p>
+          <h2 id="lock-title" className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
+            {active.title}
+          </h2>
+
+          {!active.ready || !Puzzle ? (
+            <p className="mt-4 rounded-xl bg-night p-4 text-lavender">
+              <Icon name="cadenas" className="mr-2 text-mist" />
+              Ce verrou est en cours d’installation. {active.brief}
+            </p>
+          ) : (
+            <>
+              <p className="mt-3 max-w-3xl text-lavender">{active.story}</p>
+              {solved && (
+                <div role="status" className="mt-4 rounded-xl border border-mint/40 bg-[#0f3d36] p-4">
+                  <p className="font-display text-xl font-extrabold text-mint">
+                    <Icon name="valide" className="mr-2" />
+                    Verrou {number} ouvert
+                  </p>
+                  <p className="mt-2 text-sm font-bold uppercase tracking-widest text-mint">Ce qu’il faut retenir</p>
+                  <p className="mt-1 text-white/90">{active.lesson}</p>
+                  {following && (
+                    <button type="button" onClick={() => setPicked(following.id)} className={`${primary} mt-4`} data-track="Cyber : verrou suivant">
+                      Verrou suivant&nbsp;: {following.title}
+                    </button>
+                  )}
+                  {!following && allOpen && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPicked("fin");
+                        setMoved(true);
+                      }}
+                      className={`${primary} mt-4`}
+                      data-track="Cyber : rédiger le rapport"
+                    >
+                      {finished ? "Revoir le bilan de la mission" : "Rédiger le rapport d’incident"}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="mt-5">
+                <Puzzle
+                  solved={solved}
+                  onSolved={() => {
+                    setPicked(active.id); // stay here to read what the lock teaches
+                    markSolved(active.id);
+                  }}
+                />
               </div>
-            )}
-            <div className="mt-5">
-              <Puzzle
-                solved={solved}
-                onSolved={() => {
-                  setPicked(active.id); // stay here to read what the lock teaches
-                  markSolved(active.id);
-                }}
-              />
-            </div>
-            {!solved && <Hints lock={active} shown={progress.hints[active.id] ?? 0} />}
-          </>
-        )}
-      </section>
+              {!solved && <Hints lock={active} shown={progress.hints[active.id] ?? 0} />}
+            </>
+          )}
+        </section>
+      )}
 
       <footer className="mt-6 flex flex-wrap items-center gap-3 text-sm text-mist">
         <p className="mr-auto max-w-xl">Tout est simulé&nbsp;: ce jeu n’attaque rien et ne contient aucune vraie faille.</p>
@@ -147,6 +201,7 @@ export function Mission() {
               onClick={() => {
                 resetMission();
                 setPicked(null);
+                setMoved(false);
                 setConfirming(false);
               }}
               data-track="Cyber : recommencer, oui"

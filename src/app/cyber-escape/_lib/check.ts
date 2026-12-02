@@ -2,6 +2,7 @@
 
 import { clientLogger } from "@/lib/logger/client";
 import type { LockId } from "./mission";
+import type { OptionId } from "./report";
 
 export type Verdict = "right" | "wrong" | "slow" | "error";
 
@@ -22,6 +23,27 @@ export async function checkAnswer(lock: LockId, answer: string): Promise<Verdict
   } catch (error) {
     clientLogger.exception("Cyber Escape · Réponse", error, { lock });
     return "error";
+  }
+}
+
+export type ReportVerdict = { verdict: Verdict; wrong: number[] };
+
+/** Sends the incident report; the server says which questions to look at again. */
+export async function checkReport(answers: readonly OptionId[]): Promise<ReportVerdict> {
+  try {
+    const response = await fetch("/api/cyber-escape/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers }),
+    });
+    if (response.status === 429) return { verdict: "slow", wrong: [] };
+    if (!response.ok) throw new Error(`réponse ${response.status} du serveur`);
+    const body: { ok?: unknown; wrong?: unknown } = await response.json();
+    const wrong = Array.isArray(body.wrong) ? body.wrong.filter((index): index is number => Number.isInteger(index)) : [];
+    return { verdict: body.ok === true ? "right" : "wrong", wrong };
+  } catch (error) {
+    clientLogger.exception("Cyber Escape · Rapport", error, {});
+    return { verdict: "error", wrong: [] };
   }
 }
 

@@ -5,6 +5,8 @@
 
 export const CHALLENGE = "Cyber Escape Challenge";
 export const MISSION = "Alerte aux Archives";
+/** The museum the game is set in (the national subject), where the ending sends the player back. */
+export const MUSEUM_URL = "https://spiderverse-ndi.xyz";
 
 export const LOCK_IDS = ["web", "crypto", "traces", "reseau", "reverse", "pwn"] as const;
 export type LockId = (typeof LOCK_IDS)[number];
@@ -144,14 +146,25 @@ export type PortalPage = { path: string; title: string } & (
 export const isLockId = (value: unknown): value is LockId => LOCK_IDS.includes(value as LockId);
 export const lockOf = (id: LockId): Lock => LOCKS.find((lock) => lock.id === id)!;
 
-/** What the browser remembers: the locks opened, and how many hints were asked for each. */
-export type Progress = { solved: readonly LockId[]; hints: Readonly<Partial<Record<LockId, number>>> };
+/**
+ * What the browser remembers: the locks opened, how many hints were asked for each, and, for the ending,
+ * when the mission started, whether the incident report was filed and when (milliseconds since 1970).
+ */
+export type Progress = {
+  solved: readonly LockId[];
+  hints: Readonly<Partial<Record<LockId, number>>>;
+  started?: number;
+  /** Set when the incident report is right: the mission is over. */
+  finished?: number;
+};
 export const FRESH: Progress = { solved: [], hints: {} };
+
+const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
 
 /** Reads what was stored, whatever it is: unknown locks, doubles and odd numbers are dropped. */
 export function parseProgress(value: unknown): Progress {
   if (!value || typeof value !== "object") return FRESH;
-  const raw = value as { solved?: unknown; hints?: unknown };
+  const raw = value as { solved?: unknown; hints?: unknown; started?: unknown; finished?: unknown };
   const listed = Array.isArray(raw.solved) ? raw.solved : [];
   const solved = LOCK_IDS.filter((id) => listed.includes(id));
   const hints: Partial<Record<LockId, number>> = {};
@@ -161,7 +174,43 @@ export function parseProgress(value: unknown): Progress {
       if (typeof count === "number" && Number.isInteger(count) && count > 0) hints[id] = Math.min(count, lockOf(id).hints.length);
     }
   }
-  return solved.length === 0 && Object.keys(hints).length === 0 ? FRESH : { solved, hints };
+  const progress: Progress = { solved, hints };
+  if (isTime(raw.started)) progress.started = raw.started;
+  // A report can only have been filed once the six locks are open.
+  if (isTime(raw.finished) && solved.length === LOCK_IDS.length) progress.finished = raw.finished;
+  return solved.length === 0 && Object.keys(hints).length === 0 && progress.started === undefined ? FRESH : progress;
+}
+
+/**
+ * The first time the mission is opened. Later visits keep the first time, and a mission begun before the
+ * clock existed (locks already open, no start) stays without one rather than with a wrong one.
+ */
+export function withStart(progress: Progress, now: number): Progress {
+  return progress.started === undefined && progress.solved.length === 0 ? { ...progress, started: now } : progress;
+}
+
+/** The incident report is right: the mission is over. Only once the six locks are open, and only once. */
+export function withReport(progress: Progress, now: number): Progress {
+  if (progress.finished !== undefined || currentLock(progress) !== null) return progress;
+  return { ...progress, finished: now };
+}
+
+export const hintsUsed = (progress: Progress): number => LOCK_IDS.reduce((sum, id) => sum + (progress.hints[id] ?? 0), 0);
+export const HINTS_TOTAL = LOCKS.reduce((sum, lock) => sum + lock.hints.length, 0);
+
+/** The analyst's grade at the end: fewer hints, more stars. Every grade is a success. */
+export function grade(hints: number): { stars: 1 | 2 | 3; title: string } {
+  if (hints <= 3) return { stars: 3, title: "Analyste d’élite" };
+  if (hints <= 9) return { stars: 2, title: "Analyste de confiance" };
+  return { stars: 1, title: "Analyste en devenir" };
+}
+
+/** How long the mission took, in French (« 23 min », « 1 h 05 »). Null when the start is unknown. */
+export function duration(progress: Progress): string | null {
+  if (progress.started === undefined || progress.finished === undefined || progress.finished < progress.started) return null;
+  const minutes = Math.max(1, Math.round((progress.finished - progress.started) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
 }
 
 export function withSolved(progress: Progress, id: LockId): Progress {
