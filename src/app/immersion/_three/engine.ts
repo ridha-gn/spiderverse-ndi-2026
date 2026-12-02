@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createDust } from "./dust";
 import { createFlashlight } from "./flashlight";
+import { createViewmodel, type Viewmodel } from "./viewmodel";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -91,6 +92,8 @@ export type MuseumState = {
   overview: { open: boolean; room: string | null; reveal: number };
   /** The flashlight: switched on or not, and how bright the beam really is (0 while examining an object). */
   light: { on: boolean; beam: number };
+  /** The hand that holds the flashlight: has the model arrived, is the light asked for, how far up the hand is (0 to 1). */
+  hand: { ready: boolean; wanted: boolean; raised: number };
 };
 
 export type MuseumApi = {
@@ -131,6 +134,8 @@ export type MuseumApi = {
   show(id: string): boolean;
   /** Test helper: put the visitor somewhere in the current area. */
   moveTo(x: number, z: number, yaw: number): void;
+  /** Test helper: the hand's settings and parts, to adjust its pose by eye. */
+  hand(): ReturnType<Viewmodel["debug"]>;
 };
 
 const EYE = 1.65;
@@ -186,6 +191,12 @@ export function createMuseum(
   scene.add(dust.points);
   const torch = createFlashlight(highQuality, options.reducedMotion);
   scene.add(torch.group);
+  // The hand that holds it. The light changes when the thumb's push clicks, not when the key is pressed.
+  const hand = createViewmodel(environment, options.reducedMotion, (on) => {
+    torch.set(on);
+    sound.torch(on);
+    events.onLight(on);
+  });
   const rotunda = buildRotunda(content.rooms, content.exhibits, highQuality);
   scene.add(rotunda.group);
   const rooms = new Map<string, Area>();
@@ -493,6 +504,11 @@ export function createMuseum(
   function toggleLight() {
     // While an object or the miniature museum is examined the hand is lowered: nothing to switch.
     if (inspectOn || blend > 0 || travelling) return;
+    if (hand.ready()) {
+      hand.want(!hand.wanted());
+      return;
+    }
+    // The hand's model has not arrived (or was not wanted, to save data): the light works without it.
     torch.set(!torch.lit());
     sound.torch(torch.lit());
     events.onLight(torch.lit());
@@ -645,6 +661,7 @@ export function createMuseum(
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    hand.resize(width / height);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
@@ -924,16 +941,40 @@ export function createMuseum(
       overview: mapOn,
     });
     place();
-    torch.tick(time, dt, camera, 1 - easeInOut(blend), canvas.height);
+    const walking = 1 - easeInOut(blend);
+    hand.tick(time, dt, {
+      allowed: travelling ? 0 : walking,
+      yaw,
+      pitch,
+      speed: Math.hypot(velocity.x, velocity.z),
+      stride,
+      effort: THREE.MathUtils.clamp((pace - WALK) / (SPRINT - WALK), 0, 1) * Math.min(1, Math.hypot(velocity.x, velocity.z) / WALK),
+      crouch,
+      rise: body.grounded ? 0 : body.vy,
+      dip,
+      daylight: area === rotunda ? 1 : 0.62, // the rooms are kept dim around their display cases
+    });
+    hand.glow(torch.level() * walking);
+    torch.tick(time, dt, camera, walking, canvas.height, hand.visible() ? hand : null);
     ahead.set(0, 0, -1).applyQuaternion(camera.quaternion);
     sound.listener(camera.position, ahead.x, ahead.z);
+  }
+
+  /** The museum first; then the hand over it, with a depth of its own so that it never sinks into a wall. */
+  function draw() {
+    renderer.render(scene, camera);
+    if (!hand.visible()) return;
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(hand.scene, hand.camera);
+    renderer.autoClear = true;
   }
 
   function loop() {
     if (disposed) return;
     frame = requestAnimationFrame(loop);
     update(Math.min(clock.getDelta(), 0.05));
-    renderer.render(scene, camera);
+    draw();
     frames += 1;
     const now = performance.now();
     if (now - fpsSince >= 1000) {
@@ -993,6 +1034,7 @@ export function createMuseum(
       yaw = nextYaw;
       pitch = 0;
     },
+    hand: () => hand.debug(),
     setPanel(right, bottom) {
       panel.right = right;
       panel.bottom = bottom;
@@ -1011,7 +1053,7 @@ export function createMuseum(
     },
     step(count) {
       for (let i = 0; i < count; i += 1) update(1 / 60);
-      renderer.render(scene, camera);
+      draw();
     },
     show(id) {
       const exhibit = content.exhibits.find((e) => e.id === id);
@@ -1056,6 +1098,7 @@ export function createMuseum(
         inspecting: inspectOn && subject ? subject.id : null,
         overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
         light: { on: torch.lit(), beam: round(torch.level() * (1 - easeInOut(blend))) },
+        hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
       };
     },
     dispose() {
@@ -1076,7 +1119,7 @@ export function createMuseum(
       window.removeEventListener("blur", onBlur);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       sound.dispose();
-      scene.traverse((object) => {
+      const release = (object: THREE.Object3D) => {
         const mesh = object as THREE.Mesh;
         mesh.geometry?.dispose();
         const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
@@ -1084,7 +1127,9 @@ export function createMuseum(
           (material as THREE.MeshStandardMaterial).map?.dispose();
           material.dispose();
         }
-      });
+      };
+      scene.traverse(release);
+      hand.scene.traverse(release);
       environment.dispose();
       renderer.dispose();
       canvas.remove();
