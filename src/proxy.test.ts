@@ -39,7 +39,35 @@ describe("one subdomain per challenge", () => {
   it("serves the Cyber Escape challenge's entry page at cyber-escape.", () => {
     expect(route("cyber-escape.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/cyber-escape");
     expect(route("cyber-escape.spiderverse-ndi.xyz", "/", CURL)).toBe("/cyber-escape");
-    expect(route("cyber-escape.spiderverse-ndi.xyz", "/cyber-escape/mission", BROWSER)).toBe("next");
+  });
+
+  it("gives the Cyber Escape game short addresses on its own subdomain only", () => {
+    const game = "cyber-escape.spiderverse-ndi.xyz";
+    expect(route(game, "/mission", BROWSER)).toBe("/cyber-escape/mission");
+    expect(route(game, "/securite", BROWSER)).toBe("/cyber-escape/securite");
+    expect(route(game, "/mission", CURL)).toBe("/cyber-escape/mission");
+    // The long addresses, used by links inside the app, send to the short ones there.
+    expect(route(game, "/cyber-escape/mission", BROWSER)).toBe("redirect /mission");
+    expect(route(game, "/cyber-escape/securite", BROWSER)).toBe("redirect /securite");
+    expect(route(game, "/cyber-escape", BROWSER)).toBe("redirect /");
+    // Anything else on the subdomain is still the same app.
+    expect(route(game, "/salles", BROWSER)).toBe("next");
+    expect(route(game, "/missions", BROWSER)).toBe("next");
+    // The main domain and the other challenges keep their addresses.
+    expect(route("spiderverse-ndi.xyz", "/cyber-escape/mission", BROWSER)).toBe("next");
+    expect(route("spiderverse-ndi.xyz", "/mission", BROWSER)).toBe("next");
+    expect(route("un-cafe-deux-sucres.spiderverse-ndi.xyz", "/un-cafe-deux-sucres", BROWSER)).toBe("next");
+    expect(route("jury.spiderverse-ndi.xyz", "/mission", BROWSER)).toBe("next");
+  });
+
+  it("keeps the query of an address it shortens", () => {
+    const response = proxy(
+      new NextRequest("https://cyber-escape.spiderverse-ndi.xyz/cyber-escape/mission?from=museum", {
+        headers: { ...BROWSER, host: "cyber-escape.spiderverse-ndi.xyz" },
+      }),
+    );
+    expect(new URL(response.headers.get("location")!).search).toBe("?from=museum");
+    expect(response.status).toBe(307); // not permanent: easy to change later
   });
 
   it("keeps the Jury Hub at jury.", () => {
