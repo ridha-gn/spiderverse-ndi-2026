@@ -14,7 +14,7 @@ const MUSEUM = "https://spiderverse-ndi.xyz";
 const JURY = "https://jury.spiderverse-ndi.xyz";
 
 export const metadata: Metadata = {
-  title: `${TITLE} — Spiderverse`,
+  title: TITLE,
   description: "Le système de logs du musée « Le Musée qui s’efface » : chaque erreur regroupée, expliquée et datée.",
 };
 
