@@ -32,7 +32,12 @@ export type Cue =
   | "key"
   | "deny"
   | "unlatch"
-  | "found";
+  | "found"
+  // The way down: the wall panel sliding away, the card reader, its answer, the armoured door.
+  | "panel"
+  | "reader"
+  | "granted"
+  | "vault";
 type Point = { x: number; y: number; z: number };
 
 /** What the engine is playing right now. Used by the tests, which cannot listen. */
@@ -606,6 +611,36 @@ export function createSound(alwaysOn = false): Sound {
         // A detail noticed: one quiet note that hangs in the air.
         ping(g, out, 987.8, 0.9, 0.02);
         ping(g, out, 1480, 1.1, 0.012, { delay: 0.12 });
+      } else if (name === "panel") {
+        // A piece of wall gives way: a dull knock, then stone dragged over stone, then the stop.
+        ping(g, out, 62, 0.3, 0.16, { glide: 0.6 });
+        burst(g, out, "bandpass", 420, 1.2, 0.08, 0.1);
+        burst(g, out, "bandpass", 240, 0.8, 1.7, 0.1, 0.7, 150);
+        burst(g, out, "highpass", 2600, 0.5, 1.5, 0.012, 0.75);
+        ping(g, out, 55, 0.35, 0.14, { glide: 0.55, delay: 2.4 });
+        burst(g, out, "bandpass", 300, 1, 0.1, 0.08, 2.4);
+      } else if (name === "reader") {
+        // The card comes to the reader: a beep when it touches, then the quick ticks of the reading.
+        ping(g, out, 1760, 0.09, 0.03, { delay: 0.45 });
+        [0.62, 0.76, 0.9, 1.04].forEach((delay) => ping(g, out, 2093, 0.04, 0.014, { delay }));
+      } else if (name === "granted") {
+        // Access granted: three rising notes and the relay that answers.
+        [1318.5, 1760, 2637].forEach((hz, index) => ping(g, out, hz, 0.3, 0.03, { delay: index * 0.09 }));
+        burst(g, out, "bandpass", 900, 2.5, 0.04, 0.12, 0.3);
+      } else if (name === "vault") {
+        // The armoured door: its bars drawn back, the hub turning tooth by tooth, the two leaves rumbling
+        // apart on their rails, the air of the room behind, and a last low stop. Then a chord that hangs.
+        for (const delay of [0.1, 0.55]) {
+          burst(g, out, "bandpass", 320, 2, 0.09, 0.16, delay);
+          ping(g, out, 74, 0.22, 0.14, { glide: 0.6, delay });
+        }
+        [0.2, 0.34, 0.48, 0.62, 0.76, 0.9].forEach((delay) => burst(g, out, "bandpass", 1500, 4, 0.03, 0.05, delay));
+        burst(g, out, "bandpass", 110, 0.7, 2.5, 0.2, 1.05, 70);
+        ping(g, out, 46, 2.5, 0.12, { delay: 1.05, glide: 0.8 });
+        burst(g, out, "bandpass", 1200, 0.8, 1.4, 0.03, 1.1, 4200);
+        ping(g, out, 52, 0.5, 0.18, { glide: 0.5, delay: 3.4 });
+        burst(g, out, "bandpass", 260, 1, 0.14, 0.1, 3.4);
+        [146.8, 220, 329.6].forEach((hz, index) => ping(g, out, hz, 3.2, 0.025, { delay: 2.3 + index * 0.25 }));
       } else {
         ping(g, out, 80, 0.1, 0.14, { glide: 0.55 });
         burst(g, out, "bandpass", 600, 0.7, 0.1, 0.06);

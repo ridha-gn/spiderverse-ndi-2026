@@ -13,6 +13,7 @@ import { createDust } from "./dust";
 import { createFlashlight } from "./flashlight";
 import { createViewmodel, type Viewmodel } from "./viewmodel";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
+import { inPassage } from "./passage";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -57,7 +58,13 @@ export type MuseumEvents = {
   onFade(dark: boolean): void;
 };
 
-export type QuestEvent = { type: "collect"; item: QuestItem } | { type: "found"; what: "pin" };
+export type QuestEvent =
+  | { type: "collect"; item: QuestItem }
+  | { type: "found"; what: "pin" }
+  /** The wall panel has been pushed, or the reader has accepted the card. */
+  | { type: "open"; what: "stairs" | "door" }
+  /** The armoured door was tried without a card. */
+  | { type: "refused"; what: "door" };
 
 export type MuseumOptions = {
   touch: boolean;
@@ -99,8 +106,8 @@ export type MuseumState = {
   light: { on: boolean; beam: number };
   /** The hand that holds the flashlight: has the model arrived, is the light asked for, how far up the hand is (0 to 1). */
   hand: { ready: boolean; wanted: boolean; raised: number };
-  /** The secret quest: what is done, whether a paper is being read, how far the locked case has opened. */
-  quest: { steps: string[]; reading: boolean };
+  /** The secret quest: what is done, whether a paper is being read, whether the visitor is watching the armoured door open. */
+  quest: { steps: string[]; reading: boolean; watching: boolean };
 };
 
 export type MuseumApi = {
@@ -223,6 +230,8 @@ export function createMuseum(
   let questSteps: readonly string[] = [];
   let reading = false; // a paper or the journal is open over the scene
   let pinSeen = false;
+  /** The armoured door at work: the visitor stands still and their eyes go to it, for a few seconds. */
+  let watch: { aim: THREE.Vector3; left: number } | null = null;
 
   /** Rooms are built the first time they are entered (during the fade to black). */
   function roomArea(slug: string): Area | null {
@@ -306,6 +315,7 @@ export function createMuseum(
     yaw = spawn.yaw;
     pitch = 0;
     velocity.set(0, 0, 0);
+    watch = null;
     nearby = null;
     events.onNearby(null);
     events.onArea(next.name);
@@ -453,6 +463,29 @@ export function createMuseum(
         // Examined like an exhibit: the camera goes to the object and can turn around it.
         const found = quest.subjects.find((s) => s.id === `quest:${target.id}`);
         if (found) startInspect(found);
+      } else if (target.id === "panel") {
+        // The page records the discovery; the panel then slides away (setQuest).
+        events.onQuest({ type: "open", what: "stairs" });
+      } else if (target.id === "reader") {
+        const way = quest.way;
+        if (!way) return;
+        if (!questSteps.includes("card")) {
+          way.refuse();
+          sound.cue("deny", way.doorCentre);
+          events.onQuest({ type: "refused", what: "door" });
+          return;
+        }
+        const seconds = way.swipe(camera, () => {
+          sound.cue("granted", way.doorCentre);
+          events.onQuest({ type: "open", what: "door" });
+        });
+        if (seconds > 0) {
+          // The card is read, then the door opens: the visitor watches, without walking away.
+          sound.cue("reader", way.doorCentre);
+          watch = { aim: way.doorCentre, left: seconds + 3 };
+          nearby = null;
+          events.onNearby(null);
+        }
       } else {
         const item = target.id;
         if (quest.collect(item, camera, () => events.onQuest({ type: "collect", item }))) sound.cue(item === "card" ? "card" : "paper");
@@ -472,10 +505,17 @@ export function createMuseum(
     camera.updateMatrixWorld(); // the camera has just been placed: point from where it is now, not from the last drawn frame
     raycaster.setFromCamera(ndc, camera);
     raycaster.far = 9;
-    const hit = raycaster.intersectObjects(area.interactables, false)[0];
-    if (!hit) return null;
-    const target = hit.object.userData.target as Target;
-    return hit.distance <= REACH[target.kind] * reachScale ? target : null;
+    // The targets are invisible boxes: a wall does not hide them. So what is behind the wall of the
+    // hidden stairs cannot be pointed at from the room, nor the room's display cases from the stairs.
+    const behindWall = area.quest?.way ? inPassage(position.x) : false;
+    for (const hit of raycaster.intersectObjects(area.interactables, false)) {
+      const target = hit.object.userData.target as Target;
+      const hidden = target.kind === "quest" && target.id === "reader";
+      const shared = target.kind === "quest" && target.id === "panel";
+      if (!shared && hidden !== behindWall) continue;
+      return hit.distance <= REACH[target.kind] * reachScale ? target : null;
+    }
+    return null;
   }
   const toNdc = (event: { clientX: number; clientY: number }, out: THREE.Vector2) => {
     const rect = canvas.getBoundingClientRect();
@@ -520,6 +560,7 @@ export function createMuseum(
     }
   };
   const turn = (dx: number, dy: number, sensitivity: number) => {
+    if (watch) return;
     yaw -= dx * sensitivity;
     pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.25, 1.25);
   };
@@ -554,7 +595,7 @@ export function createMuseum(
     events.onLight(torch.lit());
   }
   function tryJump() {
-    if (inspectOn || blend > 0 || travelling || reading) return;
+    if (inspectOn || blend > 0 || travelling || reading || watch) return;
     jumpWanted = JUMP.buffer;
   }
   function trySlide() {
@@ -826,7 +867,21 @@ export function createMuseum(
       orbit.distance += (orbitGoal.distance - orbit.distance) * ease;
     }
 
-    const exploring = !inspectOn && blend === 0 && !travelling && !reading;
+    if (watch) {
+      watch.left -= dt;
+      if (!options.reducedMotion) {
+        // The eyes go to the door, and the view tightens a little on it.
+        const dx = watch.aim.x - position.x;
+        const dz = watch.aim.z - position.z;
+        const ease = 1 - Math.exp(-dt * 3.2);
+        const turnTo = Math.atan2(-dx, -dz) - yaw;
+        yaw += Math.atan2(Math.sin(turnTo), Math.cos(turnTo)) * ease;
+        pitch += (Math.atan2(watch.aim.y - (EYE + eyeLift), Math.hypot(dx, dz)) - pitch) * ease;
+        sprintKick += (-8 - sprintKick) * (1 - Math.exp(-dt * 2));
+      }
+      if (watch.left <= 0) watch = null;
+    }
+    const exploring = !inspectOn && blend === 0 && !travelling && !reading && !watch;
     if (exploring) {
       const forward = (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0) + move.y;
       const strafe = (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x;
@@ -955,7 +1010,7 @@ export function createMuseum(
       jumpWanted = 0;
       settle(dt); // a jump in progress still comes down
       bobHeight *= Math.exp(-dt * 8);
-      sprintKick *= Math.exp(-dt * 6);
+      if (!watch) sprintKick *= Math.exp(-dt * 6);
       crouch *= Math.exp(-dt * 7);
       lean *= Math.exp(-dt * 9);
     }
@@ -1108,11 +1163,22 @@ export function createMuseum(
       pitch = THREE.MathUtils.clamp(Math.atan2(y - (EYE + eyeLift), Math.hypot(dx, dz)), -1.25, 1.25);
     },
     setQuest(steps, animate) {
-      const opened = animate && steps.includes("case") && !questSteps.includes("case");
+      const fresh = (step: string) => animate && steps.includes(step) && !questSteps.includes(step);
+      const opened = fresh("case");
+      const pushed = fresh("stairs");
+      const unlocked = fresh("door");
       questSteps = [...steps];
       pinSeen = steps.includes("pin");
       for (const room of rooms.values()) room.quest?.setSteps(steps, animate);
       if (opened) sound.cue("unlatch", area.quest?.subjects.find((s) => s.id === "quest:keypad")?.centre);
+      const way = area.quest?.way;
+      if (pushed) sound.cue("panel", way?.panelCentre);
+      if (unlocked) sound.cue("vault", way?.doorCentre);
+      if (way && !steps.includes("stairs") && inPassage(position.x)) {
+        // The quest was restarted from behind the wall: the panel is shut again, so the visitor is put back in the room.
+        const from = area;
+        enter(from, rotunda.id);
+      }
     },
     setReading(on) {
       if (reading === on) return;
@@ -1192,7 +1258,7 @@ export function createMuseum(
         overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
         light: { on: torch.lit(), beam: round(torch.level() * beamShown) },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
-        quest: { steps: [...questSteps], reading },
+        quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
       };
     },
     dispose() {

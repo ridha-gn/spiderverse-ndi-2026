@@ -2,7 +2,7 @@
 // the rooms: a folded paper on the floor of Salle Numérique, a conservation
 // bench with a microscope in Salle Santé (four digits are engraved on its
 // base), and one locked case in Salle Numérique that holds an access card and
-// a second paper.
+// a second paper. Salle Santé also hides the way down (quest-passage.ts).
 //
 // Everything here is fiction made for the game: none of these objects is an
 // exhibit, and the engraved number says nothing about a real instrument.
@@ -12,11 +12,13 @@ import * as THREE from "three";
 import { QUEST } from "../../(app)/_lib/quest";
 import { ball, box, copies, cyl, glass, glow, hoop, mat, part, put, rod, steel, V } from "./kit";
 import { schoolMicroscope } from "./models/societe";
+import { buildPassage, type Passage } from "./quest-passage";
+import { themeOf } from "./themes";
 import { KEYPAD_KEYS, cardTexture, engravingTextures, keypadTexture, labelTexture, paperTexture } from "./textures";
 import type { Target } from "./world";
 
 /** What the visitor can point at. */
-export type QuestSpot = "paper" | "microscope" | "keypad" | "card" | "note2";
+export type QuestSpot = "paper" | "microscope" | "keypad" | "card" | "note2" | "panel" | "reader";
 /** What the visitor can pick up. */
 export type QuestItem = "paper" | "card" | "note2";
 
@@ -30,6 +32,8 @@ export type QuestProps = {
   colliders: BoxCollider[];
   interactables: THREE.Object3D[];
   subjects: QuestSubject[];
+  /** The hidden way down, in the room that has it. */
+  way?: Passage;
   /** The quest's progress, as saved: papers already taken are gone, an opened case stays open. */
   setSteps(steps: readonly string[], animate: boolean): void;
   /** The visitor takes an object: it leaves its place and comes to them. `done` runs when it is in their hand. */
@@ -346,6 +350,7 @@ export function buildQuestProps(slug: string, highQuality: boolean): QuestProps 
   const items: Item[] = [];
   let vault: Vault | null = null;
   let plate: { position: THREE.Vector3; normal: THREE.Vector3 } | null = null;
+  let way: Passage | undefined;
   let gaze = 0;
 
   /** A point of an object, as the room sees it. (The room itself is not moved: its space is the scene's.) */
@@ -379,6 +384,10 @@ export function buildQuestProps(slug: string, highQuality: boolean): QuestProps 
     const position = inRoom(bench.group, bench.plate.clone());
     const normal = inRoom(bench.group, bench.plate.clone().add(V(0, 0, -1))).sub(position);
     plate = { position, normal };
+
+    way = buildPassage(themeOf(slug).wall, highQuality);
+    group.add(way.group);
+    interactables.push(...way.interactables);
   }
 
   const refresh = () => {
@@ -396,7 +405,9 @@ export function buildQuestProps(slug: string, highQuality: boolean): QuestProps 
     colliders,
     interactables,
     subjects,
+    way,
     setSteps(steps, animate) {
+      way?.setSteps(steps, animate);
       for (const entry of items) {
         const taken = steps.includes(entry.id);
         if (entry.flight > 0 && taken) continue; // on its way to the visitor's hand
@@ -467,6 +478,7 @@ export function buildQuestProps(slug: string, highQuality: boolean): QuestProps 
           refresh();
         }
       }
+      way?.tick(time, dt);
     },
   };
 }

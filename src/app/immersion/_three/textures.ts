@@ -1045,3 +1045,71 @@ export function keypadTexture() {
   });
   return finish(element);
 }
+
+/**
+ * Old dressed stone for the walls of the hidden stairs: courses of blocks, dark joints, a little
+ * wear. It repeats; one tile covers 1.6 m, so a block is 80 cm long and 40 cm high.
+ */
+export function masonryTexture() {
+  const size = 256;
+  const { element, g } = canvas(size, size);
+  g.fillStyle = "#17181c";
+  g.fillRect(0, 0, size, size);
+  const rows = 4;
+  const high = size / rows;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = -1; column < 2; column += 1) {
+      const x = column * 128 + (row % 2 ? 64 : 0);
+      const value = Math.round(96 + rand(-16, 16));
+      g.fillStyle = `rgb(${value},${value + 2},${value + 7})`;
+      g.fillRect(x + 2, row * high + 2, 124, high - 4);
+      // A lighter top edge and a darker bottom edge give each block a little relief.
+      g.fillStyle = "rgba(255,255,255,0.07)";
+      g.fillRect(x + 2, row * high + 2, 124, 3);
+      g.fillStyle = "rgba(0,0,0,0.18)";
+      g.fillRect(x + 2, (row + 1) * high - 6, 124, 4);
+    }
+  }
+  for (let i = 0; i < 700; i += 1) {
+    g.fillStyle = i % 3 ? "rgba(0,0,0,0.1)" : "rgba(255,255,255,0.06)";
+    g.fillRect(rand(0, size), rand(0, size), rand(1, 3), rand(1, 3));
+  }
+  // Damp streaks running down.
+  for (let i = 0; i < 5; i += 1) {
+    const x = rand(0, size);
+    const streak = g.createLinearGradient(0, 0, 0, size);
+    streak.addColorStop(0, "rgba(0,0,0,0.16)");
+    streak.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = streak;
+    g.fillRect(x, 0, rand(4, 12), size);
+  }
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+/** The small screen of the card reader, in its four states. Real words, in French. */
+export function readerTextures() {
+  const screen = (lines: string[], colour: string) => {
+    const { element, g } = canvas(256, 128);
+    g.fillStyle = "#04060a";
+    g.fillRect(0, 0, 256, 128);
+    g.strokeStyle = colour;
+    g.globalAlpha = 0.5;
+    g.lineWidth = 3;
+    g.strokeRect(6, 6, 244, 116);
+    g.globalAlpha = 1;
+    g.fillStyle = colour;
+    g.font = `800 ${lines.length > 1 ? 34 : 40}px ${fontFamily()}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    lines.forEach((line, index) => g.fillText(line, 128, 64 + (index - (lines.length - 1) / 2) * 42));
+    return finish(element);
+  };
+  return {
+    idle: screen(["PRÉSENTEZ", "LA CARTE"], "#ff6a5c"),
+    scan: screen(["LECTURE…"], "#ffc24a"),
+    granted: screen(["ACCÈS", "AUTORISÉ"], "#5dffa8"),
+    refused: screen(["CARTE", "REQUISE"], "#ff6a5c"),
+  };
+}

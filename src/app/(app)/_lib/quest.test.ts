@@ -62,4 +62,13 @@ describe("the secret quest's rules", () => {
     expect(objective(["paper", "clue", "pin", "case", "card"])).not.toMatch(/Salle/);
     expect(objective(["paper", "clue", "pin", "case", "card", "note2"])).toMatch(/Salle Santé/);
   });
+
+  it("says only what was seen when the hidden stairs are found by chance", () => {
+    // Found before any paper: the stairs, and nothing about a door or a card.
+    expect(objective(["stairs"])).toMatch(/escalier/);
+    expect(objective(["stairs"])).not.toMatch(/porte|carte/i);
+    // The stairs do not replace the hint of the paper the visitor is following.
+    expect(objective(["stairs", "paper", "clue"])).toMatch(/instrument/);
+    expect(objective(["paper", "clue", "pin", "case", "card", "note2", "stairs"])).toMatch(/porte/);
+  });
 });

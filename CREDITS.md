@@ -38,10 +38,10 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 - Titre en grandes lettres et dessins des salles de la version terminal (fusée, cœur, planète, écran,
   personnes) — dessinés en caractères par l’équipe (`src/app/terminal/art.ts`), licence MIT.
 
-- Maquettes 3D de la visite immersive (35 objets, décors, escalier, portail, musée en miniature, lampe torche et son faisceau, gant et manche du visiteur, objets de la quête secrète : feuillets pliés, vitrine à digicode, carte d’accès, établi, lampe d’atelier et plaque gravée, textures) — modélisées en code par l’équipe
+- Maquettes 3D de la visite immersive (35 objets, décors, escalier, portail, musée en miniature, lampe torche et son faisceau, gant et manche du visiteur, objets de la quête secrète : feuillets pliés, vitrine à digicode, carte d’accès, établi, lampe d’atelier et plaque gravée, panneau du mur, escalier dérobé, porte blindée et son lecteur de carte, textures) — modélisées en code par l’équipe
   (`src/app/immersion/_three/`), licence MIT. Dans seize vitrines, une partie de la maquette est remplacée par
   un vrai modèle, une vraie carte ou une vraie image, listés ci-dessous. L’inventaire complet est dans `docs/ASSETS_3D.md`.
-- Sons de la visite immersive (pas selon le sol, saut et réception, glissade, interrupteur de la lampe, papier, touches et verrou de la quête secrète, ambiance de chaque salle, son de chaque vitrine,
+- Sons de la visite immersive (pas selon le sol, saut et réception, glissade, interrupteur de la lampe, papier, touches, verrou, panneau de pierre, lecteur de carte et porte blindée de la quête secrète, ambiance de chaque salle, son de chaque vitrine,
   signaux de l’interface) — tous synthétisés en code par l’équipe (`src/app/immersion/_three/sound.ts`,
   recettes dans `soundscape.ts`), licence MIT. Aucun fichier audio. Ce sont des évocations artistiques :
   aucun n’est un enregistrement réel ni une sonification de données scientifiques.

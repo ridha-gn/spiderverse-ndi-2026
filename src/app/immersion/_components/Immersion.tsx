@@ -102,6 +102,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             if (event.type === "found") {
               addQuestStep("pin");
               say("Quatre chiffres sont gravés sur le socle. Ils sont notés dans votre carnet.");
+            } else if (event.type === "open") {
+              addQuestStep(event.what);
+              say(event.what === "stairs" ? "Le panneau cède. Derrière le mur, un escalier descend." : "Carte acceptée. La porte s’ouvre.");
+            } else if (event.type === "refused") {
+              say("La porte reste fermée. Son lecteur attend une carte d’accès.");
             } else if (event.item === "card") {
               addQuestStep("card");
               say("Carte d’accès ajoutée à votre carnet.");

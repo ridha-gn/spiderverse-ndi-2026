@@ -366,14 +366,31 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
     documents to read again, the clues and objects found and the steps done. It never shows what the
     visitor has not found. It also restarts the quest alone; « Rejouer » on the ticket resets the
     souvenirs and the quest together.
-  - **Still to build:** the hidden stairs and the card-reader door under Salle Santé (step 2), the
-    chamber, « Le Noyau de Mémoire » and « Le Dernier Souvenir — 2046 », labelled « Souvenir du
-    futur — imaginé », with two lines on the ticket (step 3). Nothing of the quest goes to
-    production before step 3, because the second note promises a door.
+  - **Step 2 (built), the way down:** `_three/passage.ts` is its plan as numbers and plain tested
+    functions (where the wall opens, the height of the floor on each step, where the visitor may
+    stand); `_three/quest-passage.ts` is the scenery. In the back left corner of Salle Santé one
+    panel of the wall is not the wall: a hairline around it, a piece of skirting of its own and a
+    little cold light on the floor give it away. E pushes it; it goes in, then slides into the wall.
+    Behind it: a landing, eighteen stone steps going down 3.24 m (real steps: the feet follow them,
+    the visitor can run, jump and climb back), a corridor under three old lamps, and one armoured
+    door, « Archives · niveau −1 », with a line of red light and a card reader. Without the card the
+    reader blinks, says « Carte requise » and the door stays shut. With it, E shows the card: it
+    leaves the hand, touches the reader, is read (« Lecture… », then « Accès autorisé »), the bars
+    are drawn back, the hub turns half a turn and the two leaves slide into the walls. During those
+    few seconds the visitor stands still and their eyes go to the door (not with
+    `prefers-reduced-motion`). The card opens nothing else. The passage is beside the room, never
+    under its floor, because the floor's height depends on the place alone. The targets being
+    invisible boxes, the door cannot be pointed at from the room, nor the room's cases from the
+    stairs. The panel can be found at any time, even before the first paper. Restarting the quest
+    from behind the wall puts the visitor back at the room's entrance.
+  - **Still to build:** the chamber behind the door, « Le Noyau de Mémoire » and « Le Dernier
+    Souvenir — 2046 », labelled « Souvenir du futur — imaginé », with two lines on the ticket
+    (step 3). For now the tunnel behind the door ends in a wall of light after a few steps. Nothing
+    of the quest goes to production before step 3.
 - **Status:** rotunda and the five rooms (35 exhibits). Rooms are built when first entered.
 - **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()`
   reports position, height, speed, camera, mode, slide, floor, dust, the miniature museum's state and
-  the quest (steps done, document open),
+  the quest (steps done, document open, door sequence in progress),
   `.step(frames)` advances the simulation, `.moveTo(x, z, yaw)` places the visitor, `.visit(slug)`
   puts them in a room without the portal, `.aim(x, y, z)` turns the gaze to a point, `.show(id)` goes
   straight to an exhibit and examines it, `.openOverview()`, `.pickRoom(slug)` and `.enterRoom(slug)`

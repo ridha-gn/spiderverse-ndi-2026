@@ -92,11 +92,13 @@ export function objective(steps: QuestSteps): string | null {
   if (has("memory")) return null;
   if (has("archives")) return "Quelque chose attend au centre des Archives.";
   if (has("door")) return "La porte est ouverte.";
-  if (has("note2") || has("stairs")) return has("card") ? "Une porte existe sous la Salle Santé." : "Une porte existe sous la Salle Santé. Il faut une carte.";
+  if (has("note2")) return has("card") ? "Une porte existe sous la Salle Santé." : "Une porte existe sous la Salle Santé. Il faut une carte.";
   if (has("card")) return "Cette carte ouvre quelque chose. Reste à trouver quoi.";
   if (has("case")) return "La vitrine est ouverte.";
   if (has("pin") && has("clue")) return "Vous avez un code. Reste à trouver ce qu’il ouvre.";
   if (has("clue")) return "Trouver l’instrument qui permet de voir ce que l’œil humain ne peut percevoir.";
   if (has("pin")) return "Quatre chiffres gravés sur un microscope. À quoi servent-ils ?";
+  // Found by chance, before any paper: say only what they saw.
+  if (has("stairs")) return "Un escalier dérobé descend sous la Salle Santé.";
   return "Lire le feuillet.";
 }
