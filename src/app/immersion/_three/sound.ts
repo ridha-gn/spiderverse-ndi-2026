@@ -48,6 +48,10 @@ export type Sound = {
   step(effort: number, foot: number): void;
   /** The sole that brakes when the visitor stops: `strength` is 1 after a run, less after a walk. */
   scuff(strength: number): void;
+  /** Pushing off for a jump. */
+  jump(): void;
+  /** Landing on both feet: `strength` is about 0.5 after a jump and 1 after a fall from the podium. */
+  land(strength: number): void;
   /** The slide: call every frame with its strength (1 = full speed), and with 0 when it ends. */
   slide(level: number): void;
   /** The display case the visitor is close to (or null), and how present it should be (0..1). */
@@ -425,6 +429,25 @@ export function createSound(alwaysOn = false): Sound {
       if (!g) return;
       burst(g, g.effects, "bandpass", SLIDE_HZ[floor] * 0.6, 0.7, 0.14, 0.05 * STEP_GAIN * strength, 0, SLIDE_HZ[floor] * 0.35);
       note(g, `scuff:${floor}`);
+    },
+    jump() {
+      const g = live();
+      if (!g) return;
+      // The soles leave the floor: a short rub that rises, and no heel.
+      burst(g, g.effects, "bandpass", SLIDE_HZ[floor] * 0.7, 0.8, 0.1, 0.035 * STEP_GAIN, 0, SLIDE_HZ[floor] * 1.5);
+      note(g, `jump:${floor}`);
+    },
+    land(strength) {
+      const g = live();
+      if (!g) return;
+      // Both feet at once: the floor's own knock, with the weight of the body under it.
+      const loud = STEP_GAIN * (0.45 + 0.75 * strength);
+      const knock = { marble: 900, stone: 700, wood: 240, metal: 1500 }[floor];
+      burst(g, g.effects, "bandpass", knock, 1.4, 0.09, 0.2 * loud);
+      burst(g, g.effects, "lowpass", 260, 0.7, 0.12, 0.14 * loud);
+      ping(g, g.effects, 74, 0.14, 0.05 * loud, { glide: 0.5 });
+      if (floor === "metal") ping(g, g.effects, 540, 0.3, 0.012 * loud);
+      note(g, `land:${floor}`);
     },
     slide(level) {
       const g = live();

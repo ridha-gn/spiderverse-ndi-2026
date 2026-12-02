@@ -99,6 +99,8 @@ export type Area = {
   constrain(p: THREE.Vector3): void;
   /** Height of the floor under a point: 0 everywhere except on the rotunda's podium and its stairs. */
   ground(x: number, z: number): number;
+  /** Height of the ceiling above a point: lower in the doorways. A jump cannot go through it. */
+  ceiling(x: number, z: number): number;
   trigger(p: THREE.Vector3): Target | null;
   spawn(from?: string): { x: number; z: number; yaw: number };
   tick(time: number, dt: number, look: Look): void;
@@ -404,6 +406,7 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       reveal: () => reveal,
     },
     ground: podiumHeight,
+    ceiling: (x, z) => (Math.hypot(x, z) > R - 0.3 ? DOOR_H : H),
     constrain(p) {
       podiumConstrain(p);
       const distance = Math.hypot(p.x, p.z);
@@ -811,6 +814,7 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     ambient,
     ambientBase,
     ground: () => 0,
+    ceiling: (_x, z) => (z > -0.3 ? DOOR_H : ROOM_H),
     constrain(p) {
       const inDoorway = Math.abs(p.x) < DOOR_W / 2 - PLAYER_RADIUS + 0.1;
       p.x = clamp(p.x, -halfW + PLAYER_RADIUS, halfW - PLAYER_RADIUS);

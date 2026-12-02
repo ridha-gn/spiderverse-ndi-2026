@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createDust } from "./dust";
-import { SLIDE, SPRINT, WALK, canStepOnto, newBody, newSlide, startSlide, stepBody, stepSlide } from "./motion";
+import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
 import {
@@ -98,6 +98,8 @@ export type MuseumApi = {
   setSprint(on: boolean): void;
   /** Slide button on phones (Ctrl or C on a keyboard). Only works while running. */
   slide(): void;
+  /** Jump button on phones (Space on a keyboard). Only from the ground. */
+  jump(): void;
   setAudio(settings: AudioSettings): void;
   /** Mouse and finger sensitivity: 1 is the default, 0.5 half as fast, 2 twice as fast. */
   setSensitivity(value: number): void;
@@ -212,6 +214,9 @@ export function createMuseum(
   const slide = newSlide();
   const body = newBody(); // the visitor's feet: on the floor, on a step, or falling
   let eyeLift = 0; // the height the view has reached: it follows the feet smoothly
+  let jumpWanted = 0; // seconds during which a press on the jump key still counts
+  let dip = 0; // the knees bend on landing: the view sinks a little, then comes back
+  let dipGoal = 0;
   let crouch = 0; // 0 = standing, 1 = sliding close to the floor
   let lean = 0; // the camera rolls a little into a slide or a fast sidestep
   let peakSpeed = 0; // fastest speed since the visitor last stood still
@@ -476,8 +481,12 @@ export function createMuseum(
     const cap = (value: number) => THREE.MathUtils.clamp(value, -160, 160);
     turn(cap(event.movementX), cap(event.movementY), 0.0022 * sensitivity);
   };
-  function trySlide() {
+  function tryJump() {
     if (inspectOn || blend > 0 || travelling) return;
+    jumpWanted = JUMP.buffer;
+  }
+  function trySlide() {
+    if (inspectOn || blend > 0 || travelling || !body.grounded) return;
     if (startSlide(slide, velocity.x, velocity.z)) sound.slide(1);
   }
 
@@ -586,7 +595,9 @@ export function createMuseum(
     if (event.repeat) return;
     if (inspectOn) {
       if (event.code === "KeyE") endInspect();
-    } else if ((event.code === "KeyE" || event.code === "Enter" || event.code === "Space") && nearby) {
+    } else if (event.code === "Space") {
+      tryJump();
+    } else if ((event.code === "KeyE" || event.code === "Enter") && nearby) {
       activate(nearby);
     } else if (event.code === "ControlLeft" || event.code === "ControlRight" || event.code === "KeyC") {
       trySlide();
@@ -648,7 +659,7 @@ export function createMuseum(
     const k = easeInOut(blend);
     // People who asked for less motion keep the slide, without the plunge and without the roll.
     const drop = crouch * SLIDE.drop * (options.reducedMotion ? 0.3 : 1);
-    walkPosition.set(position.x, EYE + eyeLift + bobHeight - drop, position.z);
+    walkPosition.set(position.x, EYE + eyeLift + bobHeight - drop - dip, position.z);
     walkQuaternion.setFromEuler(euler.set(pitch, yaw, lean));
     if (k > 0 && (subject || mapShown)) {
       const c = orbitCentre;
@@ -688,6 +699,24 @@ export function createMuseum(
     }
   }
 
+  /** The feet follow the floor (steps), rise and fall (jump), or drop when the floor ends; the view follows the feet. */
+  function settle(dt: number) {
+    const inAir = !body.grounded;
+    const impact = stepBody(body, area.ground(position.x, position.z), dt, area.ceiling(position.x, position.z));
+    if (inAir && body.grounded) {
+      // Landing: a thud, the knees bend, and a little dust after a real jump.
+      const strength = THREE.MathUtils.clamp((impact - 1) / 7.5, 0.15, 1);
+      sound.land(strength);
+      if (!options.reducedMotion) {
+        dipGoal = 0.05 + 0.11 * strength;
+        if (strength > 0.3) dust.puff(position.x, position.z, body.y, strength);
+      }
+    }
+    eyeLift += (body.y - eyeLift) * (1 - Math.exp(-dt * (body.grounded ? 16 : 40)));
+    dip += (dipGoal - dip) * (1 - Math.exp(-dt * 26));
+    dipGoal *= Math.exp(-dt * 9);
+  }
+
   function update(dt: number) {
     time += dt;
     // The examination: glide in over about a second, back a little faster.
@@ -725,6 +754,17 @@ export function createMuseum(
       const cos = Math.cos(yaw);
       const fromX = position.x;
       const fromZ = position.z;
+      // The jump: from the ground only. From a slide, the visitor leaves the floor with the slide's speed.
+      jumpWanted = Math.max(0, jumpWanted - dt);
+      if (jumpWanted > 0 && jump(body)) {
+        jumpWanted = 0;
+        if (slide.on) {
+          stopSlide(slide);
+          sound.slide(0);
+          pace = running ? SPRINT : WALK;
+        }
+        sound.jump();
+      }
       if (slide.on) {
         // Sliding: momentum decides where you go, not the keys. You can still look around.
         velocity.set(slide.x * slide.speed, 0, slide.z * slide.speed);
@@ -732,7 +772,8 @@ export function createMuseum(
         wish.set(-sin * forward + cos * strafe, 0, -cos * forward - sin * strafe);
         if (wish.lengthSq() > 1) wish.normalize();
         wish.multiplyScalar(pace);
-        velocity.lerp(wish, 1 - Math.exp(-dt * 10)); // smooth start and stop
+        // Smooth start and stop; in the air the visitor keeps their momentum and steers only a little.
+        velocity.lerp(wish, 1 - Math.exp(-dt * 10 * (body.grounded ? 1 : JUMP.airControl)));
       }
       position.x += velocity.x * dt;
       position.z += velocity.z * dt;
@@ -746,10 +787,7 @@ export function createMuseum(
         else if (!wall(fromX, position.z)) position.x = fromX;
         else position.set(fromX, EYE, fromZ);
       }
-      // The feet follow the floor (steps), or fall when it drops away; the view follows the feet smoothly.
-      const landing = stepBody(body, area.ground(position.x, position.z), dt);
-      if (landing > 3) sound.step(1, foot);
-      eyeLift += (body.y - eyeLift) * (1 - Math.exp(-dt * (body.grounded ? 16 : 40)));
+      settle(dt);
 
       if (slide.on) {
         // Walls, columns and display cases stop a slide like they stop a walk: we compare the
@@ -778,7 +816,7 @@ export function createMuseum(
       const covered = dt > 0 ? Math.hypot(position.x - fromX, position.z - fromZ) / dt : 0;
       const speed = Math.min(covered, Math.hypot(velocity.x, velocity.z));
       const effort = THREE.MathUtils.clamp((speed - WALK) / (SPRINT - WALK), 0, 1);
-      if (!slide.on) {
+      if (!slide.on && body.grounded) {
         const before = Math.floor(stride);
         // One step every 1.25 m at a walk, 1.75 m at a run: about two steps a second, then three.
         stride += (speed * dt) / (1.25 + 0.5 * effort);
@@ -803,7 +841,7 @@ export function createMuseum(
         sprintKick = 0;
       } else {
         // The head dips at each footfall; a touch more when running, never a shake.
-        const bob = slide.on ? 0 : -(0.02 + 0.014 * effort) * Math.min(1, speed / 1.4) * Math.cos(stride * Math.PI * 2);
+        const bob = slide.on || !body.grounded ? 0 : -(0.02 + 0.014 * effort) * Math.min(1, speed / 1.4) * Math.cos(stride * Math.PI * 2);
         bobHeight += (bob - bobHeight) * (1 - Math.exp(-dt * 30));
         sprintKick += ((slide.on ? 9 : effort * 6) - sprintKick) * (1 - Math.exp(-dt * 6));
       }
@@ -830,6 +868,8 @@ export function createMuseum(
       velocity.set(0, 0, 0);
       pace = WALK;
       peakSpeed = 0;
+      jumpWanted = 0;
+      settle(dt); // a jump in progress still comes down
       bobHeight *= Math.exp(-dt * 8);
       sprintKick *= Math.exp(-dt * 6);
       crouch *= Math.exp(-dt * 7);
@@ -896,6 +936,10 @@ export function createMuseum(
       sprintButton = on;
     },
     slide: trySlide,
+    jump() {
+      sound.unlock();
+      tryJump();
+    },
     setAudio(settings) {
       sound.configure(settings);
       sound.unlock();

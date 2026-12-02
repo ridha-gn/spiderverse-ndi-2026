@@ -63,14 +63,33 @@ export function stepSlide(slide: Slide, dt: number, progress: number): "idle" | 
   return blocked ? "blocked" : "ended";
 }
 
-// ---- Height: steps, falling, landing ---------------------------------------
+/** Ends a slide at once (the visitor jumps out of it); the usual pause before the next one applies. */
+export function stopSlide(slide: Slide): void {
+  if (!slide.on) return;
+  slide.on = false;
+  slide.cooldown = SLIDE.cooldown;
+}
+
+// ---- Height: steps, jumping, falling, landing -------------------------------
 // The visitor's feet follow the floor. A rise no taller than a step is climbed
 // without thinking; anything taller is a wall. A drop taller than a step is a fall.
+// A jump is the same fall, started upwards.
 
 /** The tallest rise (or drop) the visitor walks over as if it were a step, in metres. */
 export const STEP_UP = 0.3;
 /** Stronger than on Earth, as in most first-person games: falls feel crisp instead of floaty. */
 export const GRAVITY = 20;
+
+export const JUMP = {
+  /** Take-off speed: with this gravity the feet rise 55 cm and are back in under half a second. */
+  speed: 4.7,
+  /** A press this long before touching the ground still counts: the jump starts on landing. */
+  buffer: 0.12,
+  /** How much the visitor can still steer in the air, compared with on the ground. */
+  airControl: 0.25,
+};
+/** From the feet to the top of the head, in metres: what must fit under a ceiling. */
+export const HEAD = 1.85;
 
 export type Body = { y: number; vy: number; grounded: boolean };
 
@@ -80,10 +99,21 @@ export const newBody = (y = 0): Body => ({ y, vy: 0, grounded: true });
 export const canStepOnto = (body: Body, ground: number) => ground - body.y <= STEP_UP;
 
 /**
- * Advances the feet by `dt` seconds over ground of the given height.
+ * Starts a jump. Only from the ground: returns false, and changes nothing, in the air
+ * (so there is no second jump before landing).
+ */
+export function jump(body: Body): boolean {
+  if (!body.grounded) return false;
+  body.grounded = false;
+  body.vy = JUMP.speed;
+  return true;
+}
+
+/**
+ * Advances the feet by `dt` seconds over ground of the given height, under a ceiling if there is one.
  * Returns the speed of the landing (m/s) on the step where a fall ends, and 0 the rest of the time.
  */
-export function stepBody(body: Body, ground: number, dt: number): number {
+export function stepBody(body: Body, ground: number, dt: number, ceiling = Infinity): number {
   if (body.grounded) {
     if (Math.abs(ground - body.y) <= STEP_UP) {
       body.y = ground;
@@ -95,6 +125,11 @@ export function stepBody(body: Body, ground: number, dt: number): number {
   }
   body.vy -= GRAVITY * dt;
   body.y += body.vy * dt;
+  if (body.vy > 0 && body.y + HEAD > ceiling) {
+    // The head meets the ceiling: the rise stops there, the fall begins.
+    body.y = Math.max(ground, ceiling - HEAD);
+    body.vy = 0;
+  }
   if (body.y > ground) return 0;
   const impact = -body.vy;
   body.y = ground;
