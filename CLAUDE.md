@@ -51,7 +51,8 @@ Do not build features for any other challenge unless a human adds it to this tab
   `curl-moi-ca.` (curl-moi ça) · `un-cafe-deux-sucres.` (logs dashboard) · `cyber-escape.` (Cyber Escape) ·
   `jury.` (Jury Hub).
   A new challenge = a new entry in `src/lib/subdomains.ts`, `vercel domains add`, and a CNAME at Porkbun (DNS is
-  at Porkbun, not Vercel: a human adds the record).
+  at Porkbun, not Vercel: a human adds the record). Its `pages` give the challenge's own pages short addresses
+  on its subdomain (`cyber-escape.…/mission`).
 
 Do not add a dependency unless it saves real work; say why when you add one.
 Three.js (`three`) is allowed for the immersive visit only and must stay lazy-loaded from `src/app/immersion/`.
