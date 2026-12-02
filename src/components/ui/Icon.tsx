@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 // emojis look different on every system and screen readers read them aloud.
 // Decorative by default (aria-hidden): the text next to the icon says what it means.
 
-export type IconName = "cafe" | "eclair" | "valide" | "croix" | "bravo" | "cle" | "etoile" | "chrono" | "lecture";
+export type IconName = "cafe" | "eclair" | "valide" | "croix" | "bravo" | "cle" | "etoile" | "chrono" | "lecture" | "cadenas" | "bouclier";
 
 const PATHS: Record<IconName, ReactNode> = {
   // A cup with steam.
@@ -44,6 +44,15 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   // A play triangle.
   lecture: <path d="M7 4.5v15l12.5-7.5z" />,
+  // A padlock.
+  cadenas: (
+    <>
+      <rect x="5" y="10.5" width="14" height="10" rx="2" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2" />
+    </>
+  ),
+  // A shield.
+  bouclier: <path d="M12 3 5 5.5v6c0 4.3 2.9 7.6 7 9.5c4.1-1.9 7-5.2 7-9.5v-6z" />,
   // A four-pointed star, for the imagined souvenirs.
   etoile: <path d="M12 3c.7 4.6 4.4 8.3 9 9c-4.6.7-8.3 4.4-9 9c-.7-4.6-4.4-8.3-9-9c4.6-.7 8.3-4.4 9-9z" />,
 };

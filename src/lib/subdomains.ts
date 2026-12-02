@@ -13,6 +13,8 @@ export const SUBDOMAINS: Record<string, Subdomain> = {
   // « Un café, deux sucres, trois erreurs dans les logs »: the challenge's own entry page,
   // which leads to the dashboard (behind its login) and to the museum it watches.
   "un-cafe-deux-sucres": { challenge: "Un café, deux sucres, trois erreurs dans les logs", home: "/un-cafe-deux-sucres" },
+  // « Cyber Escape Challenge »: the challenge's own entry page, which leads to the mission.
+  "cyber-escape": { challenge: "Cyber Escape Challenge", home: "/cyber-escape" },
   // Not a challenge: the Jury Hub.
   jury: { challenge: "Jury Hub", home: "/jury", text: "/terminal/jury" },
 };
