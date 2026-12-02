@@ -2,7 +2,7 @@
 
 > Read this file fully before every task. It is the contract for this repo.
 > Reference docs: `docs/PLAN.md` · `docs/MUSEUM_SPEC.md` · `docs/LOGS_CHALLENGE_SPEC.md` ·
-> `docs/JURY_HUB_SPEC.md` ·
+> `docs/JURY_HUB_SPEC.md` · `docs/CURL_CHALLENGE_SPEC.md` ·
 > `docs/mockups/` (interface mockups). Read the relevant spec before working on a module.
 > Replace every «placeholder» right after the subject is revealed (16:39 Thursday).
 
@@ -27,9 +27,10 @@
 | `src/app/(app)/` + `src/content/` | National subject — the museum (`docs/MUSEUM_SPEC.md`) | «name» |
 | `src/lib/logger/` + `src/app/admin/logs/` + `src/app/api/logs/` | Un café, deux sucres, trois erreurs dans les logs | «name» |
 | `src/app/immersion/` | Immersive 3D visit of the museum (prototype, `docs/MUSEUM_SPEC.md` §13) | «name» |
+| `src/app/terminal/` + `src/proxy.ts` | curl-moi ça — the museum as 80-column text for curl (`docs/CURL_CHALLENGE_SPEC.md`) | «name» |
 | `src/app/jury/` | Jury Hub (not a challenge) | «name» |
 
-Only these two are registered: the national subject and the logs challenge.
+Only these three are registered: the national subject, the logs challenge and « curl-moi ça ».
 Do not build features for any other challenge unless a human adds it to this table.
 
 **Stay inside your module's folder.** Touch shared files (`src/lib/`, `src/components/ui/`, layout, config) only when the task says so, and say which shared files you changed.
