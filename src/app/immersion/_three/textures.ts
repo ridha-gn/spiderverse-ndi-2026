@@ -883,3 +883,295 @@ export function labelTexture(text: string, tint: string) {
   g.fillText(text, 320, 82);
   return finish(element);
 }
+
+// ---- The secret quest ------------------------------------------------------
+
+/** A folded sheet of cream paper: fibres, the crease, and the ink of a few lines showing through. No real text. */
+export function paperTexture() {
+  const { element, g } = canvas(512, 360);
+  g.fillStyle = "#ece4cf";
+  g.fillRect(0, 0, 512, 360);
+  for (let i = 0; i < 900; i += 1) {
+    g.fillStyle = `rgba(${90 + Math.random() * 60},${80 + Math.random() * 50},${50 + Math.random() * 40},${0.03 + Math.random() * 0.05})`;
+    g.fillRect(Math.random() * 512, Math.random() * 360, 1 + Math.random() * 2.5, 1);
+  }
+  // Handwriting seen through the paper: wavy strokes, too faint and too vague to be read.
+  g.strokeStyle = "rgba(38,44,92,0.22)";
+  g.lineWidth = 2.4;
+  g.lineCap = "round";
+  for (let row = 0; row < 7; row += 1) {
+    const y = 62 + row * 36;
+    const end = 440 - (row % 3) * 70 - Math.random() * 40;
+    g.beginPath();
+    g.moveTo(64, y);
+    for (let x = 64; x < end; x += 9) g.lineTo(x + 9, y + Math.sin(x * 0.31 + row * 1.7) * 5 + Math.sin(x * 0.11) * 3);
+    g.stroke();
+  }
+  // The crease, and the edges a little darker where fingers held it.
+  const crease = g.createLinearGradient(236, 0, 276, 0);
+  crease.addColorStop(0, "rgba(90,74,40,0)");
+  crease.addColorStop(0.5, "rgba(90,74,40,0.28)");
+  crease.addColorStop(1, "rgba(90,74,40,0)");
+  g.fillStyle = crease;
+  g.fillRect(236, 0, 40, 360);
+  const edge = g.createRadialGradient(256, 180, 150, 256, 180, 330);
+  edge.addColorStop(0, "rgba(120,96,50,0)");
+  edge.addColorStop(1, "rgba(120,96,50,0.3)");
+  g.fillStyle = edge;
+  g.fillRect(0, 0, 512, 360);
+  return finish(element);
+}
+
+/**
+ * A small brass plate with an engraved inscription: the colour, and the relief of the engraving.
+ * The digits are only a little darker than the brass: in the dark they cannot be read, under a light they can.
+ */
+export function engravingTextures(text: string) {
+  const width = 640;
+  const height = 208;
+  const draw = (g: CanvasRenderingContext2D, ink: string) => {
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = `800 132px ${fontFamily()}`;
+    g.fillStyle = ink;
+    // Letter by letter, so that the digits stand apart like punched figures.
+    const letters = [...text];
+    const stride = 118;
+    letters.forEach((letter, index) => g.fillText(letter, width / 2 + (index - (letters.length - 1) / 2) * stride, height / 2 + 6));
+    g.strokeStyle = ink;
+    g.lineWidth = 5;
+    g.strokeRect(16, 16, width - 32, height - 32);
+  };
+  const colour = canvas(width, height);
+  const brass = colour.g.createLinearGradient(0, 0, 0, height);
+  brass.addColorStop(0, "#c9a455");
+  brass.addColorStop(0.5, "#b08a3e");
+  brass.addColorStop(1, "#9a7631");
+  colour.g.fillStyle = brass;
+  colour.g.fillRect(0, 0, width, height);
+  // Brushed metal: fine horizontal scratches.
+  for (let i = 0; i < 260; i += 1) {
+    colour.g.fillStyle = `rgba(${Math.random() < 0.5 ? "255,240,200" : "60,40,10"},${0.04 + Math.random() * 0.06})`;
+    colour.g.fillRect(Math.random() * width, Math.random() * height, 30 + Math.random() * 160, 1);
+  }
+  draw(colour.g, "rgba(40,26,6,0.72)");
+  for (const [x, y] of [[36, 36], [width - 36, 36], [36, height - 36], [width - 36, height - 36]] as const) {
+    colour.g.beginPath();
+    colour.g.arc(x, y, 8, 0, Math.PI * 2);
+    colour.g.fillStyle = "#6f5420";
+    colour.g.fill();
+  }
+  const relief = canvas(width, height);
+  relief.g.fillStyle = "#ffffff";
+  relief.g.fillRect(0, 0, width, height);
+  relief.g.filter = "blur(2px)";
+  draw(relief.g, "#000000");
+  return { map: finish(colour.element), bump: finish(relief.element, false) };
+}
+
+/** The face of the access card: a dark badge with a chip, a stripe of light and a contactless mark. */
+export function cardTexture() {
+  const { element, g } = canvas(512, 324);
+  const back = g.createLinearGradient(0, 0, 512, 324);
+  back.addColorStop(0, "#14172b");
+  back.addColorStop(1, "#2a2f6b");
+  g.fillStyle = back;
+  g.fillRect(0, 0, 512, 324);
+  // Fine circuit lines.
+  g.strokeStyle = "rgba(124,134,255,0.28)";
+  g.lineWidth = 2;
+  for (let i = 0; i < 9; i += 1) {
+    const y = 40 + i * 30;
+    g.beginPath();
+    g.moveTo(250 + i * 8, y);
+    g.lineTo(380, y);
+    g.lineTo(410, y + 18);
+    g.lineTo(512, y + 18);
+    g.stroke();
+  }
+  g.fillStyle = "#14b8a6";
+  g.fillRect(0, 232, 512, 14);
+  // The chip.
+  g.fillStyle = "#d9b45a";
+  g.beginPath();
+  g.roundRect(44, 92, 92, 72, 12);
+  g.fill();
+  g.strokeStyle = "#7d6222";
+  g.lineWidth = 3;
+  for (const x of [74, 106]) {
+    g.beginPath();
+    g.moveTo(x, 92);
+    g.lineTo(x, 164);
+    g.stroke();
+  }
+  g.beginPath();
+  g.moveTo(44, 128);
+  g.lineTo(136, 128);
+  g.stroke();
+  // The contactless mark: three arcs.
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 6;
+  g.lineCap = "round";
+  for (let i = 0; i < 3; i += 1) {
+    g.beginPath();
+    g.arc(168, 128, 18 + i * 16, -0.75, 0.75);
+    g.stroke();
+  }
+  g.fillStyle = "#ffffff";
+  g.textBaseline = "top";
+  g.font = `800 40px ${fontFamily()}`;
+  g.fillText("ARCHIVES", 44, 30);
+  g.fillStyle = "#cecbf6";
+  g.font = `600 24px ${fontFamily()}`;
+  g.fillText("CARTE D’ACCÈS · NIVEAU −1", 44, 268);
+  return finish(element);
+}
+
+/** The twelve keys of the case's keypad, drawn side by side: each key shows its own part of the picture. */
+export const KEYPAD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK"] as const;
+export function keypadTexture() {
+  const cell = 96;
+  const { element, g } = canvas(cell * 3, cell * 4);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  KEYPAD_KEYS.forEach((key, index) => {
+    const x = (index % 3) * cell;
+    const y = Math.floor(index / 3) * cell;
+    g.fillStyle = key === "OK" ? "#0f5f57" : key === "C" ? "#5a2a2a" : "#262a3d";
+    g.fillRect(x, y, cell, cell);
+    g.fillStyle = "#f2f3fa";
+    g.font = `800 ${key.length > 1 ? 40 : 58}px ${fontFamily()}`;
+    g.fillText(key, x + cell / 2, y + cell / 2 + 4);
+  });
+  return finish(element);
+}
+
+/**
+ * Old dressed stone for the walls of the hidden stairs: courses of blocks, dark joints, a little
+ * wear. It repeats; one tile covers 1.6 m, so a block is 80 cm long and 40 cm high.
+ */
+export function masonryTexture() {
+  const size = 256;
+  const { element, g } = canvas(size, size);
+  g.fillStyle = "#17181c";
+  g.fillRect(0, 0, size, size);
+  const rows = 4;
+  const high = size / rows;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = -1; column < 2; column += 1) {
+      const x = column * 128 + (row % 2 ? 64 : 0);
+      const value = Math.round(96 + rand(-16, 16));
+      g.fillStyle = `rgb(${value},${value + 2},${value + 7})`;
+      g.fillRect(x + 2, row * high + 2, 124, high - 4);
+      // A lighter top edge and a darker bottom edge give each block a little relief.
+      g.fillStyle = "rgba(255,255,255,0.07)";
+      g.fillRect(x + 2, row * high + 2, 124, 3);
+      g.fillStyle = "rgba(0,0,0,0.18)";
+      g.fillRect(x + 2, (row + 1) * high - 6, 124, 4);
+    }
+  }
+  for (let i = 0; i < 700; i += 1) {
+    g.fillStyle = i % 3 ? "rgba(0,0,0,0.1)" : "rgba(255,255,255,0.06)";
+    g.fillRect(rand(0, size), rand(0, size), rand(1, 3), rand(1, 3));
+  }
+  // Damp streaks running down.
+  for (let i = 0; i < 5; i += 1) {
+    const x = rand(0, size);
+    const streak = g.createLinearGradient(0, 0, 0, size);
+    streak.addColorStop(0, "rgba(0,0,0,0.16)");
+    streak.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = streak;
+    g.fillRect(x, 0, rand(4, 12), size);
+  }
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+/** The small screen of the card reader, in its four states. Real words, in French. */
+export function readerTextures() {
+  const screen = (lines: string[], colour: string) => {
+    const { element, g } = canvas(256, 128);
+    g.fillStyle = "#04060a";
+    g.fillRect(0, 0, 256, 128);
+    g.strokeStyle = colour;
+    g.globalAlpha = 0.5;
+    g.lineWidth = 3;
+    g.strokeRect(6, 6, 244, 116);
+    g.globalAlpha = 1;
+    g.fillStyle = colour;
+    g.font = `800 ${lines.length > 1 ? 34 : 40}px ${fontFamily()}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    lines.forEach((line, index) => g.fillText(line, 128, 64 + (index - (lines.length - 1) / 2) * 42));
+    return finish(element);
+  };
+  return {
+    idle: screen(["PRÉSENTEZ", "LA CARTE"], "#ff6a5c"),
+    scan: screen(["LECTURE…"], "#ffc24a"),
+    granted: screen(["ACCÈS", "AUTORISÉ"], "#5dffa8"),
+    refused: screen(["CARTE", "REQUISE"], "#ff6a5c"),
+  };
+}
+
+// ---- Les Archives Oubliées --------------------------------------------------
+
+/** The archives' timeline: one slot per year from the first to the last, then one empty slot before it starts again. */
+export const TIMELINE = { first: 2006, last: 2046, turn: 2027, slots: 42 } as const;
+
+/**
+ * The timeline unrolled, to be wrapped around a ring of light: the years of the real successes,
+ * then the years of the imagined souvenirs. The last year is missing: it has its own piece
+ * (lastYearTexture), which only lights up when the last memory is restored.
+ */
+export function timelineTexture() {
+  const width = 4096;
+  const { element, g } = canvas(width, 128);
+  const slot = width / TIMELINE.slots;
+  const colourOf = (year: number) => (year < TIMELINE.turn ? "#5eead4" : "#a5b4fc");
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (let year = TIMELINE.first; year < TIMELINE.last; year += 1) {
+    const x = (year - TIMELINE.first) * slot;
+    g.fillStyle = colourOf(year);
+    g.fillRect(x, 70, slot - 8, 3);
+    g.fillRect(x, 56, 3, 17);
+    g.font = `700 36px ${fontFamily()}`;
+    g.fillText(String(year), x + slot / 2, 32);
+  }
+  // Under the line, what each half of the ring holds.
+  g.font = `700 21px ${fontFamily()}`;
+  const caption = (text: string, year: number) => {
+    g.fillStyle = colourOf(year);
+    g.fillText(text, (year - TIMELINE.first + 0.5) * slot, 100);
+  };
+  for (const year of [2009, 2016, 2023]) caption("RÉUSSITES RÉELLES", year);
+  for (const year of [2030, 2036, 2042]) caption("SOUVENIRS IMAGINÉS", year);
+  // The place of the last year: an empty frame.
+  const x = (TIMELINE.last - TIMELINE.first) * slot;
+  g.strokeStyle = "rgba(165,180,252,0.55)";
+  g.lineWidth = 2;
+  g.setLineDash([7, 7]);
+  g.strokeRect(x + 6, 10, slot - 14, 108);
+  return finish(element);
+}
+
+/** The missing piece of the timeline: the last year, in gold, with the star of the imagined souvenirs. */
+export function lastYearTexture() {
+  const { element, g } = canvas(196, 256);
+  g.fillStyle = "#ffd27a";
+  g.fillRect(0, 140, 180, 6);
+  g.fillRect(0, 112, 6, 34);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = `800 74px ${fontFamily()}`;
+  g.fillText(String(TIMELINE.last), 98, 64);
+  g.beginPath();
+  g.moveTo(98, 172);
+  g.quadraticCurveTo(102, 198, 128, 202);
+  g.quadraticCurveTo(102, 206, 98, 232);
+  g.quadraticCurveTo(94, 206, 68, 202);
+  g.quadraticCurveTo(94, 198, 98, 172);
+  g.fill();
+  return finish(element);
+}

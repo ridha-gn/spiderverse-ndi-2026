@@ -26,8 +26,11 @@ import {
   podiumHeight,
   roomSlots,
 } from "./plan";
+import { ARCHIVE } from "./archive-plan";
+import { PASSAGE, inPassage, keepInPassage, passageCeiling, passageGloom, passageGround } from "./passage";
 import { buildPodium } from "./podium";
 import { buildPortal } from "./portal";
+import { buildQuestProps, type QuestProps, type QuestSpot } from "./quest-world";
 import { surfaceOf } from "./soundscape";
 import { FLOOR_GAIN, floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture, surfaceTexture } from "./textures";
 import { themeOf, type Theme } from "./themes";
@@ -55,8 +58,11 @@ export type RoomInfo = { slug: string; name: string; open: boolean };
 export type Target =
   | { kind: "exhibit"; id: string; title: string }
   | { kind: "door"; slug: string; name: string; open: boolean }
-  | { kind: "exit"; name: string }
-  | { kind: "portal"; name: string };
+  /** A way out: to the rotunda, or to another area when `to` names it. */
+  | { kind: "exit"; name: string; to?: string }
+  | { kind: "portal"; name: string }
+  /** An object of the secret quest: a paper to pick up, the microscope, the locked case. */
+  | { kind: "quest"; id: QuestSpot; verb: string; label?: string };
 
 type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
 
@@ -94,6 +100,8 @@ export type Area = {
   colliders: Collider[];
   interactables: THREE.Object3D[];
   stations: Station[];
+  /** The objects of the secret quest that stand in this area, if any. */
+  quest?: QuestProps;
   ambient: THREE.HemisphereLight;
   ambientBase: number;
   constrain(p: THREE.Vector3): void;
@@ -740,18 +748,36 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
   ceiling.rotation.x = Math.PI / 2;
 
   const wall = std(theme.wall, 0.94);
-  add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), wall), -halfW, ROOM_H / 2, -ROOM_D / 2).rotation.y = Math.PI / 2;
+  // One room has an opening in its left wall, closed by a panel that looks like the wall (the secret quest).
+  const gap = room.slug === PASSAGE.room ? PASSAGE.gap : null;
+  const leftWall = (length: number, height: number, y: number, z: number) =>
+    (add(group, new THREE.Mesh(new THREE.PlaneGeometry(length, height), wall), -halfW, y, z).rotation.y = Math.PI / 2);
+  if (gap) {
+    leftWall(-gap.z1, ROOM_H, ROOM_H / 2, gap.z1 / 2);
+    leftWall(ROOM_D + gap.z0, ROOM_H, ROOM_H / 2, (gap.z0 - ROOM_D) / 2);
+    leftWall(gap.z1 - gap.z0, ROOM_H - gap.h, (ROOM_H + gap.h) / 2, (gap.z0 + gap.z1) / 2);
+  } else {
+    leftWall(ROOM_D, ROOM_H, ROOM_H / 2, -ROOM_D / 2);
+  }
   add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), wall), halfW, ROOM_H / 2, -ROOM_D / 2).rotation.y = -Math.PI / 2;
   add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wall), 0, ROOM_H / 2, -ROOM_D);
   add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wall), 0, ROOM_H / 2, 0).rotation.y = Math.PI;
   // A brass skirting line gives the dark room its edges; a line of the room's colour runs under the ceiling.
   const accentLine = new THREE.MeshBasicMaterial({ color: theme.accent, fog: false });
+  const skirting = (w: number, x: number, z: number, rot: number) =>
+    (add(group, new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.04), std(0x9a8250, 0.36, 0.9)), x, 0.06, z).rotation.y = rot);
   for (const [w, x, z, rot] of [
     [ROOM_D, -halfW + 0.03, -ROOM_D / 2, Math.PI / 2],
     [ROOM_D, halfW - 0.03, -ROOM_D / 2, Math.PI / 2],
     [ROOM_W, 0, -ROOM_D + 0.03, 0],
   ] as const) {
-    add(group, new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.04), std(0x9a8250, 0.36, 0.9)), x, 0.06, z).rotation.y = rot;
+    if (gap && x < 0) {
+      // The skirting stops on each side of the opening; the panel carries its own piece.
+      skirting(-gap.z1, x, gap.z1 / 2, rot);
+      skirting(ROOM_D + gap.z0, x, (gap.z0 - ROOM_D) / 2, rot);
+    } else {
+      skirting(w, x, z, rot);
+    }
     add(group, new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, 0.035), accentLine), x, ROOM_H - 0.55, z).rotation.y = rot;
   }
 
@@ -794,36 +820,57 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     colliders.push({ x0: slot.x - 0.5, x1: slot.x + 0.5, z0: slot.z - 0.5, z1: slot.z + 0.5 });
   }
 
+  // The secret quest's objects, in the two rooms that have some.
+  const quest = buildQuestProps(room.slug, highQuality) ?? undefined;
+  if (quest) {
+    group.add(quest.group);
+    colliders.push(...quest.colliders);
+    interactables.push(...quest.interactables);
+  }
+
   const ambientBase = highQuality ? 0.5 : 0.9;
   const ambient = new THREE.HemisphereLight(0x8f96c8, 0x0a0a12, ambientBase);
   group.add(ambient);
+  let fill: THREE.DirectionalLight | null = null;
   if (!highQuality) {
     // Phones: one soft light instead of a spotlight per exhibit.
-    const fill = new THREE.DirectionalLight(0xfff0dd, 1.6);
+    fill = new THREE.DirectionalLight(0xfff0dd, 1.6);
     fill.position.set(2, ROOM_H, 3);
     group.add(fill);
   }
+  const way = quest?.way;
+  const allowed = { x: 0, z: 0 };
+  let gloom = 0; // 0 in the room, 1 at the bottom of the hidden stairs: the room's own light does not reach there
 
-  return {
+  const area: Area = {
     id: room.slug,
     name: room.name,
     group,
     colliders,
     interactables,
     stations,
+    quest,
     ambient,
     ambientBase,
-    ground: () => 0,
-    ceiling: (_x, z) => (z > -0.3 ? DOOR_H : ROOM_H),
+    ground: way ? passageGround : () => 0,
+    ceiling: (x, z) => (way ? passageCeiling(x, z) : null) ?? (z > -0.3 ? DOOR_H : ROOM_H),
     constrain(p) {
       const inDoorway = Math.abs(p.x) < DOOR_W / 2 - PLAYER_RADIUS + 0.1;
-      p.x = clamp(p.x, -halfW + PLAYER_RADIUS, halfW - PLAYER_RADIUS);
-      p.z = clamp(p.z, -ROOM_D + PLAYER_RADIUS, inDoorway ? 0.2 : -PLAYER_RADIUS - 0.2);
+      allowed.x = clamp(p.x, -halfW + PLAYER_RADIUS, halfW - PLAYER_RADIUS);
+      allowed.z = clamp(p.z, -ROOM_D + PLAYER_RADIUS, inDoorway ? 0.2 : -PLAYER_RADIUS - 0.2);
+      // Behind the wall, or stepping into its opening: the hidden passage decides.
+      if (way && keepInPassage(p, allowed, way.panelOpen(), way.doorOpen())) return;
+      p.x = allowed.x;
+      p.z = allowed.z;
     },
     trigger(p) {
+      // Past the open armoured door, the light at the end of the tunnel leads to the archives.
+      if (way?.doorOpen() && inPassage(p.x) && p.z > PASSAGE.door.z + 0.55) return { kind: "exit", name: ARCHIVE.name, to: ARCHIVE.id };
       return p.z > -0.35 && Math.abs(p.x) < DOOR_W / 2 ? { kind: "exit", name: "Rotonde" } : null;
     },
-    spawn() {
+    spawn(from) {
+      // Back from the archives: in the corridor, the door behind, the stairs ahead.
+      if (way && from === ARCHIVE.id) return { x: (PASSAGE.well.x0 + PASSAGE.well.x1) / 2, z: PASSAGE.door.z - 1.3, yaw: 0 };
       return { x: 0, z: -2.6, yaw: 0 };
     },
     tick(time, dt, look) {
@@ -850,6 +897,14 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
         station.edges.material.color.copy(EDGE_IDLE).lerp(EDGE_FOCUS, f);
       }
       tickCeiling(time, dt);
+      quest?.tick(time, dt);
+      if (way) {
+        gloom += (passageGloom(look.x, look.z) - gloom) * (1 - Math.exp(-dt * 3));
+        // Phones have no lamps of their own down there: they keep more of the room's light.
+        area.ambientBase = ambientBase * (1 - (highQuality ? 0.6 : 0.25) * gloom);
+        if (fill) fill.intensity = 1.6 * (1 - 0.4 * gloom);
+      }
     },
   };
+  return area;
 }

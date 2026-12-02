@@ -1,0 +1,59 @@
+# Immersive visit — the museum in 3D
+
+Spec: `docs/MUSEUM_SPEC.md` §13 · Address: https://spiderverse-ndi.xyz/immersion · Assets: `docs/ASSETS_3D.md`
+
+The same museum as the classic visit (`src/app/(app)/`), walked through in first person: a rotunda,
+five rooms, 35 display cases. It is part of the national subject, not a challenge of its own.
+Three.js is loaded only here, and only once the visitor presses « Entrer dans le musée ».
+
+## Where the code lives
+
+| File | What it does |
+|---|---|
+| `page.tsx` | The page: reads the museum's content and loads the visit lazily |
+| `_components/Immersion.tsx` | The interface around the 3D view: prompts, exhibit panel, touch buttons, settings |
+| `_components/Quete.tsx` | The interface of the secret quest: documents, keypad, journal, the core's words |
+| `_three/engine.ts` | The engine: camera, movement, examination, travel between areas, the test hooks |
+| `_three/world.ts` | The rotunda and the rooms, built from the content |
+| `_three/plan.ts`, `motion.ts` | Sizes, walls and movement as plain tested functions |
+| `_three/objects.ts`, `assets.ts`, `models/` | The 35 objects: made in code, some replaced by a real free model |
+| `_three/sound.ts`, `soundscape.ts` | Every sound, synthesised in code: no audio file |
+| `_three/quest-world.ts` | Quest objects in the rooms: the folded sheets, the locked case, the workbench |
+| `_three/passage.ts`, `quest-passage.ts` | The hidden stairs and the armoured door (plan, then scenery) |
+| `_three/archive-plan.ts`, `archives.ts` | « Les Archives Oubliées »: the chamber, the core, the restoration |
+
+## Link with the museum
+
+Nothing is copied: rooms, exhibits, questions and sources come from `src/content/`. Saved souvenirs
+are the same as in the classic visit (`src/app/(app)/_lib/visit-store.ts`), so the ticket is shared.
+
+## The secret quest « Les Archives Oubliées »
+
+Optional and never announced; it never blocks the visit. Its rules, its one code and its texts are in
+`src/app/(app)/_lib/quest.ts`, its progress in the browser (`quest-store.ts`, key `musee-quete-v1`).
+Everything in it is fiction and is labelled as imagined. The order of the story:
+
+1. Salle Numérique: a folded sheet on the floor behind a pedestal.
+2. Salle Santé: the code is engraved on the back of the workshop microscope's base (come closer, or
+   switch the flashlight on).
+3. Salle Numérique: the locked case and its keypad; inside, an access card and a second sheet.
+4. Salle Santé, back left corner: one panel of the wall can be pushed; stairs, a corridor, a door
+   that opens with the card.
+5. The archives: examine the core, read its four sentences, wake it.
+
+The journal (« Carnet », key J) restarts the quest alone; « Rejouer » on the ticket resets the
+souvenirs and the quest together.
+
+## Testing
+
+`/immersion?debug=1` exposes `window.__musee3d` (no mouse capture needed): `state()`, `step(frames)`,
+`moveTo(x, z, yaw)`, `aim(x, y, z)`, `visit(slug)`, `show(exhibitId)`, `interact()`, `endInspect()`,
+`setMove(x, y)`, `audio().log`. Details in `docs/MUSEUM_SPEC.md` §13.
+
+Mouse capture, full screen, real sound and frame rate must be checked by hand on a real computer and
+a real phone: a test pane cannot do it.
+
+## Git
+
+Changes go on a `musee` branch and pull request, with commits labelled `musee`
+(e.g. `feat(musee): …`). See CLAUDE.md §2.

@@ -8,8 +8,11 @@ import { clientLogger } from "@/lib/logger/client";
 import { ExhibitCard } from "../../(app)/_components/ExhibitCard";
 import { SouvenirCard } from "../../(app)/_components/SouvenirCard";
 import { ASSET_CREDITS } from "../credits";
+import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
+import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
 import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import type { MuseumApi, RoomInfo, Target } from "../_three/engine";
+import { Carnet, Digicode, Feuillet, Noyau } from "./Quete";
 import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, type Settings } from "./Reglages";
 
 type Props = {
@@ -36,7 +39,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const api = useRef<MuseumApi | null>(null);
   const noticeTimer = useRef<number | undefined>(undefined);
   const tipsTimer = useRef<number | undefined>(undefined);
+  const caseTimer = useRef<number | undefined>(undefined);
   const saved = useSavedSouvenirs();
+  /** The secret quest: what the visitor has found so far (kept in the browser, like the souvenirs). */
+  const quest = useQuestSteps();
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [touch, setTouch] = useState(false);
@@ -63,6 +69,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [dragOnly, setDragOnly] = useState(false);
   /** Reminder of the keys, shown for a few seconds. */
   const [tips, setTips] = useState(false);
+  /** The paper the visitor is reading, and whether the journal is open. */
+  const [doc, setDoc] = useState<QuestNote["id"] | null>(null);
+  const [journal, setJournal] = useState(false);
+  /** In the archives: the core has been woken and the last memory is coming back. */
+  const [restoring, setRestoring] = useState(false);
 
   function say(message: string) {
     setNotice(message);
@@ -89,6 +100,33 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onRoomPick: setMapRoom,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
           onLight: setLightOn,
+          onQuest: (event) => {
+            if (event.type === "found") {
+              addQuestStep("pin");
+              say("Quatre chiffres sont gravés sur le socle. Ils sont notés dans votre carnet.");
+            } else if (event.type === "open") {
+              addQuestStep(event.what);
+              say(event.what === "stairs" ? "Le panneau cède. Derrière le mur, un escalier descend." : "Carte acceptée. La porte s’ouvre.");
+            } else if (event.type === "refused") {
+              say("La porte reste fermée. Son lecteur attend une carte d’accès.");
+            } else if (event.type === "enter") {
+              const first = !hasQuestStep("archives");
+              addQuestStep("archives");
+              if (first) say("Vous avez trouvé les Archives Oubliées. Le musée lui-même ne s’en souvenait plus.");
+            } else if (event.type === "restored") {
+              // Saved only now: the visitor has watched the memory come back to its end.
+              addQuestStep("memory");
+              setRestoring(false);
+            } else if (event.item === "card") {
+              addQuestStep("card");
+              say("Carte d’accès ajoutée à votre carnet.");
+            } else {
+              // A paper: it is unfolded at once, and kept in the journal.
+              addQuestStep(event.item);
+              if (event.item === "paper") addQuestStep("clue");
+              setDoc(event.item);
+            }
+          },
           onLock: setLocked,
           onLockRefused: () => {
             setDragOnly(true);
@@ -101,6 +139,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       const stored = loadSettings();
       setSettings(stored);
       museum.setSaved(saved, false);
+      museum.setQuest(quest, false);
       museum.setAudio(stored);
       museum.setSensitivity(stored.sensitivity);
       api.current = museum;
@@ -119,18 +158,36 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     api.current?.setSaved(saved, true);
   }, [saved]);
 
+  // The quest's objects follow its progress: a paper taken is gone, the case opens when the code is right.
+  useEffect(() => {
+    api.current?.setQuest(quest, true);
+  }, [quest]);
+
+  // While a paper, the journal or the words of the core are on screen the visitor stands still and the mouse is free.
+  const telling = openId === "quest:core" && !quest.includes("memory");
+  useEffect(() => {
+    api.current?.setReading(Boolean(doc) || journal || telling);
+  }, [doc, journal, telling]);
+
   // Tell the engine how much of the view the panel hides, so that the examined
   // object stays centred in what is left (beside the panel, or above it on a phone).
   useEffect(() => {
     const element = panel.current;
-    if ((!openId && !mapOpen) || !element) return;
+    if (!openId && !mapOpen) return;
+    if (!element) {
+      api.current?.setPanel(0, 0);
+      return;
+    }
     // Keyboard and screen-reader users land in the panel; without scrolling, because
     // the panel is still sliding in from outside the screen at this point.
     element.querySelector("button")?.focus({ preventScroll: true });
     const measure = () => {
       const box = element.getBoundingClientRect();
       const beside = window.innerWidth >= 640;
-      api.current?.setPanel(beside ? box.width : 0, beside ? 0 : box.height);
+      // The words of the core are written under it, on every screen: the core moves up to stay clear of them
+      // (their block starts with a fade, which hides nothing). While the memory comes back, nothing is written.
+      if (telling) api.current?.setPanel(0, restoring ? 0 : box.height * 0.62);
+      else api.current?.setPanel(beside ? box.width : 0, beside ? 0 : box.height);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -140,7 +197,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [openId, mapOpen]);
+  }, [openId, mapOpen, telling, restoring]);
 
   // The plan shows another room, or the whole museum again: back to the top of the panel.
   useEffect(() => {
@@ -163,8 +220,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
+      if (doc || journal) return; // the paper and the journal have their own keys
       const key = event.key.toLowerCase();
-      if (key === "m") toggleMap();
+      if (key === "j" && quest.length > 0 && !busy) setJournal(true);
+      else if (key === "m") toggleMap();
       else if (key === "n") toggleMute();
       else if (key === "h") toggleHud();
       else if (key === "p") toggleImmersive();
@@ -177,6 +236,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     () => () => {
       window.clearTimeout(noticeTimer.current);
       window.clearTimeout(tipsTimer.current);
+      window.clearTimeout(caseTimer.current);
       api.current?.dispose();
       api.current = null;
     },
@@ -188,8 +248,16 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const about = question ? exhibits.find((e) => e.id === question.about) : undefined;
   const savedCount = souvenirIds.filter((id) => saved.includes(id)).length;
 
-  /** Something covers part of the scene: an exhibit's card, or the plan of the museum. */
-  const busy = Boolean(open) || mapOpen;
+  /** An object of the quest examined like an exhibit: the bench's microscope, or the locked case and its keypad. */
+  const prop = openId === "quest:microscope" ? "microscope" : openId === "quest:keypad" ? "keypad" : openId === "quest:core" ? "core" : null;
+  /** Something covers part of the scene: an exhibit's card, an object of the quest, or the plan of the museum. */
+  const busy = Boolean(open) || Boolean(prop) || mapOpen;
+  /** ... and it is a panel beside the scene (not the words of the core, which are written under it). */
+  const beside = busy && !telling;
+  /** An object is being turned around, with its card beside it. */
+  const turning = Boolean(open) || (Boolean(prop) && !telling);
+  /** A paper or the journal is on screen. */
+  const reading = Boolean(doc) || journal;
   const picked = mapRoom ? rooms.find((r) => r.slug === mapRoom) : undefined;
   const count = (slug: string, kind: Exhibit["kind"]) => exhibits.filter((e) => e.room === slug && e.kind === kind).length;
   const savedIn = (slug: string) => exhibits.filter((e) => e.room === slug && e.kind === "futur" && saved.includes(e.id)).length;
@@ -200,12 +268,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     : nearby.kind === "exhibit"
       ? { verb: "Examiner", label: nearby.title }
       : nearby.kind === "exit"
-        ? { verb: "Sortir", label: "Retour à la rotonde" }
+        ? { verb: nearby.to ? "Passer" : "Sortir", label: nearby.to ? nearby.name : "Retour à la rotonde" }
         : nearby.kind === "portal"
           ? { verb: nearby.name }
-          : nearby.open
-            ? { verb: "Entrer", label: nearby.name }
-            : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
+          : nearby.kind === "quest"
+            ? { verb: nearby.verb, label: nearby.label }
+            : nearby.open
+              ? { verb: "Entrer", label: nearby.name }
+              : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
 
   function showTips() {
     setTips(true);
@@ -267,6 +337,25 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     }
   }
 
+  /** The right code: the case opens under the visitor's eyes, then the visit resumes. */
+  function unlockCase() {
+    addQuestStep("case");
+    window.clearTimeout(caseTimer.current);
+    caseTimer.current = window.setTimeout(() => api.current?.endInspect(), 3200);
+  }
+
+  /** After its last line, the core is woken: the chamber plays the restoration, then says so (onQuest). */
+  function wakeCore() {
+    if (api.current?.restoreMemory()) setRestoring(true);
+  }
+
+  function restartQuest() {
+    resetQuest();
+    setJournal(false);
+    setDoc(null);
+    say("La quête est remise à zéro : tout est de nouveau à sa place.");
+  }
+
   function toggleRun() {
     api.current?.setSprint(!running);
     setRunning(!running);
@@ -286,7 +375,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       {/* While an exhibit is examined, the edges of the view darken: the object is all that matters. */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_42%,rgba(3,4,10,0.72)_100%)] transition-opacity duration-700 ${open ? "opacity-100" : "opacity-0"}`}
+        className={`pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_42%,rgba(3,4,10,0.72)_100%)] transition-opacity duration-700 ${open || (prop && prop !== "core") ? "opacity-100" : "opacity-0"}`}
       />
 
       {/* Fade used when walking through a doorway. */}
@@ -300,7 +389,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       {(hud || phase !== "running") && (
         <header
           className={`pointer-events-none absolute left-0 right-0 top-0 bg-gradient-to-b from-black/70 to-transparent px-3 pb-6 pt-2 sm:px-5 ${
-            busy ? "sm:right-[28rem]" : ""
+            beside ? "sm:right-[28rem]" : ""
           }`}
         >
           {/* The site's own header: gone in immersive mode. */}
@@ -337,6 +426,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 </span>
               </p>
               <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-lg bg-black/45">
+                {/* The journal only exists once something has been found: until then nothing hints at a quest. */}
+                {quest.length > 0 && !busy && (
+                  <button type="button" onClick={() => setJournal(true)} data-track="3D : carnet" className={button}>
+                    Carnet
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(!settingsOpen)}
@@ -391,12 +486,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
 
       {phase === "running" && (
         <>
-          {(locked || touch) && !busy && (
+          {(locked || touch) && !busy && !reading && (
             <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/90 ring-2 ring-black/40" />
           )}
 
           {/* One click on the scene captures the mouse: say so in the middle of the view, where the click goes. */}
-          {!touch && !locked && !dragOnly && !busy && !settingsOpen && (
+          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && (
             <p className="pointer-events-none absolute left-1/2 top-[40%] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-black/70 px-6 py-4 text-center">
               <span className="block font-display text-xl font-extrabold">Cliquez pour explorer</span>
               <span className="mt-1 block text-sm text-lavender">
@@ -412,7 +507,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             }`}
           >
             {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
-            {prompt && !busy && (
+            {prompt && !busy && !reading && (
               <p className="rounded-xl bg-black/70 px-4 py-2">
                 {!touch && nearby?.kind !== "door" && <kbd className="mr-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-sm">E</kbd>}
                 {!touch && nearby?.kind === "door" && nearby.open && <span className="mr-2 text-sm text-lavender">Avancez ou</span>}
@@ -447,6 +542,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   ["P", "mode immersif"],
                   ["H", "interface"],
                   ["N", "son"],
+                  ...(quest.length > 0 ? [["J", "carnet"]] : []),
                 ].map(([key, action], index) => (
                   <span key={key}>
                     {index > 0 && " · "}
@@ -457,13 +553,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             </p>
           )}
 
-          {open && (
+          {turning && (
             <p className="pointer-events-none absolute left-3 top-24 max-w-[17rem] rounded-xl bg-black/65 px-4 py-2 text-sm leading-relaxed text-lavender sm:bottom-6 sm:left-5 sm:right-[29.5rem] sm:top-auto sm:max-w-md">
               {touch ? (
                 <>Glissez pour tourner autour de l’objet · pincez pour vous approcher</>
               ) : (
                 <>
                   Glissez pour tourner autour de l’objet · molette pour vous approcher ·{" "}
+                  <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">F</kbd> lampe torche ·{" "}
                   <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">Échap</kbd> ou{" "}
                   <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">E</kbd> pour reprendre la visite
                 </>
@@ -486,7 +583,23 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             </p>
           )}
 
-          {touch && !busy && (
+          {/* On a phone the flashlight keeps its button while an object is examined: some details need it. */}
+          {touch && turning && (
+            <button
+              type="button"
+              onClick={() => api.current?.toggleLight()}
+              aria-pressed={lightOn}
+              aria-label="Lampe torche"
+              data-track={`3D : ${lightOn ? "éteindre la lampe" : "allumer la lampe"}`}
+              className={`absolute right-3 top-24 min-h-12 rounded-full border-2 px-4 font-semibold ${
+                lightOn ? "border-white bg-white text-ink" : "border-white/80 bg-black/50"
+              }`}
+            >
+              Lampe
+            </button>
+          )}
+
+          {touch && !busy && !reading && (
             <>
               <Joystick onMove={(x, y) => api.current?.setMove(x, y)} />
               <button
@@ -576,6 +689,100 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               <span className="font-semibold">Dans la vitrine.</span> {ASSET_CREDITS[open.id]}
             </p>
           )}
+        </aside>
+      )}
+
+      {prop === "microscope" && (
+        <aside
+          ref={panel}
+          aria-label="Microscope de l’atelier"
+          className="panel-in absolute bottom-0 right-0 max-h-[56dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 text-ink shadow-2xl sm:top-0 sm:max-h-none sm:max-w-md sm:rounded-none sm:p-6"
+        >
+          <button
+            type="button"
+            onClick={() => api.current?.endInspect()}
+            data-track="3D : reprendre la visite"
+            className="mb-4 min-h-11 rounded-xl border-2 border-ink px-4 font-semibold hover:bg-surface"
+          >
+            <span aria-hidden="true">← </span>Reprendre la visite
+          </button>
+          <p className="text-sm font-semibold text-primary">Atelier de conservation · hors collection</p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold">Microscope de l’atelier</h2>
+          <p className="mt-3 leading-relaxed">
+            Cet instrument n’est pas une pièce du musée&nbsp;: c’est un poste de travail, laissé là par l’équipe qui prend soin des
+            collections. Vous pouvez en faire le tour.
+          </p>
+          {quest.includes("pin") && (
+            <p role="status" className="mt-4 rounded-xl bg-surface px-4 py-3 font-semibold">
+              Vous avez remarqué quatre chiffres gravés sur le socle. Ils sont notés dans votre carnet.
+            </p>
+          )}
+          <p className="mt-4 border-t border-ink/15 pt-3 text-xs text-ink/75">
+            <span className="font-semibold">Sur l’établi.</span> {ASSET_CREDITS["societe-f1"]} L’établi, la lampe et la plaque gravée sont des
+            maquettes de l’équipe, imaginées pour le jeu.
+          </p>
+        </aside>
+      )}
+
+      {prop === "keypad" && (
+        <aside
+          ref={panel}
+          aria-label="Vitrine verrouillée"
+          className="panel-in absolute bottom-0 right-0 max-h-[80dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 text-ink shadow-2xl sm:top-0 sm:max-h-none sm:max-w-md sm:rounded-none sm:p-6"
+        >
+          <button
+            type="button"
+            onClick={() => api.current?.endInspect()}
+            data-track="3D : reprendre la visite"
+            className="mb-4 min-h-11 rounded-xl border-2 border-ink px-4 font-semibold hover:bg-surface"
+          >
+            <span aria-hidden="true">← </span>Reprendre la visite
+          </button>
+          <Digicode onUnlock={unlockCase} onSound={(name) => api.current?.questSound(name)} />
+        </aside>
+      )}
+
+      {prop === "core" && telling && (
+        <Noyau ref={panel} touch={touch} restoring={restoring} onRestore={wakeCore} onLeave={() => api.current?.endInspect()} />
+      )}
+
+      {prop === "core" && !telling && (
+        <aside
+          ref={panel}
+          aria-label={LAST_MEMORY.title}
+          className="panel-in absolute bottom-0 right-0 max-h-[56dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 text-ink shadow-2xl sm:top-0 sm:max-h-none sm:max-w-md sm:rounded-none sm:p-6"
+        >
+          <button
+            type="button"
+            onClick={() => api.current?.endInspect()}
+            data-track="3D : reprendre la visite"
+            className="mb-4 min-h-11 rounded-xl border-2 border-ink px-4 font-semibold hover:bg-surface"
+          >
+            <span aria-hidden="true">← </span>Reprendre la visite
+          </button>
+          <p className="text-sm font-semibold text-primary">Les Archives Oubliées · au cœur du Noyau de Mémoire</p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold">
+            {LAST_MEMORY.title} <span className="whitespace-nowrap tabular-nums">— {LAST_MEMORY.year}</span>
+          </h2>
+          <p className="mt-2 inline-block rounded-lg bg-[#eef0ff] px-3 py-1 text-sm font-semibold text-[#3730a3]">{LAST_MEMORY.label}</p>
+          {LAST_MEMORY.lines.map((line) => (
+            <p key={line} className="mt-3 leading-relaxed">
+              {line}
+            </p>
+          ))}
+          <p role="status" className="mt-4 rounded-xl bg-surface px-4 py-3 font-semibold">
+            Vous avez restauré ce souvenir. Il figure maintenant sur votre billet.
+          </p>
+          <p className="mt-3">
+            <Link href="/billet" className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4">
+              Voir votre billet
+            </Link>
+          </p>
+          <p className="mt-4 border-t border-ink/15 pt-3 text-xs text-ink/75">
+            <span className="font-semibold">Dans les Archives.</span> Cette salle, le Noyau et ce souvenir sont imaginés par l’équipe
+            pour le jeu&nbsp;: rien de tout cela n’est un fait. Les fragments de verre portent, eux, les titres de vraies réussites
+            exposées dans le musée.
+          </p>
         </aside>
       )}
 
@@ -681,10 +888,21 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onChange={changeSettings}
           onClose={() => setSettingsOpen(false)}
           className={`absolute right-3 max-h-[calc(100dvh-7.5rem)] sm:right-5 ${immersive ? "top-14" : "top-[6.5rem]"} ${
-            busy ? "sm:right-[29.25rem]" : ""
+            beside ? "sm:right-[29.25rem]" : ""
           }`}
         />
       )}
+
+      {phase === "running" && journal && !doc && (
+        <Carnet
+          steps={quest}
+          touch={touch}
+          onRead={setDoc}
+          onClose={() => setJournal(false)}
+          onReset={restartQuest}
+        />
+      )}
+      {phase === "running" && doc && <Feuillet id={doc} touch={touch} onClose={() => setDoc(null)} />}
 
       {phase !== "running" && (
         <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-[#06070d]/92 px-4 py-20">
