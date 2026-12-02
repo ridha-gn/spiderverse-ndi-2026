@@ -7,7 +7,8 @@
 
 import * as THREE from "three";
 import { makeObject, type ExhibitObject } from "./objects";
-import { floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture } from "./textures";
+import { surfaceOf } from "./soundscape";
+import { FLOOR_GAIN, floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture, surfaceTexture } from "./textures";
 
 export type Exhibit3D = { id: string; room: string; kind: "reel" | "futur"; year: number; title: string };
 
@@ -675,7 +676,14 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
   const halfW = ROOM_W / 2;
   const theme = themeOf(room.slug);
 
-  const floor = add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), std(theme.floor, 0.36, 0.3)), 0, 0, -ROOM_D / 2);
+  // The floor shows what the footsteps sound like here: stone, wood or metal, tinted with the room's colour.
+  const surface = surfaceOf(room.slug);
+  const floorMaterial = std(theme.floor, 0.36, 0.3);
+  if (surface !== "marble") {
+    floorMaterial.map = surfaceTexture(surface, ROOM_W, ROOM_D);
+    floorMaterial.color.multiplyScalar(FLOOR_GAIN); // the texture is a middle grey: keep the room as dark as before
+  }
+  const floor = add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), floorMaterial), 0, 0, -ROOM_D / 2);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   const ceiling = add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), std(0x05060c, 1)), 0, ROOM_H, -ROOM_D / 2);

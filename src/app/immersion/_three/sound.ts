@@ -1,101 +1,561 @@
-// The museum's few sounds, synthesised with the Web Audio API: no audio files
-// to download or credit. Everything is quiet, and can be switched off.
+// The museum's sound engine. Every sound is synthesised with the Web Audio API
+// from the recipes in soundscape.ts: no audio file to download or to credit,
+// and nothing that could be mistaken for a real recording.
+//
+//   footsteps, slide ─┐
+//   exhibit "voice" ──┼─► effects ─┬──────────► master ─► limiter ─► speakers
+//   interface cues ───┘            └─► echo ──►   ▲
+//   room atmosphere ─────► ambience ──────────────┘
+//
+// The visit works exactly the same without sound: every function here gives up
+// quietly when the browser has no audio, or has not been allowed to play yet.
 
-type Sound = {
+import { clientLogger } from "@/lib/logger/client";
+import { AMBIENCES, VOICES, surfaceOf, type Layer, type Surface } from "./soundscape";
+
+export type AudioSettings = { muted: boolean; master: number; ambience: number; effects: number };
+/** The short sounds of the interface and of the building. */
+export type Cue = "examine" | "close" | "door" | "arrive" | "locked" | "restore" | "complete" | "bump";
+type Point = { x: number; y: number; z: number };
+
+/** What the engine is playing right now. Used by the tests, which cannot listen. */
+export type SoundProbe = {
+  state: string;
+  area: string | null;
+  voice: string | null;
+  sliding: boolean;
+  surface: Surface;
+  settings: AudioSettings;
+  /** Loudness of the last few milliseconds (0 = silence) and its peak. */
+  rms: number;
+  peak: number;
+  /** The last samples sent to the speakers, for the tests to analyse (loudness by frequency band). */
+  wave: Float32Array | null;
+  sampleRate: number;
+  /** The last sounds started, oldest first: "12.40 step:marble". */
+  log: string[];
+};
+
+export type Sound = {
   /** Browsers only allow sound after a click or a key press: call this from one. */
   unlock(): void;
-  setEnabled(on: boolean): void;
+  configure(settings: AudioSettings): void;
+  /** Where the visitor's ears are and which way they face, for spatial sounds. */
+  listener(at: Point, forwardX: number, forwardZ: number): void;
+  /** The visitor is now in this area: changes the atmosphere, the echo and the floor. */
+  area(id: string): void;
   /** One footstep. `effort` is 0 when walking and 1 when running. */
   step(effort: number, foot: number): void;
-  /** A soft two-note chime, when a souvenir is saved. */
-  chime(): void;
-  /** A short breath of sound when an examination starts or ends. */
-  swell(up: boolean): void;
+  /** The sole that brakes when the visitor stops: `strength` is 1 after a run, less after a walk. */
+  scuff(strength: number): void;
+  /** The slide: call every frame with its strength (1 = full speed), and with 0 when it ends. */
+  slide(level: number): void;
+  /** The display case the visitor is close to (or null), and how present it should be (0..1). */
+  voice(id: string | null, at: Point | null, presence: number): void;
+  cue(name: Cue, at?: Point): void;
+  probe(): SoundProbe;
   dispose(): void;
 };
 
-export function createSound(): Sound {
-  let context: AudioContext | null = null;
-  let noise: AudioBuffer | null = null;
-  let enabled = true;
-  let failed = false;
+type Graph = {
+  audio: AudioContext;
+  master: GainNode;
+  ambience: GainNode;
+  effects: GainNode;
+  echo: GainNode;
+  analyser: AnalyserNode;
+  white: AudioBuffer;
+  brown: AudioBuffer;
+};
 
-  function ready(): AudioContext | null {
-    if (failed || !enabled) return null;
-    if (!context) {
+// How loud each family of sounds is, set by measuring the output (see docs/MUSEUM_SPEC.md §13):
+// the room's atmosphere stays in the background, footsteps sit clearly above it,
+// a display case's voice is just audible from two metres, cues and the slide are the loudest.
+const STEP_GAIN = 9;
+const SLIDE_GAIN = 0.8;
+const VOICE_GAIN = 4;
+const CUE_GAIN = 5;
+
+/** Central frequency of the slide's hiss on each floor. */
+const SLIDE_HZ: Record<Surface, number> = { marble: 1500, stone: 900, wood: 600, metal: 2600 };
+
+function noiseBuffer(audio: AudioContext, seconds: number, brown: boolean) {
+  const buffer = audio.createBuffer(1, Math.floor(audio.sampleRate * seconds), audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < data.length; i += 1) {
+    const white = Math.random() * 2 - 1;
+    // Brown noise: each sample drifts from the previous one, which keeps only the low rumble.
+    last = brown ? (last + 0.02 * white) / 1.02 : white;
+    data[i] = brown ? last * 3.5 : white;
+  }
+  return buffer;
+}
+
+/** The echo of a large room: noise that dies away. */
+function impulse(audio: AudioContext, seconds: number) {
+  const length = Math.floor(audio.sampleRate * seconds);
+  const buffer = audio.createBuffer(2, length, audio.sampleRate);
+  for (let channel = 0; channel < 2; channel += 1) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3);
+  }
+  return buffer;
+}
+
+type PingOptions = { glide?: number; swell?: boolean; delay?: number };
+
+/** A pure note that fades away (or, with `swell`, grows and stops). */
+function ping(g: Graph, out: AudioNode, hz: number, seconds: number, level: number, options: PingOptions = {}) {
+  const start = g.audio.currentTime + (options.delay ?? 0);
+  const oscillator = g.audio.createOscillator();
+  const gain = g.audio.createGain();
+  oscillator.frequency.setValueAtTime(hz, start);
+  if (options.glide) oscillator.frequency.exponentialRampToValueAtTime(hz * options.glide, start + seconds);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(level, start + (options.swell ? seconds * 0.92 : Math.min(0.012, seconds / 4)));
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
+  oscillator.connect(gain).connect(out);
+  oscillator.start(start);
+  oscillator.stop(start + seconds + 0.03);
+}
+
+/** A burst of filtered noise: a sole, a click, a knock. With `to`, its colour sweeps: a whoosh. */
+function burst(g: Graph, out: AudioNode, type: BiquadFilterType, hz: number, q: number, seconds: number, level: number, delay = 0, to?: number) {
+  const start = g.audio.currentTime + delay;
+  const source = g.audio.createBufferSource();
+  source.buffer = g.white;
+  const filter = g.audio.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.setValueAtTime(hz, start);
+  if (to) filter.frequency.exponentialRampToValueAtTime(to, start + seconds);
+  filter.Q.value = q;
+  const gain = g.audio.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(level, start + (to ? seconds * 0.4 : 0.004));
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
+  source.connect(filter).connect(gain).connect(out);
+  source.start(start, Math.random());
+  source.stop(start + seconds + 0.03);
+}
+
+/** A slow wobble applied to a volume. */
+function wobble(audio: AudioContext, target: AudioParam, hz: number, depth: number) {
+  const oscillator = audio.createOscillator();
+  oscillator.frequency.value = hz;
+  const amount = audio.createGain();
+  amount.gain.value = depth;
+  oscillator.connect(amount).connect(target);
+  oscillator.start();
+  return oscillator;
+}
+
+/** Plays a recipe of layers into `out` until the returned function is called. */
+function play(g: Graph, layers: Layer[], out: AudioNode): () => void {
+  let alive = true;
+  const sources: AudioScheduledSourceNode[] = [];
+  const timers = new Set<number>();
+  /** Calls `fire` again and again, a random time apart; skips a turn while the sound is paused. */
+  const sometimes = (every: [number, number], fire: () => void) => {
+    const next = () => {
+      const id = window.setTimeout(
+        () => {
+          timers.delete(id);
+          if (!alive) return;
+          if (g.audio.state === "running") fire();
+          next();
+        },
+        (every[0] + Math.random() * (every[1] - every[0])) * 1000,
+      );
+      timers.add(id);
+    };
+    next();
+  };
+
+  for (const layer of layers) {
+    if (layer.kind === "air") {
+      const source = g.audio.createBufferSource();
+      // Below 1 kHz the bed is made from brown noise, which sounds like a room rather than a hiss.
+      // Its deep rumble is removed: small speakers cannot play it, and headphones would boom.
+      const soft = layer.hz < 1000;
+      source.buffer = soft ? g.brown : g.white;
+      source.loop = true;
+      const rumble = g.audio.createBiquadFilter();
+      rumble.type = "highpass";
+      rumble.frequency.value = soft ? 110 : 20;
+      const filter = g.audio.createBiquadFilter();
+      filter.type = layer.band === "low" ? "lowpass" : layer.band === "high" ? "highpass" : "bandpass";
+      filter.frequency.value = layer.hz;
+      filter.Q.value = layer.q ?? 0.7;
+      const gain = g.audio.createGain();
+      gain.gain.value = layer.level;
+      source.connect(rumble).connect(filter).connect(gain).connect(out);
+      source.start(0, Math.random() * 1.5);
+      sources.push(source);
+      if (layer.sway) sources.push(wobble(g.audio, gain.gain, layer.sway[0], layer.level * layer.sway[1]));
+    } else if (layer.kind === "drone" || layer.kind === "hum") {
+      const notes = layer.kind === "drone" ? layer.notes : [layer.hz, layer.hz * 2, layer.hz * 3];
+      const weights = layer.kind === "drone" ? notes.map(() => 1 / notes.length) : [0.6, 0.28, 0.12];
+      const gain = g.audio.createGain();
+      gain.gain.value = layer.level;
+      gain.connect(out);
+      notes.forEach((hz, index) => {
+        const oscillator = g.audio.createOscillator();
+        oscillator.frequency.value = hz;
+        const share = g.audio.createGain();
+        share.gain.value = weights[index];
+        oscillator.connect(share).connect(gain);
+        oscillator.start();
+        sources.push(oscillator);
+      });
+      if (layer.kind === "drone" && layer.beat) sources.push(wobble(g.audio, gain.gain, layer.beat, layer.level * 0.35));
+    } else if (layer.kind === "tones") {
+      sometimes(layer.every, () => {
+        for (let k = 0; k < (layer.burst ?? 1); k += 1) {
+          const hz = layer.notes
+            ? layer.notes[Math.floor(Math.random() * layer.notes.length)]
+            : (layer.range?.[0] ?? 440) + Math.random() * ((layer.range?.[1] ?? 880) - (layer.range?.[0] ?? 440));
+          ping(g, out, hz, layer.decay, layer.level, { glide: layer.glide, swell: layer.swell, delay: k * 0.13 });
+        }
+      });
+    } else {
+      sometimes(layer.every, () => {
+        for (let k = 0; k < (layer.burst ?? 1); k += 1) burst(g, out, "bandpass", layer.tone * (0.9 + Math.random() * 0.2), 3, 0.02, layer.level, k * 0.07);
+      });
+    }
+  }
+
+  return () => {
+    alive = false;
+    for (const id of timers) window.clearTimeout(id);
+    for (const source of sources) {
       try {
-        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!Ctor) throw new Error("Web Audio indisponible");
-        context = new Ctor();
-        noise = context.createBuffer(1, Math.floor(context.sampleRate * 0.15), context.sampleRate);
-        const data = noise.getChannelData(0);
-        for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+        source.stop();
       } catch {
-        // No sound on this device: the visit works exactly the same without it.
-        failed = true;
-        return null;
+        // Already stopped.
       }
     }
-    return context.state === "running" ? context : null;
+  };
+}
+
+/**
+ * @param alwaysOn Test mode: keep playing when the page is in the background, so that the levels can be measured.
+ */
+export function createSound(alwaysOn = false): Sound {
+  let graph: Graph | null = null;
+  let failed = false;
+  let unlocked = false;
+  let settings: AudioSettings = { muted: false, master: 0.8, ambience: 0.7, effects: 0.8 };
+  let wanted = "rotonde";
+  let floor: Surface = "marble";
+  let ambience: { id: string; gain: GainNode; stop: () => void } | null = null;
+  let voice: { id: string; gain: GainNode; panner: PannerNode; stop: () => void } | null = null;
+  let sliding: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
+  const log: string[] = [];
+  const timers = new Set<number>();
+
+  const note = (g: Graph, what: string) => {
+    log.push(`${g.audio.currentTime.toFixed(2)} ${what}`);
+    if (log.length > 60) log.shift();
+  };
+  const later = (seconds: number, run: () => void) => {
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      run();
+    }, seconds * 1000);
+    timers.add(id);
+  };
+
+  function build(): Graph | null {
+    if (graph || failed) return graph;
+    try {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) throw new Error("Web Audio indisponible");
+      const audio = new Ctor();
+      const master = audio.createGain();
+      // A limiter, so that several sounds at once never become harsh.
+      const limiter = audio.createDynamicsCompressor();
+      limiter.threshold.value = -14;
+      limiter.ratio.value = 6;
+      const analyser = audio.createAnalyser();
+      analyser.fftSize = 4096;
+      master.connect(limiter).connect(analyser).connect(audio.destination);
+      const ambienceBus = audio.createGain();
+      const effects = audio.createGain();
+      ambienceBus.connect(master);
+      effects.connect(master);
+      const echo = audio.createGain();
+      echo.gain.value = AMBIENCES[wanted]?.echo ?? 0.3;
+      const reverb = audio.createConvolver();
+      reverb.buffer = impulse(audio, 1.7);
+      effects.connect(echo).connect(reverb).connect(master);
+      graph = { audio, master, ambience: ambienceBus, effects, echo, analyser, white: noiseBuffer(audio, 2, false), brown: noiseBuffer(audio, 3, true) };
+      audio.onstatechange = () => sync();
+      apply();
+    } catch (error) {
+      // No sound on this device: the visit works exactly the same without it.
+      failed = true;
+      clientLogger.warn("Musée · Immersion", "Son indisponible : la visite continue sans le son", {
+        raison: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return graph;
   }
 
-  function tone(audio: AudioContext, from: number, to: number, duration: number, volume: number, delay = 0) {
-    const start = audio.currentTime + delay;
-    const oscillator = audio.createOscillator();
-    const gain = audio.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(from, start);
-    oscillator.frequency.exponentialRampToValueAtTime(to, start + duration);
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.03, duration / 4));
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    oscillator.connect(gain).connect(audio.destination);
-    oscillator.start(start);
-    oscillator.stop(start + duration + 0.02);
+  /** The graph, but only when it can actually be heard. */
+  const live = () => (graph && graph.audio.state === "running" ? graph : null);
+
+  function apply() {
+    if (!graph) return;
+    const now = graph.audio.currentTime;
+    graph.master.gain.setTargetAtTime(settings.master, now, 0.05);
+    graph.ambience.gain.setTargetAtTime(settings.ambience, now, 0.05);
+    graph.effects.gain.setTargetAtTime(settings.effects, now, 0.05);
+    const awake = !settings.muted && unlocked && (alwaysOn || !document.hidden);
+    if (awake && graph.audio.state === "suspended") graph.audio.resume().then(sync, () => {});
+    if (!awake && graph.audio.state === "running") graph.audio.suspend().catch(() => {});
   }
+
+  /** Makes the atmosphere match the area the visitor is in, with a crossfade. */
+  function sync() {
+    const g = live();
+    if (!g || ambience?.id === wanted) return;
+    const now = g.audio.currentTime;
+    if (ambience) {
+      const old = ambience;
+      old.gain.gain.setTargetAtTime(0, now, 0.4);
+      later(2.5, () => {
+        old.stop();
+        old.gain.disconnect();
+      });
+    }
+    const recipe = AMBIENCES[wanted];
+    g.echo.gain.setTargetAtTime(recipe?.echo ?? 0.3, now, 0.5);
+    if (!recipe) {
+      ambience = null;
+      return;
+    }
+    const gain = g.audio.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(1, now, 0.6);
+    gain.connect(g.ambience);
+    ambience = { id: wanted, gain, stop: play(g, recipe.layers, gain) };
+    note(g, `ambience:${wanted}`);
+  }
+
+  /** A sound placed in the room: it is heard from where the object stands. */
+  function placed(g: Graph, at: Point) {
+    const panner = new PannerNode(g.audio, { panningModel: "HRTF", distanceModel: "inverse", refDistance: 1.2, maxDistance: 14, rolloffFactor: 1.3 });
+    panner.positionX.value = at.x;
+    panner.positionY.value = at.y;
+    panner.positionZ.value = at.z;
+    panner.connect(g.effects);
+    return panner;
+  }
+
+  const onVisibility = () => apply();
+  document.addEventListener("visibilitychange", onVisibility);
 
   return {
     unlock() {
-      if (failed || !enabled) return;
-      ready();
-      if (context && context.state === "suspended") context.resume().catch(() => {});
+      unlocked = true;
+      build();
+      apply();
     },
-    setEnabled(on) {
-      enabled = on;
+    configure(next) {
+      settings = { ...next };
+      apply();
+    },
+    listener(at, forwardX, forwardZ) {
+      const g = live();
+      if (!g) return;
+      const ears = g.audio.listener;
+      if (ears.positionX) {
+        ears.positionX.value = at.x;
+        ears.positionY.value = at.y;
+        ears.positionZ.value = at.z;
+        ears.forwardX.value = forwardX;
+        ears.forwardY.value = 0;
+        ears.forwardZ.value = forwardZ;
+        ears.upX.value = 0;
+        ears.upY.value = 1;
+        ears.upZ.value = 0;
+      } else {
+        // Older browsers.
+        ears.setPosition(at.x, at.y, at.z);
+        ears.setOrientation(forwardX, 0, forwardZ, 0, 1, 0);
+      }
+    },
+    area(id) {
+      wanted = id;
+      floor = surfaceOf(id);
+      sync();
     },
     step(effort, foot) {
-      const audio = ready();
-      if (!audio || !noise) return;
-      // A shoe on stone: a short filtered hiss for the sole and a low thud for the heel.
-      const source = audio.createBufferSource();
-      source.buffer = noise;
-      const filter = audio.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.value = 620 + foot * 140 + Math.random() * 120;
-      const gain = audio.createGain();
-      const now = audio.currentTime;
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.05 + 0.035 * effort, now + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-      source.connect(filter).connect(gain).connect(audio.destination);
-      source.start(now);
-      source.stop(now + 0.13);
-      tone(audio, 105 - foot * 8, 52, 0.08, 0.05 + 0.03 * effort);
+      const g = live();
+      if (!g) return;
+      const out = g.effects;
+      const loud = STEP_GAIN * (1 + 0.6 * effort);
+      const vary = 0.94 + Math.random() * 0.12 - foot * 0.04;
+      if (floor === "marble") {
+        // Hard and bright: the sole clicks, the heel thuds, the hall answers.
+        burst(g, out, "bandpass", 3200 * vary, 1.2, 0.035, 0.125 * loud);
+        burst(g, out, "bandpass", 900 * vary, 2, 0.07, 0.2 * loud);
+        ping(g, out, 118 * vary, 0.07, 0.04 * loud, { glide: 0.5 });
+      } else if (floor === "stone") {
+        // Duller and shorter: tiles that do not ring.
+        burst(g, out, "bandpass", 1100 * vary, 0.8, 0.06, 0.14 * loud);
+        ping(g, out, 100 * vary, 0.08, 0.03 * loud, { glide: 0.5 });
+      } else if (floor === "wood") {
+        // A hollow knock: the board resonates under the foot.
+        burst(g, out, "bandpass", 210 * vary, 7, 0.09, 0.6 * loud);
+        burst(g, out, "bandpass", 480 * vary, 3, 0.06, 0.32 * loud);
+        burst(g, out, "lowpass", 1400, 0.7, 0.035, 0.12 * loud);
+        ping(g, out, 85 * vary, 0.09, 0.03 * loud, { glide: 0.55 });
+      } else {
+        // A metal deck: a click, and the plate rings for a moment.
+        burst(g, out, "bandpass", 2400 * vary, 2, 0.03, 0.06 * loud);
+        for (const partial of [540, 1290, 2110]) ping(g, out, partial * vary, 0.22, 0.01 * loud);
+        ping(g, out, 95 * vary, 0.08, 0.03 * loud, { glide: 0.55 });
+      }
+      note(g, `step:${floor}${effort > 0.5 ? ":run" : ""}`);
     },
-    chime() {
-      const audio = ready();
-      if (!audio) return;
-      tone(audio, 660, 660, 0.9, 0.035);
-      tone(audio, 990, 990, 1.1, 0.03, 0.14);
+    scuff(strength) {
+      const g = live();
+      if (!g) return;
+      burst(g, g.effects, "bandpass", SLIDE_HZ[floor] * 0.6, 0.7, 0.14, 0.05 * STEP_GAIN * strength, 0, SLIDE_HZ[floor] * 0.35);
+      note(g, `scuff:${floor}`);
     },
-    swell(up) {
-      const audio = ready();
-      if (!audio) return;
-      tone(audio, up ? 196 : 294, up ? 294 : 196, 0.45, 0.018);
+    slide(level) {
+      const g = live();
+      if (level <= 0 || !g) {
+        if (!sliding) return;
+        const ending = sliding;
+        sliding = null;
+        const audio = ending.source.context;
+        ending.gain.gain.setTargetAtTime(0, audio.currentTime, 0.05);
+        ending.source.stop(audio.currentTime + 0.3);
+        if (g) note(g, "slide:end");
+        return;
+      }
+      const now = g.audio.currentTime;
+      if (!sliding) {
+        const source = g.audio.createBufferSource();
+        source.buffer = g.white;
+        source.loop = true;
+        const filter = g.audio.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = 0.9;
+        filter.frequency.value = SLIDE_HZ[floor];
+        const gain = g.audio.createGain();
+        gain.gain.value = 0;
+        source.connect(filter).connect(gain).connect(g.effects);
+        source.start();
+        sliding = { source, filter, gain };
+        note(g, `slide:start:${floor}`);
+      }
+      // Fast: loud and bright. As friction wins, the hiss sinks and fades.
+      sliding.gain.gain.setTargetAtTime(SLIDE_GAIN * level, now, 0.04);
+      sliding.filter.frequency.setTargetAtTime(SLIDE_HZ[floor] * (0.6 + 0.7 * level), now, 0.05);
+    },
+    voice(id, at, presence) {
+      const g = live();
+      if (!g) return;
+      const now = g.audio.currentTime;
+      if (voice && voice.id !== id) {
+        const old = voice;
+        voice = null;
+        old.gain.gain.setTargetAtTime(0, now, 0.25);
+        later(1.2, () => {
+          old.stop();
+          old.gain.disconnect();
+        });
+      }
+      if (!id || !at) return;
+      if (!voice) {
+        const layers = VOICES[id];
+        if (!layers) return;
+        const gain = g.audio.createGain();
+        gain.gain.value = 0;
+        const panner = placed(g, at);
+        gain.connect(panner);
+        voice = { id, gain, panner, stop: play(g, layers, gain) };
+        note(g, `voice:${id}`);
+      }
+      voice.gain.gain.setTargetAtTime(VOICE_GAIN * presence, now, 0.4);
+    },
+    cue(name, at) {
+      const g = live();
+      if (!g) return;
+      const out = g.audio.createGain();
+      out.gain.value = CUE_GAIN;
+      out.connect(at ? placed(g, at) : g.effects);
+      if (name === "examine") {
+        // Leaning towards the glass: a breath, a rising note, and the glass answers.
+        burst(g, out, "bandpass", 500, 0.8, 0.4, 0.05, 0, 1800);
+        ping(g, out, 196, 0.45, 0.03, { glide: 1.5 });
+        ping(g, out, 2637, 0.6, 0.018, { delay: 0.12 });
+        ping(g, out, 3951, 0.5, 0.01, { delay: 0.12 });
+      } else if (name === "close") {
+        burst(g, out, "bandpass", 1600, 0.8, 0.3, 0.04, 0, 450);
+        ping(g, out, 294, 0.4, 0.025, { glide: 0.667 });
+      } else if (name === "door") {
+        // The air of the doorway, then the heavy door.
+        burst(g, out, "bandpass", 180, 0.7, 0.5, 0.1, 0, 700);
+        ping(g, out, 70, 0.35, 0.12, { glide: 0.55 });
+      } else if (name === "arrive") {
+        const key = AMBIENCES[wanted]?.key ?? 293.7;
+        ping(g, out, key, 1.4, 0.04);
+        ping(g, out, key * 1.5, 1.6, 0.03, { delay: 0.16 });
+      } else if (name === "locked") {
+        ping(g, out, 92, 0.12, 0.12, { glide: 0.7 });
+        ping(g, out, 88, 0.12, 0.1, { glide: 0.7, delay: 0.16 });
+      } else if (name === "restore") {
+        // A souvenir comes back: four rising notes and a shimmer.
+        [660, 880, 990, 1320].forEach((hz, index) => ping(g, out, hz, 1.1, 0.035, { delay: index * 0.09 }));
+        burst(g, out, "bandpass", 2000, 1, 0.8, 0.015, 0, 6000);
+      } else if (name === "complete") {
+        [523.3, 659.3, 784, 1046.5, 1318.5].forEach((hz, index) => ping(g, out, hz, 1.8, 0.04, { delay: index * 0.12 }));
+      } else {
+        ping(g, out, 80, 0.1, 0.14, { glide: 0.55 });
+        burst(g, out, "bandpass", 600, 0.7, 0.1, 0.06);
+      }
+      note(g, `cue:${name}`);
+    },
+    probe() {
+      const result: SoundProbe = {
+        state: graph?.audio.state ?? (failed ? "unavailable" : "not started"),
+        area: ambience?.id ?? null,
+        voice: voice?.id ?? null,
+        sliding: sliding !== null,
+        surface: floor,
+        settings: { ...settings },
+        rms: 0,
+        peak: 0,
+        wave: null,
+        sampleRate: graph?.audio.sampleRate ?? 0,
+        log: [...log],
+      };
+      if (!graph) return result;
+      const wave = new Float32Array(graph.analyser.fftSize);
+      graph.analyser.getFloatTimeDomainData(wave);
+      let squares = 0;
+      for (const sample of wave) {
+        squares += sample * sample;
+        result.peak = Math.max(result.peak, Math.abs(sample));
+      }
+      result.rms = Math.sqrt(squares / wave.length);
+      result.wave = wave;
+      return result;
     },
     dispose() {
-      context?.close().catch(() => {});
-      context = null;
+      document.removeEventListener("visibilitychange", onVisibility);
+      for (const id of timers) window.clearTimeout(id);
+      ambience?.stop();
+      voice?.stop();
+      graph?.audio.close().catch(() => {});
+      graph = null;
+      failed = true;
     },
   };
 }

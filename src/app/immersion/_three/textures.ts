@@ -2,6 +2,7 @@
 // licences to track. Everything written here is real text from the museum.
 
 import * as THREE from "three";
+import type { Surface } from "./soundscape";
 
 const fontFamily = () => getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
 
@@ -146,6 +147,98 @@ export function floorTexture(doorAngles: number[]) {
 // ---------------------------------------------------------------------------
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+/** The middle grey of the floor textures, and how much brighter the floor's colour must be to make up for it. */
+const FLOOR_GREY = 140;
+export const FLOOR_GAIN = 1 / Math.pow(FLOOR_GREY / 255, 2.2);
+
+/**
+ * The floor of a themed room, in shades of grey that the room's own colour tints:
+ * stone slabs, wooden boards or riveted metal plates. What you see is what you
+ * hear: the footsteps use the same surface. One tile covers two metres.
+ * The greys sit around the middle (see FLOOR_GREY), so that joints can be darker
+ * and grain, mortar and rivets lighter than the floor itself.
+ */
+export function surfaceTexture(surface: Exclude<Surface, "marble">, width: number, depth: number) {
+  const size = 256;
+  const { element, g } = canvas(size, size);
+  const grey = (value: number) => `rgb(${value},${value},${value})`;
+  const around = (spread: number) => grey(Math.round(FLOOR_GREY + rand(-spread, spread)));
+  g.fillStyle = grey(FLOOR_GREY);
+  g.fillRect(0, 0, size, size);
+  if (surface === "wood") {
+    // Four boards across, with staggered ends and a little grain.
+    for (let board = 0; board < 4; board += 1) {
+      const x = board * 64;
+      const cut = board % 2 === 0 ? 96 : 208;
+      for (const [from, to] of [[0, cut], [cut, size]]) {
+        g.fillStyle = around(26);
+        g.fillRect(x, from, 64, to - from);
+      }
+      for (let line = 0; line < 6; line += 1) {
+        g.strokeStyle = line % 2 ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.16)";
+        const lx = x + rand(6, 58);
+        g.beginPath();
+        g.moveTo(lx, 0);
+        g.lineTo(lx + rand(-3, 3), size);
+        g.stroke();
+      }
+      g.fillStyle = "rgba(0,0,0,0.7)";
+      g.fillRect(x, 0, 2, size);
+      g.fillRect(x, cut, 64, 2);
+    }
+  } else if (surface === "stone") {
+    // Two rows of slabs laid like bricks, each a slightly different grey.
+    for (let row = 0; row < 2; row += 1) {
+      for (let column = -1; column < 2; column += 1) {
+        const x = column * 128 + (row === 1 ? 64 : 0);
+        g.fillStyle = around(30);
+        g.fillRect(x, row * 128, 128, 128);
+        g.strokeStyle = "rgba(255,255,255,0.4)"; // pale mortar
+        g.lineWidth = 3;
+        g.strokeRect(x, row * 128, 128, 128);
+      }
+    }
+    for (let speck = 0; speck < 260; speck += 1) {
+      g.fillStyle = `rgba(${speck % 2 ? "255,255,255" : "0,0,0"},0.12)`;
+      g.fillRect(rand(0, size), rand(0, size), rand(1, 3), rand(1, 3));
+    }
+  } else {
+    // Metal: four plates, a brushed sheen, a rivet in each corner.
+    for (let plate = 0; plate < 4; plate += 1) {
+      const x = (plate % 2) * 128;
+      const y = Math.floor(plate / 2) * 128;
+      g.fillStyle = around(14);
+      g.fillRect(x, y, 128, 128);
+      g.strokeStyle = "rgba(255,255,255,0.13)";
+      g.lineWidth = 1;
+      for (let line = 0; line < 14; line += 1) {
+        const ly = y + rand(4, 124);
+        g.beginPath();
+        g.moveTo(x, ly);
+        g.lineTo(x + 128, ly);
+        g.stroke();
+      }
+      g.strokeStyle = "rgba(0,0,0,0.75)";
+      g.lineWidth = 3;
+      g.strokeRect(x, y, 128, 128);
+      for (const [rx, ry] of [[12, 12], [116, 12], [12, 116], [116, 116]]) {
+        g.fillStyle = "rgba(0,0,0,0.55)";
+        g.beginPath();
+        g.arc(x + rx, y + ry, 4, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "rgba(255,255,255,0.9)";
+        g.beginPath();
+        g.arc(x + rx - 1, y + ry - 1, 2, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(width / 2, depth / 2);
+  return texture;
+}
 
 /** Rough ground seen from above: speckles and craters. Returns a colour map and a matching bump map. */
 export function rockTextures(base: string, light: string, shadow: string, craters = 26) {

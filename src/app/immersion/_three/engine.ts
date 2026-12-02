@@ -1,12 +1,15 @@
-// The immersive museum's engine: renderer, first-person camera, walking and
-// running, collisions, doorway transitions, "what am I looking at", and the
-// close examination of an exhibit (the camera travels to the object and can
-// turn around it). It knows nothing about React: the page gives it callbacks
+// The immersive museum's engine: renderer, first-person camera, walking,
+// running and sliding, collisions, doorway transitions, "what am I looking
+// at", and the close examination of an exhibit (the camera travels to the
+// object and can turn around it). It also tells the sound engine what happens. It knows nothing about React: the page gives it callbacks
 // and reads its small API.
 
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { createSound } from "./sound";
+import { createDust } from "./dust";
+import { SLIDE, SPRINT, WALK, newSlide, startSlide, stepSlide } from "./motion";
+import { createSound, type AudioSettings, type SoundProbe } from "./sound";
+import { surfaceOf } from "./soundscape";
 import {
   buildRoom,
   buildRotunda,
@@ -35,6 +38,8 @@ export type MuseumEvents = {
   /** The visitor tried a door that does not lead anywhere yet. */
   onClosedDoor(name: string): void;
   onLock(locked: boolean): void;
+  /** The browser refuses to capture the mouse: the visitor must hold the button and drag to look around. */
+  onLockRefused(): void;
   onFade(dark: boolean): void;
 };
 
@@ -59,6 +64,10 @@ export type MuseumState = {
   /** Walking speed in metres per second, and whether the visitor is running. */
   speed: number;
   sprinting: boolean;
+  sliding: boolean;
+  /** What the floor is made of here, and how many grains of dust are in the air. */
+  surface: string;
+  dust: number;
   fov: number;
   /** Where the camera really is (it leaves the visitor's eyes during an examination). */
   camera: { x: number; y: number; z: number };
@@ -75,7 +84,13 @@ export type MuseumApi = {
   setMove(x: number, y: number): void;
   /** Run button on phones (the Shift keys do the same on a keyboard). */
   setSprint(on: boolean): void;
-  setSound(on: boolean): void;
+  /** Slide button on phones (Ctrl or C on a keyboard). Only works while running. */
+  slide(): void;
+  setAudio(settings: AudioSettings): void;
+  /** Mouse and finger sensitivity: 1 is the default, 0.5 half as fast, 2 twice as fast. */
+  setSensitivity(value: number): void;
+  /** Test helper: what the sound engine is playing. */
+  audio(): SoundProbe;
   /** Examine or enter whatever is in front of the visitor; ends an examination in progress. */
   interact(): void;
   /** Leave the examined exhibit: the camera glides back to where the visitor stands. */
@@ -90,8 +105,6 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const WALK = 2.8; // metres per second: an unhurried museum walk
-const SPRINT = 5.6;
 const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5 };
 /** How close and how far the camera may be from an examined object, in metres. */
 const ORBIT = { min: 0.74, max: 2.0, low: -0.2, high: 0.75 };
@@ -137,7 +150,9 @@ export function createMuseum(
   const keyLight = new THREE.PointLight(0xfff2e0, 0, 3.4, 2);
   scene.add(keyLight);
 
-  const sound = createSound();
+  const sound = createSound(options.debug);
+  const dust = createDust();
+  scene.add(dust.points);
   const rotunda = buildRotunda(content.rooms, highQuality);
   scene.add(rotunda.group);
   const rooms = new Map<string, Area>();
@@ -172,6 +187,16 @@ export function createMuseum(
   let pace = WALK; // current top speed, eased between walking and running
   let stride = 0; // distance walked, counted in steps
   let foot = 0;
+  const slide = newSlide();
+  let crouch = 0; // 0 = standing, 1 = sliding close to the floor
+  let lean = 0; // the camera rolls a little into a slide or a fast sidestep
+  let peakSpeed = 0; // fastest speed since the visitor last stood still
+  let sensitivity = 1;
+  let everLocked = false;
+  let lockRefusals = 0;
+  let lockRefused = false;
+  let skipMouse = false;
+  let voiceTime = 0;
 
   // ---- Examination state ---------------------------------------------------
   let inspectOn = false;
@@ -193,6 +218,7 @@ export function createMuseum(
     nearby = null;
     events.onNearby(null);
     events.onArea(next.name);
+    sound.area(next.id);
   }
   enter(rotunda);
 
@@ -200,6 +226,7 @@ export function createMuseum(
   function travel(destination: () => Area | null, from: string) {
     if (travelling) return;
     travelling = true;
+    sound.cue("door");
     events.onFade(true);
     window.setTimeout(() => {
       if (disposed) return;
@@ -208,6 +235,7 @@ export function createMuseum(
         enter(next, from);
         place();
         renderer.compile(scene, camera); // prepare the new room while the screen is still black
+        sound.cue("arrive");
       }
       events.onFade(false);
       window.setTimeout(() => (travelling = false), 400);
@@ -223,7 +251,7 @@ export function createMuseum(
     orbit.distance = orbitGoal.distance = options.touch ? 1.45 : 1.25;
     keys.clear();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
-    sound.swell(true);
+    sound.cue("examine", station.centre);
     events.onInspect(station.id);
   }
 
@@ -231,7 +259,7 @@ export function createMuseum(
     if (!inspectOn) return;
     inspectOn = false;
     keys.clear();
-    sound.swell(false);
+    sound.cue("close");
     events.onInspect(null);
     requestLock();
   }
@@ -240,7 +268,10 @@ export function createMuseum(
     if (travelling || inspectOn || blend > 0) return;
     if (target.kind === "door") {
       if (target.open) travel(() => roomArea(target.slug), rotunda.id);
-      else events.onClosedDoor(target.name);
+      else {
+        sound.cue("locked");
+        events.onClosedDoor(target.name);
+      }
     } else if (target.kind === "exit") {
       const from = area.id;
       travel(() => rotunda, from);
@@ -272,7 +303,7 @@ export function createMuseum(
 
   // ---- Input ---------------------------------------------------------------
   function requestLock() {
-    if (options.touch || options.debug || inspectOn) return;
+    if (options.touch || options.debug || inspectOn || lockRefused) return;
     try {
       // Some browsers return a promise that rejects when the lock is refused.
       const result = canvas.requestPointerLock() as unknown;
@@ -283,7 +314,20 @@ export function createMuseum(
   }
   const onLockChange = () => {
     locked = document.pointerLockElement === canvas;
+    if (locked) {
+      everLocked = true;
+      lockRefusals = 0;
+      skipMouse = true;
+    }
     events.onLock(locked);
+  };
+  const onLockError = () => {
+    // Refused once can be a click made too soon after Esc. Refused again, and never granted: dragging it is.
+    lockRefusals += 1;
+    if (!everLocked && lockRefusals >= 2) {
+      lockRefused = true; // stop asking: every press would be refused again
+      events.onLockRefused();
+    }
   };
   const turn = (dx: number, dy: number, sensitivity: number) => {
     yaw -= dx * sensitivity;
@@ -297,8 +341,20 @@ export function createMuseum(
     orbitGoal.distance = THREE.MathUtils.clamp(orbitGoal.distance * factor, ORBIT.min, ORBIT.max);
   };
   const onMouseMove = (event: MouseEvent) => {
-    if (locked && !inspectOn) turn(event.movementX, event.movementY, 0.0022);
+    if (!locked || inspectOn) return;
+    // The first movement after the capture can be a jump from where the cursor was: skip it.
+    // The others are capped, so that a hiccup of the mouse never throws the view around.
+    if (skipMouse) {
+      skipMouse = false;
+      return;
+    }
+    const cap = (value: number) => THREE.MathUtils.clamp(value, -160, 160);
+    turn(cap(event.movementX), cap(event.movementY), 0.0022 * sensitivity);
   };
+  function trySlide() {
+    if (inspectOn || blend > 0 || travelling) return;
+    if (startSlide(slide, velocity.x, velocity.z)) sound.slide(1);
+  }
 
   const pointers = new Map<number, { x: number; y: number }>();
   let pinch = 0;
@@ -318,6 +374,10 @@ export function createMuseum(
     if (pointers.size === 2) pinch = pinchDistance();
     canvas.setPointerCapture(event.pointerId);
     if (inspectOn) canvas.style.cursor = "grabbing";
+    // One press on the scene captures the mouse: from then on, moving it is enough to look around.
+    // (A press on a display case or a door is a click on that object instead.)
+    const free = event.pointerType === "mouse" && event.button === 0 && !inspectOn && blend === 0;
+    if (free && !pick(toNdc(event, new THREE.Vector2()), 1.6)) requestLock();
   };
   const onPointerMove = (event: PointerEvent) => {
     pointerInside = true;
@@ -338,7 +398,7 @@ export function createMuseum(
         swing(dx, dy);
       }
     } else if (blend === 0 && pointers.size === 1) {
-      turn(dx, dy, options.touch ? 0.0058 : 0.004);
+      turn(dx, dy, (options.touch ? 0.0058 : 0.004) * sensitivity);
     }
   };
   const onPointerUp = (event: PointerEvent) => {
@@ -350,10 +410,10 @@ export function createMuseum(
     if (!start || start.id !== event.pointerId || inspectOn || blend > 0) return;
     const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
     if (moved > 7 || performance.now() - start.time > 450) return;
-    // A tap or a plain click: touch something, or (desktop) start looking around.
+    // A tap or a plain click on a display case or a door. (A click on anything else has already
+    // captured the mouse, when the button went down.)
     const target = pick(toNdc(event, new THREE.Vector2()), 1.6);
     if (target) activate(target);
-    else requestLock();
   };
   const onPointerLeave = () => (pointerInside = false);
   const onWheel = (event: WheelEvent) => {
@@ -383,11 +443,15 @@ export function createMuseum(
     // event.code is the key's position, so this is WASD on QWERTY and ZQSD on AZERTY.
     keys.add(event.code);
     if (NAVIGATION.test(event.code)) event.preventDefault();
+    // Ctrl is the slide key: held with a movement key it must not open "save page" or "bookmark".
+    if (event.ctrlKey && /^Key[WASDQZC]$/.test(event.code)) event.preventDefault();
     if (event.repeat) return;
     if (inspectOn) {
       if (event.code === "KeyE") endInspect();
     } else if ((event.code === "KeyE" || event.code === "Enter" || event.code === "Space") && nearby) {
       activate(nearby);
+    } else if (event.code === "ControlLeft" || event.code === "ControlRight" || event.code === "KeyC") {
+      trySlide();
     }
   };
   const onKeyUp = (event: KeyboardEvent) => keys.delete(event.code);
@@ -400,6 +464,7 @@ export function createMuseum(
   canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   document.addEventListener("pointerlockchange", onLockChange);
+  document.addEventListener("pointerlockerror", onLockError);
   document.addEventListener("mousemove", onMouseMove);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
@@ -428,6 +493,7 @@ export function createMuseum(
   const euler = new THREE.Euler(0, 0, 0, "YXZ");
   const lookMatrix = new THREE.Matrix4();
   const UP = new THREE.Vector3(0, 1, 0);
+  const ahead = new THREE.Vector3();
   const held = (...codes: string[]) => codes.some((code) => keys.has(code));
   let frame = 0;
   let frames = 0;
@@ -442,8 +508,10 @@ export function createMuseum(
   /** Puts the camera where it belongs: at the visitor's eyes, at the object, or in between. */
   function place() {
     const k = easeInOut(blend);
-    walkPosition.set(position.x, EYE + bobHeight, position.z);
-    walkQuaternion.setFromEuler(euler.set(pitch, yaw, 0));
+    // People who asked for less motion keep the slide, without the plunge and without the roll.
+    const drop = crouch * SLIDE.drop * (options.reducedMotion ? 0.3 : 1);
+    walkPosition.set(position.x, EYE + bobHeight - drop, position.z);
+    walkQuaternion.setFromEuler(euler.set(pitch, yaw, lean));
     if (k > 0 && subject) {
       const c = subject.centre;
       const flat = Math.cos(orbit.elevation) * orbit.distance;
@@ -505,31 +573,78 @@ export function createMuseum(
       pace += ((running ? SPRINT : WALK) - pace) * (1 - Math.exp(-dt * 4.5));
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
-      wish.set(-sin * forward + cos * strafe, 0, -cos * forward - sin * strafe);
-      if (wish.lengthSq() > 1) wish.normalize();
-      wish.multiplyScalar(pace);
-      velocity.lerp(wish, 1 - Math.exp(-dt * 10)); // smooth start and stop
+      const fromX = position.x;
+      const fromZ = position.z;
+      if (slide.on) {
+        // Sliding: momentum decides where you go, not the keys. You can still look around.
+        velocity.set(slide.x * slide.speed, 0, slide.z * slide.speed);
+      } else {
+        wish.set(-sin * forward + cos * strafe, 0, -cos * forward - sin * strafe);
+        if (wish.lengthSq() > 1) wish.normalize();
+        wish.multiplyScalar(pace);
+        velocity.lerp(wish, 1 - Math.exp(-dt * 10)); // smooth start and stop
+      }
       position.x += velocity.x * dt;
       position.z += velocity.z * dt;
       collide(position, area.colliders);
       area.constrain(position);
       collide(position, area.colliders);
 
-      const speed = Math.hypot(velocity.x, velocity.z);
-      const effort = THREE.MathUtils.clamp((speed - WALK) / (SPRINT - WALK), 0, 1);
-      const before = Math.floor(stride);
-      stride += (speed * dt) / (0.74 + 0.4 * effort);
-      if (Math.floor(stride) !== before && speed > 0.7) {
-        foot = 1 - foot;
-        sound.step(effort, foot);
+      if (slide.on) {
+        // Walls, columns and display cases stop a slide like they stop a walk: we compare the
+        // distance really covered with the distance intended.
+        const intended = slide.speed * dt;
+        const progress = intended > 0 ? Math.hypot(position.x - fromX, position.z - fromZ) / intended : 1;
+        if (!options.reducedMotion) dust.emit(position.x, position.z, slide.x, slide.z, slide.speed, dt);
+        const outcome = stepSlide(slide, dt, progress);
+        if (outcome === "sliding") {
+          sound.slide(slide.speed / SLIDE.top);
+        } else {
+          sound.slide(0);
+          if (outcome === "blocked") {
+            sound.cue("bump");
+            velocity.set(0, 0, 0);
+          } else {
+            velocity.set(slide.x * slide.speed, 0, slide.z * slide.speed);
+          }
+          pace = running ? SPRINT : WALK;
+        }
+      } else {
+        stepSlide(slide, dt, 1); // counts down the pause before the next slide
       }
+
+      // The speed really reached, not the one wished for: against a wall nobody walks, so no footsteps.
+      const covered = dt > 0 ? Math.hypot(position.x - fromX, position.z - fromZ) / dt : 0;
+      const speed = Math.min(covered, Math.hypot(velocity.x, velocity.z));
+      const effort = THREE.MathUtils.clamp((speed - WALK) / (SPRINT - WALK), 0, 1);
+      if (!slide.on) {
+        const before = Math.floor(stride);
+        // One step every 1.25 m at a walk, 1.75 m at a run: about two steps a second, then three.
+        stride += (speed * dt) / (1.25 + 0.5 * effort);
+        if (Math.floor(stride) !== before && speed > 0.7) {
+          foot = 1 - foot;
+          sound.step(effort, foot);
+        }
+      }
+      // Coming to a halt: the sole brakes, once, louder after a run.
+      peakSpeed = Math.max(peakSpeed, speed);
+      if (speed < 0.5) {
+        if (peakSpeed > 2 && !moving) sound.scuff(Math.min(1, peakSpeed / SPRINT));
+        peakSpeed = 0;
+      }
+      // The view leans a little into a slide or a fast sidestep (the visitor's own right is (cos, -sin)).
+      const sideways = (velocity.x * cos - velocity.z * sin) / SPRINT;
+      const leanGoal = options.reducedMotion ? 0 : -sideways * (slide.on ? 0.07 : 0.018) + (slide.on ? 0.028 : 0);
+      lean += (leanGoal - lean) * (1 - Math.exp(-dt * 9));
+      crouch += ((slide.on ? 1 : 0) - crouch) * (1 - Math.exp(-dt * (slide.on ? 14 : 7)));
       if (options.reducedMotion) {
         bobHeight = 0;
         sprintKick = 0;
       } else {
         // The head dips at each footfall; a touch more when running, never a shake.
-        bobHeight = -(0.02 + 0.014 * effort) * Math.min(1, speed / 1.4) * Math.cos(stride * Math.PI * 2);
-        sprintKick += (effort * 6 - sprintKick) * (1 - Math.exp(-dt * 6));
+        const bob = slide.on ? 0 : -(0.02 + 0.014 * effort) * Math.min(1, speed / 1.4) * Math.cos(stride * Math.PI * 2);
+        bobHeight += (bob - bobHeight) * (1 - Math.exp(-dt * 30));
+        sprintKick += ((slide.on ? 9 : effort * 6) - sprintKick) * (1 - Math.exp(-dt * 6));
       }
 
       const through = area.trigger(position);
@@ -547,10 +662,38 @@ export function createMuseum(
         }
       }
     } else {
+      if (slide.on) {
+        slide.on = false;
+        sound.slide(0);
+      }
       velocity.set(0, 0, 0);
       pace = WALK;
+      peakSpeed = 0;
       bobHeight *= Math.exp(-dt * 8);
       sprintKick *= Math.exp(-dt * 6);
+      crouch *= Math.exp(-dt * 7);
+      lean *= Math.exp(-dt * 9);
+    }
+    dust.update(dt);
+
+    // The display case the visitor is close to has a quiet voice of its own; it is clearer
+    // during an examination, and fainter for a souvenir that has not been saved yet.
+    voiceTime += dt;
+    if (voiceTime > 0.2) {
+      voiceTime = 0;
+      let closest: Station | null = subject;
+      if (!closest && exploring) {
+        let best = 4.6;
+        for (const station of area.stations) {
+          const distance = Math.hypot(station.centre.x - position.x, station.centre.z - position.z);
+          if (distance < best) {
+            best = distance;
+            closest = station;
+          }
+        }
+      }
+      const presence = subject ? 1 : closest?.futur && !closest.restored ? 0.3 : 0.6;
+      sound.voice(closest?.id ?? null, closest?.centre ?? null, presence);
     }
 
     area.tick(time, dt, {
@@ -559,6 +702,8 @@ export function createMuseum(
       k: easeInOut(blend),
     });
     place();
+    ahead.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    sound.listener(camera.position, ahead.x, ahead.z);
   }
 
   function loop() {
@@ -586,10 +731,15 @@ export function createMuseum(
     setSprint(on) {
       sprintButton = on;
     },
-    setSound(on) {
-      sound.setEnabled(on);
-      if (on) sound.unlock();
+    slide: trySlide,
+    setAudio(settings) {
+      sound.configure(settings);
+      sound.unlock();
     },
+    setSensitivity(value) {
+      sensitivity = THREE.MathUtils.clamp(value, 0.2, 3);
+    },
+    audio: () => sound.probe(),
     requestLock,
     interact() {
       sound.unlock();
@@ -602,10 +752,15 @@ export function createMuseum(
       panel.bottom = bottom;
     },
     setSaved(ids, animate) {
-      const fresh = ids.some((id) => !savedIds.includes(id));
+      const fresh = ids.filter((id) => !savedIds.includes(id));
       savedIds = [...ids];
       for (const room of rooms.values()) setRestored(room, ids, animate);
-      if (animate && fresh) sound.chime();
+      if (animate && fresh.length > 0) {
+        // The sound comes from the display case that has just come back to life.
+        const station = area.stations.find((s) => fresh.includes(s.id));
+        const every = content.exhibits.filter((e) => e.kind === "futur").every((e) => ids.includes(e.id));
+        sound.cue(every ? "complete" : "restore", station?.centre);
+      }
     },
     step(count) {
       for (let i = 0; i < count; i += 1) update(1 / 60);
@@ -643,6 +798,9 @@ export function createMuseum(
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",
         speed: round(Math.hypot(velocity.x, velocity.z)),
         sprinting: pace > (WALK + SPRINT) / 2,
+        sliding: slide.on,
+        surface: surfaceOf(area.id),
+        dust: dust.count(),
         fov: round(camera.fov),
         camera: { x: round(camera.position.x), y: round(camera.position.y), z: round(camera.position.z) },
         orbit: subject ? { distance: round(orbit.distance), azimuth: round(orbit.azimuth), elevation: round(orbit.elevation) } : null,
@@ -660,6 +818,7 @@ export function createMuseum(
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       document.removeEventListener("pointerlockchange", onLockChange);
+      document.removeEventListener("pointerlockerror", onLockError);
       document.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);

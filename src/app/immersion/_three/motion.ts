@@ -1,0 +1,64 @@
+// How fast the visitor moves, and the slide, as plain numbers: when a slide
+// may start, how friction slows it down, when it ends. No 3D and no browser
+// here, so the rules can be tested on their own (motion.test.ts).
+
+export const WALK = 2.8; // metres per second: an unhurried museum walk
+export const SPRINT = 5.6;
+
+export const SLIDE = {
+  /** You must already be running: a walk (2.8 m/s) cannot start a slide. */
+  minSpeed: 4.3,
+  /** The push at the start, and the speed it can never exceed. */
+  boost: 1.2,
+  top: 7,
+  /** Friction: a part proportional to the speed, and a constant part. */
+  drag: 0.9,
+  friction: 1,
+  /** The slide ends below this speed, or after this long, whichever comes first. */
+  endSpeed: 2.4,
+  maxSeconds: 1.2,
+  /** Seconds before another slide may start. */
+  cooldown: 0.4,
+  /** How far the eyes come down, in metres. */
+  drop: 0.62,
+};
+
+export type Slide = { on: boolean; x: number; z: number; speed: number; time: number; blocked: number; cooldown: number };
+
+export const newSlide = (): Slide => ({ on: false, x: 0, z: 0, speed: 0, time: 0, blocked: 0, cooldown: 0 });
+
+/**
+ * Starts a slide in the direction the visitor is already moving (forwards, sideways or backwards).
+ * Returns false, and changes nothing, when they are too slow or have just slid.
+ */
+export function startSlide(slide: Slide, velocityX: number, velocityZ: number): boolean {
+  const speed = Math.hypot(velocityX, velocityZ);
+  if (slide.on || slide.cooldown > 0 || speed < SLIDE.minSpeed) return false;
+  slide.on = true;
+  slide.x = velocityX / speed;
+  slide.z = velocityZ / speed;
+  slide.speed = Math.min(SLIDE.top, speed * SLIDE.boost);
+  slide.time = 0;
+  slide.blocked = 0;
+  return true;
+}
+
+/**
+ * Advances the slide by `dt` seconds. `progress` is the share of the intended distance that was really
+ * covered during this step (1 = free, 0 = against a wall or a display case).
+ */
+export function stepSlide(slide: Slide, dt: number, progress: number): "idle" | "sliding" | "ended" | "blocked" {
+  if (!slide.on) {
+    slide.cooldown = Math.max(0, slide.cooldown - dt);
+    return "idle";
+  }
+  slide.time += dt;
+  slide.speed = slide.speed * Math.exp(-SLIDE.drag * dt) - SLIDE.friction * dt;
+  slide.blocked = progress < 0.35 ? slide.blocked + dt : 0;
+  const blocked = slide.blocked > 0.08;
+  if (!blocked && slide.speed > SLIDE.endSpeed && slide.time < SLIDE.maxSeconds) return "sliding";
+  slide.on = false;
+  slide.cooldown = SLIDE.cooldown;
+  slide.speed = Math.max(0, slide.speed);
+  return blocked ? "blocked" : "ended";
+}

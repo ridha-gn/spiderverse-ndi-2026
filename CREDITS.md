@@ -37,8 +37,10 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 - Maquettes 3D de la visite immersive (35 objets, décors, textures) — modélisées en code par l’équipe
   (`src/app/immersion/_three/`), licence MIT. Dans seize vitrines, une partie de la maquette est remplacée par
   un vrai modèle, une vraie carte ou une vraie image, listés ci-dessous. L’inventaire complet est dans `docs/ASSETS_3D.md`.
-- Sons de la visite immersive (pas, carillon) — synthétisés en code (`src/app/immersion/_three/sound.ts`),
-  licence MIT. Aucun fichier audio.
+- Sons de la visite immersive (pas selon le sol, glissade, ambiance de chaque salle, son de chaque vitrine,
+  signaux de l’interface) — tous synthétisés en code par l’équipe (`src/app/immersion/_three/sound.ts`,
+  recettes dans `soundscape.ts`), licence MIT. Aucun fichier audio. Ce sont des évocations artistiques :
+  aucun n’est un enregistrement réel ni une sonification de données scientifiques.
 
 ### Modèles 3D et cartes de tiers (visite immersive)
 

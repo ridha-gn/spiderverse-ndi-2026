@@ -225,23 +225,54 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   `_three/assets.ts` (loads the real models and maps, fits them into the code-built model's place),
   `credits.ts` (the credit line shown in the panel for each real asset),
   `_three/textures.ts` (labels, signs and surface textures drawn on canvas),
-  `_three/sound.ts` (footsteps and chimes synthesised with Web Audio),
-  `_three/engine.ts` (camera, walking, sprint, collisions, transitions, picking, examination),
-  `_components/Immersion.tsx` (start screen, prompts, panel, phone joystick).
+  `_three/soundscape.ts` (the sound design as data: floor of each room, its atmosphere, the sound of
+  each of the 35 cases; a test checks it matches the content),
+  `_three/sound.ts` (the sound engine: everything is synthesised with Web Audio, no audio file),
+  `_three/motion.ts` (the slide's rules, tested without a browser), `_three/dust.ts` (dust of a slide),
+  `_three/engine.ts` (camera, walking, sprint, slide, collisions, transitions, picking, examination),
+  `_components/Immersion.tsx` (start screen, prompts, panel, phone controls, immersive mode),
+  `_components/Reglages.tsx` (the « Réglages » panel and its saved values).
 - **Shared with the classic visit:** the content (`src/content/`), the exhibit and souvenir
   components shown in the panel, and the saved progress (`visit-store`), so the ticket is the same.
 - **Style:** dark hall with spotlights on each case; a skylight in the rotunda's dome. Each room
   has its accent colour and its ceiling (stars, cells, canopy, circuits, lanterns). Real exhibits
   are fully lit; a souvenir du futur is a faint wireframe ghost that turns solid, with its
   spotlight, when the visitor saves it.
-- **Controls:** keys by position (WASD / ZQSD) or arrows, either Shift to run, mouse look,
-  E or click to examine, Esc to release the mouse; on phones a joystick, a « Courir » toggle,
-  drag to look, tap to examine.
+- **Controls:** keys by position (WASD / ZQSD) or arrows, either Shift to run, E or click to
+  examine; on phones a joystick, a « Courir » toggle, a « Glisser » button, drag to look, tap to examine.
+- **Mouse look:** one press on the scene captures the mouse (Pointer Lock); Esc releases it, a click
+  takes it back. The first movement after the capture is ignored and each movement is capped, so the
+  view never jumps. Sensitivity is set in « Réglages ». If the browser refuses the capture twice, the
+  visitor is told to hold the button and drag instead.
+- **Slide:** Ctrl or C while running (C exists because Ctrl+W closes the tab on QWERTY keyboards).
+  It starts only above 4.3 m/s, follows the direction of travel, lowers the camera, kicks up dust,
+  loses speed with friction and ends after 1.2 s at most. Walls, columns and cases stop it like they
+  stop a walk; a short pause prevents chaining slides. With `prefers-reduced-motion` the camera
+  barely drops, does not roll, and there is no dust.
+- **Sound:** every sound is synthesised by the team's code; the start screen and « Réglages » say
+  that none is a real recording or a sonification of scientific data. Footsteps follow the speed
+  (about two a second walking, three running) and the floor, which is also what the floor looks
+  like: marble in the rotunda, metal in Espace and Numérique, stone in Santé, wood in Planète and
+  Société. Each area has its own atmosphere, crossfaded at the door, and its own echo. Each case has a
+  quiet sound placed in space (HRTF panner), heard within about 4.6 m, clearer during an
+  examination and fainter for a souvenir not yet saved. Short cues mark examining, closing, doors,
+  a closed door, a saved souvenir and the last souvenir. Levels were set by measuring the output
+  (A-weighted, per frequency band, defaults of « Réglages »): atmospheres between −41 and −38 dB,
+  footsteps about 13 dB above, a case's sound around −32 dB during an examination, the slide and
+  the cues between −28 and −20 dB; nothing reaches full scale.
+- **Réglages:** sound on or off (key M), general volume, atmosphere, effects, look sensitivity.
+  Saved in the browser (`localStorage`), nothing is sent to the server.
+- **Immersive mode:** the « Mode immersif » button (key F) puts the visit in full screen and hides
+  the site's header and links; where the browser has no full screen for pages (iPhone) or refuses
+  it, the header is hidden all the same. Leaving full screen (Esc) leaves the mode. Key H hides the
+  whole interface; an « Afficher l’interface » button (or H) brings it back.
 - **Examination:** E (or a tap) moves the camera itself to the object: it leaves the visitor's
   eyes, glides to the case, narrows its lens and re-centres the object in the part of the screen the
   panel leaves free. Drag to orbit, wheel or pinch to come closer, Esc or E to glide back. The
   visitor cannot walk while examining. The panel is the same exhibit card as in the classic visit.
 - **Status:** rotunda and the five rooms (35 exhibits). Rooms are built when first entered.
 - **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()`
-  reports position, speed, camera and mode, `.step(frames)` advances the simulation and
-  `.show(id)` goes straight to an exhibit and examines it.
+  reports position, speed, camera, mode, slide, floor and dust, `.step(frames)` advances the
+  simulation, `.show(id)` goes straight to an exhibit and examines it, and `.audio()` reports what
+  the sound engine plays: atmosphere, case sound, a log of the last sounds, and the last samples sent
+  to the speakers, so that loudness can be measured by a test that cannot listen.

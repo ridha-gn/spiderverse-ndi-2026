@@ -10,6 +10,7 @@ import { SouvenirCard } from "../../(app)/_components/SouvenirCard";
 import { ASSET_CREDITS } from "../credits";
 import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import type { MuseumApi, RoomInfo, Target } from "../_three/engine";
+import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, type Settings } from "./Reglages";
 
 type Props = {
   rooms: RoomInfo[];
@@ -28,10 +29,12 @@ type Phase = "intro" | "loading" | "running" | "error";
  * same components and the same saved state as the classic visit.
  */
 export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
+  const root = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const api = useRef<MuseumApi | null>(null);
   const noticeTimer = useRef<number | undefined>(undefined);
+  const tipsTimer = useRef<number | undefined>(undefined);
   const saved = useSavedSouvenirs();
 
   const [phase, setPhase] = useState<Phase>("intro");
@@ -42,8 +45,17 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [locked, setLocked] = useState(false);
   const [dark, setDark] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [sound, setSound] = useState(true);
   const [running, setRunning] = useState(false);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Immersive mode: the scene fills the screen, the site's header and links are gone. */
+  const [immersive, setImmersive] = useState(false);
+  /** The interface over the scene (where you are, buttons, reminders) can be hidden with H. */
+  const [hud, setHud] = useState(true);
+  /** The browser refuses to capture the mouse: looking around is done by holding the button. */
+  const [dragOnly, setDragOnly] = useState(false);
+  /** Reminder of the keys, shown for a few seconds. */
+  const [tips, setTips] = useState(false);
 
   function say(message: string) {
     setNotice(message);
@@ -68,15 +80,23 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onInspect: setOpenId,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
           onLock: setLocked,
+          onLockRefused: () => {
+            setDragOnly(true);
+            say("Ce navigateur ne capture pas la souris : maintenez le clic et faites glisser pour regarder.");
+          },
           onFade: setDark,
         },
         { touch: isTouch, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, debug },
       );
+      const stored = loadSettings();
+      setSettings(stored);
       museum.setSaved(saved, false);
-      museum.setSound(sound);
+      museum.setAudio(stored);
+      museum.setSensitivity(stored.sensitivity);
       api.current = museum;
       if (debug) (window as unknown as { __musee3d?: MuseumApi }).__musee3d = museum;
       setPhase("running");
+      showTips();
       museum.requestLock();
     } catch (error) {
       clientLogger.exception("Musée · Immersion", error, { step: "démarrage de la scène 3D" });
@@ -112,9 +132,35 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     };
   }, [openId]);
 
+  // Leaving the browser's full screen (Esc, a system gesture) leaves the immersive mode too.
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setImmersive(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  // Keys that work even while the mouse is captured, when no button can be clicked.
+  // They are read by the letter printed on the key, unlike the walking keys.
+  useEffect(() => {
+    if (phase !== "running") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
+      const key = event.key.toLowerCase();
+      if (key === "m") toggleMute();
+      else if (key === "h") toggleHud();
+      else if (key === "f") toggleImmersive();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   useEffect(
     () => () => {
       window.clearTimeout(noticeTimer.current);
+      window.clearTimeout(tipsTimer.current);
       api.current?.dispose();
       api.current = null;
     },
@@ -136,9 +182,59 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           ? { verb: "Entrer", label: nearby.name }
           : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
 
-  function toggleSound() {
-    api.current?.setSound(!sound);
-    setSound(!sound);
+  function showTips() {
+    setTips(true);
+    window.clearTimeout(tipsTimer.current);
+    tipsTimer.current = window.setTimeout(() => setTips(false), 14000);
+  }
+
+  function changeSettings(next: Settings) {
+    setSettings(next);
+    saveSettings(next);
+    api.current?.setAudio(next);
+    api.current?.setSensitivity(next.sensitivity);
+  }
+
+  function toggleMute() {
+    changeSettings({ ...settings, muted: !settings.muted });
+    say(settings.muted ? "Son rétabli" : "Son coupé");
+  }
+
+  function toggleHud() {
+    if (hud) {
+      setSettingsOpen(false);
+      say(touch ? "Interface masquée" : "Interface masquée · touche H pour la réafficher");
+    } else {
+      setNotice(null);
+      showTips();
+    }
+    setHud(!hud);
+  }
+
+  async function toggleImmersive() {
+    if (immersive) {
+      setImmersive(false);
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch (error) {
+          clientLogger.exception("Musée · Immersion", error, { step: "sortie du plein écran" });
+        }
+      }
+      return;
+    }
+    // The mode works even where the browser has no full screen for pages (iPhone) or refuses it:
+    // the site's header and links are hidden either way.
+    setImmersive(true);
+    const element = root.current;
+    if (!element?.requestFullscreen || !document.fullscreenEnabled) return;
+    try {
+      await element.requestFullscreen({ navigationUI: "hide" });
+    } catch (error) {
+      clientLogger.warn("Musée · Immersion", "Plein écran refusé par le navigateur : mode immersif sans plein écran", {
+        raison: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   function toggleRun() {
@@ -146,8 +242,15 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     setRunning(!running);
   }
 
+  function slide() {
+    if (running) api.current?.slide();
+    else say("Pour glisser, activez « Courir » et prenez de l’élan.");
+  }
+
+  const button = "flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold hover:bg-white/10 sm:px-3";
+
   return (
-    <div data-component="Musée · Immersion" className="fixed inset-0 overflow-clip bg-[#06070d] text-white">
+    <div ref={root} data-component="Musée · Immersion" className="fixed inset-0 overflow-clip bg-[#06070d] text-white">
       <div ref={container} className="absolute inset-0" />
 
       {/* While an exhibit is examined, the edges of the view darken: the object is all that matters. */}
@@ -162,44 +265,90 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
         className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-300 ${dark ? "opacity-100" : "opacity-0"}`}
       />
 
-      <header className="absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-x-4 bg-gradient-to-b from-black/70 to-transparent px-3 pb-6 pt-2 sm:px-5">
-        <Link href="/" className="flex min-h-11 items-center gap-2 font-display font-extrabold">
-          <Logo size={28} />
-          <span className="max-sm:sr-only">Le Musée qui s’efface</span>
-        </Link>
-        <nav aria-label="Autres façons de visiter" className="flex items-center gap-1 text-sm font-semibold">
-          <Link href="/salles" className="flex min-h-11 items-center rounded-lg px-2 hover:bg-white/10 sm:px-3">
-            Visite classique
-          </Link>
-          <Link href="/billet" className="flex min-h-11 items-center rounded-lg px-2 hover:bg-white/10 sm:px-3">
-            Votre billet
-          </Link>
-          {phase === "running" && (
-            <button
-              type="button"
-              onClick={toggleSound}
-              aria-pressed={sound}
-              data-track={`3D : son ${sound ? "coupé" : "activé"}`}
-              className="flex min-h-11 items-center rounded-lg px-2 hover:bg-white/10 sm:px-3"
-            >
-              {sound ? "Son activé" : "Son coupé"}
-            </button>
+      {/* The header lets clicks through to the scene, except on its own links and buttons. With the interface
+          hidden (H) it disappears; while an exhibit is examined on a computer it stops where the panel begins. */}
+      {(hud || phase !== "running") && (
+        <header
+          className={`pointer-events-none absolute left-0 right-0 top-0 bg-gradient-to-b from-black/70 to-transparent px-3 pb-6 pt-2 sm:px-5 ${
+            open ? "sm:right-[28rem]" : ""
+          }`}
+        >
+          {/* The site's own header: gone in immersive mode. */}
+          {!immersive && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4">
+              <Link href="/" className="pointer-events-auto flex min-h-11 items-center gap-2 font-display font-extrabold">
+                <Logo size={28} />
+                <span className="max-sm:sr-only">Le Musée qui s’efface</span>
+              </Link>
+              <nav aria-label="Autres façons de visiter" className="pointer-events-auto flex items-center gap-1">
+                <Link href="/salles" className={button}>
+                  Visite classique
+                </Link>
+                <Link href="/billet" className={button}>
+                  Votre billet
+                </Link>
+              </nav>
+            </div>
           )}
-        </nav>
-        {/* Where the visitor is. In the header's own flow, so it never sits under the links when they wrap on a
-            phone; there it gives its place to the examination hint while an exhibit is open. */}
-        {phase === "running" && (
-          <p className="pointer-events-none basis-full text-sm">
-            <span className={`inline-block rounded-lg bg-black/55 px-3 py-1.5 ${open ? "max-sm:hidden" : ""}`}>
-              <span className="font-display font-extrabold">{areaName}</span>
-              <span className="text-lavender">
-                {" "}
-                · {savedCount} souvenir{savedCount > 1 ? "s" : ""} sauvé{savedCount > 1 ? "s" : ""} sur {souvenirIds.length}
-              </span>
-            </span>
-          </p>
-        )}
-      </header>
+          {/* Where the visitor is, and the two buttons of the visit. On a phone the place gives its room to the
+              examination hint while an exhibit is open. */}
+          {phase === "running" && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className={`rounded-lg bg-black/55 px-3 py-1.5 text-sm ${open ? "max-sm:hidden" : ""}`}>
+                <span className="font-display font-extrabold">{areaName}</span>
+                <span className="text-lavender max-sm:hidden">
+                  {" "}
+                  · {savedCount} souvenir{savedCount > 1 ? "s" : ""} sauvé{savedCount > 1 ? "s" : ""} sur {souvenirIds.length}
+                </span>
+                <span className="text-lavender sm:hidden">
+                  {" "}
+                  · {savedCount}/{souvenirIds.length}
+                  <span className="sr-only"> souvenirs sauvés</span>
+                </span>
+              </p>
+              <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-lg bg-black/45">
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(!settingsOpen)}
+                  aria-expanded={settingsOpen}
+                  data-track="3D : réglages"
+                  className={button}
+                >
+                  Réglages
+                  {settings.muted && <span className="ml-1 text-lavender">· son coupé</span>}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleImmersive}
+                  aria-pressed={immersive}
+                  data-track={`3D : ${immersive ? "quitter le mode immersif" : "mode immersif"}`}
+                  className={`${button} ${immersive ? "bg-white text-ink hover:bg-white/85" : "border border-white/50"}`}
+                >
+                  {immersive ? (
+                    <>
+                      Quitter<span className="max-sm:sr-only">&nbsp;le mode immersif</span>
+                    </>
+                  ) : (
+                    "Mode immersif"
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        </header>
+      )}
+
+      {phase === "running" && !hud && (
+        <button
+          type="button"
+          onClick={toggleHud}
+          data-track="3D : afficher l’interface"
+          className="absolute right-3 top-2 min-h-11 rounded-lg bg-black/45 px-3 text-sm font-semibold text-white/85 hover:bg-black/70 hover:text-white sm:right-5"
+        >
+          Afficher l’interface
+          {!touch && <kbd className="ml-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-xs">H</kbd>}
+        </button>
+      )}
 
       {phase === "running" && (
         <>
@@ -207,7 +356,22 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/90 ring-2 ring-black/40" />
           )}
 
-          <div role="status" className="pointer-events-none absolute inset-x-0 bottom-28 flex flex-col items-center gap-2 px-4 text-center sm:bottom-10">
+          {/* One click on the scene captures the mouse: say so in the middle of the view, where the click goes. */}
+          {!touch && !locked && !dragOnly && !open && !settingsOpen && (
+            <p className="pointer-events-none absolute left-1/2 top-[40%] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-black/70 px-6 py-4 text-center">
+              <span className="block font-display text-xl font-extrabold">Cliquez pour explorer</span>
+              <span className="mt-1 block text-sm text-lavender">
+                La souris dirige le regard · <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">Échap</kbd> la libère
+              </span>
+            </p>
+          )}
+
+          <div
+            role="status"
+            className={`pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center ${
+              touch ? "bottom-40" : "bottom-12"
+            }`}
+          >
             {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
             {prompt && !open && (
               <p className="rounded-xl bg-black/70 px-4 py-2">
@@ -217,12 +381,39 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 <span className="text-lavender"> · {prompt.label}</span>
               </p>
             )}
-            {!touch && !locked && !open && !prompt && (
+            {!touch && dragOnly && !locked && !open && !prompt && hud && (
               <p className="rounded-xl bg-black/60 px-4 py-2 text-sm text-lavender">
-                Cliquez dans la scène pour regarder autour de vous · Échap pour libérer la souris
+                Maintenez le clic et faites glisser pour regarder autour de vous
               </p>
             )}
           </div>
+
+          {/* Reminder of the keys: a few seconds at the start and when the interface comes back, then it fades. */}
+          {!touch && hud && !open && (
+            <p
+              aria-hidden={!tips}
+              className={`pointer-events-none absolute inset-x-0 bottom-3 px-4 text-center text-xs text-lavender transition-opacity duration-700 ${
+                tips ? "opacity-100" : "opacity-0"
+              }`}
+            >
+              <span className="inline-block rounded-lg bg-black/60 px-3 py-1.5">
+                {[
+                  ["Z Q S D", "marcher"],
+                  ["Maj", "courir"],
+                  ["Ctrl ou C", "glisser"],
+                  ["E", "examiner"],
+                  ["F", "mode immersif"],
+                  ["H", "interface"],
+                  ["M", "son"],
+                ].map(([key, action], index) => (
+                  <span key={key}>
+                    {index > 0 && " · "}
+                    <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans text-white">{key}</kbd> {action}
+                  </span>
+                ))}
+              </span>
+            </p>
+          )}
 
           {open && (
             <p className="pointer-events-none absolute left-3 top-24 max-w-[17rem] rounded-xl bg-black/65 px-4 py-2 text-sm leading-relaxed text-lavender sm:bottom-6 sm:left-5 sm:right-[29.5rem] sm:top-auto sm:max-w-md">
@@ -246,18 +437,28 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 onClick={toggleRun}
                 aria-pressed={running}
                 data-track={`3D : ${running ? "marcher" : "courir"}`}
-                className={`absolute bottom-10 left-40 min-h-12 rounded-full border-2 px-4 font-semibold ${
+                className={`absolute bottom-6 left-[9.25rem] min-h-12 rounded-full border-2 px-4 font-semibold ${
                   running ? "border-white bg-white text-ink" : "border-white/50 bg-black/40"
                 }`}
               >
                 Courir
+              </button>
+              <button
+                type="button"
+                onClick={slide}
+                data-track="3D : glisser"
+                className={`absolute bottom-6 right-5 min-h-12 rounded-full border-2 px-4 font-semibold ${
+                  running ? "border-white/80 bg-black/50" : "border-white/35 bg-black/30 text-white/75"
+                }`}
+              >
+                Glisser
               </button>
               {prompt && nearby && (nearby.kind !== "door" || nearby.open) && (
                 <button
                   type="button"
                   onClick={() => api.current?.interact()}
                   data-track={`3D : ${prompt.verb}`}
-                  className="absolute bottom-8 right-5 min-h-14 rounded-full bg-primary px-6 text-lg font-semibold shadow-lg"
+                  className="absolute bottom-[5.5rem] right-5 min-h-14 rounded-full bg-primary px-6 text-lg font-semibold shadow-lg"
                 >
                   {prompt.verb}
                 </button>
@@ -300,6 +501,18 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
         </aside>
       )}
 
+      {phase === "running" && hud && settingsOpen && (
+        <Reglages
+          settings={settings}
+          touch={touch}
+          onChange={changeSettings}
+          onClose={() => setSettingsOpen(false)}
+          className={`absolute right-3 max-h-[calc(100dvh-7.5rem)] sm:right-5 ${immersive ? "top-14" : "top-[6.5rem]"} ${
+            open ? "sm:right-[29.25rem]" : ""
+          }`}
+        />
+      )}
+
       {phase !== "running" && (
         <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-[#06070d]/92 px-4 py-20">
           <div className="w-full max-w-xl">
@@ -321,23 +534,27 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   <div>
                     <dt className="font-semibold">Sur ordinateur</dt>
                     <dd className="text-lavender">
-                      Cliquez pour regarder autour de vous. Marchez avec Z&nbsp;Q&nbsp;S&nbsp;D (ou W&nbsp;A&nbsp;S&nbsp;D) ou les
-                      flèches, maintenez Maj pour courir. E pour examiner une œuvre&nbsp;: glissez pour tourner autour,
-                      molette pour vous approcher, Échap ou E pour revenir.
+                      Cliquez une fois dans la scène&nbsp;: la souris dirige le regard, Échap la libère. Marchez avec
+                      Z&nbsp;Q&nbsp;S&nbsp;D (ou W&nbsp;A&nbsp;S&nbsp;D) ou les flèches, maintenez Maj pour courir, puis Ctrl ou C pour
+                      glisser en pleine course. E pour examiner une œuvre&nbsp;: glissez pour tourner autour, molette pour
+                      vous approcher, Échap ou E pour revenir. F&nbsp;: mode immersif. H&nbsp;: masquer l’interface.
                     </dd>
                   </div>
                   <div>
                     <dt className="font-semibold">Sur téléphone</dt>
                     <dd className="text-lavender">
-                      Manette en bas à gauche pour marcher, bouton «&nbsp;Courir&nbsp;» à côté. Glissez le doigt pour
-                      regarder. Touchez une vitrine ou une porte&nbsp;; pincez pour vous approcher d’une œuvre.
+                      Manette en bas à gauche pour marcher, boutons «&nbsp;Courir&nbsp;» et «&nbsp;Glisser&nbsp;». Faites
+                      glisser le doigt sur la scène pour regarder. Touchez une vitrine ou une porte&nbsp;; pincez pour vous
+                      approcher d’une œuvre. «&nbsp;Mode immersif&nbsp;» en haut de l’écran.
                     </dd>
                   </div>
                 </dl>
                 <p className="mt-4 text-sm text-mist">
-                  Les pas font un léger bruit&nbsp;: le bouton «&nbsp;Son&nbsp;» en haut de l’écran le coupe. Les objets sont
-                  des maquettes réalisées par l’équipe&nbsp;; près de la moitié montrent aussi de vrais modèles ou de vraies
-                  images sous licence libre (NASA, ESA, NIH, Smithsonian…), crédités dans chaque fiche.
+                  Chaque salle a son ambiance sonore et chaque vitrine son propre son. Tous sont fabriqués par l’équipe
+                  avec un synthétiseur&nbsp;: ce ne sont ni des enregistrements réels, ni des données scientifiques. Le
+                  bouton «&nbsp;Réglages&nbsp;» ajuste les volumes ou coupe le son (touche M). Les objets sont des maquettes
+                  réalisées par l’équipe&nbsp;; près de la moitié montrent aussi de vrais modèles ou de vraies images sous
+                  licence libre (NASA, ESA, NIH, Smithsonian…), crédités dans chaque fiche.
                 </p>
               </>
             )}
