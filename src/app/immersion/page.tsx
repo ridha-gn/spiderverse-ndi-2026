@@ -6,7 +6,7 @@ import { Immersion } from "./_components/Immersion";
 export const metadata: Metadata = {
   title: "Visite immersive",
   description:
-    "Entrez dans le musée en trois dimensions : marchez dans la rotonde, poussez la porte des cinq salles et examinez chaque œuvre de près.",
+    "Entrez dans le musée en trois dimensions : marchez dans la rotonde, montez jusqu’au portail qui montre tout le musée en miniature, poussez la porte des cinq salles et examinez chaque œuvre de près.",
 };
 
 /** Immersive visit: the same museum and the same content, explored in first person. */
@@ -16,7 +16,7 @@ export default function ImmersionPage() {
   return (
     <div className={`theme-toile ${displayFont.variable}`}>
       <Immersion
-        rooms={rooms.map((r) => ({ slug: r.slug, name: r.name, open: true }))}
+        rooms={rooms.map((r) => ({ slug: r.slug, name: r.name, intro: r.intro, open: true }))}
         exhibits={rooms.flatMap((r) => exhibitsOf(r.slug))}
         questions={QUESTIONS}
         souvenirIds={allSouvenirs().map((e) => e.id)}

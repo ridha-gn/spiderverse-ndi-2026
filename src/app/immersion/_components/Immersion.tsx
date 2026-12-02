@@ -13,7 +13,8 @@ import type { MuseumApi, RoomInfo, Target } from "../_three/engine";
 import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, type Settings } from "./Reglages";
 
 type Props = {
-  rooms: RoomInfo[];
+  /** `intro` is the room's own introduction, shown on the plan of the museum. */
+  rooms: (RoomInfo & { intro: string })[];
   /** The exhibits of every room. */
   exhibits: Exhibit[];
   questions: Question[];
@@ -42,6 +43,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [areaName, setAreaName] = useState("Rotonde");
   const [nearby, setNearby] = useState<Target | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The portal is open: the miniature museum is shown, with the plan beside it. */
+  const [mapOpen, setMapOpen] = useState(false);
+  /** The room chosen on the miniature museum. */
+  const [mapRoom, setMapRoom] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
   const [dark, setDark] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -78,6 +83,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onArea: setAreaName,
           onNearby: setNearby,
           onInspect: setOpenId,
+          onOverview: setMapOpen,
+          onRoomPick: setMapRoom,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
           onLock: setLocked,
           onLockRefused: () => {
@@ -113,7 +120,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   // object stays centred in what is left (beside the panel, or above it on a phone).
   useEffect(() => {
     const element = panel.current;
-    if (!openId || !element) return;
+    if ((!openId && !mapOpen) || !element) return;
     // Keyboard and screen-reader users land in the panel; without scrolling, because
     // the panel is still sliding in from outside the screen at this point.
     element.querySelector("button")?.focus({ preventScroll: true });
@@ -130,7 +137,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [openId]);
+  }, [openId, mapOpen]);
+
+  // The plan shows another room, or the whole museum again: back to the top of the panel.
+  useEffect(() => {
+    panel.current?.scrollTo(0, 0);
+  }, [mapRoom]);
 
   // Leaving the browser's full screen (Esc, a system gesture) leaves the immersive mode too.
   useEffect(() => {
@@ -149,7 +161,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
       const key = event.key.toLowerCase();
-      if (key === "m") toggleMute();
+      if (key === "m") toggleMap();
+      else if (key === "n") toggleMute();
       else if (key === "h") toggleHud();
       else if (key === "f") toggleImmersive();
     };
@@ -172,15 +185,24 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const about = question ? exhibits.find((e) => e.id === question.about) : undefined;
   const savedCount = souvenirIds.filter((id) => saved.includes(id)).length;
 
-  const prompt = !nearby
+  /** Something covers part of the scene: an exhibit's card, or the plan of the museum. */
+  const busy = Boolean(open) || mapOpen;
+  const picked = mapRoom ? rooms.find((r) => r.slug === mapRoom) : undefined;
+  const count = (slug: string, kind: Exhibit["kind"]) => exhibits.filter((e) => e.room === slug && e.kind === kind).length;
+  const savedIn = (slug: string) => exhibits.filter((e) => e.room === slug && e.kind === "futur" && saved.includes(e.id)).length;
+  const plural = (n: number, one: string, many: string) => `${n}\u00a0${n > 1 ? many : one}`;
+
+  const prompt: { verb: string; label?: string } | null = !nearby
     ? null
     : nearby.kind === "exhibit"
       ? { verb: "Examiner", label: nearby.title }
       : nearby.kind === "exit"
         ? { verb: "Sortir", label: "Retour à la rotonde" }
-        : nearby.open
-          ? { verb: "Entrer", label: nearby.name }
-          : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
+        : nearby.kind === "portal"
+          ? { verb: nearby.name }
+          : nearby.open
+            ? { verb: "Entrer", label: nearby.name }
+            : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
 
   function showTips() {
     setTips(true);
@@ -198,6 +220,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   function toggleMute() {
     changeSettings({ ...settings, muted: !settings.muted });
     say(settings.muted ? "Son rétabli" : "Son coupé");
+  }
+
+  function toggleMap() {
+    if (mapOpen) api.current?.endInspect();
+    else if (!open) api.current?.openOverview();
   }
 
   function toggleHud() {
@@ -270,7 +297,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       {(hud || phase !== "running") && (
         <header
           className={`pointer-events-none absolute left-0 right-0 top-0 bg-gradient-to-b from-black/70 to-transparent px-3 pb-6 pt-2 sm:px-5 ${
-            open ? "sm:right-[28rem]" : ""
+            busy ? "sm:right-[28rem]" : ""
           }`}
         >
           {/* The site's own header: gone in immersive mode. */}
@@ -294,7 +321,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               examination hint while an exhibit is open. */}
           {phase === "running" && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <p className={`rounded-lg bg-black/55 px-3 py-1.5 text-sm ${open ? "max-sm:hidden" : ""}`}>
+              <p className={`rounded-lg bg-black/55 px-3 py-1.5 text-sm ${busy ? "max-sm:hidden" : ""}`}>
                 <span className="font-display font-extrabold">{areaName}</span>
                 <span className="text-lavender max-sm:hidden">
                   {" "}
@@ -316,6 +343,15 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 >
                   Réglages
                   {settings.muted && <span className="ml-1 text-lavender">· son coupé</span>}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleMap}
+                  aria-pressed={mapOpen}
+                  data-track={`3D : ${mapOpen ? "fermer le plan" : "plan du musée"}`}
+                  className={`${button} ${mapOpen ? "bg-white text-ink hover:bg-white/85" : ""}`}
+                >
+                  Plan
                 </button>
                 <button
                   type="button"
@@ -352,12 +388,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
 
       {phase === "running" && (
         <>
-          {(locked || touch) && !open && (
+          {(locked || touch) && !busy && (
             <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/90 ring-2 ring-black/40" />
           )}
 
           {/* One click on the scene captures the mouse: say so in the middle of the view, where the click goes. */}
-          {!touch && !locked && !dragOnly && !open && !settingsOpen && (
+          {!touch && !locked && !dragOnly && !busy && !settingsOpen && (
             <p className="pointer-events-none absolute left-1/2 top-[40%] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-black/70 px-6 py-4 text-center">
               <span className="block font-display text-xl font-extrabold">Cliquez pour explorer</span>
               <span className="mt-1 block text-sm text-lavender">
@@ -373,15 +409,15 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             }`}
           >
             {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
-            {prompt && !open && (
+            {prompt && !busy && (
               <p className="rounded-xl bg-black/70 px-4 py-2">
                 {!touch && nearby?.kind !== "door" && <kbd className="mr-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-sm">E</kbd>}
                 {!touch && nearby?.kind === "door" && nearby.open && <span className="mr-2 text-sm text-lavender">Avancez ou</span>}
                 <strong className="font-semibold">{prompt.verb}</strong>
-                <span className="text-lavender"> · {prompt.label}</span>
+                {prompt.label && <span className="text-lavender"> · {prompt.label}</span>}
               </p>
             )}
-            {!touch && dragOnly && !locked && !open && !prompt && hud && (
+            {!touch && dragOnly && !locked && !busy && !prompt && hud && (
               <p className="rounded-xl bg-black/60 px-4 py-2 text-sm text-lavender">
                 Maintenez le clic et faites glisser pour regarder autour de vous
               </p>
@@ -389,7 +425,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           </div>
 
           {/* Reminder of the keys: a few seconds at the start and when the interface comes back, then it fades. */}
-          {!touch && hud && !open && (
+          {!touch && hud && !busy && (
             <p
               aria-hidden={!tips}
               className={`pointer-events-none absolute inset-x-0 bottom-3 px-4 text-center text-xs text-lavender transition-opacity duration-700 ${
@@ -402,9 +438,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   ["Maj", "courir"],
                   ["Ctrl ou C", "glisser"],
                   ["E", "examiner"],
+                  ["M", "plan du musée"],
                   ["F", "mode immersif"],
                   ["H", "interface"],
-                  ["M", "son"],
+                  ["N", "son"],
                 ].map(([key, action], index) => (
                   <span key={key}>
                     {index > 0 && " · "}
@@ -429,7 +466,22 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             </p>
           )}
 
-          {touch && !open && (
+          {/* On a phone the plan itself says what to do: the little that is left of the view stays free. */}
+          {mapOpen && (
+            <p className="pointer-events-none absolute bottom-6 left-5 right-[29.5rem] max-w-md rounded-xl bg-black/65 px-4 py-2 text-sm leading-relaxed text-lavender max-sm:hidden">
+              {touch ? (
+                <>Glissez pour faire tourner la maquette · pincez pour vous approcher · touchez une salle pour la découvrir</>
+              ) : (
+                <>
+                  Glissez pour faire tourner la maquette · molette pour vous approcher · cliquez une salle pour la découvrir ·{" "}
+                  <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">Échap</kbd> ou{" "}
+                  <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">M</kbd> pour refermer le portail
+                </>
+              )}
+            </p>
+          )}
+
+          {touch && !busy && (
             <>
               <Joystick onMove={(x, y) => api.current?.setMove(x, y)} />
               <button
@@ -501,6 +553,101 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
         </aside>
       )}
 
+      {mapOpen && (
+        <aside
+          ref={panel}
+          aria-label="Plan du musée"
+          className="panel-in absolute bottom-0 right-0 max-h-[56dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 text-ink shadow-2xl sm:top-0 sm:max-h-none sm:max-w-md sm:rounded-none sm:p-6"
+        >
+          <button
+            type="button"
+            onClick={() => api.current?.endInspect()}
+            data-track="3D : fermer le plan"
+            className="mb-4 min-h-11 rounded-xl border-2 border-ink px-4 font-semibold hover:bg-surface"
+          >
+            <span aria-hidden="true">← </span>Refermer le portail
+          </button>
+          {picked ? (
+            <>
+              <p className="text-sm font-semibold text-primary">Le musée en miniature</p>
+              <h2 className="mt-1 font-display text-3xl font-extrabold">{picked.name}</h2>
+              <p className="mt-3 leading-relaxed">{picked.intro}</p>
+              <p className="mt-3 text-sm font-semibold">
+                {plural(count(picked.slug, "reel"), "réussite réelle", "réussites réelles")} ·{" "}
+                {plural(count(picked.slug, "futur"), "souvenir du futur", "souvenirs du futur")}, dont {savedIn(picked.slug)}{" "}
+                déjà sauvé{savedIn(picked.slug) > 1 ? "s" : ""}
+              </p>
+              <h3 className="mt-5 font-display text-lg font-extrabold">Ce qui vous attend dans cette salle</h3>
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {exhibits
+                  .filter((e) => e.room === picked.slug)
+                  .sort((a, b) => a.year - b.year)
+                  .map((e) => (
+                    <li key={e.id} className="flex gap-3">
+                      <span className="w-10 shrink-0 font-semibold tabular-nums">{e.year}</span>
+                      <span>
+                        {e.title}
+                        {e.kind === "futur" && <span className="block text-xs font-semibold text-primary">Souvenir du futur — imaginé</span>}
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+              <div className="mt-6 flex flex-wrap gap-2">
+                {picked.open ? (
+                  <button
+                    type="button"
+                    onClick={() => api.current?.enterRoom(picked.slug)}
+                    data-track={`3D : plan, entrer · ${picked.name}`}
+                    className="min-h-12 rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-700"
+                  >
+                    Entrer dans la salle
+                  </button>
+                ) : (
+                  <Link href={`/salles/${picked.slug}`} className="inline-flex min-h-12 items-center rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-700">
+                    Bientôt en 3D · voir la visite classique
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => api.current?.pickRoom(null)}
+                  data-track="3D : plan, tout le musée"
+                  className="min-h-12 rounded-xl border-2 border-ink px-5 font-semibold hover:bg-surface"
+                >
+                  Voir tout le musée
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="font-display text-3xl font-extrabold">Le musée en miniature</h2>
+              <p className="mt-3 leading-relaxed">
+                Voici tout le musée, tel qu’il est construit&nbsp;: la rotonde où vous vous trouvez et ses{" "}
+                {plural(rooms.length, "salle", "salles")}. Faites glisser la maquette pour la tourner, puis choisissez une salle
+                pour la découvrir et y entrer.
+              </p>
+              <ul className="mt-5 space-y-2">
+                {rooms.map((room) => (
+                  <li key={room.slug}>
+                    <button
+                      type="button"
+                      onClick={() => api.current?.pickRoom(room.slug)}
+                      data-track={`3D : plan · ${room.name}`}
+                      className="flex min-h-14 w-full flex-col justify-center rounded-xl border-2 border-ink/15 px-4 py-2 text-left hover:border-ink hover:bg-surface"
+                    >
+                      <span className="font-display text-lg font-extrabold">{room.name}</span>
+                      <span className="text-sm text-ink/75">
+                        {plural(count(room.slug, "reel"), "réussite réelle", "réussites réelles")} · souvenirs sauvés&nbsp;:{" "}
+                        {savedIn(room.slug)} sur {count(room.slug, "futur")}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </aside>
+      )}
+
       {phase === "running" && hud && settingsOpen && (
         <Reglages
           settings={settings}
@@ -508,7 +655,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onChange={changeSettings}
           onClose={() => setSettingsOpen(false)}
           className={`absolute right-3 max-h-[calc(100dvh-7.5rem)] sm:right-5 ${immersive ? "top-14" : "top-[6.5rem]"} ${
-            open ? "sm:right-[29.25rem]" : ""
+            busy ? "sm:right-[29.25rem]" : ""
           }`}
         />
       )}
@@ -527,8 +674,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               <>
                 <h1 className="font-display text-4xl font-extrabold leading-tight sm:text-5xl">Entrez dans le musée</h1>
                 <p className="mt-3 text-lg text-lavender">
-                  Marchez dans la rotonde, poussez la porte des {rooms.length} salles, examinez chaque œuvre de près et
-                  sauvez les souvenirs du futur.
+                  Marchez dans la rotonde, montez l’escalier jusqu’au portail qui montre tout le musée en miniature, poussez
+                  la porte des {rooms.length} salles, examinez chaque œuvre de près et sauvez les souvenirs du futur.
                 </p>
                 <dl className="mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                   <div>
@@ -537,7 +684,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                       Cliquez une fois dans la scène&nbsp;: la souris dirige le regard, Échap la libère. Marchez avec
                       Z&nbsp;Q&nbsp;S&nbsp;D (ou W&nbsp;A&nbsp;S&nbsp;D) ou les flèches, maintenez Maj pour courir, puis Ctrl ou C pour
                       glisser en pleine course. E pour examiner une œuvre&nbsp;: glissez pour tourner autour, molette pour
-                      vous approcher, Échap ou E pour revenir. F&nbsp;: mode immersif. H&nbsp;: masquer l’interface.
+                      vous approcher, Échap ou E pour revenir. En haut de l’escalier, E ouvre le portail&nbsp;; M l’ouvre de
+                      partout. F&nbsp;: mode immersif. H&nbsp;: masquer l’interface.
                     </dd>
                   </div>
                   <div>
@@ -545,14 +693,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                     <dd className="text-lavender">
                       Manette en bas à gauche pour marcher, boutons «&nbsp;Courir&nbsp;» et «&nbsp;Glisser&nbsp;». Faites
                       glisser le doigt sur la scène pour regarder. Touchez une vitrine ou une porte&nbsp;; pincez pour vous
-                      approcher d’une œuvre. «&nbsp;Mode immersif&nbsp;» en haut de l’écran.
+                      approcher d’une œuvre. «&nbsp;Plan&nbsp;» et «&nbsp;Mode immersif&nbsp;» en haut de l’écran.
                     </dd>
                   </div>
                 </dl>
                 <p className="mt-4 text-sm text-mist">
                   Chaque salle a son ambiance sonore et chaque vitrine son propre son. Tous sont fabriqués par l’équipe
                   avec un synthétiseur&nbsp;: ce ne sont ni des enregistrements réels, ni des données scientifiques. Le
-                  bouton «&nbsp;Réglages&nbsp;» ajuste les volumes ou coupe le son (touche M). Les objets sont des maquettes
+                  bouton «&nbsp;Réglages&nbsp;» ajuste les volumes ou coupe le son (touche N). Les objets sont des maquettes
                   réalisées par l’équipe&nbsp;; près de la moitié montrent aussi de vrais modèles ou de vraies images sous
                   licence libre (NASA, ESA, NIH, Smithsonian…), crédités dans chaque fiche.
                 </p>

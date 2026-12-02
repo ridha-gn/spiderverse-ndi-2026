@@ -650,3 +650,174 @@ export function brailleTextures() {
   }
   return { map: finish(colour.element), bumpMap: finish(bump.element, false) };
 }
+
+// ---------------------------------------------------------------------------
+// The podium, the portal and the miniature museum
+// ---------------------------------------------------------------------------
+
+/** Pale veined marble that repeats without a seam: every vein is also drawn one tile away on each side. */
+export function marbleTexture() {
+  const size = 512;
+  const { element, g } = canvas(size, size);
+  g.fillStyle = "#e4dfd4";
+  g.fillRect(0, 0, size, size);
+  const everywhere = (draw: (dx: number, dy: number) => void) => {
+    for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) draw(dx, dy);
+  };
+  // Soft clouds, then veins: a few bold ones and many faint ones.
+  for (let i = 0; i < 26; i += 1) {
+    const x = rand(0, size);
+    const y = rand(0, size);
+    const radius = rand(50, 150);
+    const tone = i % 2 ? "255,252,244" : "150,146,160";
+    everywhere((dx, dy) => {
+      const cloud = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, radius);
+      cloud.addColorStop(0, `rgba(${tone},0.16)`);
+      cloud.addColorStop(1, `rgba(${tone},0)`);
+      g.fillStyle = cloud;
+      g.fillRect(x + dx - radius, y + dy - radius, radius * 2, radius * 2);
+    });
+  }
+  g.lineCap = "round";
+  for (let i = 0; i < 34; i += 1) {
+    const bold = i < 7;
+    let x = rand(0, size);
+    let y = rand(0, size);
+    let angle = rand(0.5, 1.1) * (i % 2 ? 1 : -1) + Math.PI / 2;
+    const path: [number, number][] = [[x, y]];
+    for (let k = 0; k < 9; k += 1) {
+      angle += rand(-0.5, 0.5);
+      x += Math.cos(angle) * rand(22, 60);
+      y += Math.sin(angle) * rand(22, 60);
+      path.push([x, y]);
+    }
+    g.strokeStyle = bold ? `rgba(96,92,110,${rand(0.22, 0.36)})` : `rgba(120,116,134,${rand(0.08, 0.18)})`;
+    g.lineWidth = bold ? rand(1.4, 2.8) : rand(0.6, 1.2);
+    everywhere((dx, dy) => {
+      g.beginPath();
+      path.forEach(([px, py], index) => (index ? g.lineTo(px + dx, py + dy) : g.moveTo(px + dx, py + dy)));
+      g.stroke();
+    });
+  }
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+/** The top of the podium: pale stone with a dark border, brass rings and a brass line towards each door. */
+export function podiumTexture(doorAngles: number[]) {
+  const size = 1024;
+  const { element, g } = canvas(size, size);
+  const c = size / 2;
+  g.fillStyle = "#d9d4c8";
+  g.fillRect(0, 0, size, size);
+  for (let i = 0; i < 5200; i += 1) {
+    g.fillStyle = `rgba(${i % 2 ? "255,255,255" : "70,66,84"},${Math.random() * 0.09})`;
+    g.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+  }
+  const ring = (radius: number, width: number, style: string) => {
+    g.strokeStyle = style;
+    g.lineWidth = width;
+    g.beginPath();
+    g.arc(c, c, radius * c, 0, Math.PI * 2);
+    g.stroke();
+  };
+  ring(0.9, 0.2 * c, "#23253a"); // dark border under the balustrade
+  ring(0.8, 5, "rgba(190,150,80,0.95)");
+  ring(0.56, 3, "rgba(190,150,80,0.8)");
+  ring(0.4, 0.1 * c, "#2b2d47");
+  ring(0.345, 4, "rgba(190,150,80,0.95)");
+  ring(0.455, 4, "rgba(190,150,80,0.95)");
+  // Tick marks all around, like the rim of an astrolabe.
+  g.strokeStyle = "rgba(60,56,74,0.55)";
+  for (let i = 0; i < 72; i += 1) {
+    const angle = (i / 72) * Math.PI * 2;
+    const from = i % 6 === 0 ? 0.6 : 0.64;
+    g.lineWidth = i % 6 === 0 ? 4 : 2;
+    g.beginPath();
+    g.moveTo(c + Math.cos(angle) * from * c, c + Math.sin(angle) * from * c);
+    g.lineTo(c + Math.cos(angle) * 0.68 * c, c + Math.sin(angle) * 0.68 * c);
+    g.stroke();
+  }
+  // Canvas x and y map to world x and z, so the door angles can be used as they are.
+  for (const angle of doorAngles) {
+    g.strokeStyle = "rgba(190,150,80,0.95)";
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(c + Math.cos(angle) * 0.46 * c, c + Math.sin(angle) * 0.46 * c);
+    g.lineTo(c + Math.cos(angle) * 0.8 * c, c + Math.sin(angle) * 0.8 * c);
+    g.stroke();
+    g.fillStyle = "rgba(190,150,80,0.95)";
+    g.beginPath();
+    g.arc(c + Math.cos(angle) * 0.8 * c, c + Math.sin(angle) * 0.8 * c, 11, 0, Math.PI * 2);
+    g.fill();
+  }
+  return finish(element);
+}
+
+/** The light inside the portal's ring: a bright heart and spiral arms, on black (it is added to the scene). */
+export function vortexTexture(arms: number, twist: number) {
+  const size = 512;
+  const { element, g } = canvas(size, size);
+  const c = size / 2;
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, size, size);
+  const heart = g.createRadialGradient(c, c, 0, c, c, c);
+  heart.addColorStop(0, "rgba(255,250,240,0.7)");
+  heart.addColorStop(0.14, "rgba(190,200,255,0.34)");
+  heart.addColorStop(0.55, "rgba(107,116,232,0.14)");
+  heart.addColorStop(1, "rgba(107,116,232,0)");
+  g.fillStyle = heart;
+  g.fillRect(0, 0, size, size);
+  g.lineCap = "round";
+  for (let arm = 0; arm < arms; arm += 1) {
+    const start = (arm / arms) * Math.PI * 2;
+    // Many soft, overlapping puffs: the arm reads as one streak of light, not as a string of beads.
+    for (let i = 0; i < 520; i += 1) {
+      const t = i / 520;
+      const radius = (0.08 + 0.86 * t) * c;
+      const angle = start + t * twist;
+      const fade = Math.sin(Math.PI * Math.min(1, t * 1.15)) * (1 - t * 0.5);
+      const x = c + Math.cos(angle) * radius;
+      const y = c + Math.sin(angle) * radius;
+      const size = 5 + 16 * t;
+      const puff = g.createRadialGradient(x, y, 0, x, y, size);
+      puff.addColorStop(0, `rgba(${190 - 60 * t},${205 - 70 * t},255,${0.055 * fade})`);
+      puff.addColorStop(1, "rgba(150,165,255,0)");
+      g.fillStyle = puff;
+      g.fillRect(x - size, y - size, size * 2, size * 2);
+    }
+  }
+  // The edge is soft: the light never shows the outline of the disc it is drawn on.
+  const edge = g.createRadialGradient(c, c, c * 0.72, c, c, c);
+  edge.addColorStop(0, "rgba(0,0,0,0)");
+  edge.addColorStop(1, "rgba(0,0,0,1)");
+  g.fillStyle = edge;
+  g.fillRect(0, 0, size, size);
+  return finish(element);
+}
+
+/** A small name plate floating above a room of the miniature museum. */
+export function labelTexture(text: string, tint: string) {
+  const { element, g } = canvas(640, 160);
+  g.font = `800 64px ${fontFamily()}`;
+  let size = 64;
+  while (g.measureText(text).width > 560 && size > 34) {
+    size -= 4;
+    g.font = `800 ${size}px ${fontFamily()}`;
+  }
+  const width = Math.min(620, g.measureText(text).width + 72);
+  const x = (640 - width) / 2;
+  g.beginPath();
+  g.roundRect(x, 22, width, 116, 28);
+  g.fillStyle = "rgba(10,12,26,0.88)";
+  g.fill();
+  g.lineWidth = 6;
+  g.strokeStyle = tint;
+  g.stroke();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#ffffff";
+  g.fillText(text, 320, 82);
+  return finish(element);
+}

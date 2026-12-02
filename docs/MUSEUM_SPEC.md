@@ -219,7 +219,11 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   Smithsonian, Poly Haven) from
   `public/models/`; the code-built model shows first and stays if the file fails. Audit of every
   model, what is real, licences and the next batches: `docs/ASSETS_3D.md`, credits in `CREDITS.md`.
-- **Files:** `_three/world.ts` (rotunda, five themed rooms, colliders, doorways),
+- **Files:** `_three/plan.ts` (the floor plan as numbers: sizes, doors, where each case stands, the
+  podium and where one may walk on it; shared by the building, the miniature and the tests),
+  `_three/world.ts` (rotunda, five themed rooms, colliders, doorways), `_three/themes.ts` (room colours),
+  `_three/podium.ts` (platform, stairs, balustrade, lamps), `_three/portal.ts` (the great ring),
+  `_three/miniature.ts` (the miniature museum shown by the portal),
   `_three/kit.ts` (modelling helpers), `_three/models/<room>.ts` (one detailed model per exhibit),
   `_three/objects.ts` (registry: exhibit id to model; a test checks it matches the content),
   `_three/assets.ts` (loads the real models and maps, fits them into the code-built model's place),
@@ -228,8 +232,10 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   `_three/soundscape.ts` (the sound design as data: floor of each room, its atmosphere, the sound of
   each of the 35 cases; a test checks it matches the content),
   `_three/sound.ts` (the sound engine: everything is synthesised with Web Audio, no audio file),
-  `_three/motion.ts` (the slide's rules, tested without a browser), `_three/dust.ts` (dust of a slide),
-  `_three/engine.ts` (camera, walking, sprint, slide, collisions, transitions, picking, examination),
+  `_three/motion.ts` (the rules of the slide and of height: steps, falling, landing; tested without a
+  browser), `_three/dust.ts` (dust of a slide),
+  `_three/engine.ts` (camera, walking, sprint, slide, floor height, collisions, transitions, picking,
+  examination, the camera around the miniature museum),
   `_components/Immersion.tsx` (start screen, prompts, panel, phone controls, immersive mode),
   `_components/Reglages.tsx` (the « Réglages » panel and its saved values).
 - **Shared with the classic visit:** the content (`src/content/`), the exhibit and souvenir
@@ -260,7 +266,24 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   (A-weighted, per frequency band, defaults of « Réglages »): atmospheres between −41 and −38 dB,
   footsteps about 13 dB above, a case's sound around −32 dB during an examination, the slide and
   the cues between −28 and −20 dB; nothing reaches full scale.
-- **Réglages:** sound on or off (key M), general volume, atmosphere, effects, look sensitivity.
+- **Podium and stairs:** under the oculus, a round marble platform (radius 4 m, 1.32 m high) with a
+  balustrade, reached by one flight of eight rises facing the entrance, with lit nosings, side walls,
+  brass handrails and two lamp columns. The floor now has a height (`Area.ground`): the visitor's feet
+  follow steps up to 30 cm, a taller rise is a wall, a taller drop is a fall with gravity and a
+  landing. Walking, running and sliding work on the stairs. The balustrade cannot be crossed.
+- **Portal:** at the centre of the platform, a brass ring in a cradle with a whirl of light. Its light
+  grows as the visitor comes closer. Within 5 m the hint « E · Explorer le musée » appears. E (or a
+  tap, or the « Plan » button, or key M from anywhere) opens it: the ring tips flat, the columns,
+  cornice and stairs light up, and the miniature museum rises on the tray in about two seconds.
+- **Miniature museum:** built from the same plan as the real building, 34 times smaller: the rotunda
+  (columns, dome ribs, podium) and every room at its door's angle, with its colours, its display cases
+  where they really stand (a souvenir's light turns gold once saved), a symbol (rocket, DNA, globe,
+  chip, people holding a ring) and a name plate. Drag to turn it, wheel or pinch to come closer. A
+  click on a room (or its button in the panel, for keyboards and screen readers) selects it: the camera
+  moves to it and the panel shows the room's introduction, its counts and the list of its exhibits
+  (souvenirs labelled « Souvenir du futur — imaginé »), with « Entrer dans la salle ». Esc, E or M
+  closes it.
+- **Réglages:** sound on or off (key N; M is the plan), general volume, atmosphere, effects, look sensitivity.
   Saved in the browser (`localStorage`), nothing is sent to the server.
 - **Immersive mode:** the « Mode immersif » button (key F) puts the visit in full screen and hides
   the site's header and links; where the browser has no full screen for pages (iPhone) or refuses
@@ -272,7 +295,9 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   visitor cannot walk while examining. The panel is the same exhibit card as in the classic visit.
 - **Status:** rotunda and the five rooms (35 exhibits). Rooms are built when first entered.
 - **Testing:** add `?debug=1` to drive it without mouse capture; `window.__musee3d.state()`
-  reports position, speed, camera, mode, slide, floor and dust, `.step(frames)` advances the
-  simulation, `.show(id)` goes straight to an exhibit and examines it, and `.audio()` reports what
+  reports position, height, speed, camera, mode, slide, floor, dust and the miniature museum's state,
+  `.step(frames)` advances the simulation, `.moveTo(x, z, yaw)` places the visitor, `.show(id)` goes
+  straight to an exhibit and examines it, `.openOverview()`, `.pickRoom(slug)` and `.enterRoom(slug)`
+  drive the portal, and `.audio()` reports what
   the sound engine plays: atmosphere, case sound, a log of the last sounds, and the last samples sent
   to the speakers, so that loudness can be measured by a test that cannot listen.

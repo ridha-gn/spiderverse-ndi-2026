@@ -62,3 +62,43 @@ export function stepSlide(slide: Slide, dt: number, progress: number): "idle" | 
   slide.speed = Math.max(0, slide.speed);
   return blocked ? "blocked" : "ended";
 }
+
+// ---- Height: steps, falling, landing ---------------------------------------
+// The visitor's feet follow the floor. A rise no taller than a step is climbed
+// without thinking; anything taller is a wall. A drop taller than a step is a fall.
+
+/** The tallest rise (or drop) the visitor walks over as if it were a step, in metres. */
+export const STEP_UP = 0.3;
+/** Stronger than on Earth, as in most first-person games: falls feel crisp instead of floaty. */
+export const GRAVITY = 20;
+
+export type Body = { y: number; vy: number; grounded: boolean };
+
+export const newBody = (y = 0): Body => ({ y, vy: 0, grounded: true });
+
+/** May the visitor move onto ground of this height from where their feet are? */
+export const canStepOnto = (body: Body, ground: number) => ground - body.y <= STEP_UP;
+
+/**
+ * Advances the feet by `dt` seconds over ground of the given height.
+ * Returns the speed of the landing (m/s) on the step where a fall ends, and 0 the rest of the time.
+ */
+export function stepBody(body: Body, ground: number, dt: number): number {
+  if (body.grounded) {
+    if (Math.abs(ground - body.y) <= STEP_UP) {
+      body.y = ground;
+      body.vy = 0;
+      return 0;
+    }
+    if (ground > body.y) return 0; // a wall: the engine has already refused the move
+    body.grounded = false; // the floor is gone: fall
+  }
+  body.vy -= GRAVITY * dt;
+  body.y += body.vy * dt;
+  if (body.y > ground) return 0;
+  const impact = -body.vy;
+  body.y = ground;
+  body.vy = 0;
+  body.grounded = true;
+  return Math.max(0, impact);
+}
