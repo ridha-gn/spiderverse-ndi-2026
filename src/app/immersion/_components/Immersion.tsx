@@ -576,8 +576,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   <span className="max-sm:hidden">Réécouter l’accueil</span>
                 </button>
               )}
+              {/* Kept narrow on a phone, so it shares a line with the buttons at 360 px instead of taking its own. */}
               {badge === "worn" && !busy && (
-                <p className="flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm">
+                <p className="flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm max-sm:gap-1 max-sm:px-1.5 max-sm:text-xs">
                   <Icon name="valide" size={16} />
                   <span>
                     Badge<span className="max-sm:sr-only"> visiteur</span>
@@ -844,9 +845,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   type="button"
                   onClick={() => api.current?.interact()}
                   data-track={`3D : ${prompt.verb}`}
-                  className="absolute bottom-[5.25rem] right-[6.75rem] min-h-12 rounded-full bg-primary px-5 text-lg font-semibold shadow-lg"
+                  className="absolute bottom-[5.25rem] right-[6.75rem] min-h-12 rounded-full bg-primary px-5 text-lg max-sm:px-4 font-semibold shadow-lg"
                 >
-                  {nearby.kind === "portal" ? "Explorer" : prompt.verb}
+                  {/* Short words here, so the button stays clear of the joystick; the hint above says it in full. */}
+                  {nearby.kind === "portal" ? "Explorer" : nearby.kind === "desk" ? (nearby.id === "pocket" ? "Prendre" : "Présenter") : prompt.verb}
                 </button>
               )}
             </>
