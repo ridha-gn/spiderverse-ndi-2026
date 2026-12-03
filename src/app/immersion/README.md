@@ -31,7 +31,7 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_three/flashlight.ts`, `fluorescence.ts` | The flashlight's two lights (white, ultraviolet), and the marks that glow only in the ultraviolet beam |
 | `_three/archive-plan.ts`, `archives.ts` | « Les Archives Oubliées »: the chamber, the core, the restoration |
 | `_three/gallery-plan.ts`, `gallery.ts`, `gallery-rooms.ts` | « La Galerie haute » (`docs/MUSEUM_SPEC.md` §14): the balcony 4 m up, its two flights of stairs, the three doors to the games' rooms, and the rooms with their « Jouer » console. `/immersion?depuis=galerie` brings the visitor back onto the balcony |
-| `_three/mur-3d.ts`, `_components/ArcadePanel.tsx` | « Le Mur de l'Oubli » played on the far wall of its room (§14.1): the `/mur` rules drawn as real 3D bricks, ball and paddle; the score and buttons over the view |
+| `_three/arcade-game.ts`, `mur-screen.ts`, `mur-3d.ts`, `_components/ArcadePanel.tsx` | « Le Mur de l'Oubli » on the museum screen of its room (§14.1): the game flow on the `/mur` rules (welcome, one level per room, combos, results), the picture with its display cases, the screen in the room, the buttons over the view |
 
 ## Link with the museum
 

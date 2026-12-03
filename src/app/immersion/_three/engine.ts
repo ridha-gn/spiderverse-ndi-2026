@@ -17,9 +17,9 @@ import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { galleryRoom, upstairs } from "./gallery-plan";
 import { buildGalleryRoom } from "./gallery-rooms";
-import { fieldFov, toFieldX, type ArcadeState } from "./mur-3d";
+import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
 import { currentPrefs } from "../../(app)/mur/_lib/prefs";
-import { FIELD, type MurEvent } from "../../(app)/mur/_lib/wall";
+import { FIELD } from "../../(app)/mur/_lib/wall";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
 import { PASSAGE_SOUND } from "./soundscape";
@@ -66,7 +66,7 @@ export type MuseumEvents = {
    * « Le Mur de l'Oubli » on the wall of its room: the game's state after something happened (null: the visitor
    * has stepped back from the wall), and what happened, for sounds, messages and the souvenirs it gives back.
    */
-  onArcade(state: ArcadeState | null, events: MurEvent[]): void;
+  onArcade(state: ArcadeState | null, events: ArcadeEvent[]): void;
   /** The flashlight has been switched: white light, ultraviolet light, or off. */
   onLight(mode: LightMode): void;
   /** The secret quest: an object has reached the visitor's hand, or the engraved code has been seen. */
@@ -322,10 +322,16 @@ export function createMuseum(
     } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
     } else if (galleryRoom(slug)) {
-      // The brick wall is built from the museum itself: one row per open room, one brick per exhibit.
-      const open = content.rooms.filter((r) => r.open).map((r) => r.slug);
-      const specs = content.exhibits.filter((e) => open.includes(e.room)).map(({ id, room, kind, year }) => ({ id, room, kind, year }));
-      built = buildGalleryRoom(galleryRoom(slug)!, highQuality, { specs, rooms: open, reducedMotion: options.reducedMotion });
+      // The brick wall is built from the museum itself: one level per open room, one display case per exhibit.
+      const open = content.rooms.filter((r) => r.open);
+      const inOpen = content.exhibits.filter((e) => open.some((r) => r.slug === e.room));
+      built = buildGalleryRoom(galleryRoom(slug)!, highQuality, {
+        specs: inOpen.map(({ id, room, kind, year }) => ({ id, room, kind, year })),
+        levels: open.map((r) => ({ room: r.slug, name: r.name })),
+        exhibits: new Map(inOpen.map((e) => [e.id, { title: e.title, year: e.year, kind: e.kind }])),
+        reducedMotion: options.reducedMotion,
+        touch: options.touch,
+      });
     } else {
       const info = content.rooms.find((r) => r.slug === slug);
       if (!info) return null;
@@ -439,7 +445,7 @@ export function createMuseum(
   // ---- « Le Mur de l'Oubli », played on the wall of its room (its state is above, with the visit's) ----
   const FIELD_WIDTH = FIELD.w;
   const paddleCentre = () => {
-    const paddle = area.arcade?.game()?.paddle;
+    const paddle = area.arcade?.game().mur.paddle;
     return paddle ? paddle.x + paddle.w / 2 : FIELD_WIDTH / 2;
   };
   /** Where a point of the screen falls on the wall's plane, in field units. */
@@ -453,14 +459,14 @@ export function createMuseum(
     const t = (arcade.planeZ - origin.z) / direction.z;
     return t > 0 ? THREE.MathUtils.clamp(toFieldX(origin.x + direction.x * t), 0, FIELD_WIDTH) : null;
   }
-  /** A lens wide enough to show the whole wall from where the player stands, on any screen. */
+  /** A lens wide enough to show the whole museum screen from where the player stands, on any display. */
   function arcadeFov(): number {
     const arcade = area.arcade;
     if (!arcade) return baseFov;
     return fieldFov(arcade.standZ - arcade.planeZ, width / height);
   }
   /** Tells the page how the game stands now, and what has just happened in it. */
-  function arcadeUpdate(happened: MurEvent[] = []) {
+  function arcadeUpdate(happened: ArcadeEvent[] = []) {
     events.onArcade(area.arcade?.state() ?? null, happened);
   }
   function startArcade() {
@@ -478,22 +484,18 @@ export function createMuseum(
     arcadeOn = false;
     const arcade = area.arcade;
     // A game left halfway waits, paused, for the visitor to come back to the console.
-    if (arcade?.state()?.phase === "jeu") arcade.setPaused(true);
+    arcade?.leave();
     events.onArcade(null, []);
   }
-  /** A press, a click or a tap while playing: resume a paused game, or launch the ball. */
+  /** A press, a click or a tap while playing: resume a paused game, start, launch the ball, play again. */
   function arcadePress() {
     const arcade = area.arcade;
     if (!arcade) return;
-    if (arcade.paused()) arcade.setPaused(false);
-    else arcade.launch();
-    arcadeUpdate();
+    arcadeUpdate(arcade.press());
   }
   function arcadePause(paused: boolean) {
     const arcade = area.arcade;
     if (!arcade || arcade.paused() === paused) return;
-    const phase = arcade.state()?.phase;
-    if (paused && phase !== "jeu" && phase !== "pret") return;
     arcade.setPaused(paused);
     arcadeUpdate();
   }
@@ -1644,9 +1646,9 @@ export function createMuseum(
           arcadeOn && game
             ? {
                 ...area.arcade!.state()!,
-                balls: game.balls.map((b) => ({ x: round(b.x), y: round(b.y) })),
-                paddle: round(game.paddle.x + game.paddle.w / 2),
-                bricks: game.bricks.filter((b) => b.alive).length,
+                balls: game.mur.balls.map((b) => ({ x: round(b.x), y: round(b.y) })),
+                paddle: round(game.mur.paddle.x + game.mur.paddle.w / 2),
+                bricks: game.mur.bricks.filter((b) => b.alive).length,
               }
             : null,
         area: area.id,

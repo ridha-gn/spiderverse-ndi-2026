@@ -14,8 +14,8 @@ import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(ap
 import { saveSouvenir, useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import { currentPrefs, updatePrefs } from "../../(app)/mur/_lib/prefs";
 import { playSound, type MurSound } from "../../(app)/mur/_lib/sound";
-import { POWER_TEXT, type MurEvent } from "../../(app)/mur/_lib/wall";
-import type { ArcadeState } from "../_three/mur-3d";
+import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
+import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
 import { ArcadePanel } from "./ArcadePanel";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
@@ -189,7 +189,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   }
 
   /** What the brick wall says and plays, event by event: the same words and sounds as on the /mur page. */
-  function onArcade(state: ArcadeState | null, happened: MurEvent[]) {
+  function onArcade(state: ArcadeState | null, happened: ArcadeEvent[]) {
     setArcade(state);
     if (!state) {
       setArcadeNote(null);
@@ -205,10 +205,20 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
         const found = exhibits.find((x) => x.id === e.id);
         if (found) setArcadeNote(`Retrouvé : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
       } else if (e.type === "rangee") {
+        // Every case of the room is open: its souvenirs are saved, as on the /mur page.
         sound("rangee");
         const room = rooms.find((r) => r.slug === e.room);
         exhibits.filter((x) => x.room === e.room && x.kind === "futur").forEach((x) => saveSouvenir(x.id));
-        setArcadeNote(`${room?.name ?? "Une salle"} : le mur est tombé, ses souvenirs du futur sont sauvés.`);
+        setArcadeNote(`Salle libérée : ${room?.name ?? "une salle"}. Ses souvenirs du futur sont sauvés.`);
+      } else if (e.type === "salle") {
+        const room = rooms.find((r) => r.slug === e.room);
+        setArcadeNote(`Salle ${e.index + 1} sur ${state.levels} : ${room?.name ?? ""}.`);
+      } else if (e.type === "compte") {
+        sound(e.n === 0 ? "raquette" : "touche");
+        if (e.n === 0) setArcadeNote("C’est parti !");
+      } else if (e.type === "combo") {
+        if (e.n >= 3) sound("bonus");
+        setArcadeNote(`Combo ×${Math.min(e.n, 5)} : ${e.points} points.`);
       } else if (e.type === "bonus-tombe") {
         setArcadeNote(`Un bonus tombe : « ${POWER_TEXT[e.power].name} ». Attrapez-le avec la raquette.`);
       } else if (e.type === "bonus") {
@@ -225,8 +235,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
         updatePrefs((p) => (state.score > p.best ? { ...p, best: state.score } : p));
         setArcadeNote(
           e.type === "gagne"
-            ? "Le mur est tombé. Tout le musée est revenu."
-            : `Le mur tient bon. ${plural(state.cleared.length, "salle")} libérée${state.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`,
+            ? `Le musée est revenu ! Score : ${state.score}.`
+            : `Le mur tient bon. Score : ${state.score}, ${plural(state.cleared.length, "salle")} libérée${state.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`,
         );
       }
     }
@@ -745,7 +755,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             </p>
           )}
 
-          {arcade && <ArcadePanel state={arcade} note={arcadeNote} touch={touch} immersive={immersive} api={api.current} />}
+          {arcade && <ArcadePanel state={arcade} note={arcadeNote} touch={touch} api={api.current} />}
 
           {/* Messages, the hint of what E does, and under them the narrator's subtitle. Beside a card on a
               computer, above it on a phone; on a touch screen, clear of the buttons under the thumbs. */}

@@ -10,7 +10,7 @@ import { copies } from "./kit";
 import { GALLERY, type GalleryRoom } from "./gallery-plan";
 import { GALLERY_TINTS } from "./gallery";
 import { PLAYER_RADIUS } from "./plan";
-import { BASE, FIELD_W, FIELD_H, buildArcade, type Arcade } from "./mur-3d";
+import { SCREEN, buildArcade, type Arcade, type Exhibit, type Level } from "./mur-3d";
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { clockTexture, consoleTexture, glowTexture, masonryTexture, portalTexture, signTexture } from "./textures";
 import type { Area, Target } from "./world";
@@ -164,20 +164,20 @@ function table(group: THREE.Group, highQuality: boolean): Decor {
 }
 
 function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade): Decor {
-  const high = 4.6; // taller than the other rooms: the game stands on the far wall, 4 m high
+  const high = 4.6; // taller than the other rooms: the museum screen on the far wall is 6 m by 3.4 m
   const masonry = masonryTexture();
   masonry.repeat.set(4, 2);
   const brick = std(0xd0714a, 0.85, 0, { map: masonry });
-  // The far wall, brick by brick, around the game's field (which has its own bricks: the museum's exhibits).
+  // The far wall, brick by brick; none behind the museum screen that hangs on it.
   const BW = 0.5;
   const BH = 0.25;
-  const fieldHalf = FIELD_W / 2 + 0.12;
+  const screenHalf = SCREEN.w / 2 + 0.05;
   const bricks: { x: number; y: number }[] = [];
   for (let row = 0; row < Math.ceil(high / BH); row += 1) {
     for (let col = -1; col <= Math.ceil(W / BW); col += 1) {
       const x = -W / 2 + col * BW + (row % 2 ? BW / 2 : 0);
       const y = row * BH + BH / 2;
-      const inField = Math.abs(x) - BW / 2 < fieldHalf && y + BH / 2 > BASE - 0.04 && y - BH / 2 < BASE + FIELD_H + 0.12;
+      const inField = Math.abs(x) + BW / 2 < screenHalf && y - BH / 2 > SCREEN.base && y + BH / 2 < SCREEN.base + SCREEN.h;
       if (!inField && x > -W / 2 - BW / 2 && x < W / 2 + BW / 2) bricks.push({ x, y });
     }
   }
@@ -208,13 +208,26 @@ function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade): Decor {
 }
 
 /** A room of the « Galerie haute », built the first time the visitor walks into it. */
-/** What the brick room's game is built from: the museum's exhibits, row by row. */
-export type WallContent = { specs: BrickSpec[]; rooms: string[]; reducedMotion: boolean };
+/** What the brick room's game is built from: the museum's exhibits, one level per open room. */
+export type WallContent = {
+  specs: BrickSpec[];
+  levels: Level[];
+  exhibits: ReadonlyMap<string, Exhibit>;
+  reducedMotion: boolean;
+  touch: boolean;
+};
 
 export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, content: WallContent): Area {
   const group = new THREE.Group();
   const colours = GALLERY_TINTS[room.slug];
-  const arcade = room.slug === "galerie-mur" ? buildArcade(content.specs, content.rooms, -D + 0.12, content.reducedMotion) : undefined;
+  const arcade =
+    room.slug === "galerie-mur"
+      ? buildArcade(content.specs, content.levels, content.exhibits, -D + 0.25, {
+          reducedMotion: content.reducedMotion,
+          touch: content.touch,
+          highQuality,
+        })
+      : undefined;
   const decor =
     room.slug === "galerie-archives" ? archives(group, highQuality) : room.slug === "galerie-table" ? table(group, highQuality) : wall(group, highQuality, arcade!);
   const high = decor.high ?? HIGH;
@@ -265,7 +278,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(1.36, 0.85),
     new THREE.MeshBasicMaterial({
-      map: arcade ? consoleTexture(room.name, room.game, colours.tint, "Jouer ici", "La partie se joue sur le mur") : consoleTexture(room.name, room.game, colours.tint),
+      map: arcade ? consoleTexture(room.name, room.game, colours.tint, "Jouer ici", "La partie se joue sur le grand écran") : consoleTexture(room.name, room.game, colours.tint),
       toneMapped: false,
     }),
   );

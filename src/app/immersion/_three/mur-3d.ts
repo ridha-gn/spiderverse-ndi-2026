@@ -1,202 +1,191 @@
-// « Le Mur de l'Oubli » played in 3D, on the far wall of its room in the « Galerie haute ».
-// The rules are the very same as on the /mur page (src/app/(app)/mur/_lib/wall.ts, tested there):
-// this file only draws the game on the wall, in metres, with real bricks that fall out of it.
-// The game field (800 × 600 units, y downwards) is mapped onto a vertical rectangle of the wall.
+// « Le Mur de l'Oubli » in the 3D visit (docs/MUSEUM_SPEC.md §14.1): a large museum screen on the far
+// wall of its room in the « Galerie haute ». The game itself is arcade-game.ts (on the rules of the
+// /mur page); the picture is drawn by mur-screen.ts on a canvas, shown here on the screen, with its
+// light on the brick wall behind it and on the floor in front of it.
 
 import * as THREE from "three";
-import { FIELD, createMur, launch, step, type BrickSpec, type Input, type Mur, type MurEvent, type Power } from "../../(app)/mur/_lib/wall";
+import { currentPrefs } from "../../(app)/mur/_lib/prefs";
+import type { BrickSpec, Input } from "../../(app)/mur/_lib/wall";
+import {
+  advanceGame,
+  arcadeState,
+  createGame,
+  leave,
+  press,
+  setPaused,
+  wake,
+  type ArcadeEvent,
+  type ArcadeState,
+  type Game,
+  type Level,
+} from "./arcade-game";
+import { CANVAS, FIELD_RECT, createPainter, type Exhibit } from "./mur-screen";
 import { glowTexture } from "./textures";
 
-/** One field unit in metres: the field is 4.96 m wide and 3.72 m high. */
-export const UNIT = 0.0062;
-/** Height of the field's bottom edge above the floor. */
-export const BASE = 0.3;
-export const FIELD_W = FIELD.w * UNIT;
-export const FIELD_H = FIELD.h * UNIT;
+export type { ArcadeEvent, ArcadeState, Exhibit, Level };
 
-/** From the field (units, y downwards) to the wall (metres, centred on x = 0, y upwards). */
-export const toWallX = (x: number) => (x - FIELD.w / 2) * UNIT;
-export const toWallY = (y: number) => BASE + (FIELD.h - y) * UNIT;
-/** From a point on the wall back to the field, for a pointer aiming at it. */
-export const toFieldX = (x: number) => x / UNIT + FIELD.w / 2;
+/** The screen in metres: 16:9, its lower edge `base` above the floor, its centre close to eye level (1.65 m) so it faces the player squarely. */
+export const SCREEN = { w: 6, h: 3.375, base: 0.2 } as const;
+/** Metres per pixel of the picture. */
+const PX = SCREEN.w / CANVAS.w;
+
+/** From the game field (units, y downwards) to the wall (metres, centred on x = 0, y upwards), and back. */
+export const toWallX = (x: number) => (FIELD_RECT.x + x * FIELD_RECT.s - CANVAS.w / 2) * PX;
+export const toWallY = (y: number) => SCREEN.base + (CANVAS.h - (FIELD_RECT.y + y * FIELD_RECT.s)) * PX;
+export const toFieldX = (x: number) => (x / PX + CANVAS.w / 2 - FIELD_RECT.x) / FIELD_RECT.s;
 
 /**
- * The vertical field of view, in degrees, that shows the whole field and its frame from `distance`
- * metres away on a screen `aspect` wide (width / height): a phone held upright needs a wide lens.
- * Above and below the field, about a fifth of the screen each stays free for the score and the buttons.
+ * The vertical field of view, in degrees, that shows the whole screen from `distance` metres away on a
+ * display `aspect` wide (width / height), with a little room around it for the buttons: a phone held
+ * upright needs a wide lens.
  */
 export function fieldFov(distance: number, aspect: number): number {
-  const high = 2 * Math.atan((FIELD_H * 0.8) / distance);
-  const wide = 2 * Math.atan((FIELD_W * 0.54) / distance / Math.max(0.3, aspect));
-  return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(Math.max(high, wide)), 40, 100);
+  const high = 2 * Math.atan((SCREEN.h * 0.62) / distance);
+  const wide = 2 * Math.atan((SCREEN.w * 0.53) / distance / Math.max(0.3, aspect));
+  return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(Math.max(high, wide)), 40, 110);
 }
-
-export type ArcadeState = {
-  phase: Mur["phase"];
-  paused: boolean;
-  score: number;
-  lives: number;
-  /** Rooms whose row of bricks is down. */
-  cleared: string[];
-  rows: number;
-};
 
 export type Arcade = {
   group: THREE.Group;
-  /** The wall's surface (z), and where the player stands to see all of it. */
+  /** The screen's surface (z), and where the player stands to see all of it. */
   planeZ: number;
   standZ: number;
-  /** The middle of the field, where the eyes go. */
   centre: THREE.Vector3;
-  /** A new game if none is running (or the last one is over); otherwise the same game goes on. */
+  /** The visitor takes the console. */
   start(slow: boolean): void;
-  launch(): void;
+  /** Space, a click, a tap: launch, go on, play again. */
+  press(): ArcadeEvent[];
+  /** The visitor walks away from the screen. */
+  leave(): void;
   setPaused(paused: boolean): void;
   paused(): boolean;
-  /** One frame of play: the rules move the ball, the wall follows. */
-  step(dt: number, input: Input): MurEvent[];
-  state(): ArcadeState | null;
-  /** The drawing: called every frame, playing or not (falling pieces keep falling). */
+  /** One frame of play. */
+  step(dt: number, input: Input): ArcadeEvent[];
+  state(): ArcadeState;
+  /** The picture: every frame while the screen is awake, a few times a second asleep. */
   tick(time: number, dt: number): void;
   /** Test hook: the game itself. */
-  game(): Mur | null;
+  game(): Game;
 };
 
-const COLOURS = {
-  reel: new THREE.Color("#14b8a6"),
-  reelCracked: new THREE.Color("#0c5d55"),
-  futur: new THREE.Color("#8b84f5"),
-  futurCracked: new THREE.Color("#3b3f7a"),
-};
-const POWER_COLOURS: Record<Power, number> = { large: 0x7dd3fc, ciseaux: 0xf0abfc, fusee: 0xfcd34d };
-const DEBRIS = 140;
-const MAX_BALLS = 6;
+export type ArcadeOptions = { reducedMotion: boolean; touch: boolean; highQuality: boolean };
 
-export function buildArcade(specs: readonly BrickSpec[], rooms: readonly string[], planeZ: number, reducedMotion: boolean): Arcade {
+export function buildArcade(
+  specs: readonly BrickSpec[],
+  levels: readonly Level[],
+  exhibits: ReadonlyMap<string, Exhibit>,
+  planeZ: number,
+  options: ArcadeOptions,
+): Arcade {
   const group = new THREE.Group();
-  let mur: Mur | null = null;
-  let paused = false;
-  const centre = new THREE.Vector3(0, BASE + FIELD_H / 2, planeZ);
+  const game = createGame(specs, levels);
+  const centreY = SCREEN.base + SCREEN.h / 2;
+  const centre = new THREE.Vector3(0, centreY, planeZ);
 
-  // The field's back: a dark panel, and behind the rows of bricks a warm light that shows through every hole.
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(FIELD_W, FIELD_H), new THREE.MeshStandardMaterial({ color: 0x0f1224, roughness: 0.9 }));
-  panel.position.set(0, BASE + FIELD_H / 2, planeZ - 0.2);
-  group.add(panel);
-  const light = new THREE.Mesh(
-    new THREE.PlaneGeometry(FIELD_W, 1.5),
-    new THREE.MeshBasicMaterial({ map: glowTexture("255,214,160"), color: 0xffe2b8, transparent: true, depthWrite: false, toneMapped: false }),
+  // The picture, drawn smaller on phones (the screen is far from the eye anyway).
+  const scale = options.highQuality ? 1 : 0.75;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(CANVAS.w * scale);
+  canvas.height = Math.round(CANVAS.h * scale);
+  const ctx = canvas.getContext("2d");
+  const painter = ctx ? createPainter(ctx, scale, exhibits, options.reducedMotion) : null;
+  const picture = new THREE.CanvasTexture(canvas);
+  picture.colorSpace = THREE.SRGBColorSpace;
+  picture.generateMipmaps = false;
+  picture.minFilter = THREE.LinearFilter;
+  picture.anisotropy = 4;
+
+  // The screen: thin black bezel, a brushed-metal edge, the picture, and a faint sheen on the glass.
+  const edge = new THREE.Mesh(
+    new THREE.BoxGeometry(SCREEN.w + 0.14, SCREEN.h + 0.14, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x8a8f9a, roughness: 0.35, metalness: 0.9 }),
   );
-  light.position.set(0, toWallY(165), planeZ - 0.19);
+  edge.position.set(0, centreY, planeZ - 0.02);
+  const bezel = new THREE.Mesh(
+    new THREE.BoxGeometry(SCREEN.w + 0.1, SCREEN.h + 0.1, 0.07),
+    new THREE.MeshStandardMaterial({ color: 0x07080c, roughness: 0.25, metalness: 0.5 }),
+  );
+  bezel.position.set(0, centreY, planeZ);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), new THREE.MeshBasicMaterial({ map: picture, toneMapped: false }));
+  screen.position.set(0, centreY, planeZ + 0.037);
+  group.add(edge, bezel, screen);
+  const sheenCanvas = document.createElement("canvas");
+  sheenCanvas.width = 256;
+  sheenCanvas.height = 144;
+  const sheenCtx = sheenCanvas.getContext("2d");
+  if (sheenCtx) {
+    const g = sheenCtx.createLinearGradient(0, 0, 256, 144);
+    g.addColorStop(0, "rgba(255,255,255,0)");
+    g.addColorStop(0.42, "rgba(255,255,255,0)");
+    g.addColorStop(0.5, "rgba(255,255,255,1)");
+    g.addColorStop(0.62, "rgba(255,255,255,0)");
+    sheenCtx.fillStyle = g;
+    sheenCtx.fillRect(0, 0, 256, 144);
+  }
+  const sheen = new THREE.Mesh(
+    new THREE.PlaneGeometry(SCREEN.w, SCREEN.h),
+    new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(sheenCanvas),
+      transparent: true,
+      opacity: 0.05,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  sheen.position.set(0, centreY, planeZ + 0.04);
+  group.add(sheen);
+
+  // Its light: a halo on the bricks behind it, a reflection on the floor in front, and a light on the room.
+  const halo = new THREE.Mesh(
+    new THREE.PlaneGeometry(SCREEN.w + 2.4, SCREEN.h + 1.8),
+    new THREE.MeshBasicMaterial({
+      map: glowTexture("130,150,255"),
+      transparent: true,
+      opacity: 0.4,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  halo.position.set(0, centreY, planeZ - 0.035);
+  group.add(halo);
+  const floorGeometry = new THREE.PlaneGeometry(SCREEN.w, 2.4);
+  // Mirrored: the bottom of the picture lies against the wall; the reflection fades away from it.
+  const uv = floorGeometry.getAttribute("uv");
+  const fade: number[] = [];
+  for (let i = 0; i < uv.count; i += 1) {
+    uv.setY(i, 1 - uv.getY(i));
+    const near = uv.getY(i) < 0.5 ? 1 : 0;
+    fade.push(near, near, near);
+  }
+  floorGeometry.setAttribute("color", new THREE.Float32BufferAttribute(fade, 3));
+  const reflection = new THREE.Mesh(
+    floorGeometry,
+    new THREE.MeshBasicMaterial({
+      map: picture,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  reflection.rotation.x = -Math.PI / 2;
+  reflection.position.set(0, 0.006, planeZ + 1.25);
+  group.add(reflection);
+  const light = new THREE.PointLight(0x9aa8ff, 3, 9, 1.8);
+  light.position.set(0, centreY, planeZ + 1.6);
   group.add(light);
-  // A brass frame on three sides: the walls the ball bounces off.
-  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 1 });
-  for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, FIELD_H + 0.08, 0.3), brass);
-    post.position.set(side * (FIELD_W / 2 + 0.04), BASE + FIELD_H / 2, planeZ - 0.05);
-    group.add(post);
-  }
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(FIELD_W + 0.16, 0.08, 0.3), brass);
-  lintel.position.set(0, BASE + FIELD_H + 0.04, planeZ - 0.05);
-  group.add(lintel);
-  // The edge below which a ball is lost: a thin line of red light.
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(FIELD_W, 0.015, 0.02), new THREE.MeshBasicMaterial({ color: 0xff5a5f, toneMapped: false }));
-  edge.position.set(0, BASE + 0.01, planeZ);
-  group.add(edge);
 
-  // The bricks: one copy of a box per exhibit, coloured like on the page (real facts teal, souvenirs lavender).
-  const unit = new THREE.BoxGeometry(1, 1, 1);
-  const brickMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.05 });
-  const bricks = new THREE.InstancedMesh(unit, brickMaterial, specs.length);
-  bricks.castShadow = true;
-  group.add(bricks);
-  const o = new THREE.Object3D();
-  const colour = new THREE.Color();
-
-  // The ball(s), the paddle, the bonuses falling towards it.
-  const ballMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-  const haloMaterial = new THREE.SpriteMaterial({ map: glowTexture("255,244,224"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  const balls = Array.from({ length: MAX_BALLS }, () => {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.065, 20, 14), ballMaterial);
-    const halo = new THREE.Sprite(haloMaterial);
-    halo.scale.setScalar(0.42);
-    ball.add(halo);
-    ball.visible = false;
-    group.add(ball);
-    return ball;
-  });
-  const paddle = new THREE.Mesh(unit, new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, emissive: 0xf59e0b, emissiveIntensity: 0.45 }));
-  group.add(paddle);
-  const bonuses = Array.from({ length: 4 }, () => {
-    const mesh = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-    mesh.visible = false;
-    group.add(mesh);
-    return mesh;
-  });
-
-  // Pieces of the broken bricks: they leave the wall, fall to the floor, and fade.
-  const debris = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.05, 0.06), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), DEBRIS);
-  debris.frustumCulled = false;
-  group.add(debris);
-  const pieces = Array.from({ length: DEBRIS }, () => ({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, life: 0 }));
-  let nextPiece = 0;
-  for (let i = 0; i < DEBRIS; i += 1) {
-    o.position.set(0, -10, 0);
-    o.scale.setScalar(0.001);
-    o.updateMatrix();
-    debris.setMatrixAt(i, o.matrix);
-    debris.setColorAt(i, COLOURS.reel);
-  }
-
-  function burst(x: number, y: number, kind: "reel" | "futur") {
-    if (reducedMotion) return;
-    for (let i = 0; i < 7; i += 1) {
-      const p = pieces[nextPiece];
-      debris.setColorAt(nextPiece, kind === "futur" ? COLOURS.futur : COLOURS.reel);
-      nextPiece = (nextPiece + 1) % DEBRIS;
-      const a = (i / 7) * Math.PI * 2;
-      Object.assign(p, {
-        x: x + Math.cos(a) * 0.12,
-        y: y + Math.sin(a) * 0.05,
-        z: planeZ + 0.1,
-        vx: Math.cos(a) * 0.9,
-        vy: 0.6 + ((i * 37) % 10) * 0.12,
-        vz: 1 + ((i * 53) % 10) * 0.12,
-        spin: (i % 2 ? 1 : -1) * (3 + i),
-        life: 2.2,
-      });
-    }
-    if (debris.instanceColor) debris.instanceColor.needsUpdate = true;
-  }
-
-  function drawBricks() {
-    if (!mur) return;
-    mur.bricks.forEach((b, i) => {
-      o.position.set(toWallX(b.x + b.w / 2), toWallY(b.y + b.h / 2), planeZ);
-      o.rotation.set(0, 0, 0);
-      // A cracked brick sinks a little into the wall; a broken one is gone.
-      const depth = b.left < b.max ? 0.18 : 0.24;
-      if (b.alive) o.scale.set((b.w - 2) * UNIT, (b.h - 2) * UNIT, depth);
-      else o.scale.setScalar(0.0001);
-      o.position.z = planeZ - (0.24 - depth) / 2;
-      o.updateMatrix();
-      bricks.setMatrixAt(i, o.matrix);
-      const full = b.kind === "futur" ? COLOURS.futur : COLOURS.reel;
-      const cracked = b.kind === "futur" ? COLOURS.futurCracked : COLOURS.reelCracked;
-      bricks.setColorAt(i, colour.copy(cracked).lerp(full, b.left / b.max));
-    });
-    bricks.instanceMatrix.needsUpdate = true;
-    if (bricks.instanceColor) bricks.instanceColor.needsUpdate = true;
-  }
-
-  let slowNow = false;
-  function newGame(slow: boolean) {
-    slowNow = slow;
-    mur = createMur(specs, rooms, { slow });
-    paused = false;
-    drawBricks();
-  }
-  // The wall stands from the start, before anyone plays.
-  newGame(false);
+  let flash = 0;
+  let since = 1;
+  const feed = (events: ArcadeEvent[]) => {
+    painter?.feed(events, game);
+    for (const e of events) if (e.type === "casse" || e.type === "combo" || e.type === "salle-libre") flash = Math.min(1, flash + 0.35);
+    return events;
+  };
 
   return {
     group,
@@ -204,80 +193,32 @@ export function buildArcade(specs: readonly BrickSpec[], rooms: readonly string[
     standZ: planeZ + 4.6,
     centre,
     start(slow) {
-      if (!mur || mur.phase === "perdu" || mur.phase === "gagne") newGame(slow);
-      paused = false;
+      wake(game, slow);
     },
-    launch() {
-      if (!mur || paused) return;
-      // After the last ball or the last brick, the same press builds the wall again for a new game.
-      if (mur.phase === "perdu" || mur.phase === "gagne") newGame(slowNow);
-      else launch(mur);
+    press: () => feed(press(game, specs, currentPrefs().best)),
+    leave() {
+      leave(game);
     },
-    setPaused(value) {
-      paused = value;
+    setPaused(paused) {
+      setPaused(game, paused);
     },
-    paused: () => paused,
-    step(dt, input) {
-      if (!mur || paused) return [];
-      const events = step(mur, dt, input);
-      let changed = false;
-      for (const e of events) {
-        if (e.type === "touche" || e.type === "casse") changed = true;
-        if (e.type === "casse") {
-          const b = mur.bricks.find((brick) => brick.id === e.id);
-          if (b) burst(toWallX(b.x + b.w / 2), toWallY(b.y + b.h / 2), b.kind);
-        }
-      }
-      if (changed) drawBricks();
-      return events;
-    },
-    state: () =>
-      mur ? { phase: mur.phase, paused, score: mur.score, lives: mur.lives, cleared: [...mur.cleared], rows: mur.rows.length } : null,
+    paused: () => game.paused,
+    step: (dt, input) => feed(advanceGame(game, dt, input, specs)),
+    state: () => arcadeState(game),
     tick(time, dt) {
-      if (mur) {
-        balls.forEach((mesh, i) => {
-          const ball = mur!.balls[i];
-          mesh.visible = Boolean(ball);
-          if (ball) mesh.position.set(toWallX(ball.x), toWallY(ball.y), planeZ + 0.16);
-        });
-        const p = mur.paddle;
-        paddle.position.set(toWallX(p.x + p.w / 2), toWallY(p.y + p.h / 2), planeZ + 0.1);
-        paddle.scale.set(p.w * UNIT, p.h * UNIT, 0.2);
-        bonuses.forEach((mesh, i) => {
-          const item = mur!.falling[i];
-          mesh.visible = Boolean(item);
-          if (!item) return;
-          mesh.position.set(toWallX(item.x + item.w / 2), toWallY(item.y + item.h / 2), planeZ + 0.14);
-          mesh.scale.set(item.w * UNIT, item.h * UNIT, 0.12);
-          mesh.rotation.y = time * 3;
-          (mesh.material as THREE.MeshBasicMaterial).color.setHex(POWER_COLOURS[item.power]);
-        });
+      since += dt;
+      const busy = game.screen !== "veille";
+      if (painter && (busy || since >= 1 / 12)) {
+        painter.draw(game, { time, dt: busy ? dt : since, best: currentPrefs().best, touch: options.touch });
+        picture.needsUpdate = true;
+        since = 0;
       }
-      // The falling pieces.
-      let moving = false;
-      pieces.forEach((p, i) => {
-        if (p.life <= 0) return;
-        moving = true;
-        p.life -= dt;
-        p.vy -= 9.8 * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.z += p.vz * dt;
-        if (p.y < 0.03) {
-          p.y = 0.03;
-          p.vy = Math.abs(p.vy) * 0.25;
-          p.vx *= 0.6;
-          p.vz *= 0.6;
-        }
-        o.position.set(p.x, p.y, p.z);
-        o.rotation.set(p.life * p.spin, p.life * p.spin * 0.7, 0);
-        o.scale.setScalar(p.life > 0 ? Math.min(1, p.life / 0.6) : 0.001);
-        o.updateMatrix();
-        debris.setMatrixAt(i, o.matrix);
-      });
-      if (moving) debris.instanceMatrix.needsUpdate = true;
-      (light.material as THREE.MeshBasicMaterial).opacity = 0.85 + 0.1 * Math.sin(time * 2.1);
+      // The room takes the screen's light: brighter while it is awake, a little flash on every case opened.
+      flash *= Math.exp(-dt * 5);
+      const awake = game.screen === "veille" ? 0.55 : 1;
+      light.intensity = (options.highQuality ? 7 : 5) * awake + (options.reducedMotion ? 0 : flash * 6);
+      (halo.material as THREE.MeshBasicMaterial).opacity = 0.28 * awake + 0.08 * Math.sin(time * 0.8) + (options.reducedMotion ? 0 : flash * 0.2);
     },
-    game: () => mur,
+    game: () => game,
   };
 }
