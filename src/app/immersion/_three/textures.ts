@@ -1364,17 +1364,17 @@ export function consoleTexture(title: string, game: string, tint: string, button
   return finish(element);
 }
 
-/** Red digits on a black face: the clock of the archives, stopped at the time of the alert. */
-export function clockTexture(text: string) {
+/** Digits on a black face, red by default: the clock of the archives, stopped at the time of the alert (and the green « SORTIE » sign of its exit door). */
+export function clockTexture(text: string, colour = "#ff4b4b", glow = "#ff2a2a") {
   const { element, g } = canvas(512, 192);
   g.fillStyle = "#070708";
   g.fillRect(0, 0, 512, 192);
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.font = `700 120px ui-monospace, "Cascadia Mono", Consolas, monospace`;
-  g.shadowColor = "#ff2a2a";
+  g.shadowColor = glow;
   g.shadowBlur = 24;
-  g.fillStyle = "#ff4b4b";
+  g.fillStyle = colour;
   g.fillText(text, 256, 100);
   return finish(element);
 }
