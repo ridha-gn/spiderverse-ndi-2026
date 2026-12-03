@@ -186,6 +186,16 @@ describe("choosing the device's French voice", () => {
     expect(bestFrenchVoice([{ name: "Thomas", lang: "fr_FR" }])?.name).toBe("Thomas");
   });
 
+  it("never picks a voice that runs online: the text would leave the device", () => {
+    const voices = [
+      { name: "Microsoft Hortense", lang: "fr-FR", localService: true },
+      { name: "Microsoft Denise Online (Natural)", lang: "fr-FR", localService: false },
+      { name: "Google français", lang: "fr-FR", localService: false },
+    ];
+    expect(bestFrenchVoice(voices)?.name).toBe("Microsoft Hortense");
+    expect(bestFrenchVoice(voices.slice(1))).toBeNull();
+  });
+
   it("finds none when the device has no French voice", () => {
     expect(bestFrenchVoice([{ name: "Microsoft David", lang: "en-US" }, { name: "Frida", lang: "fro" }])).toBeNull();
     expect(bestFrenchVoice([])).toBeNull();

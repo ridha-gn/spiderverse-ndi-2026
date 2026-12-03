@@ -62,3 +62,20 @@ export const scenarios = pgTable("scenarios", {
 export type LogEvent = typeof logEvents.$inferSelect;
 export type NewLogEvent = typeof logEvents.$inferInsert;
 export type Scenario = typeof scenarios.$inferSelect;
+
+/**
+ * « Conforme by design »: one row per page view of the site's own audience measurement
+ * (src/app/conforme/). When, which site, which page: no identifier, no IP address, no user agent.
+ */
+export const audienceHits = pgTable(
+  "audience_hits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    /** « musee » for the main domain, else the subdomain's name. */
+    site: text("site").notNull(),
+    /** The page, without query string or fragment, e.g. "/salles/espace". */
+    path: text("path").notNull(),
+  },
+  (t) => [index("audience_hits_at_idx").on(t.at)],
+);

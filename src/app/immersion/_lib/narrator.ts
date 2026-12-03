@@ -156,11 +156,12 @@ export function createNarrator(engines: { voice: VoiceEngine; silent: VoiceEngin
 // ── The engines ──────────────────────────────────────────────────────────────
 
 /** What we need to know of a browser voice to choose one. */
-export type VoiceInfo = { name: string; lang: string };
+export type VoiceInfo = { name: string; lang: string; localService?: boolean };
 
 /**
  * The French voice to use among those the device offers: French of France first, and the natural
- * sounding ones before the others (their names say so: « Natural », « Online », « Google »…).
+ * sounding ones before the others (their names say so: « Natural », « Enhanced »…). Voices that run
+ * online (localService false) are never chosen.
  */
 export function bestFrenchVoice<V extends VoiceInfo>(voices: readonly V[]): V | null {
   let best: V | null = null;
@@ -168,6 +169,9 @@ export function bestFrenchVoice<V extends VoiceInfo>(voices: readonly V[]): V | 
   for (const voice of voices) {
     const lang = voice.lang.replace("_", "-").toLowerCase();
     if (lang !== "fr" && !lang.startsWith("fr-")) continue;
+    // Privacy by design (« Conforme by design »): only the device's own voices. An online voice sends the
+    // text to its maker's servers (Google, Microsoft…), which our privacy policy says never happens.
+    if (voice.localService === false) continue;
     let score = 0;
     if (lang === "fr" || lang === "fr-fr") score += 4;
     if (/natural|neural|online|premium|enhanced|am[ée]lior/i.test(voice.name)) score += 3;

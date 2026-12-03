@@ -1,4 +1,4 @@
-// Browser-side logger: keeps a breadcrumb trail of the last 10 user actions and
+// Browser-side logger: keeps a breadcrumb trail of the last 10 user actions (in memory) and
 // sends errors to POST /api/logs. Every function swallows its own failures:
 // a broken logger must never break the page.
 
@@ -11,8 +11,6 @@ import {
   type LogLevel,
 } from "./shared";
 
-const SESSION_KEY = "ndi-session-id";
-const CRUMBS_KEY = "ndi-breadcrumbs";
 /** Max reports sent per page load, so an error loop cannot flood the API. */
 const MAX_REPORTS_PER_PAGE = 20;
 /** The same message is reported at most once in this window. */
@@ -21,47 +19,33 @@ const DEDUPE_MS = 2000;
 let reportsSent = 0;
 const lastSentAt = new Map<string, number>();
 
-function storage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.sessionStorage;
-  } catch {
-    return null; // e.g. storage disabled in private mode
-  }
-}
+// Privacy by design (« Conforme by design »): the session id and the breadcrumbs live in memory only, for
+// the page that is open. Nothing is written in or read from the browser's storage, so the logger is not a
+// tracker (loi Informatique et Libertés, art. 82) and needs no consent. A new page load is a new session.
+let sessionId: string | null = null;
+let crumbs: Breadcrumb[] = [];
 
-/** Anonymous id for this browser tab, used to count affected sessions. */
+/** Anonymous id for the page that is open, used to count affected sessions. Never stored on the device. */
 export function getSessionId(): string {
-  const store = storage();
   try {
-    const existing = store?.getItem(SESSION_KEY);
-    if (existing) return existing;
-    const id = crypto.randomUUID();
-    store?.setItem(SESSION_KEY, id);
-    return id;
+    sessionId ??= crypto.randomUUID();
+    return sessionId;
   } catch {
     return "inconnu";
   }
 }
 
 export function getBreadcrumbs(): Breadcrumb[] {
-  try {
-    const raw = storage()?.getItem(CRUMBS_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as Breadcrumb[]) : [];
-  } catch {
-    return [];
-  }
+  return [...crumbs];
 }
 
 export function addBreadcrumb(type: Breadcrumb["type"], label: string): void {
   try {
     const clean = label.replace(/\s+/g, " ").trim().slice(0, LIMITS.breadcrumbLabel);
     if (!clean) return;
-    const crumbs = getBreadcrumbs();
     const last = crumbs.at(-1);
     if (last && last.type === type && last.label === clean) return; // skip exact repeats
-    crumbs.push({ at: new Date().toISOString(), type, label: clean });
-    storage()?.setItem(CRUMBS_KEY, JSON.stringify(crumbs.slice(-LIMITS.breadcrumbs)));
+    crumbs = [...crumbs, { at: new Date().toISOString(), type, label: clean }].slice(-LIMITS.breadcrumbs);
   } catch {
     // ignore
   }
