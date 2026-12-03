@@ -6,7 +6,7 @@ import { RandomRoom } from "./(app)/table/_components/RandomRoom";
 
 export const metadata: Metadata = { title: "Rien ne va plus" };
 
-// The site's 404, in the colours of « La Table du Temps » (docs/CASINO_CHALLENGE_SPEC.md, casino bonus).
+// The site's 404, in the colours of the « Casino des Souvenirs » (docs/CASINO_CHALLENGE_SPEC.md, casino bonus).
 export default function NotFound() {
   const rooms = openRooms().map((room) => ({ slug: room.slug, name: room.name }));
   return (
@@ -23,7 +23,7 @@ export default function NotFound() {
             Retour au musée
           </Link>
           <Link href="/table" className="inline-flex min-h-11 items-center rounded-xl bg-warning px-5 font-semibold text-ink hover:bg-white">
-            La Table du Temps
+            Le Casino des Souvenirs
           </Link>
           <RandomRoom rooms={rooms} />
         </div>

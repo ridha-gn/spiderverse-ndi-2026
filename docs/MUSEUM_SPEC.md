@@ -611,19 +611,28 @@ Escape mission (`docs/CYBER_ESCAPE_SPEC.md`) is played on its objects, without l
 
 ### 14.3 Casino des Souvenirs — 2046, played in its room
 
-The balcony's room of « La Table du Temps » (`docs/CASINO_CHALLENGE_SPEC.md`) is now « Casino des Souvenirs —
-2046 », taller than the others (4.6 m) so that its sign stays in sight above the wheel:
+The balcony's casino room (`docs/CASINO_CHALLENGE_SPEC.md`), taller than the others (4.6 m) so that its sign
+stays in sight above the wheel:
 
 - Neon circuits on the ceiling and along the walls, violet, cyan and gold spotlights with their beams, a glossy
-  dark floor. On the far wall, the neon sign « LE CASINO DES SOUVENIRS — 2046 », its slogan and « Jetons
-  virtuels : aucun argent réel. ». The green felt table is gone.
+  dark floor, four columns ringed with gold and a strip of light. On the far wall, the neon sign « LE CASINO DES
+  SOUVENIRS — 2046 », its slogan and « Jetons virtuels : aucun argent réel. ». Over the entrance, a floating
+  welcome screen naming the games.
 - On a central stage, **la Roue des Connaissances** (five rooms). E on it: the camera steps back to show the wheel
-  and the card beside it, and the panel opens (below on a phone): each room's chance, « Lancer la roue », the
-  bet, the reveal. The card floats face down and turns over once the bet is placed.
-- **Nova**, the AI croupier, stands on the right: a hologram of a young man in a three-piece suit with gold circuit
-  lines and an « IA GUIDE » badge, chips and a card floating above his open hand. E on it: its advice, the rules, the IA/hasard
+  and the card beside it, and the panel opens (below on a phone) with the table's game. The card dealt flies in
+  from Nova's hand, face down, and turns over once the bet is placed (type, year, rarity, « SCÉNARIO FICTIF »).
+- **Nova**, the AI guide, stands on the right: a hologram in a three-piece suit with gold circuit lines and an
+  « IA GUIDE » badge, chips and a card floating above its open hand. E on it: its advice, the rules, the IA/hasard
   switch, what it has learned of the visitor.
-- Keys 1 2 3 (bet), R and F (choose) work in the panel and do not reach the visit (F stays the flashlight
-  elsewhere). « Reculer », Échap or E steps back.
-- A console against the left wall opens the 2D page (`/table`); the progress is the same.
+- **One station per game**, each on a ring of light under a floating screen: the Poker des Souvenirs (a green
+  felt table with chips), the Dés du Futur (a tray with two dice), the Roulette Souvenir (a bowl turning slowly),
+  the Jackpot Souvenir (a cabinet with its three reels and lever), and the collection case against the right
+  wall, whose small cards light up as the visitor wins them (gold for legendary ones). Coming near a station
+  lights its ring and its screen, and the prompt reads « E : jouer ». The panel is the game's own component.
+- A golden die waits at the foot of the left column: E picks it up (seven chips, once), then it is gone.
+- On the first visit, « Comment jouer au casino » opens until « J’ai compris ».
+- The games' keys work in the panel and do not reach the visit (F stays the flashlight elsewhere). « Reculer »,
+  Échap or E steps back.
+- A console against the left wall opens the 2D pages (`/table`); the game is the same, played against the same
+  server. If WebGL is missing, the entrance offers the casino in its simple mode.
 - `/immersion?salle=casino` starts the visit inside the room.

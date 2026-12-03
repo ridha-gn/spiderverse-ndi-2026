@@ -1,30 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS } from "@/content/museum";
-import { armOf, betaSample, chooseCard, errorEstimate, explain, learn, type Card, type Memory } from "./croupier";
-import {
-  CREDIT,
-  EGG_BONUS,
-  JACKPOT,
-  MAX_BET,
-  ROUND_SIZE,
-  START_CHIPS,
-  byMode,
-  calibration,
-  closeGuide,
-  deal,
-  findEgg,
-  initialTable,
-  newRound,
-  next,
-  parseTable,
-  placeBet,
-  setMode,
-  type Table,
-} from "./game";
-import { seeded } from "./rng";
+import { armOf, betaSample, chooseCard, errorEstimate, explain, learn, type Card, type Memory } from "../ai/croupier";
+import { seeded } from "../rng";
+import { initialTable, type Table } from "../store/state";
+import { CREDIT, MAX_BET, ROUND_SIZE, START_CHIPS, STREAK_BONUS, afterLoss, byMode, calibration, clearCard, deal, placeBet } from "./table";
 
 const DECK: Card[] = EXHIBITS.map((e) => ({ id: e.id, room: e.room, kind: e.kind }));
 const other = (kind: Card["kind"]) => (kind === "reel" ? "futur" : "reel");
+let ids = 0;
+const id = () => `g${(ids += 1)}`;
 
 /** Plays one card: right or wrong on purpose. */
 function play(table: Table, right: boolean, bet = 1): Table {
@@ -35,34 +19,35 @@ function play(table: Table, right: boolean, bet = 1): Table {
 describe("the deck", () => {
   it("is the museum itself: every exhibit, real and imagined", () => {
     expect(DECK.length).toBe(EXHIBITS.length);
+    expect(DECK.length).toBeGreaterThanOrEqual(35);
     expect(DECK.some((c) => c.kind === "reel") && DECK.some((c) => c.kind === "futur")).toBe(true);
   });
 });
 
 describe("the rules of the table", () => {
-  it("deals one card face down, then waits for a bet", () => {
-    const table = deal(initialTable(), DECK, seeded(1));
+  it("deals one card face down with a game id, then waits for a bet", () => {
+    const table = deal(initialTable(), DECK, seeded(1), "partie-1");
     expect(table.round.phase).toBe("mise");
     expect(table.round.current).not.toBeNull();
-    expect(deal(table, DECK, seeded(2))).toBe(table);
+    expect(table.round.game).toBe("partie-1");
+    expect(deal(table, DECK, seeded(2), "partie-2")).toBe(table);
     // A card turned over stays on the table (after a reload, for instance) until the visitor moves on.
     const revealed = play(table, true);
-    expect(deal(revealed, DECK, seeded(3))).toBe(revealed);
+    expect(revealed.round.game).toBeNull();
+    expect(deal(revealed, DECK, seeded(3), id())).toBe(revealed);
   });
 
-  it("pays even money, collects the card when the bet is right", () => {
-    const start = deal(initialTable(), DECK, seeded(3));
+  it("pays even money", () => {
+    const start = deal(initialTable(), DECK, seeded(3), id());
     const won = play(start, true, 3);
     expect(won.chips).toBe(START_CHIPS + 3);
-    expect(won.collection).toEqual([start.round.current!.card.id]);
-    expect(won.round.last).toMatchObject({ right: true, gain: 3, collected: true });
+    expect(won.round.last).toMatchObject({ right: true, gain: 3, bonus: false });
     const lost = play(start, false, 2);
     expect(lost.chips).toBe(START_CHIPS - 2);
-    expect(lost.collection).toEqual([]);
   });
 
   it("refuses a bet out of range, or with no card waiting", () => {
-    const table = deal(initialTable(), DECK, seeded(4));
+    const table = deal(initialTable(), DECK, seeded(4), id());
     expect(placeBet(table, "reel", 0)).toBe(table);
     expect(placeBet(table, "reel", MAX_BET + 1)).toBe(table);
     expect(placeBet(table, "reel", 1.5)).toBe(table);
@@ -72,47 +57,36 @@ describe("the rules of the table", () => {
 
   it("never leaves the visitor with nothing: the house gives chips back", () => {
     let table: Table = { ...initialTable(), chips: 2 };
-    table = deal(table, DECK, seeded(5));
+    table = deal(table, DECK, seeded(5), id());
     table = play(table, false, 2);
     expect(table.chips).toBe(CREDIT);
     expect(table.round.last?.credit).toBe(true);
+    expect(afterLoss(0)).toEqual({ chips: CREDIT, credit: true });
+    expect(afterLoss(1)).toEqual({ chips: 1, credit: false });
   });
 
-  it("pays the jackpot on every fifth right answer in a row", () => {
-    let table = deal(initialTable(), DECK, seeded(6));
+  it("pays the Série de 5 bonus on every fifth right answer in a row, and remembers the best streak", () => {
+    let table = deal(initialTable(), DECK, seeded(6), id());
     for (let i = 0; i < 5; i += 1) {
       table = play(table, true, 1);
-      if (i < 4) table = next(table, DECK, seeded(10 + i));
+      if (i < 4) table = deal(clearCard(table), DECK, seeded(10 + i), id());
     }
-    expect(table.round.last?.jackpot).toBe(true);
-    expect(table.chips).toBe(START_CHIPS + 5 + JACKPOT);
+    expect(table.round.last?.bonus).toBe(true);
+    expect(table.chips).toBe(START_CHIPS + 5 + STREAK_BONUS);
+    expect(table.stats.bestStreak).toBe(5);
   });
 
   it("ends a round after ten cards, never dealing the same card twice, and keeps everything for the next", () => {
     const rng = seeded(7);
-    let table = deal(initialTable(), DECK, rng);
-    for (let i = 0; i < ROUND_SIZE; i += 1) table = next(play(table, i % 2 === 0), DECK, rng);
+    let table = initialTable();
+    for (let i = 0; i < ROUND_SIZE; i += 1) table = clearCard(play(deal(table, DECK, rng, id()), i % 2 === 0));
     expect(table.round.phase).toBe("fin");
     expect(new Set(table.round.dealt).size).toBe(ROUND_SIZE);
-    const again = newRound(table, DECK, rng);
+    const again = clearCard(table);
     expect(again.round.number).toBe(2);
     expect(again.round.phase).toBe("mise");
-    expect(again.collection).toEqual(table.collection);
     expect(again.memory).toEqual(table.memory);
-  });
-
-  it("opens « Comment jouer » until the visitor closes it", () => {
-    expect(initialTable().guideSeen).toBe(false);
-    const closed = closeGuide(initialTable());
-    expect(closed.guideSeen).toBe(true);
-    expect(closeGuide(closed)).toBe(closed);
-    expect(parseTable(JSON.parse(JSON.stringify(closed)), DECK).guideSeen).toBe(true);
-  });
-
-  it("pays the hidden 777 only once", () => {
-    const once = findEgg(initialTable());
-    expect(once.chips).toBe(START_CHIPS + EGG_BONUS);
-    expect(findEgg(once).chips).toBe(once.chips);
+    expect(again.chips).toBe(table.chips);
   });
 
   it("measures the visitor's flair per bet, and compares the AI with chance", () => {
@@ -130,24 +104,7 @@ describe("the rules of the table", () => {
   });
 });
 
-describe("what the browser kept", () => {
-  it("survives anything stored, and starts fresh from garbage", () => {
-    for (const raw of [null, 3, "x", [], { v: 2 }, { v: 1, chips: -4, collection: "no", round: { number: "x" } }]) {
-      const table = parseTable(raw, DECK);
-      expect(table.chips).toBeGreaterThanOrEqual(1);
-      expect(table.round.phase).toBe("mise");
-    }
-  });
-
-  it("gives back a game in progress exactly, and drops unknown cards", () => {
-    let table = deal(initialTable(), DECK, seeded(8));
-    table = play(table, true, 2);
-    const back = parseTable(JSON.parse(JSON.stringify({ ...table, collection: [...table.collection, "nulle-part"] })), DECK);
-    expect(back).toEqual(table);
-  });
-});
-
-describe("the AI croupier", () => {
+describe("the AI croupier (a multi-armed bandit, Thompson sampling)", () => {
   it("draws error rates that follow what it has seen", () => {
     const rng = seeded(9);
     const draws = Array.from({ length: 2000 }, () => betaSample(rng, 9, 3));
@@ -155,6 +112,10 @@ describe("the AI croupier", () => {
     expect(mean).toBeGreaterThan(0.7);
     expect(mean).toBeLessThan(0.8);
     expect(draws.every((x) => x > 0 && x < 1)).toBe(true);
+  });
+
+  it("has ten arms: each room × real or imagined", () => {
+    expect(new Set(DECK.map(armOf)).size).toBe(10);
   });
 
   it("learns: the estimate rises with mistakes and falls with right answers", () => {
@@ -198,7 +159,7 @@ describe("the AI croupier", () => {
 
   it("explains itself in French, without a breaking space missing", () => {
     const rng = seeded(13);
-    const table = deal(setMode(initialTable(), "ia"), DECK, rng);
+    const table = deal(initialTable(), DECK, rng, id());
     const texts = [explain(table.round.current!, "Salle Santé")];
     texts.push(explain({ ...table.round.current!, seen: 9, estimate: 0.6 }, "Salle Santé"));
     texts.push(explain({ ...table.round.current!, seen: 9, estimate: 0.1 }, "Salle Santé"));

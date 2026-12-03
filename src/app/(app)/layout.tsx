@@ -23,7 +23,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               </li>
               <li>
                 <Link href="/table" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-surface">
-                  Table du Temps
+                  Casino des Souvenirs
                 </Link>
               </li>
               <li>

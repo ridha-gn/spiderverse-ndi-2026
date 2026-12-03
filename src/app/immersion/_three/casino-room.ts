@@ -1,26 +1,31 @@
-// « Casino des Souvenirs — 2046 » in the 3D visit: the room of « La Table du Temps » behind its door on the
-// balcony (docs/CASINO_CHALLENGE_SPEC.md, docs/MUSEUM_SPEC.md §14.3). Neon circuits on the ceiling, violet,
-// cyan and gold spotlights on a glossy dark floor, the casino's sign on the far wall, and on a central stage
-// the « Roue des Connaissances »: one sector per room of the museum. Beside it floats the card dealt, and
-// Nova, the AI croupier, stands as a hologram (nova.ts). Pressing E on the wheel or on Nova brings the camera close and
-// the page opens its panel (CasinoPanel.tsx); the page then tells the room what to show (`show`): where the
-// wheel stops (always the room of the card the croupier dealt) and the card, turned over once the bet is placed.
+// « Casino des Souvenirs — 2046 » in the 3D visit, behind its door on the balcony (docs/CASINO_CHALLENGE_SPEC.md,
+// docs/MUSEUM_SPEC.md §14.3). Neon circuits on the ceiling, violet, cyan and gold spotlights on a glossy dark floor,
+// columns ringed with light, the casino's sign on the far wall and a welcome screen over the entrance. On a
+// central stage, the « Roue des Connaissances »: one sector per room of the museum; beside it floats the card
+// dealt, flown in from Nova's hand, and Nova, the AI guide, stands as a hologram (nova.ts). Around them, one
+// station per game, each under its floating screen: the Poker des Souvenirs, the Dés du Futur, the Roulette
+// Souvenir, the Jackpot Souvenir and the collection case, whose cards light up as the visitor wins them. A golden
+// die waits at the foot of a column. Coming near a station lights its ring and its screen; E brings the camera
+// close and the page opens its panel (CasinoPanel.tsx). The page tells the room what to show (`show`).
 
 import * as THREE from "three";
 import { copies } from "./kit";
+import { signTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import { buildNova } from "./nova";
-import { casinoCardTexture, casinoSignTexture, glowTexture, wheelTexture } from "./textures";
+import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, wheelTexture } from "./textures";
 import type { Target } from "./world";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
 
 export type CasinoRoom = {
   interactables: THREE.Object3D[];
-  /** Where the camera goes: `casino:roue` (the wheel and the card beside it) and `casino:nova`. */
+  /** Where the camera goes: `casino:roue` (the wheel and the card beside it), `casino:nova`, `casino:poker`… */
   subjects: QuestSubject[];
   colliders: { x0: number; x1: number; z0: number; z1: number }[];
-  /** What the page says the room shows: the wheel's stop and the card dealt. */
+  /** What the page says the room shows: the wheel's stop, the card dealt, the collection, the golden die. */
   show(view: CasinoView): void;
+  /** The station the visitor stands near, lit up; null for none. */
+  highlight(id: CasinoObject | null): void;
   tick(time: number, dt: number): void;
 };
 
@@ -179,6 +184,10 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     return b;
   });
   interactables.push(proxy(group, [2.6, 2.7, 0.9], [hub.x, 1.45, hub.z + 0.2], target("roue")));
+  const wheelRing = new THREE.Mesh(new THREE.RingGeometry(stage.r + 0.12, stage.r + 0.2, 96), glow(0xf5d27a, 0.25));
+  wheelRing.rotation.x = -Math.PI / 2;
+  wheelRing.position.set(stage.x, 0.012, stage.z);
+  group.add(wheelRing);
   // The camera takes in the wheel and the card floating at its left.
   subject("roue", [-0.7, 1.6, hub.z], 4.8, 0, 0.06, 5.4);
 
@@ -214,6 +223,219 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   group.add(nova);
   interactables.push(proxy(nova, [0.9, 2.1, 0.9], [0, 1.05, 0], target("nova")));
   subject("nova", [novaAt.x, 1.2, novaAt.z], 3, -0.6, 0.08, 4.2);
+  /** Where a card dealt starts from: Nova's open hand. */
+  const novaHand = new THREE.Vector3(novaAt.x - 0.45, 1.35, novaAt.z + 0.3);
+
+  // ---- The stations: one per game, each on a ring of light under its floating screen ---------------------
+  type Station = { id: CasinoObject; ring: THREE.Mesh; screen: THREE.Mesh | null; base: number };
+  const stations: Station[] = [];
+  const centreOfRoom = { x: 0, z: -3.4 };
+  /** The angle (0 = from +z) from which the camera looks at something at x, z: from the middle of the room. */
+  const towardCentre = (x: number, z: number) => Math.atan2(centreOfRoom.x - x, centreOfRoom.z - z);
+  const felt = std(0x0f4a3a, 0.85, 0);
+  const rimWood = std(0x3a2414, 0.45, 0.2);
+  const chipColours = [0xf59e0b, 0x8b5cf6, 0x22d3ee, 0xf43f5e];
+  function station(id: CasinoObject, x: number, z: number, radius: number, colour: number, screen: { title: string; line: string; y: number; turn: number; offset?: [number, number] } | null) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 0.06, 64), glow(colour, 0.35));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.012, z);
+    group.add(ring);
+    let plane: THREE.Mesh | null = null;
+    if (screen) {
+      plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.2, 0.6),
+        new THREE.MeshBasicMaterial({
+          map: casinoScreenTexture(screen.title, screen.line, `E${NB}: ${CASINO_OBJECTS[id].verb.toLowerCase()}`, `#${colour.toString(16).padStart(6, "0")}`),
+          transparent: true,
+          opacity: 0.8,
+          toneMapped: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+      plane.position.set(x + (screen.offset?.[0] ?? 0), screen.y, z + (screen.offset?.[1] ?? 0));
+      plane.rotation.y = screen.turn;
+      group.add(plane);
+    }
+    stations.push({ id, ring, screen: plane, base: screen?.y ?? 0 });
+  }
+
+  // The Poker des Souvenirs: a round table of green felt, chips and two cards face down.
+  const poker = { x: -2.0, z: -1.6 };
+  mesh(group, new THREE.CylinderGeometry(0.62, 0.62, 0.06, 48), felt, poker.x, 0.86, poker.z);
+  mesh(group, new THREE.TorusGeometry(0.62, 0.05, 10, 64), rimWood, poker.x, 0.89, poker.z).rotation.x = Math.PI / 2;
+  mesh(group, new THREE.CylinderGeometry(0.1, 0.22, 0.83, 16), std(0x1a1225, 0.5, 0.4), poker.x, 0.42, poker.z);
+  chipColours.forEach((colour, i) => {
+    const a = (i / chipColours.length) * Math.PI * 2 + 0.4;
+    for (let k = 0; k < 3 + i; k += 1) {
+      const chip = mesh(group, new THREE.CylinderGeometry(0.035, 0.035, 0.012, 16), std(colour, 0.5, 0.1), poker.x + Math.cos(a) * 0.38, 0.9 + k * 0.013, poker.z + Math.sin(a) * 0.38);
+      chip.castShadow = false;
+    }
+  });
+  for (const dx of [-0.07, 0.07]) {
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.18), new THREE.MeshStandardMaterial({ color: 0xd9a93a, roughness: 0.5, metalness: 0.3 }));
+    c.rotation.set(-Math.PI / 2, 0, dx * 3);
+    c.position.set(poker.x + dx, 0.895, poker.z);
+    group.add(c);
+  }
+  interactables.push(proxy(group, [1.4, 1.3, 1.4], [poker.x, 0.65, poker.z], target("poker")));
+  subject("poker", [poker.x, 1.0, poker.z], 2.0, towardCentre(poker.x, poker.z), 0.35, 3.2);
+  station("poker", poker.x, poker.z, 0.78, 0xf43f5e, { title: "Poker des Souvenirs", line: "Nova dit vrai, ou bluffe ?".replace(" ?", `${NB}?`), y: 2.35, turn: towardCentre(poker.x, poker.z) });
+
+  // The Dés du Futur: a tray of felt and two big dice.
+  const dice = { x: 2.0, z: -1.6 };
+  mesh(group, new THREE.BoxGeometry(1.0, 0.8, 0.7), std(0x1a1225, 0.5, 0.4), dice.x, 0.4, dice.z);
+  mesh(group, new THREE.BoxGeometry(0.92, 0.04, 0.62), felt, dice.x, 0.82, dice.z);
+  const pips: Record<number, [number, number][]> = { 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]] };
+  const dieMats = { body: std(0xfaf7ef, 0.35, 0.05), pip: std(0x14172b, 0.6) };
+  const dicePieces: THREE.Group[] = [];
+  ([[-0.17, 5, 0.3], [0.18, 3, -0.5]] as const).forEach(([dx, face, turn]) => {
+    const die = new THREE.Group();
+    die.position.set(dice.x + dx, 0.93, dice.z + 0.02);
+    die.rotation.y = turn;
+    group.add(die);
+    mesh(die, new THREE.BoxGeometry(0.18, 0.18, 0.18), dieMats.body);
+    for (const [px, pz] of pips[face]) {
+      const pip = new THREE.Mesh(new THREE.CircleGeometry(0.017, 12), dieMats.pip);
+      pip.rotation.x = -Math.PI / 2;
+      pip.position.set(px * 0.05, 0.0905, pz * 0.05);
+      die.add(pip);
+    }
+    dicePieces.push(die);
+  });
+  interactables.push(proxy(group, [1.3, 1.3, 1.1], [dice.x, 0.65, dice.z], target("des")));
+  subject("des", [dice.x, 0.95, dice.z], 1.9, towardCentre(dice.x, dice.z), 0.4, 3.2);
+  station("des", dice.x, dice.z, 0.72, 0x22d3ee, { title: "Dés du Futur", line: "La théorie face au hasard observé", y: 2.35, turn: towardCentre(dice.x, dice.z) });
+
+  // The Roulette Souvenir: a bowl on a pedestal, its wheel of violet and night turning slowly.
+  const roulette = { x: -2.7, z: -7.0 };
+  mesh(group, new THREE.CylinderGeometry(0.22, 0.32, 0.82, 20), std(0x1a1225, 0.5, 0.4), roulette.x, 0.41, roulette.z);
+  mesh(group, new THREE.CylinderGeometry(0.58, 0.5, 0.14, 48), rimWood, roulette.x, 0.88, roulette.z);
+  const rouletteDisc = new THREE.Group();
+  rouletteDisc.position.set(roulette.x, 0.96, roulette.z);
+  group.add(rouletteDisc);
+  const POCKETS = 18;
+  for (let i = 0; i < POCKETS; i += 1) {
+    const seg = new THREE.Mesh(
+      new THREE.CircleGeometry(0.46, 4, (i / POCKETS) * Math.PI * 2, (Math.PI * 2) / POCKETS),
+      std(i === 0 ? 0xd9a93a : i % 2 ? 0x6d28d9 : 0x14172b, 0.4, 0.2),
+    );
+    seg.rotation.x = -Math.PI / 2;
+    rouletteDisc.add(seg);
+  }
+  mesh(rouletteDisc, new THREE.CylinderGeometry(0.08, 0.1, 0.08, 16), std(0xd9a93a, 0.3, 0.9), 0, 0.04, 0);
+  const ball = mesh(group, new THREE.SphereGeometry(0.025, 12, 8), std(0xffffff, 0.2, 0.1), roulette.x + 0.4, 0.99, roulette.z);
+  interactables.push(proxy(group, [1.3, 1.3, 1.3], [roulette.x, 0.65, roulette.z], target("roulette")));
+  subject("roulette", [roulette.x, 0.95, roulette.z], 1.9, 0, 0.45, 3);
+  station("roulette", roulette.x, roulette.z, 0.68, 0x8b5cf6, { title: "Roulette Souvenir", line: "Choisissez une période", y: 2.3, turn: 0 });
+
+  // The Jackpot Souvenir: a cabinet with three reels (Salle, Année, Impact) and its lever.
+  const jackpot = { x: 2.75, z: -7.1 };
+  const cabinet = new THREE.Group();
+  cabinet.position.set(jackpot.x, 0, jackpot.z);
+  group.add(cabinet);
+  mesh(cabinet, new THREE.BoxGeometry(0.8, 1.55, 0.6), std(0x2a1f10, 0.35, 0.6), 0, 0.775, 0);
+  mesh(cabinet, new THREE.BoxGeometry(0.84, 0.08, 0.64), std(0xd9a93a, 0.3, 0.9), 0, 1.58, 0);
+  const reelMat = new THREE.MeshBasicMaterial({ map: casinoScreenTexture("SALLE · ANNÉE · IMPACT", "Trois rouleaux, une seule carte", "", "#f5d27a"), toneMapped: false });
+  const reels = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.33), reelMat);
+  reels.position.set(0, 1.15, 0.305);
+  cabinet.add(reels);
+  mesh(cabinet, new THREE.BoxGeometry(0.7, 0.04, 0.2), std(0xd9a93a, 0.3, 0.9), 0, 0.86, 0.36);
+  const lever = new THREE.Group();
+  lever.position.set(0.44, 1.0, 0.05);
+  cabinet.add(lever);
+  mesh(lever, new THREE.CylinderGeometry(0.02, 0.02, 0.5, 10), std(0xc4c8d0, 0.3, 0.9), 0, 0.25, 0);
+  mesh(lever, new THREE.SphereGeometry(0.06, 16, 12), std(0xe11d48, 0.35, 0.1), 0, 0.52, 0);
+  const topLight = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10), glow(0xf5d27a));
+  topLight.position.set(0, 1.7, 0);
+  cabinet.add(topLight);
+  interactables.push(proxy(group, [1.0, 1.8, 0.9], [jackpot.x, 0.9, jackpot.z], target("jackpot")));
+  subject("jackpot", [jackpot.x, 1.15, jackpot.z], 1.9, 0, 0.1, 3);
+  station("jackpot", jackpot.x, jackpot.z, 0.62, 0xf5b400, { title: "Jackpot Souvenir", line: "1 chance sur 5 : l’édition légendaire".replace(" :", `${NB}:`), y: 2.4, turn: 0 });
+
+  // The collection case, against the right wall: one small card per card of the casino, lit once won.
+  const caseAt = { x: w / 2 - 0.32, z: -3.4 };
+  const vitrine = new THREE.Group();
+  vitrine.position.set(caseAt.x, 0, caseAt.z);
+  vitrine.rotation.y = -Math.PI / 2;
+  group.add(vitrine);
+  mesh(vitrine, new THREE.BoxGeometry(1.8, 0.9, 0.5), std(0x15101f, 0.4, 0.5), 0, 0.45, 0);
+  mesh(vitrine, new THREE.BoxGeometry(1.8, 1.0, 0.06), std(0x15101f, 0.4, 0.5), 0, 1.4, -0.22);
+  const pane = new THREE.Mesh(
+    new THREE.BoxGeometry(1.8, 1.0, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0xbfe9ff, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.1, depthWrite: false }),
+  );
+  pane.position.set(0, 1.4, 0.2);
+  vitrine.add(pane);
+  const SLOTS = 35;
+  const slotGeometry = new THREE.PlaneGeometry(0.11, 0.16);
+  const slotOff = new THREE.MeshBasicMaterial({ color: 0x2e335c, toneMapped: false });
+  const slotOn = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, toneMapped: false });
+  const slotGold = new THREE.MeshBasicMaterial({ color: 0xf5d27a, toneMapped: false });
+  const slots = Array.from({ length: SLOTS }, (_, i) => {
+    const col = i % 9;
+    const row = Math.floor(i / 9);
+    const slot = new THREE.Mesh(slotGeometry, slotOff);
+    slot.position.set(-0.72 + col * 0.18, 1.72 - row * 0.21, -0.18);
+    vitrine.add(slot);
+    return slot;
+  });
+  const caseSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 0.3),
+    new THREE.MeshBasicMaterial({ map: signTexture("Vitrine de collection", "Vos cartes du casino"), transparent: true, toneMapped: false }),
+  );
+  caseSign.position.set(0, 0.62, 0.252);
+  vitrine.add(caseSign);
+  interactables.push(proxy(group, [0.7, 2.0, 2.0], [caseAt.x - 0.05, 1.0, caseAt.z], target("collection")));
+  subject("collection", [caseAt.x, 1.35, caseAt.z], 1.9, -Math.PI / 2, 0.05, 2.6);
+  station("collection", caseAt.x - 0.55, caseAt.z, 0.4, 0xa5b4fc, null);
+
+  // Columns ringed with gold and a strip of light, two at the entrance and two halfway down the room.
+  const columnMat = std(0x241a38, 0.4, 0.4);
+  const columns: [number, number][] = [
+    [-w / 2 + 0.32, -0.5],
+    [w / 2 - 0.32, -0.5],
+    [-w / 2 + 0.32, -5.3],
+    [w / 2 - 0.32, -5.3],
+  ];
+  for (const [cx, cz] of columns) {
+    mesh(group, new THREE.CylinderGeometry(0.18, 0.18, high, 24), columnMat, cx, high / 2, cz);
+    mesh(group, new THREE.CylinderGeometry(0.28, 0.3, 0.26, 24), columnMat, cx, 0.13, cz);
+    for (const y of [0.32, high - 0.3]) mesh(group, new THREE.TorusGeometry(0.2, 0.025, 8, 32), brass, cx, y, cz).rotation.x = Math.PI / 2;
+    const neon = new THREE.Mesh(new THREE.BoxGeometry(0.03, high - 0.9, 0.03), glow(0x22d3ee));
+    neon.position.set(cx - Math.sign(cx) * 0.18, high / 2, cz);
+    group.add(neon);
+  }
+
+  // The golden die, forgotten at the foot of the column on the left, halfway down: seven chips, once.
+  const goldenDie = new THREE.Group();
+  goldenDie.position.set(-w / 2 + 0.62, 0.3, -5.15);
+  goldenDie.rotation.set(0.2, 0.7, 0.1);
+  group.add(goldenDie);
+  mesh(goldenDie, new THREE.BoxGeometry(0.09, 0.09, 0.09), std(0xf5d27a, 0.2, 1, { emissive: 0x7a5200, emissiveIntensity: 0.5 }));
+  const dieGlint = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture("245,210,122"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.4 }));
+  dieGlint.scale.set(0.35, 0.35, 1);
+  goldenDie.add(dieGlint);
+  const dieProxy = proxy(group, [0.5, 0.5, 0.5], [goldenDie.position.x, 0.3, goldenDie.position.z], target("de-dore"));
+  interactables.push(dieProxy);
+  subject("de-dore", [goldenDie.position.x, 0.3, goldenDie.position.z], 1.2, Math.PI / 2, 0.5, 2);
+
+  // The entrance's welcome screen, floating over the way in.
+  const welcome = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.4, 1.2),
+    new THREE.MeshBasicMaterial({
+      map: casinoScreenTexture(
+        "Bienvenue au Casino des Souvenirs",
+        `Six jeux, une seule partie${NB}: la Roue, le Poker, les Dés, la Roulette, le Jackpot et la vitrine.`,
+        `Jetons virtuels${NB}: aucun argent réel`,
+        "#c026d3",
+      ),
+      transparent: true,
+      opacity: 0.9,
+      toneMapped: false,
+    }),
+  );
+  welcome.position.set(0, 2.95, -1.6);
+  group.add(welcome);
 
   // ---- The spotlights: violet, cyan and gold, on the stage ----------------------------------------------
   const beams: THREE.Mesh[] = [];
@@ -254,6 +476,13 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   let cardKey = "";
   let flipGoal = 0;
   let flipNow = 0;
+  /** The flight of a card just dealt, from Nova's hand to its place beside the wheel: 0 to 1. */
+  let flight = 1;
+  let lit: CasinoObject | null = null;
+  const stationRings: { ring: THREE.Mesh; goal: () => number; base: number }[] = [
+    { ring: wheelRing, goal: () => (lit === "roue" ? 0.9 : 0.25), base: 0.25 },
+    ...stations.map((st) => ({ ring: st.ring, goal: () => (lit === st.id ? 0.95 : 0.35), base: 0.35 })),
+  ];
   const textures: THREE.Texture[] = [];
   const setTurn = (value: number) => {
     turn = value;
@@ -267,8 +496,24 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     colliders: [
       { x0: stage.x - stage.r, x1: stage.x + stage.r, z0: stage.z - stage.r, z1: stage.z + stage.r },
       { x0: novaAt.x - 0.45, x1: novaAt.x + 0.45, z0: novaAt.z - 0.45, z1: novaAt.z + 0.45 },
+      { x0: poker.x - 0.65, x1: poker.x + 0.65, z0: poker.z - 0.65, z1: poker.z + 0.65 },
+      { x0: dice.x - 0.5, x1: dice.x + 0.5, z0: dice.z - 0.35, z1: dice.z + 0.35 },
+      { x0: roulette.x - 0.58, x1: roulette.x + 0.58, z0: roulette.z - 0.58, z1: roulette.z + 0.58 },
+      { x0: jackpot.x - 0.42, x1: jackpot.x + 0.42, z0: jackpot.z - 0.32, z1: jackpot.z + 0.32 },
+      { x0: caseAt.x - 0.3, x1: w / 2, z0: caseAt.z - 0.9, z1: caseAt.z + 0.9 },
+      ...columns.map(([cx, cz]) => ({ x0: cx - 0.3, x1: cx + 0.3, z0: cz - 0.3, z1: cz + 0.3 })),
     ],
+    highlight(id) {
+      lit = id;
+    },
     show(view) {
+      // The case: as many cards lit as the visitor owns, the legendary ones in gold.
+      const owned = Math.min(view.owned, SLOTS);
+      const gold = Math.min(view.legendary, owned);
+      slots.forEach((slot, i) => (slot.material = i < gold ? slotGold : i < owned ? slotOn : slotOff));
+      // Found: the die is gone, and its target too (the targets are raycast even when hidden: it is moved away).
+      goldenDie.visible = !view.dieFound;
+      dieProxy.position.y = view.dieFound ? -50 : 0.3;
       if (view.stop) {
         const index = sectorOf(view.stop.room);
         const key = `${view.stop.room}:${view.stop.spin}`;
@@ -312,6 +557,8 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       if (fresh) {
         flipNow = card.revealed ? Math.PI : 0;
         flip.rotation.y = flipNow;
+        // Dealt now (face down): it flies in from Nova's hand.
+        flight = card.revealed || reducedMotion ? 1 : 0;
       }
     },
     tick(time, dt) {
@@ -326,8 +573,36 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       flipNow = ease(flipNow, flipGoal, dt);
       novaFigure.tick(time, dt);
       flip.rotation.y = flipNow;
+      // The station near the visitor: its ring and its screen light up.
+      for (const s of stationRings) {
+        const m = s.ring.material as THREE.MeshBasicMaterial;
+        m.opacity = ease(m.opacity, s.goal(), dt * 2);
+      }
+      for (const st of stations) {
+        if (!st.screen) continue;
+        const m = st.screen.material as THREE.MeshBasicMaterial;
+        m.opacity = ease(m.opacity, lit === st.id ? 1 : 0.8, dt * 2);
+        const scale = ease(st.screen.scale.x, lit === st.id ? 1.12 : 1, dt * 2);
+        st.screen.scale.setScalar(scale);
+      }
+      if (flight < 1) {
+        flight = Math.min(1, flight + dt / 0.7);
+        const t = spinEase(flight);
+        cardGroup.position.lerpVectors(novaHand, cardHome, t);
+        cardGroup.position.y += Math.sin(t * Math.PI) * 0.35;
+        cardGroup.rotation.y = 0.35 + (1 - t) * Math.PI * 2;
+      } else if (cardGroup.rotation.y !== 0.35) {
+        cardGroup.position.copy(cardHome);
+        cardGroup.rotation.y = 0.35;
+      }
       if (reducedMotion) return;
-      cardGroup.position.y = cardHome.y + Math.sin(time * 1.3) * 0.03;
+      if (flight >= 1) cardGroup.position.y = cardHome.y + Math.sin(time * 1.3) * 0.03;
+      rouletteDisc.rotation.y = time * 0.35;
+      ball.position.set(roulette.x + Math.cos(-time * 0.9) * 0.4, 0.99, roulette.z + Math.sin(-time * 0.9) * 0.4);
+      dicePieces[0].rotation.y = 0.3 + Math.sin(time * 0.4) * 0.05;
+      (topLight.material as THREE.MeshBasicMaterial).color.setHSL(0.12, 1, 0.55 + 0.15 * Math.sin(time * 2.4));
+      (dieGlint.material as THREE.SpriteMaterial).opacity = 0.25 + 0.2 * Math.sin(time * 1.7);
+      for (const st of stations) if (st.screen) st.screen.position.y = st.base + Math.sin(time * 0.8 + st.base * 7) * 0.03;
       (traces.material as THREE.LineBasicMaterial).color.setHSL(0.73 + 0.03 * Math.sin(time * 0.6), 0.9, 0.62);
       for (const beam of beams) (beam.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.02 * Math.sin(time * 0.9 + beam.position.x);
     },

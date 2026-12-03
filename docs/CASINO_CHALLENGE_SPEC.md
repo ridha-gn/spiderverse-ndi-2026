@@ -1,4 +1,4 @@
-# « All in sur l’expérience utilisateur » — La Table du Temps
+# « All in sur l’expérience utilisateur » — Casino des Souvenirs — 2046
 
 Challenge (CGI, brought by the hub UFR de mathématique et d’informatique de Strasbourg; theme: ergonomics and
 accessibility): add to the national project an original feature inspired by the casino (roulette, chips, cards,
@@ -9,104 +9,143 @@ Judged on: relevance, integration, the casino mechanic, the AI component (useful
 of the experience, technical quality; +1 point per extra casino reference (easter eggs, themed 404, random mode,
 sounds…); +1 point if the project runs online.
 
+Deliverables, routes, environment, limits and the 3-minute demo script: `docs/CASINO_DELIVERABLES.md`.
+
 ## The feature
 
-« La Table du Temps », at `/table` in the museum (menu « Table du Temps », a box at the end of every room, a line
-on « Votre billet »). It trains the museum's key skill: telling a **real, sourced success** (2006–2026) from an
-**imagined souvenir du futur** (2027–2046).
+« Casino des Souvenirs — 2046 », at `/table` (menu « Casino des Souvenirs », a box at the end of every room, a
+line on « Votre billet ») and in its room of the 3D visit. Slogan: « Jouez, découvrez et explorez les souvenirs
+de demain. » Every page says « Jetons virtuels : aucun argent réel. »
 
-1. The croupier deals a museum card face down: title, room and drawing only. The year and the label are hidden,
-   and so is the text (every souvenir's text opens with « Dans le futur que nous avons aperçu », which would give it
-   away). The answer is not in the page until the card turns over.
-2. The visitor bets 1 to 3 « jetons de mémoire » on « Fait réel » or « Souvenir du futur » (keys 1 2 3, R, F
-   while focus is on the table).
-3. The card turns over: label, year, text, source; for a souvenir, what already exists today and its source; a
-   link to the exhibit in its room.
-4. Even money, like red or black. Every fifth right answer in a row pays a jackpot (+10). Below one chip, the
-   house gives three back: nobody loses for real. A card bet on rightly joins the collection (all 35 exhibits).
-5. Rounds of ten cards. Chips, collection and what the croupier learned are kept in the browser
-   (`localStorage`, key `musee-table-v1`); no account, nothing sent.
+It trains the museum's key skill: telling a **real, sourced success** (2006–2026) from an **imagined souvenir du
+futur** (2027–2046), and it turns each card into a way into the museum (« Voir dans la Salle … » and its source).
+
+### The cards
+
+The deck is the museum itself: every exhibit of the five rooms (35 cards). Nothing is written for the game except
+what the casino adds to each card (`_lib/data/cards.ts`):
+
+- **Type**: Découverte (a discovery or a milestone), Innovation (a new tool, technique or service), Invention 2046
+  (every imagined souvenir).
+- **Rarity**, by period: Commune (real, up to 2016), Rare (real, 2017–2026), Épique (imagined, 2027–2046),
+  Légendaire (the golden edition, won only at the jackpot). Each has its own frame and mark (never colour alone).
+- **Impact**: one short line, taken from the exhibit's own text.
+- Every imagined card carries the stamp « SCÉNARIO FICTIF » once turned over.
+- A duplicate gives collection points: 1, 2, 3 or 5 by rarity.
+
+### The games
+
+1. **La Roue des Connaissances + La Table du Temps** (`/table`). Before the wheel turns, each room's chance of
+   coming next is shown. The server deals a card (Nova's choice, or pure chance), the wheel stops on that card's
+   room, the card arrives face down (title, room, drawing; no year, no type). The visitor bets 1 to 3 chips on
+   « Fait réel » or « Souvenir du futur » (keys 1 2 3, R, F). The card turns over: type, rarity, year, the stamp,
+   its impact, text and source, « Pourquoi cette carte ? ». Even money. Every fifth right answer in a row pays a
+   bonus (+10). Rounds of ten cards.
+2. **Poker des Souvenirs** (`/table/poker`). Nova states something about a card; « Je te crois » or « Je détecte
+   un bluff », with a bet (keys C, B). A bluff changes the year, or passes an imagined future off as a fact, or
+   the other way round. The wording is the same for truths and bluffs. Then the verdict, the clues to spot it,
+   and the card's sheet with its source.
+3. **Dés du Futur** (`/table/des`). One or two dice, rolled 1, 10 or 100 times by the server. A histogram shows
+   the observed frequencies against the theoretical probabilities (dashed gold line), a table gives the figures,
+   and one paragraph explains what it means (law of large numbers, why 7 comes up most with two dice).
+4. **Roulette Souvenir** (`/table/roulette`). Choose a period: 2006–2016, 2017–2026, or 2027–2046 (imagined,
+   shown apart with a dashed frame and the stamp). For each, before playing: how many cards, the chance of each,
+   the chance of a new card for this visitor, the share of each room. The ball lands on one card of the period,
+   which joins the collection. Costs 2 chips.
+5. **Jackpot Souvenir** (`/table/jackpot`). Three reels: Salle, Année, Impact. « 1 chance sur 5 » that the three
+   describe one and the same card: the visitor wins its legendary edition. Otherwise the panel says which card
+   each reel came from, so a miss still teaches who did what, and when. Costs 2 chips.
+6. **La vitrine de collection** (`/table/collection`, and a case in the 3D room). Every card, room by room: won
+   cards with their frame, copies and full sheet; missing cards show only what their back shows.
+
+Roulette and jackpot never take the last chip (3 needed to play). Below one chip after a loss, the house gives
+three back: nobody is ever stuck.
 
 ### The value for the visitor
 
-- Reading like a museum visitor should: what is a fact with a source, what is an imagined future.
-- Probabilities made concrete: the bet is how sure you are. « Votre flair » shows whether big bets were placed
-  when the visitor was right (calibration), with advice in one sentence.
-- Discovery: each card leads to its exhibit and its source.
+- Reading like a museum visitor should: what is a fact with a source, what is an imagined future, what is a bluff.
+- Probabilities made concrete: odds shown before every draw, the bet as a measure of confidence (« Votre flair »),
+  the dice's theory against reality.
+- Discovery: every card leads to its exhibit and its source; the collection shows what is left to explore.
 
-## The AI component: a croupier that learns
+## The AI component: Nova, a guide that learns
 
-A multi-armed bandit with Thompson sampling (`_lib/croupier.ts`). Its name comes from slot machines
-(« bandits manchots »): each arm is a machine whose payout is unknown. Here an arm is a kind of card (a room ×
-real or imagined, 10 arms) and its payout is the chance the visitor gets it wrong, the place where they can learn.
+A multi-armed bandit with Thompson sampling (`_lib/ai/croupier.ts`). Its name comes from slot machines
+(« bandits manchots »). Here an arm is a kind of card (a room × real or imagined, 10 arms) and its payout is the
+chance the visitor gets it wrong: the place where they can learn.
 
 - For each arm it keeps the visitor's right and wrong answers: a Beta(1 + wrong, 1 + right) belief.
 - Before each card it draws one plausible error rate per arm and deals from the highest: what the visitor gets
   wrong comes back more often, and what it knows little of still gets tried. Inside the arm, an uncollected card
   first.
-- It shows its work: « Ce que le croupier a appris de vous » (the estimated success per room and kind, the very
-  numbers it uses), « Pourquoi cette carte ? » after each card, in plain French, and « Comment le croupier
-  choisit-il ? ».
-- « Qui choisit les cartes ? » switches to pure chance, and the page compares the success rate in both modes.
+- It shows its work: « Ce que Nova a appris de vous » (rate, answers and confidence per kind, « À renforcer »),
+  « Pourquoi cette carte ? » after each card, and « Comment Nova choisit les cartes ».
+- « Qui choisit les cartes ? » switches to pure chance, and the page compares the success rate really measured in
+  both modes (shown only after five cards in each: no invented figure).
+- Nova speaks from the game: welcome, streak, house credit, end of round, the kind of card the visitor gets wrong
+  with a hint that gives no answer away, and a challenge to try next (poker if futures fool them, roulette or
+  jackpot when they can afford it). Every line is written in advance and chosen by rules: no LLM.
 
 Why not a language model: the project's rules (CLAUDE.md §3) forbid runtime LLM calls, paid APIs and keys in the
-client, and the site must keep working for months of judging. The bandit runs in the browser, costs nothing,
-sends nothing, and is a real learning algorithm whose every decision can be explained. Tests check that it deals
-what the visitor gets wrong more than three times as often as chance (`_lib/game.test.ts`).
+client, and the site must keep working for months of judging. The bandit is a real learning algorithm whose every
+decision can be explained, and tests check that it deals what the visitor gets wrong more often than chance.
+
+## The server decides (« contrôle côté serveur »)
+
+All draws, results, gains, the balance, bonuses and game ids are the server's (`POST /api/casino`,
+`_lib/store/actions.ts`). The browser sends only what the visitor chose (`{ type: "bet", game, guess, bet }`…),
+never a balance or a result.
+
+- The visitor's state is sealed in a token (compressed, then AES-256-GCM encrypted and authenticated) that the
+  browser keeps in `localStorage` (`musee-casino-v2`). It cannot read the hidden answers in it nor change its
+  chips: a token that does not open starts a fresh game, with a notice. No account, no personal data.
+- What the browser is shown (`view.ts`) hides the answer until the visitor has answered: the card waiting for a
+  bet comes without its type, the poker's statement without telling whether it bluffs.
+- Every game that pays has an id; once settled it is refused (« double claim »). The same request sent twice gets
+  the very same answer (a retry after a network error); the same token used for a different move is refused.
+- Moves are sent one at a time; while one is on its way, the games' buttons are disabled.
+- Rate limit: 120 moves a minute per address. Every error goes through the logger (`Casino · API`,
+  `Musée · Casino des Souvenirs`).
+- A first-version game kept in the browser (`musee-table-v1`) is brought over once, its chips capped at 40.
 
 ## Casino bonuses
 
-- Themed 404 for the whole site: « Rien ne va plus », with « Une salle au hasard » (random mode) — `src/app/not-found.tsx`.
-- Sounds of chips, card and jackpot, synthesised in code (no audio file), with an on/off switch.
-- A hidden easter egg on the table.
-- The croupier, the chips (drawn, no emoji), the jackpot, the house's credit.
+- Achievements: Premier tour, Série de 5, Collectionneur légendaire, Détecteur de bluffs, Loi des grands nombres;
+  announced when earned, listed in the bar.
+- Titles by collection: Visiteur du casino, Apprenti croupier (3), Joueur averti (8), Gardien des souvenirs (15),
+  Mémoire vivante (25), Légende de 2046 (35).
+- « Votre billet : N cartes gagnées sur 35 », in the bar and on the museum's ticket.
+- Easter eggs: « 777 » typed at the table, and a golden die hidden in the 3D room (and on the dice page): seven
+  chips, once each.
+- Card-dealing animation, a halo on a new card, rarity foils; sounds synthesised in code, **off by default**.
+- Themed 404 for the whole site: « Rien ne va plus », with « Une salle au hasard » — `src/app/not-found.tsx`.
 
-## In the 3D visit: « Casino des Souvenirs — 2046 » (step 1)
+## In the 3D visit
 
-Asked by the team lead on 3 December, from their brief and reference images. The balcony room of the table
-(`docs/MUSEUM_SPEC.md` §14.3) becomes a futuristic casino where the same game is played. The croupier now has a
-name everywhere, **Nova** (« l’IA »), without gendered pronouns.
-
-- **Same game, same progress.** Chips, collection, memory and rounds are the table's own (`musee-table-v1`): a
-  card played in 3D counts on `/table`, and the other way round. Rules unchanged: a wrong answer loses the bet.
-- **La Roue des Connaissances.** Five sectors, one per room (colour, name, a drawn mark). Before it turns, the
-  panel shows each room's chance of coming next (`_lib/odds.ts`): with Nova, estimated by running the very same
-  Thompson draw 4 000 times from a fixed seed; at random, the exact share of the cards left. « Lancer la roue »
-  deals the card first (`deal()`), and the wheel stops on that card's room, never another (`spinTarget`). With
-  reduced motion it stops at once.
-- **The card in 3D.** It floats beside the wheel, face down (room, title, « Année cachée »). After the bet it
-  turns over (« Fait réel » or « Souvenir du futur — imaginé », the year), and the panel shows the reveal: label,
-  source, « Pourquoi cette carte ? », link to the room. The face up is drawn only once the bet is placed.
-- **Nova, IA guide.** A hologram of a young man in a three-piece suit (`_three/nova.ts`): light gathering on the
-  edges and faint scan lines, short curly hair, gold circuit lines over the suit, an « IA GUIDE » badge, one hand
-  held out palm up with two chips and a card floating above it, a ring of light under the feet, a gentle bob. E on Nova: a line chosen from the visitor's game (`_lib/nova.ts`: welcome, end of round, house credit,
-  streak, chance mode, the kind of card they get wrong with a hint that gives no answer away, confidence), how
-  to play, the IA/hasard switch with the comparison of both modes, « Ce que Nova a appris de vous » and how
-  Nova chooses. Every line is written in advance: no LLM.
-- On arrival Nova greets the visitor; the top bar shows the chips (« jetons virtuels »); « Jetons virtuels :
-  aucun argent réel. » is on the sign and in every panel. `/immersion?salle=casino` starts inside the room, and
-  `/table` links to it (« Jouer dans le musée en 3D »).
-
-Later steps, not built yet: « Poker des Souvenirs » and « Dés du Futur » (step 2); a roulette by period, a 3D
-collection case, rarities and the jackpot shown in the room (step 3).
+The balcony room « Casino des Souvenirs — 2046 » (`docs/MUSEUM_SPEC.md` §14.3): the wheel on its stage, Nova as a
+hologram, and one station per game (poker table, dice tray, roulette, jackpot cabinet, collection case), each under
+a floating screen. Coming near a station lights its ring and its screen; « E : jouer » opens the same game in a
+panel. Columns ringed with light, a welcome screen at the entrance, « Comment jouer » on the first visit. If the
+device cannot show 3D, the page offers the casino in its simple mode (`/table`).
 
 ## Rules kept
 
-- No real money, no purchase, no value: the page says so.
-- Facts only from `src/content/` (the cards are the exhibits; nothing is written for the game).
-- Accessible: real buttons and radio groups, live region for results, the flip respects reduced motion, colour
-  never alone (icons and words), works with keyboard, touch and at 360 px.
-- Errors go through the logger (`Musée · Table du Temps`), so the logs challenge watches the game too.
+- No real money, no purchase, no value: every page says so.
+- Facts only from `src/content/` (the cards are the exhibits). Imagined cards are always stamped « SCÉNARIO
+  FICTIF » and kept apart from the real periods.
+- Accessible: real buttons and radio groups, live regions for results and achievements, focus moved to the next
+  thing to do, keyboard keys for every game, every animation stopped by reduced motion, colour never alone, works
+  at 360 px.
 
 ## Where the code lives
 
 See `src/app/(app)/table/README.md`. Shared files touched: `src/app/(app)/layout.tsx` (menu),
-`src/app/(app)/salles/[salle]/page.tsx` (the box), `src/app/(app)/_components/Ticket.tsx` and
-`src/app/(app)/billet/page.tsx` (the ticket line), `src/app/not-found.tsx` (new), `CLAUDE.md`. The 3D casino room
-lives in `src/app/immersion/` (see its README).
+`src/app/(app)/_components/Ticket.tsx` (the ticket line), `src/app/api/casino/` (new route). The 3D room lives in
+`src/app/immersion/` (see its README).
 
 ## Still to do
 
 - A subdomain of its own, like the other challenges (`src/lib/subdomains.ts`, `vercel domains add`, a CNAME at
   Porkbun added by a human), and a section in the Jury Hub.
 - Check at registration that teams outside the Strasbourg hub can enter.
+- The limits listed in `docs/CASINO_DELIVERABLES.md` (replaying an older token, the deck sent to the page).

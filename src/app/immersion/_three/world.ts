@@ -48,6 +48,7 @@ import { buildQuestProps, type QuestProps, type QuestSpot } from "./quest-world"
 import { surfaceOf } from "./soundscape";
 import { FLOOR_GAIN, floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture, surfaceTexture } from "./textures";
 import { themeOf, type Theme } from "./themes";
+import type { CasinoObject } from "../_lib/casino";
 
 export { PLAYER_RADIUS };
 
@@ -86,7 +87,7 @@ export type Target =
   /** An object of the Cyber Escape security room: it hides one lock of the mission (`fin`: the open exit door). */
   | { kind: "verrou"; lock: string; name: string; verb: string }
   /** The casino's wheel or Nova, its AI croupier: the camera comes close and the page opens its panel. */
-  | { kind: "casino"; id: "roue" | "nova"; name: string; verb: string };
+  | { kind: "casino"; id: CasinoObject; name: string; verb: string };
 
 type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
 

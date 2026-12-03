@@ -18,11 +18,16 @@ import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
 import { ArcadePanel } from "./ArcadePanel";
 import { CyberPanel } from "./CyberPanel";
-import { CasinoPanel, useCasino } from "./CasinoPanel";
+import { CasinoPanel } from "./CasinoPanel";
+import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Jeton } from "../../(app)/table/_components/Jeton";
-import type { TableCard, TableRoom } from "../../(app)/table/_lib/deck";
-import { novaLine } from "../../(app)/table/_lib/nova";
-import { CASINO_ROOM } from "../_lib/casino";
+import { useSpin } from "../../(app)/table/_components/spin";
+import { useCasino } from "../../(app)/table/_components/useCasino";
+import { novaLine } from "../../(app)/table/_lib/ai/nova";
+import { RARITY_LABEL } from "../../(app)/table/_lib/data/cards";
+import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
+import { legendaryCount } from "../../(app)/table/_lib/games/collection";
+import { CASINO_ROOM, isCasinoObject, type CasinoView } from "../_lib/casino";
 import { currentLock } from "../../cyber-escape/_lib/mission";
 import { useProgress } from "../../cyber-escape/_lib/store";
 import { CYBER_LOCKS, CYBER_OBJECTS, CYBER_ROOM } from "../_lib/cyber";
@@ -44,7 +49,7 @@ type Props = {
   questions: Question[];
   /** Ids of every souvenir of the museum, to show overall progress. */
   souvenirIds: string[];
-  /** « La Table du Temps », played in the casino room: its cards and the museum's rooms. */
+  /** The « Casino des Souvenirs », played in the casino room: its cards and the museum's rooms. */
   tableCards: TableCard[];
   tableRooms: TableRoom[];
 };
@@ -84,13 +89,38 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     cyberRef.current = cyberProgress;
     api.current?.setCyber(cyberProgress.solved);
   }, [cyberProgress]);
-  /** « La Table du Temps », shared with its own page: the casino room shows the wheel's stop and the card dealt. */
+  /** The casino, shared with its own pages (same server game): the room shows the wheel's stop, the card dealt, the case. */
   const casino = useCasino(tableCards);
   const casinoRef = useRef(casino);
   useEffect(() => {
     casinoRef.current = casino;
   });
-  const casinoView = JSON.stringify(casino.view);
+  const spin = useSpin();
+  const casinoNow = casino.view;
+  const dealtNow = casinoNow?.round.current ?? null;
+  const dealtCard = dealtNow ? casino.byId.get(dealtNow.card) : undefined;
+  const wheelTurning = Boolean(dealtNow && spin.spinning && spin.card === dealtNow.card);
+  const roomView: CasinoView = {
+    stop: dealtNow ? { room: dealtNow.room, spin: spin.card === dealtNow.card ? spin.count : 0 } : null,
+    card:
+      dealtNow && dealtCard && !wheelTurning
+        ? {
+            title: dealtCard.title,
+            roomName: dealtCard.roomName,
+            revealed: dealtNow.kind ? { kind: dealtNow.kind, year: dealtCard.year, rarity: RARITY_LABEL[dealtCard.rarity] } : null,
+          }
+        : null,
+    owned: casinoNow ? Object.keys(casinoNow.collection).length : 0,
+    legendary: casinoNow ? legendaryCount(casinoNow.collection) : 0,
+    dieFound: casinoNow?.eggs.die ?? false,
+  };
+  const roomViewRef = useRef(roomView);
+  useEffect(() => {
+    roomViewRef.current = roomView;
+  });
+  /** « Comment jouer » on the first visit to the casino room, until the visitor has read it. */
+  const [casinoGuide, setCasinoGuide] = useState(false);
+  const casinoView = JSON.stringify(roomView);
   useEffect(() => {
     api.current?.setCasino(JSON.parse(casinoView));
   }, [casinoView]);
@@ -162,8 +192,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       return;
     }
     if (name === CASINO_ROOM) {
-      // The casino: Nova greets the visitor, with what fits their game so far.
-      say(novaLine(casinoRef.current.table, (slug) => tableRooms.find((r) => r.slug === slug)?.name ?? slug).text);
+      // The casino: Nova greets the visitor, with what fits their game so far; the rules on the first visit.
+      const game = casinoRef.current.view;
+      if (game) say(novaLine({ ...game, owned: Object.keys(game.collection).length }, (slug) => tableRooms.find((r) => r.slug === slug)?.name ?? slug).text);
+      if (game && !game.guideSeen) setCasinoGuide(true);
       return;
     }
     const room = rooms.find((r) => r.name === name);
@@ -372,7 +404,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       museum.setSaved(saved, false);
       museum.setQuest(quest, false);
       museum.setCyber(cyberRef.current.solved);
-      museum.setCasino(casinoRef.current.view);
+      museum.setCasino(roomViewRef.current);
       museum.setAudio(stored);
       museum.setSensitivity(stored.sensitivity);
       narrator.current.setVolume(voiceVolume(stored));
@@ -503,8 +535,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const prop = openId === "quest:microscope" ? "microscope" : openId === "quest:keypad" ? "keypad" : openId === "quest:core" ? "core" : null;
   /** An object of the Cyber Escape security room: the lock it hides (or `fin`, the open exit door). */
   const verrou = openId?.startsWith("verrou:") ? openId.slice("verrou:".length) : null;
-  /** The casino's wheel or Nova, its AI croupier. */
-  const casinoOpen = openId === "casino:roue" ? "roue" : openId === "casino:nova" ? "nova" : null;
+  /** A station of the casino: its wheel, Nova, a game's table, the collection case, the golden die. */
+  const casinoId = openId?.startsWith("casino:") ? openId.slice("casino:".length) : null;
+  const casinoOpen = casinoId && isCasinoObject(casinoId) ? casinoId : null;
   /** Something covers part of the scene: an exhibit's card, an object of the quest or of the security room, or the plan of the museum. */
   const busy = Boolean(open) || Boolean(prop) || Boolean(verrou) || Boolean(casinoOpen) || mapOpen;
   /** ... and it is a panel beside the scene (not the words of the core, which are written under it). */
@@ -712,7 +745,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               {areaName === CASINO_ROOM && (
                 <p className={`flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm font-semibold ${busy ? "max-sm:hidden" : ""}`}>
                   <Jeton className="size-5" />
-                  {casino.table.chips} jeton{casino.table.chips > 1 ? "s" : ""}
+                  {casinoNow ? `${casinoNow.chips} jeton${casinoNow.chips > 1 ? "s" : ""}` : "Jetons…"}
                   <span className="text-lavender max-sm:hidden"> · jetons virtuels</span>
                 </p>
               )}
@@ -1129,7 +1162,30 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         </aside>
       )}
 
-      {casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />}
+      {casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} cards={tableCards} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />}
+
+      {phase === "running" && casinoGuide && areaName === CASINO_ROOM && !busy && casinoNow && (
+        <aside aria-label="Comment jouer au casino" className="panel-in absolute bottom-28 left-4 right-4 max-h-[50dvh] overflow-y-auto rounded-2xl bg-night/95 p-4 text-white shadow-2xl sm:right-auto sm:max-w-sm">
+          <p className="font-display text-xl font-extrabold">Bienvenue au Casino des Souvenirs</p>
+          <p className="mt-1 text-sm text-lavender">
+            Approchez-vous d’une borne&nbsp;: elle s’allume. Appuyez sur E pour jouer. Échap libère la souris pour cliquer.
+          </p>
+          <div className="mt-3">
+            <HowToPlay casino={casino} open />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCasinoGuide(false);
+              void casino.play({ type: "guide" });
+            }}
+            data-track="3D : casino, comment jouer lu"
+            className="mt-3 min-h-11 rounded-xl bg-warning px-4 font-bold text-ink hover:bg-white"
+          >
+            J’ai compris
+          </button>
+        </aside>
+      )}
 
       {verrou && <CyberPanel ref={panel} lock={verrou} souvenirs={souvenirIds.length} onLeave={() => api.current?.endInspect()} />}
 
@@ -1312,6 +1368,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 <h1 className="font-display text-4xl font-extrabold">La visite immersive ne peut pas démarrer ici</h1>
                 <p className="mt-3 text-lg text-lavender">
                   Cet appareil ou ce navigateur n’affiche pas la 3D. Tout le musée reste accessible en visite classique.
+                </p>
+                <p className="mt-3">
+                  <Link href="/table" data-track="3D : casino en mode simple" className="inline-flex min-h-11 items-center font-semibold text-glow underline underline-offset-4">
+                    Jouer au Casino des Souvenirs en mode simple
+                  </Link>
                 </p>
               </>
             ) : (

@@ -75,15 +75,15 @@ export default async function RoomPage({ params }: { params: Params }) {
           Fait réel ou souvenir du futur&nbsp;?
         </h2>
         <p className="mt-1">
-          Les cartes de cette salle vous attendent à la Table du Temps&nbsp;: misez vos jetons de mémoire, et Nova, l’IA du casino, vous servira
+          Les cartes de cette salle vous attendent au Casino des Souvenirs&nbsp;: misez vos jetons virtuels, et Nova, l’IA du casino, vous servira
           ce qui vous fait hésiter.
         </p>
         <Link
           href="/table"
-          data-track={`Table du Temps depuis ${room.name}`}
+          data-track={`Casino des Souvenirs depuis ${room.name}`}
           className="mt-3 inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4"
         >
-          S’asseoir à la Table du Temps
+          Entrer au Casino des Souvenirs
         </Link>
       </aside>
 
