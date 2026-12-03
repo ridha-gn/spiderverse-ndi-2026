@@ -1,4 +1,4 @@
-# Spiderverse — Nuit de l’Info 2026
+# Spiderverse_ISITCom — Nuit de l’Info 2026
 
 Application web de l’équipe **Spiderverse** pour la Nuit de l’Info 2026 (3–4 décembre 2026).
 
