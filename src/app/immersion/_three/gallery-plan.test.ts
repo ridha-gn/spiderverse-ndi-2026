@@ -98,7 +98,7 @@ describe("La Galerie haute", () => {
       for (const other of GALLERY_ROOMS) if (other !== room) expect(Math.abs(angleGap(room.angle, other.angle))).toBeGreaterThan(0.5);
       expect(room.href.startsWith("/")).toBe(true);
     }
-    expect(GALLERY_ROOMS.map((r) => r.href).sort()).toEqual(["/cyber-escape/mission", "/mur", "/table"]);
+    expect(GALLERY_ROOMS.map((r) => r.href).sort()).toEqual(["/mur", "/salles/cyber-escape", "/table"]);
   });
 
   it("fits between the rooms' doors and the dome", () => {

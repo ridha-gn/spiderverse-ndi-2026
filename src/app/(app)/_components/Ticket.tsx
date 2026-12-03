@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { refresh as refreshCyber, useEscape } from "@/app/cyber-escape/_lib/client";
+import { ARCHIVE_MEMORY, CHALLENGE as CYBER_ROOM, ROOM_PATH as CYBER_PATH } from "@/app/cyber-escape/_lib/game";
 import { clientLogger } from "@/lib/logger/client";
 import { LAST_MEMORY, QUEST, archiveStatus } from "../_lib/quest";
 import { useQuestSteps } from "../_lib/quest-store";
@@ -27,10 +29,18 @@ export function Ticket({ souvenirs, sharedIds, tableTotal }: { souvenirs: Souven
   const tableCards = useCasinoOwned().length;
   const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
 
-  const savedIds = sharedIds ?? mine;
-  const savedCount = souvenirs.filter((s) => savedIds.includes(s.id)).length;
-  const total = souvenirs.length;
-  const sharePath = `/billet?s=${souvenirs.filter((s) => mine.includes(s.id)).map((s) => s.id).join(",")}`;
+  // The 11th souvenir, « L’Archive inviolable », is saved in the Cyber Escape Challenge: the game's server says whether its door is open.
+  const cyber = useEscape();
+  useEffect(() => {
+    if (!sharedIds) void refreshCyber();
+  }, [sharedIds]);
+  const archive = { id: ARCHIVE_MEMORY.id, title: ARCHIVE_MEMORY.title, year: ARCHIVE_MEMORY.year, room: CYBER_PATH, roomName: CYBER_ROOM };
+  const mineAll = cyber.view.stage.exit ? [...mine, archive.id] : mine;
+  const savedIds = sharedIds ?? mineAll;
+  const all = [...souvenirs, archive];
+  const savedCount = all.filter((s) => savedIds.includes(s.id)).length;
+  const total = all.length;
+  const sharePath = `/billet?s=${all.filter((s) => mineAll.includes(s.id)).map((s) => s.id).join(",")}`;
   const shareUrl = `${origin}${sharePath}`;
 
   async function copy() {
@@ -65,7 +75,7 @@ export function Ticket({ souvenirs, sharedIds, tableTotal }: { souvenirs: Souven
           </p>
         </div>
         <ul className="divide-y divide-line px-5 sm:px-7">
-          {souvenirs.map((s) => {
+          {all.map((s) => {
             const ok = savedIds.includes(s.id);
             return (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
@@ -85,7 +95,7 @@ export function Ticket({ souvenirs, sharedIds, tableTotal }: { souvenirs: Souven
                   <span className="text-ink-muted">Pas encore sauvé</span>
                 ) : (
                   <Link
-                    href={`/salles/${s.room}#${s.id}`}
+                    href={s.id === archive.id ? CYBER_PATH : `/salles/${s.room}#${s.id}`}
                     className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4"
                   >
                     Aller le sauver

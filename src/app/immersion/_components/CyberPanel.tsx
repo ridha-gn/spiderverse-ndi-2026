@@ -1,51 +1,33 @@
 "use client";
 
-// The lock of the Cyber Escape mission hidden in an object of the security room « Cyber Escape
-// Challenge », opened beside that object while the camera stays close to it. The puzzles, their
-// checks on the server and the saved progress are those of the Cyber Escape game itself
-// (src/app/cyber-escape): this panel only frames them as the object the visitor is looking at.
-// At the open exit door: the incident report, then « Mission accomplie ».
+// An equipment of the Cyber Escape game, in the security room of the 3D visit. The camera stays close to
+// the object; this panel beside it says where the mission stands and opens the equipment itself (the same
+// full-screen views as on /salles/cyber-escape, with their checks on the server). The game is the one
+// the server keeps for this browser: started here or on the room's page, it is the same night.
 
-import { useEffect, useState, type ComponentType, type Ref } from "react";
+import Link from "next/link";
+import { useEffect, useState, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "@/components/ui/Icon";
 import { displayFont } from "@/lib/fonts";
-import { Badge } from "../../cyber-escape/_components/Badge";
-import { Chiffre } from "../../cyber-escape/_components/Chiffre";
-import { Fichier } from "../../cyber-escape/_components/Fichier";
-import { Finale } from "../../cyber-escape/_components/Finale";
-import { Portail } from "../../cyber-escape/_components/Portail";
-import { Rapport } from "../../cyber-escape/_components/Rapport";
-import { Reseau } from "../../cyber-escape/_components/Reseau";
-import { Verificateur } from "../../cyber-escape/_components/Verificateur";
-import { LOCKS, currentLock, isLockId, lockOf, reachable, type Lock, type LockId, type Progress } from "../../cyber-escape/_lib/mission";
-import { askHint, markReported, markSolved, markStarted, useProgress } from "../../cyber-escape/_lib/store";
-import { CYBER_EXIT, CYBER_OBJECTS } from "../_lib/cyber";
+import { BrickGate } from "../../cyber-escape/_components/BrickGate";
+import { ExitDoor } from "../../cyber-escape/_components/ExitDoor";
+import { ForensicStation } from "../../cyber-escape/_components/ForensicStation";
+import { ServerRack } from "../../cyber-escape/_components/ServerRack";
+import { Workstation } from "../../cyber-escape/_components/Workstation";
+import { liveMeter, refresh, restartGame, startGame, useEscape, usePrefs } from "../../cyber-escape/_lib/client";
+import { ARCHIVE_MEMORY, BADGE, EQUIPMENT, ROOM_PATH, RULES, equipmentState, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
+import styles from "../../cyber-escape/_components/escape.module.css";
+import { CYBER_OBJECTS, isCyberObject, type CyberObject } from "../_lib/cyber";
 
-const PUZZLES: Record<LockId, ComponentType<{ solved: boolean; onSolved: () => void }>> = {
-  web: Portail,
-  crypto: Chiffre,
-  traces: Fichier,
-  reseau: Reseau,
-  reverse: Verificateur,
-  pwn: Badge,
-};
-
-/** What the visitor is looking at, on the object itself. */
-const SURFACE: Record<LockId, string> = {
-  web: "L’écran du poste de garde",
-  crypto: "Le message imprimé, au fond du tiroir",
-  traces: "Le fichier de la clé USB",
-  reseau: "Le journal du pare-feu, sur l’écran de la baie",
-  reverse: "Le programme, sur l’ordinateur portable",
-  pwn: "La mémoire du lecteur de badge",
-};
-
+const NB = " ";
 const quiet = "inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-thread px-4 font-semibold text-white hover:bg-thread";
+const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-700 disabled:opacity-50";
 const SHELL =
   "panel-in theme-toile absolute bottom-0 right-0 max-h-[64dvh] w-full overflow-y-auto rounded-t-2xl bg-night p-4 text-white shadow-2xl sm:top-0 sm:max-h-none sm:max-w-xl sm:rounded-none sm:p-6";
 
 type Props = {
-  /** A lock of the mission, or `fin` for the open exit door. */
+  /** An equipment of the game (`verrou:<id>` in the scene). */
   lock: string;
   souvenirs: number;
   onLeave: () => void;
@@ -53,122 +35,116 @@ type Props = {
 };
 
 export function CyberPanel({ lock, souvenirs, onLeave, ref }: Props) {
-  const progress = useProgress();
-  // The clock of the ending starts the first time a lock of the room is looked at.
-  useEffect(markStarted, []);
+  const { view, at, loaded, busy } = useEscape();
+  const prefs = usePrefs();
+  const [using, setUsing] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!loaded) void refresh();
+  }, [loaded]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  if (!isCyberObject(lock)) return null;
+  const id: CyberObject = lock;
+  const state = equipmentState(view.stage, id);
+  const meter = Math.round(liveMeter(view, at, now));
+  const close = () => setUsing(false);
 
   return (
     <aside ref={ref} aria-label="Cyber Escape Challenge" className={`${SHELL} ${displayFont.variable}`}>
       <button type="button" onClick={onLeave} data-track="3D : cyber, reculer" className={`${quiet} mb-4`}>
         <span aria-hidden="true">←&nbsp;</span>Reculer
       </button>
-      {lock === CYBER_EXIT ? <Exit souvenirs={souvenirs} /> : isLockId(lock) ? <LockPanel id={lock} key={lock} progress={progress} /> : null}
-    </aside>
-  );
-}
+      <p className="text-xs font-bold uppercase tracking-widest text-glow">Cyber Escape Challenge · salle de sécurité</p>
+      <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">{CYBER_OBJECTS[id].name}</h2>
 
-function LockPanel({ id, progress }: { id: LockId; progress: Progress }) {
-  const info = lockOf(id);
-  const number = LOCKS.indexOf(info) + 1;
-  const solved = progress.solved.includes(id);
-  const next = currentLock(progress);
-  const Puzzle = PUZZLES[id];
-  return (
-    <>
-      <p className="text-xs font-bold uppercase tracking-widest text-glow">
-        Verrou {number} sur {LOCKS.length} · {info.field} <span lang="en">({info.category})</span>
-      </p>
-      <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">{info.title}</h2>
-
-      {!reachable(progress, id) && next ? (
-        <p role="status" className="mt-4 rounded-xl bg-panel p-4 text-lavender">
-          <Icon name="cadenas" className="mr-2 text-mist" />
-          {CYBER_OBJECTS[id].name} reste verrouillé pour l’instant. Les verrous s’ouvrent dans l’ordre&nbsp;: commencez par{" "}
-          <strong className="text-white">{CYBER_OBJECTS[next.id].name.toLowerCase()}</strong> (verrou {LOCKS.indexOf(next) + 1}).
+      {!loaded ? (
+        <p role="status" className="mt-4 text-lavender">
+          Connexion à la salle de sécurité…
         </p>
+      ) : !view.started ? (
+        <div className="mt-4 space-y-3 text-lavender">
+          <p>
+            L’Effaceur, une IA hors de contrôle, efface les souvenirs du musée. Trois défis (sécurité web, investigation numérique, sécurité réseau) mènent au code
+            d’arrêt de la porte de sortie. La Jauge de l’Oubli baisse pendant {Math.round(RULES.duration / 60)}{NB}minutes et à chaque erreur.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={primary} disabled={busy} onClick={() => void startGame(prefs.noTimer)} data-track="3D : cyber, commencer">
+              Commencer la mission
+            </button>
+            <button type="button" className={quiet} disabled={busy} onClick={() => void startGame(true)}>
+              Sans chrono
+            </button>
+          </div>
+        </div>
+      ) : view.stage.exit ? (
+        <div role="status" className="mt-4 rounded-xl border border-mint/40 bg-[#0f3d36] p-4">
+          <p className="font-display text-xl font-extrabold text-mint">
+            <Icon name="valide" className="mr-2" />
+            L’Effaceur est arrêté
+          </p>
+          <p className="mt-2 text-white/90">
+            Onzième souvenir sauvé{NB}: «{NB}{ARCHIVE_MEMORY.title}{NB}» ({ARCHIVE_MEMORY.year}, {ARCHIVE_MEMORY.label.toLowerCase()}). Badge «{NB}{BADGE.title}
+            {NB}», {BADGE.line}. Le musée gardait {souvenirs} souvenirs du futur{NB}; celui-ci complète le billet.
+          </p>
+          <Link href={ROOM_PATH} className={`${quiet} mt-3`}>
+            Voir le score et les leçons
+          </Link>
+        </div>
+      ) : view.failed ? (
+        <div role="status" className="mt-4 space-y-3 text-lavender">
+          <p>La Jauge de l’Oubli est à zéro{NB}: L’Effaceur a gagné cette nuit. Une nouvelle nuit peut commencer.</p>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={primary} onClick={() => void restartGame(false)}>
+              Recommencer
+            </button>
+            <button type="button" className={quiet} onClick={() => void restartGame(true)}>
+              Recommencer sans chrono
+            </button>
+          </div>
+        </div>
       ) : (
         <>
-          <p className="mt-3 text-lavender">{info.story}</p>
-          {solved && <Opened number={number} lesson={info.lesson} progress={progress} />}
-          <section aria-label={SURFACE[id]} className="mt-5 rounded-2xl border-4 border-[#2a2e38] bg-night-deep p-3 shadow-inner sm:p-4">
-            <p className="mb-3 text-xs font-bold uppercase tracking-widest text-mist">{SURFACE[id]}</p>
-            <Puzzle solved={solved} onSolved={() => markSolved(id)} />
-          </section>
-          {!solved && <Hints lock={info} shown={progress.hints[id] ?? 0} />}
+          <p className="mt-3 text-lavender">
+            Jauge de l’Oubli{NB}: <strong className="text-white">{view.noTimer ? `${meter}${NB}% (sans chrono)` : `${meter}${NB}%`}</strong> · défis résolus{NB}:{" "}
+            {solvedCount(view.stage)}/3
+          </p>
+          {state === "locked" ? (
+            <p role="status" className="mt-4 rounded-xl bg-panel p-4 text-lavender">
+              <Icon name="cadenas" className="mr-2 text-mist" />
+              Verrouillé pour l’instant. Commencez par <strong className="text-white">{EQUIPMENT[nextStep(view.stage)].name}</strong>.
+            </p>
+          ) : (
+            <button type="button" className={`${primary} mt-4`} onClick={() => setUsing(true)} autoFocus data-track="3D : cyber, utiliser">
+              {state === "solved" ? "Revoir" : CYBER_OBJECTS[id].verb}
+            </button>
+          )}
         </>
       )}
-    </>
-  );
-}
-
-function Opened({ number, lesson, progress }: { number: number; lesson: string; progress: Progress }) {
-  const next = currentLock(progress);
-  return (
-    <div role="status" className="mt-4 rounded-xl border border-mint/40 bg-[#0f3d36] p-4">
-      <p className="font-display text-xl font-extrabold text-mint">
-        <Icon name="valide" className="mr-2" />
-        Verrou {number} ouvert
+      <p className="mt-6 text-sm text-mist">
+        La salle complète, en grand, avec son mur d’écrans et son horloge{NB}:{" "}
+        <Link href={ROOM_PATH} className="font-semibold text-white underline underline-offset-4">
+          Cyber Escape Challenge
+        </Link>
+        .
       </p>
-      <p className="mt-2 text-sm font-bold uppercase tracking-widest text-mint">Ce qu’il faut retenir</p>
-      <p className="mt-1 text-white/90">{lesson}</p>
-      <p className="mt-3 font-semibold text-white">
-        {next ? (
-          <>Prochain objet de la salle&nbsp;: {CYBER_OBJECTS[next.id].name.toLowerCase()}.</>
-        ) : (
-          <>Les six verrous sont ouverts&nbsp;: la porte de sortie est déverrouillée.</>
+
+      {/* The equipment opens over the whole page, outside the panel (whose entrance animation would hold it). */}
+      {using &&
+        createPortal(
+          <div className={styles.root}>
+            {id === "web" && <Workstation view={view} state={state} onClose={close} reduced={false} />}
+            {id === "wall" && <BrickGate view={view} state={state} onClose={close} onKey={close} reduced={false} />}
+            {id === "forensics" && <ForensicStation view={view} state={state} onClose={close} onWall={close} />}
+            {id === "network" && <ServerRack view={view} state={state} onClose={close} />}
+            {id === "door" && <ExitDoor view={view} state={state} onClose={close} />}
+          </div>,
+          document.body,
         )}
-      </p>
-    </div>
-  );
-}
-
-/** The open exit door: the incident report, then the end of the mission. */
-function Exit({ souvenirs }: { souvenirs: number }) {
-  const progress = useProgress();
-  /** Set once the report is filed here: the ending then plays its arrival. */
-  const [filed, setFiled] = useState(false);
-  if (currentLock(progress) !== null) {
-    return (
-      <p role="status" className="rounded-xl bg-panel p-4 text-lavender">
-        <Icon name="cadenas" className="mr-2 text-mist" />
-        La porte de sortie reste verrouillée tant que les six verrous ne sont pas ouverts.
-      </p>
-    );
-  }
-  return progress.finished !== undefined ? (
-    <Finale progress={progress} souvenirs={souvenirs} arriving={filed} />
-  ) : (
-    <Rapport
-      focus
-      onFiled={() => {
-        setFiled(true);
-        markReported();
-      }}
-    />
-  );
-}
-
-/** Hints come one at a time, from the vaguest to the most direct, and only when asked for (as on the mission page). */
-function Hints({ lock, shown }: { lock: Lock; shown: number }) {
-  const total = lock.hints.length;
-  return (
-    <section aria-labelledby="indices-3d" className="mt-5 rounded-xl bg-panel p-4">
-      <h3 id="indices-3d" className="font-display text-lg font-extrabold">
-        <Icon name="cle" className="mr-2 text-glow" />
-        Indices
-      </h3>
-      <ol aria-live="polite" className="mt-2 list-decimal space-y-2 pl-5 text-lavender">
-        {lock.hints.slice(0, shown).map((hint) => (
-          <li key={hint}>{hint}</li>
-        ))}
-      </ol>
-      {shown < total ? (
-        <button type="button" onClick={() => askHint(lock.id)} className={`${quiet} mt-3`} data-track="3D : cyber, indice">
-          {shown === 0 ? "Demander un indice" : "Indice suivant"} ({shown} sur {total})
-        </button>
-      ) : (
-        <p className="mt-3 text-sm text-mist">Les {total} indices sont affichés.</p>
-      )}
-    </section>
+    </aside>
   );
 }

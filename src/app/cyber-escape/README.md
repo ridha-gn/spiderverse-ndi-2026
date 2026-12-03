@@ -1,50 +1,93 @@
-# Challenge « Cyber Escape Challenge » — Alerte aux Archives
+# Challenge « Cyber Escape Challenge » — L’Effaceur
 
-Spec: `docs/CYBER_ESCAPE_SPEC.md` · Address: https://cyber-escape.spiderverse-ndi.xyz
+Spec: `docs/CYBER_ESCAPE_SPEC.md` · Addresses: https://spiderverse-ndi.xyz/salles/cyber-escape (the museum's
+room) and https://cyber-escape.spiderverse-ndi.xyz (the challenge's own subdomain, `/mission` plays the same room)
 
-An escape game about cybersecurity, set backstage in our museum (the national subject): someone is
-erasing the souvenirs, and the player opens six locks, one per family of security named by the
-challenge. Everything is simulated: the game attacks nothing and adds no real weakness to the site.
+The Eraser (« L’Effaceur »), a rogue AI, is erasing the museum's memories. The player, the Archivist, is locked
+in the security room and has to find the shutdown code, type it at the exit door, and save the 11th memory,
+« L’Archive inviolable » (2043, imagined), with the badge « Archiviste certifié » (11 souvenirs sur 11).
+Exactly three challenges, one equipment each: **Web Security**, **Digital Forensics**, **Network Security**.
+Everything is simulated: the game attacks nothing and adds no real weakness to the site.
+
+## Rules
+
+- **Oblivion Meter** (« Jauge de l’Oubli »): 100 % → 0 % in 40 minutes, −3 % per wrong answer (a wrong
+  password, a wrong session key, a museum service blocked, a wrong code). Below 50 % texts blur, below 20 %
+  glitches and the red alarm; at 0 % the night is lost and starts again. A no-timer mode freezes it.
+- **Hints:** three per challenge, 50, 100 and 150 points, sent by the server only when asked for.
+- **Score** (computed by the server): seconds left (0 without the timer) + 300 per challenge solved without a hint − the hints' cost.
+- Each challenge opens the next; the brick wall between the first two is a step, not a challenge, and costs nothing.
+
+## Solutions
+
+The steps are below. The **values** (the curator's password, the brick, the ZIP password, The Eraser's
+address and session key, the shutdown code) are not written anywhere in this public repository: the server
+derives them from its secret key. Whoever holds the key prints them with:
+
+```bash
+npm run escape:solutions   # development values; with the production secret loaded, the live ones. Never commit or paste the output.
+```
+
+1. **Web Security — SOC-01 workstation.** Press the power button: a boot sequence, then a browser on the
+   Archives' portal (`/escape`). « Code source » (Ctrl+U) shows an HTML comment about the robots →
+   `/escape/robots.txt` disallows `/escape/archives-admin/` and `/escape/sauvegarde-conservateur/` →
+   the backup folder lists `notes.txt`, with the curator's login (`c.verdier`) and her weak, on-theme
+   password → log in at `/escape/archives-admin` → the admin panel's pinned message gives the brick number.
+   *Lesson: robots.txt is not protection; never expose credentials.*
+2. **The wall (not a challenge).** Break that brick in the brick-breaker (the museum's « Mur de l’Oubli »
+   engine), or name it in « desceller par numéro » → the USB key « Evidence #0417 ».
+3. **Digital Forensics — forensic station.** Plug the key into the dock → a simulated terminal:
+   `lsblk`, `mount -o ro /dev/sdb1 /mnt/usb`, `ls /mnt/usb`, `exiftool /mnt/usb/photo.png` (the description:
+   the key is « what c.verdier types every morning, read in a mirror », her password reversed),
+   `binwalk /mnt/usb/photo.png` (a ZIP after the PNG's end), `binwalk -e …`, `unzip` the extracted `.zip`
+   with the reversed password, `cat journal_effaceur.log` → The Eraser's IP and its session key. Report
+   the session key in « Rapport de preuve ». The real `photo.png` can be downloaded and opened with the real tools.
+   *Lesson: analyse evidence read-only on an isolated machine; files can hide files; check metadata.*
+4. **Network Security — server rack and firewall.** Open fw-zt-01's console: in « Connexions »,
+   srv-memoire-01 sends gigabytes to port 8443 of the address from the log (another address in the same
+   range is a decoy, and blocking a museum service costs meter). Block it → « Journaux » shows the shutdown code.
+   *Lesson: Zero Trust — never trust, always verify; block from evidence, not from a hunch.*
+5. **Exit door.** Type the six digits on the keypad → victory: the 11th memory, the badge, the score, the three lessons.
+
+The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a shortcut
+(`/mission?parcours=jury`) that opens the three challenges without a score; the code is then read in the firewall's logs.
+
+## Security (the game's own)
+
+- Answers checked in route handlers (`src/app/api/cyber-escape/`, `src/app/escape/`), in constant time;
+  no answer, unasked hint or « solved » flag in client code (`_lib/bundle.test.ts` fails otherwise).
+- Values derived with HMAC-SHA256 from `ESCAPE_SECRET` (≥ 16 characters), else from `DATABASE_URL` (HKDF),
+  else a development key outside production. In production with neither, the game answers 503.
+- The game state is a signed cookie: HMAC-SHA256, HttpOnly, SameSite=Strict, `__Host-` and Secure in production.
+  The player's preferences (sound, text mode, notebook) are in `localStorage`, for comfort only.
+- Moves must come from the site (Origin / Sec-Fetch-Site), as JSON ≤ 600 bytes; rate limits per address:
+  30 answers, 120 terminal commands, 240 reads per minute.
+- The terminal is a whitelist over a virtual filesystem: no shell, no eval, shell operators refused.
+- The fake portal is real routes under `/escape/` (readable with curl; `src/proxy.ts` leaves them alone),
+  isolated from the museum's data. The in-game browser only opens `/escape` paths and renders their HTML
+  through a whitelist, never with `innerHTML`.
+- `photo.png` and its ZIP are built at build time (`npm run build` → `prebuild` → `.escape/`, git-ignored);
+  without that folder the server builds them in memory.
 
 ## Where the code lives
 
-| File | What it does |
+| Path | What it does |
 |---|---|
-| `src/app/cyber-escape/page.tsx` | Entry page of the challenge: « Jouer dans le musée en 3D » (the mission in its room of the 3D visit, `/immersion?salle=cyber-escape`) or « Jouer en 2D » |
-| `src/app/cyber-escape/mission/` | The game's page |
-| `src/app/cyber-escape/securite/` | « Comment ce jeu est protégé »: the game's own protections, the site's security headers (read from `src/lib/security-headers.ts`), and their limits |
-| `_components/Mission.tsx` | The frame: progress, story, hints, lesson, restart |
-| `_components/Salle.tsx` | « Cyber Escape Challenge », the security room: each object opens a lock (the lock navigation), the Jauge de l’Oubli |
-| `_components/Portail.tsx` | Lock 1: a pretend browser on a pretend maintenance portal |
-| `_components/Chiffre.tsx` | Lock 2: an intercepted message and a cipher wheel |
-| `_components/Fichier.tsx` | Lock 3: one file seen three ways (picture, properties, raw bytes) |
-| `_components/Reseau.tsx` | Lock 4: the network log, with sorting and an « outside only » filter |
-| `_components/Verificateur.tsx` | Lock 5: the intruder's password checker, as code, and a table of letter codes |
-| `_components/Badge.tsx` | Lock 6: the badge reader's memory, drawn cell by cell |
-| `_components/AnswerForm.tsx` | The answer field shared by locks 2 to 5 |
-| `_components/Rapport.tsx` | The incident report, once the six locks are open: seven parts to choose |
-| `_components/Finale.tsx` | « Mission accomplie »: the souvenirs restored, the player's record and grade, the six lessons |
-| `_components/JuryOffer.tsx` | « Parcours jury », offered at `/mission?parcours=jury` (the Jury Hub's guide): opens the six locks in one click |
-| `_lib/room.ts` | The room's objects, their place on the picture and their state, the Jauge de l’Oubli (atmosphere only) |
-| `_lib/report.ts` | The report's questions and options (no answer in it) |
-| `_lib/mission.ts` | The six locks, their hints and lessons, the progress rules (no answer in it) |
-| `_lib/pieces.ts` | What the player is given for locks 2 to 5 (message, file, network log, program) |
-| `_lib/badge.ts` | The pretend badge reader of lock 6, used to draw it and to judge it on the server |
-| `_lib/store.ts` | Progress kept in the browser (`localStorage`, key `cyber-escape-v1`) |
-| `_lib/answers.ts` | **Server only.** Checks an answer against its fingerprint |
-| `_lib/intranet.ts` | **Server only.** The pages of lock 1's pretend portal |
-| `src/app/api/cyber-escape/check/` | « Is this the right answer? » → yes or no, rate limited |
-| `src/app/api/cyber-escape/intranet/` | One page of the pretend portal at a time |
-| `src/app/api/cyber-escape/report/` | « Is the report right? » → which parts to redo, never the right options; same rate limit |
-
-`_lib/bundle.test.ts` fails if a file that runs in the browser imports one of the two server-only files.
-`_lib/intranet.test.ts` and `_lib/locks.test.ts` solve every lock from what the player is shown, without
-writing any answer in the test.
-
-## Link with the museum
-
-Same app, same design, same story: the Archives being attacked are the ones of « Le Musée qui
-s’efface ». The entry page links to the museum; the museum links back here (step 3).
+| `src/app/(app)/salles/cyber-escape/page.tsx` | The room in the museum, `/salles/cyber-escape` |
+| `src/app/cyber-escape/page.tsx` | The challenge's entry page; `mission/` the same room on the subdomain; `securite/` « Comment ce jeu est protégé » |
+| `_components/EscapeRoom.tsx` | Briefing, HUD (meter, wall clock, sound, text mode, no timer, notebook), effects, keyboard (1–5, M, T, C), endings |
+| `_components/Workstation.tsx`, `FakeBrowser.tsx` | Web Security on SOC-01 |
+| `_components/BrickGate.tsx` | The brick wall (reuses `src/app/(app)/mur/_lib/wall.ts`) |
+| `_components/ForensicStation.tsx` | Digital Forensics: the dock and the terminal |
+| `_components/ServerRack.tsx` | Network Security: the 19" rack and the firewall console |
+| `_components/ExitDoor.tsx`, `Endings.tsx`, `RoomText.tsx`, `EquipmentShell.tsx` | The door, victory and failure, the text-only room, the equipment frame |
+| `_lib/game.ts`, `client.ts`, `sound.ts` | Client-safe data and naming plan, the store, Web Audio sounds |
+| `_lib/server/` | **Server only.** Key and values, evidence (PNG + ZipCrypto), signed session, moves, terminal, firewall, fake pages, hints |
+| `src/app/api/cyber-escape/` | `session`, `hint`, `brick`, `terminal`, `evidence` (+ `photo.png`), `firewall`, `exit` |
+| `src/app/escape/` | The fake portal: `/escape`, `robots.txt`, `archives-admin` (+ `login`), `admin`, `sauvegarde-conservateur/…` |
+| `src/app/immersion/_three/security-room.ts`, `_components/SecurityRoom3D.tsx` | The 3D room (three.js, lazy-loaded) |
+| `src/app/immersion/_three/cyber-room.ts`, `_components/CyberPanel.tsx`, `_lib/cyber.ts` | The same equipment in the walkable 3D museum |
+| `scripts/escape-evidence.mjs`, `scripts/escape-solutions.mjs` | Build the evidence; print the solutions for the key you hold |
 
 ## Git
 

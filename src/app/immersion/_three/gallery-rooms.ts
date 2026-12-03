@@ -70,9 +70,9 @@ const rand = (i: number) => {
 };
 
 function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boolean): Decor {
-  // The security room of the Archives, with the objects of the mission page (cyber-escape/_lib/room.ts):
-  // the console is the guard's PC, its drawer, a loose brick with a USB key, the server rack and its
-  // firewall, a laptop, and the exit door with its badge reader. Archive shelving along the left wall.
+  // The security room of the Archives, with the equipment of the Cyber Escape game: the console is the
+  // SOC-01 workstation, a loose brick with the USB key, the server racks and their firewall, the forensic
+  // laptop, and the exit door with its keypad. Archive shelving along the left wall.
   const metal = std(0x3a3f4b, 0.5, 0.7);
   const boxes = std(0x8c8577, 0.9);
   const unit = new THREE.BoxGeometry(1, 1, 1);
@@ -91,7 +91,7 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
     o.scale.set(0.42, h, 0.36);
   });
 
-  // The objects of the mission, one per lock (cyber-room.ts); the guard's PC is the console.
+  // The equipment of the mission (cyber-room.ts); the SOC-01 workstation is the console.
   const cyber = buildCyberRoom(group, W, D, { x: 0, z: -D + 1.1 }, reducedMotion);
 
   // The clock, stopped at the time of the alert, and the red alarm turning above the console.
@@ -262,7 +262,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
       map: arcade
         ? consoleTexture(room.name, room.game, colours.tint, "Jouer ici", "La partie se joue sur le grand écran")
         : decor.cyber
-          ? consoleTexture(room.name, room.game, colours.tint, "Allumer", "Le poste de garde · la mission se joue dans la salle")
+          ? consoleTexture(room.name, room.game, colours.tint, "Allumer", "Le poste SOC-01 · la mission se joue dans la salle")
           : decor.casino
             ? consoleTexture(room.game, "En 2D, dans sa propre page", colours.tint, "Ouvrir", "Ou jouez ici, à la Roue des Connaissances")
             : consoleTexture(room.name, room.game, colours.tint),
@@ -293,7 +293,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     plaque.add(board);
     const words = new THREE.Mesh(
       new THREE.PlaneGeometry(1.4, 0.44),
-      new THREE.MeshBasicMaterial({ map: signTexture("La page du jeu", arcade ? "Le Mur de l’Oubli en 2D" : "Alerte aux Archives en 2D"), transparent: true, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ map: signTexture("La page du jeu", arcade ? "Le Mur de l’Oubli en 2D" : "La salle de sécurité complète"), transparent: true, toneMapped: false }),
     );
     words.position.z = 0.01;
     plaque.add(words);

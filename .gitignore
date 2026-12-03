@@ -20,3 +20,6 @@ npm-debug.log*
 Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
+
+# Cyber Escape: evidence built from the game's key at build time (scripts/escape-evidence.mjs)
+.escape/

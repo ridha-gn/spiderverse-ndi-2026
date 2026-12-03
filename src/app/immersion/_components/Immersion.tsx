@@ -28,9 +28,9 @@ import { RARITY_LABEL } from "../../(app)/table/_lib/data/cards";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
 import { legendaryCount } from "../../(app)/table/_lib/games/collection";
 import { CASINO_ROOM, isCasinoObject, type CasinoView } from "../_lib/casino";
-import { currentLock } from "../../cyber-escape/_lib/mission";
-import { useProgress } from "../../cyber-escape/_lib/store";
-import { CYBER_LOCKS, CYBER_OBJECTS, CYBER_ROOM } from "../_lib/cyber";
+import { refresh as refreshCyber, useEscape } from "../../cyber-escape/_lib/client";
+import { EQUIPMENT, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
+import { CYBER_ROOM, cyberSolved } from "../_lib/cyber";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
@@ -82,13 +82,16 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [phase, setPhase] = useState<Phase>("intro");
   const [touch, setTouch] = useState(false);
   const [areaName, setAreaName] = useState<string>(RECEPTION.name);
-  /** The Cyber Escape mission's progress, shared with its own page: the security room of the 3D visit shows it. */
-  const cyberProgress = useProgress();
-  const cyberRef = useRef(cyberProgress);
+  /** The Cyber Escape game, kept by the server for this browser and shared with its own page: the security room of the 3D visit shows it. */
+  const cyberGame = useEscape();
+  const cyberRef = useRef(cyberGame.view);
   useEffect(() => {
-    cyberRef.current = cyberProgress;
-    api.current?.setCyber(cyberProgress.solved);
-  }, [cyberProgress]);
+    cyberRef.current = cyberGame.view;
+    api.current?.setCyber(cyberSolved(cyberGame.view.stage));
+  }, [cyberGame.view]);
+  useEffect(() => {
+    void refreshCyber();
+  }, []);
   /** The casino, shared with its own pages (same server game): the room shows the wheel's stop, the card dealt, the case. */
   const casino = useCasino(tableCards);
   const casinoRef = useRef(casino);
@@ -181,13 +184,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     narrator.current?.stop();
     if (name === CYBER_ROOM) {
       // The security room: where the mission stands, and the object to go to.
-      const next = currentLock(cyberRef.current);
+      const game = cyberRef.current;
+      const next = EQUIPMENT[nextStep(game.stage)].name;
       say(
-        next === null
-          ? "Les six verrous sont ouverts. La porte de sortie attend votre rapport d’incident."
-          : cyberRef.current.solved.length === 0
-            ? `02 h 14, alerte aux Archives : les souvenirs s’effacent. Six verrous à ouvrir, un par objet de la salle. Commencez par ${CYBER_OBJECTS[next.id].name.toLowerCase()}.`
-            : `Reprise de la mission : prochain objet, ${CYBER_OBJECTS[next.id].name.toLowerCase()}.`,
+        game.stage.exit
+          ? "L’Effaceur est arrêté, la porte de sortie est ouverte. Le onzième souvenir est sauvé."
+          : !game.started || solvedCount(game.stage) === 0
+            ? `02 h 14, alerte aux Archives : L’Effaceur efface les souvenirs du musée. Trois défis à résoudre, puis le code d’arrêt à la porte. Commencez par ${next}.`
+            : `Reprise de la mission : prochaine étape, ${next}.`,
       );
       return;
     }
@@ -403,7 +407,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       setSettings(stored);
       museum.setSaved(saved, false);
       museum.setQuest(quest, false);
-      museum.setCyber(cyberRef.current.solved);
+      museum.setCyber(cyberSolved(cyberRef.current.stage));
       museum.setCasino(roomViewRef.current);
       museum.setAudio(stored);
       museum.setSensitivity(stored.sensitivity);
@@ -521,8 +525,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const question = open ? questions.find((q) => q.restores === open.id) : undefined;
   const about = question ? exhibits.find((e) => e.id === question.about) : undefined;
   const savedCount = souvenirIds.filter((id) => saved.includes(id)).length;
-  /** The Jauge de l’Oubli of the security room: the share of the six locks still shut. */
-  const oblivion = Math.round(100 - (CYBER_LOCKS.filter((id) => cyberProgress.solved.includes(id)).length * 100) / CYBER_LOCKS.length);
+  /** The Jauge de l’Oubli of the security room, as the server last gave it. */
+  const oblivion = Math.round(cyberGame.view.meter);
   /** The room the visitor stands in (none in the rotunda or the archives). */
   const here = rooms.find((r) => r.name === areaName && ROOM_WELCOMES[r.slug]);
   /** The narrator is on the description of the exhibit whose card is open: its sentences are shown in the card. */
@@ -533,7 +537,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
 
   /** An object of the quest examined like an exhibit: the bench's microscope, or the locked case and its keypad. */
   const prop = openId === "quest:microscope" ? "microscope" : openId === "quest:keypad" ? "keypad" : openId === "quest:core" ? "core" : null;
-  /** An object of the Cyber Escape security room: the lock it hides (or `fin`, the open exit door). */
+  /** An equipment of the Cyber Escape security room. */
   const verrou = openId?.startsWith("verrou:") ? openId.slice("verrou:".length) : null;
   /** A station of the casino: its wheel, Nova, a game's table, the collection case, the golden die. */
   const casinoId = openId?.startsWith("casino:") ? openId.slice("casino:".length) : null;

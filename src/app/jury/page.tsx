@@ -247,12 +247,12 @@ export default function JuryHubPage() {
           <p className="text-sm font-bold uppercase tracking-widest text-primary-700">Pour le jury du défi · Cyber Escape Challenge</p>
           <h2 id="cyber-title" className="mt-1 text-3xl font-extrabold tracking-tight">
             <Icon name="cadenas" className="mr-2 text-primary-700" />
-            Alerte aux Archives
+            L’Effaceur
           </h2>
           <p className="mt-2 max-w-3xl text-ink-muted">
-            Un jeu d’évasion dans les coulisses du musée&nbsp;: six verrous, un par catégorie du défi (sécurité web, cryptographie,
-            analyse de traces, sécurité réseau, rétro-ingénierie, exploitation), puis un rapport d’incident. Tout est simulé, et les
-            réponses sont vérifiées sur le serveur.
+            Un jeu d’évasion dans la salle de sécurité du musée, en 3D&nbsp;: trois défis (sécurité web, investigation numérique,
+            sécurité réseau), puis le code d’arrêt à la porte de sortie. Tout est simulé, les réponses sont vérifiées sur le serveur et la
+            partie tient dans un cookie signé.
           </p>
           <ul className="mt-6 flex flex-wrap gap-3">
             <li>
