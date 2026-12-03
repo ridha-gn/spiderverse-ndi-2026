@@ -3,7 +3,8 @@
 //   - Cyber Escape Challenge: the security room of the Archives, dim, a red alarm turning, the clock stopped
 //     at 02 h 14, and the objects that hide the six locks of the mission (PC, drawer, loose brick, servers,
 //     laptop, exit door with its badge reader), as on the mission page;
-//   - La Table du Temps: green felt under a low lamp, piles of chips (the casino table);
+//   - Casino des Souvenirs — 2046: neon, spotlights, the « Roue des Connaissances » and Nova, the AI croupier
+//     (casino-room.ts), where « La Table du Temps » is played;
 //   - Le Mur de l'Oubli: brick walls, one of them cracked open (the brick-breaker).
 // Each room is entered from z = 0 and runs towards -z, like the exhibition rooms.
 
@@ -15,6 +16,7 @@ import { PLAYER_RADIUS } from "./plan";
 import { SCREEN, buildArcade, type Arcade, type Exhibit, type Level } from "./mur-3d";
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { buildCyberRoom } from "./cyber-room";
+import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
 import { clockTexture, consoleTexture, glowTexture, masonryTexture, portalTexture, signTexture } from "./textures";
 import type { Area, Target } from "./world";
 
@@ -57,6 +59,8 @@ type Decor = {
   tick?: (time: number, dt: number) => void;
   /** The security room of the Cyber Escape mission, played on its objects. */
   cyber?: ReturnType<typeof buildCyberRoom>;
+  /** The casino, played at its wheel and with Nova. */
+  casino?: CasinoRoom;
 };
 
 /** A pseudo-random number from an index: the same decor on every visit. */
@@ -125,56 +129,18 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
   };
 }
 
-function table(group: THREE.Group, highQuality: boolean): Decor {
-  const z = -3.9;
-  // An oval table: green felt in a dark wooden rim, on a heavy foot.
-  const felt = std(0x1d6a45, 0.95);
-  const wood = std(0x4a2a18, 0.45, 0.1);
-  const top = mesh(group, new THREE.CylinderGeometry(1, 1, 0.1, 56), felt, 0, 0.86, z);
-  top.scale.set(1.75, 1, 1);
-  const rim = mesh(group, new THREE.TorusGeometry(1, 0.07, 10, 64), wood, 0, 0.91, z);
-  rim.rotation.x = Math.PI / 2;
-  rim.scale.set(1.75, 1, 1);
-  mesh(group, new THREE.CylinderGeometry(0.28, 0.5, 0.82, 24), wood, 0, 0.41, z);
-  // Piles of chips in five colours, deterministic.
-  const colours = [0xb3263a, 0x2a4fb3, 0x15161c, 0xeeeae0, 0xd9a93a];
-  const piles = Array.from({ length: 9 }, (_, i) => ({
-    x: (rand(i) - 0.5) * 2.4,
-    z: z + (rand(i + 9) - 0.5) * 1.1,
-    count: 3 + Math.floor(rand(i + 18) * 9),
-    colour: colours[i % colours.length],
-  }));
-  const chip = new THREE.CylinderGeometry(0.075, 0.075, 0.018, 20);
-  for (const colour of colours) {
-    const own = piles.filter((p) => p.colour === colour);
-    const total = own.reduce((n, p) => n + p.count, 0);
-    const flat = own.flatMap((p) => Array.from({ length: p.count }, (_, level) => ({ p, level })));
-    copies(group, chip, std(colour, 0.4), total, (i, o) => {
-      const { p, level } = flat[i];
-      o.position.set(p.x, 0.92 + level * 0.019, p.z);
-    });
-  }
-  // A low lamp above the felt.
-  const shade = mesh(group, new THREE.ConeGeometry(0.55, 0.42, 32, 1, true), std(0x1f3b2c, 0.5, 0.3, { side: THREE.DoubleSide }), 0, 2.55, z);
-  shade.castShadow = false;
-  mesh(group, new THREE.CylinderGeometry(0.012, 0.012, HIGH - 2.76, 6), std(0x222222, 0.5, 0.6), 0, (HIGH + 2.76) / 2, z);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false }));
-  bulb.position.set(0, 2.42, z);
-  group.add(bulb);
-  const lamp = new THREE.SpotLight(0xffdcae, 60, 9, 0.75, 0.55, 1.6);
-  lamp.position.set(0, 2.4, z);
-  lamp.target.position.set(0, 0, z);
-  if (highQuality) {
-    lamp.castShadow = true;
-    lamp.shadow.mapSize.set(512, 512);
-  }
-  group.add(lamp, lamp.target);
+function casino(group: THREE.Group, highQuality: boolean, reducedMotion: boolean): Decor {
+  // The wheel on its stage, the card, Nova and the lights (casino-room.ts); the console, against the left wall,
+  // opens « La Table du Temps » in its own page.
+  const high = 4.6; // taller than the usual rooms: the sign stays in sight above the wheel
+  const room = buildCasinoRoom(group, W, D, high, reducedMotion, highQuality);
   return {
-    walls: std(0x3a1622, 0.8),
-    floor: std(0x2a0f16, 0.95),
-    ceiling: std(0x140a0e, 1),
-    ambient: [0x8a6a78, 0x0c0608, highQuality ? 0.32 : 0.6],
-    colliders: [{ x0: -1.85, x1: 1.85, z0: z - 1.05, z1: z + 1.05 }],
+    high,
+    ...casinoShell(highQuality),
+    console: { x: -W / 2 + 0.45, z: -3, turn: Math.PI / 2 },
+    colliders: room.colliders,
+    casino: room,
+    tick: room.tick,
   };
 }
 
@@ -244,7 +210,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
         })
       : undefined;
   const decor =
-    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? table(group, highQuality) : wall(group, highQuality, arcade!);
+    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!);
   const high = decor.high ?? HIGH;
 
   // The room itself: one box seen from inside (+x, -x, ceiling, floor, the doorway's wall, the far wall).
@@ -297,7 +263,9 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
         ? consoleTexture(room.name, room.game, colours.tint, "Jouer ici", "La partie se joue sur le grand écran")
         : decor.cyber
           ? consoleTexture(room.name, room.game, colours.tint, "Allumer", "Le poste de garde · la mission se joue dans la salle")
-          : consoleTexture(room.name, room.game, colours.tint),
+          : decor.casino
+            ? consoleTexture(room.game, "En 2D, dans sa propre page", colours.tint, "Ouvrir", "Ou jouez ici, à la Roue des Connaissances")
+            : consoleTexture(room.name, room.game, colours.tint),
       toneMapped: false,
     }),
   );
@@ -314,7 +282,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
   const playProxy = invisible(new THREE.BoxGeometry(1.6, 1.9, 0.9), arcade ? { kind: "arcade", name: room.name } : (decor.cyber?.pcTarget ?? play));
   playProxy.position.set(0, 0.95, 0);
   desk.add(playProxy);
-  const interactables: THREE.Object3D[] = [exitProxy, playProxy, ...(decor.cyber?.interactables ?? [])];
+  const interactables: THREE.Object3D[] = [exitProxy, playProxy, ...(decor.cyber?.interactables ?? []), ...(decor.casino?.interactables ?? [])];
   if (arcade || decor.cyber) {
     // Beside the door, a plaque for those who prefer the game's own page (the accessible version, with its rules).
     const plaque = new THREE.Group();
@@ -350,6 +318,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     interactables,
     arcade,
     cyber: decor.cyber,
+    casino: decor.casino,
     stations: [],
     ambient,
     ambientBase,

@@ -543,10 +543,10 @@ section), later each game made playable inside its room (e.g. the brick wall as 
 3. **Two curved staircases** along the wall, one each side of the doorway from the reception hall, reusing the
    podium stairs' steps, handrails and walking heights.
 4. **Three doors on the balcony**, between the room doors below, each with a name plate: « Cyber Escape Challenge »
-   (the Cyber Escape mission, « Alerte aux Archives »), « La Table du Temps » (casino), « Le Mur de l'Oubli » (Casse-site).
+   (the Cyber Escape mission, « Alerte aux Archives »), « La Table du Temps » (casino, now « Casino des Souvenirs — 2046 », §14.3), « Le Mur de l'Oubli » (Casse-site).
 5. **Three small rooms behind them**, decor and light only for now: « Cyber Escape Challenge », the security room of the
    Archives, dim with a red alarm and « 02 h 14 », and the objects of the mission's six locks (PC and its drawer,
-   loose brick and USB key, server racks, laptop, exit door with its badge reader); the Table with green felt, a lamp and chips; the Mur with brick walls and a cracked wall. Each has
+   loose brick and USB key, server racks, laptop, exit door with its badge reader); the Table with green felt, a lamp and chips (since replaced by the casino, §14.3); the Mur with brick walls and a cracked wall. Each has
    a console « Jouer » that opens the game's page; coming back (`/immersion?depuis=galerie`) puts the visitor on
    the balcony, not at reception. No room is ever empty: a judge reaches every game from the 3D museum.
 6. **The portal's miniature museum** shows the gallery too.
@@ -608,3 +608,22 @@ Escape mission (`docs/CYBER_ESCAPE_SPEC.md`) is played on its objects, without l
 - The open exit door: the incident report, then « Mission accomplie ».
 - `/immersion?salle=cyber-escape` starts the visit inside the room (from the Cyber Escape page). A plaque
   by the door still leads to the game's own page.
+
+### 14.3 Casino des Souvenirs — 2046, played in its room
+
+The balcony's room of « La Table du Temps » (`docs/CASINO_CHALLENGE_SPEC.md`) is now « Casino des Souvenirs —
+2046 », taller than the others (4.6 m) so that its sign stays in sight above the wheel:
+
+- Neon circuits on the ceiling and along the walls, violet, cyan and gold spotlights with their beams, a glossy
+  dark floor. On the far wall, the neon sign « LE CASINO DES SOUVENIRS — 2046 », its slogan and « Jetons
+  virtuels : aucun argent réel. ». The green felt table is gone.
+- On a central stage, **la Roue des Connaissances** (five rooms). E on it: the camera steps back to show the wheel
+  and the card beside it, and the panel opens (below on a phone): each room's chance, « Lancer la roue », the
+  bet, the reveal. The card floats face down and turns over once the bet is placed.
+- **Nova**, the AI croupier, stands on the right: a hologram of a young man in a three-piece suit with gold circuit
+  lines and an « IA GUIDE » badge, chips and a card floating above his open hand. E on it: its advice, the rules, the IA/hasard
+  switch, what it has learned of the visitor.
+- Keys 1 2 3 (bet), R and F (choose) work in the panel and do not reach the visit (F stays the flashlight
+  elsewhere). « Reculer », Échap or E steps back.
+- A console against the left wall opens the 2D page (`/table`); the progress is the same.
+- `/immersion?salle=casino` starts the visit inside the room.

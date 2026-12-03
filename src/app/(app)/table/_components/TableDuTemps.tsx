@@ -3,27 +3,18 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
-import type { IconName } from "@/content/museum";
 import { ExhibitIcon } from "../../_components/ExhibitIcon";
 import { KindBadge } from "../../_components/KindBadge";
 import { errorEstimate, explain, seen, type Card, type Kind } from "../_lib/croupier";
-import { ROUND_SIZE, byMode, calibration, closeGuide, deal, findEgg, maxBet, newRound, next, placeBet, setMode, setSound, type Table } from "../_lib/game";
+import type { TableCard } from "../_lib/deck";
+import { ROUND_SIZE, byMode, calibration, closeGuide, deal, findEgg, maxBet, newRound, next, outcomeText, placeBet, setMode, setSound, type Table } from "../_lib/game";
 import { seeded, type Rng } from "../_lib/rng";
 import { playSound, type TableSound } from "../_lib/sound";
 import { updateTable, useTable } from "../_lib/store";
 import { Jeton } from "./Jeton";
 
-export type TableCard = Card & {
-  roomName: string;
-  year: number;
-  title: string;
-  cartel: string;
-  icon: IconName;
-  seed: string | null;
-  source: { publisher: string; title: string; url: string; english: boolean };
-};
+export type { TableCard };
 
-const KIND_LABEL: Record<Kind, string> = { reel: "Fait réel", futur: "Souvenir du futur" };
 const percent = (n: number) => `${Math.round(n * 100)} %`;
 
 export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { slug: string; name: string }[] }) {
@@ -63,13 +54,7 @@ export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { sl
     const last = after.round.last!;
     sound("carte");
     window.setTimeout(() => sound(last.jackpot ? "jackpot" : last.right ? "gagne" : "perdu"), 180);
-    const parts = [
-      last.right ? `Gagné : c’était un ${KIND_LABEL[current.kind].toLowerCase()}. Plus ${last.bet} jeton${last.bet > 1 ? "s" : ""}.` : `Perdu : c’était un ${KIND_LABEL[current.kind].toLowerCase()}. Moins ${last.bet} jeton${last.bet > 1 ? "s" : ""}.`,
-      last.jackpot ? "Jackpot : cinq bonnes réponses d’affilée, dix jetons de plus." : "",
-      last.credit ? "La maison vous offre trois jetons : ici, on ne perd jamais pour de vrai." : "",
-      last.collected ? "La carte rejoint votre collection." : "",
-    ];
-    setMessage(parts.filter(Boolean).join(" "));
+    setMessage(outcomeText(last, current.kind));
     update(() => after);
     window.setTimeout(() => nextButton.current?.focus(), 0);
   }
@@ -204,7 +189,7 @@ export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { sl
             </div>
           </div>
         ) : (
-          <p className="mt-6 text-mist">Le croupier bat les cartes…</p>
+          <p className="mt-6 text-mist">Nova bat les cartes…</p>
         )}
 
         <p role="status" className="mt-4 min-h-6 font-semibold text-lavender">
@@ -218,7 +203,7 @@ export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { sl
               {(["ia", "hasard"] as const).map((mode) => (
                 <label key={mode} className="flex min-h-11 cursor-pointer items-center gap-2">
                   <input type="radio" name="mode" checked={table.mode === mode} onChange={() => update((t) => setMode(t, mode))} className="size-4 accent-warning" />
-                  {mode === "ia" ? "Le croupier (IA)" : "Le hasard"}
+                  {mode === "ia" ? "Nova (IA)" : "Le hasard"}
                 </label>
               ))}
             </div>
@@ -245,8 +230,8 @@ export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { sl
         <Learned table={table} rooms={rooms} />
         {modes.ia.count >= 5 && modes.hasard.count >= 5 && (
           <p className="text-sm text-ink-muted">
-            Avec le croupier, vous réussissez {percent(modes.ia.right / modes.ia.count)} des cartes, contre{" "}
-            {percent(modes.hasard.right / modes.hasard.count)} au hasard. Il vous sert ce qui vous fait hésiter&nbsp;: c’est là
+            Avec Nova, vous réussissez {percent(modes.ia.right / modes.ia.count)} des cartes, contre{" "}
+            {percent(modes.hasard.right / modes.hasard.count)} au hasard. L’IA vous sert ce qui vous fait hésiter&nbsp;: c’est là
             qu’on progresse.
           </p>
         )}
@@ -272,7 +257,7 @@ function HowToPlay({ titleRef, onClose }: { titleRef: React.RefObject<HTMLHeadin
             1
           </span>
           <p>
-            Le croupier pose une carte du musée face cachée&nbsp;: vous ne voyez que son titre et sa salle, pas son année.
+            Nova, l’IA du casino, pose une carte du musée face cachée&nbsp;: vous ne voyez que son titre et sa salle, pas son année.
           </p>
         </li>
         <li className="flex gap-3">
@@ -295,8 +280,8 @@ function HowToPlay({ titleRef, onClose }: { titleRef: React.RefObject<HTMLHeadin
         </li>
       </ol>
       <p className="mt-4 text-ink-muted">
-        Le croupier est une petite intelligence artificielle&nbsp;: il retient les genres de cartes où vous vous trompez et vous en
-        sert davantage, pour que vous progressiez. Une partie dure dix cartes, et les jetons n’ont aucune valeur.
+        Nova est une petite intelligence artificielle qui retient les genres de cartes où vous vous trompez et vous en sert
+        davantage, pour que vous progressiez. Une partie dure dix cartes, et les jetons n’ont aucune valeur.
       </p>
       <button
         type="button"
@@ -348,18 +333,21 @@ function PlayingCard({ card, revealed }: { card: TableCard; revealed: boolean })
 }
 
 /** After the bet: the card's full label, its proof, and why the croupier dealt it. */
-function Reveal({
+export function Reveal({
   card,
   table,
   roomName,
   nextButton,
   onNext,
+  nextLabel,
 }: {
   card: TableCard;
   table: Table;
   roomName: string;
   nextButton: React.RefObject<HTMLButtonElement | null>;
   onNext: () => void;
+  /** The next button's text; by default the next card, or the round's end after the tenth. */
+  nextLabel?: string;
 }) {
   const last = table.round.last;
   const choice = table.round.current;
@@ -404,7 +392,7 @@ function Reveal({
           data-track="Table : carte suivante"
           className="min-h-11 rounded-xl bg-warning px-5 font-bold text-ink hover:bg-white"
         >
-          {table.round.plays.length >= ROUND_SIZE ? "Voir le bilan" : "Carte suivante"}
+          {nextLabel ?? (table.round.plays.length >= ROUND_SIZE ? "Voir le bilan" : "Carte suivante")}
         </button>
         <Link href={`/salles/${card.room}#${card.id}`} className="inline-flex min-h-11 items-center font-semibold text-glow underline underline-offset-4">
           Voir dans la {roomName}
@@ -414,14 +402,14 @@ function Reveal({
   );
 }
 
-function RoundEnd({ table, right, onNew }: { table: Table; right: number; onNew: () => void }) {
+export function RoundEnd({ table, right, onNew }: { table: Table; right: number; onNew: () => void }) {
   return (
     <div className="mt-6">
       <p className="font-display text-3xl font-extrabold">
         Partie terminée&nbsp;: {right} bonne{right > 1 ? "s" : ""} réponse{right > 1 ? "s" : ""} sur {table.round.plays.length}
       </p>
       <p className="mt-2 text-mist">
-        Vos jetons, votre collection et ce que le croupier a appris de vous sont gardés pour la partie suivante.
+        Vos jetons, votre collection et ce que Nova a appris de vous sont gardés pour la partie suivante.
       </p>
       <button type="button" onClick={onNew} data-track="Table : nouvelle partie" className="mt-5 min-h-11 rounded-xl bg-warning px-5 font-bold text-ink hover:bg-white">
         Nouvelle partie
@@ -431,7 +419,7 @@ function RoundEnd({ table, right, onNew }: { table: Table; right: number; onNew:
 }
 
 /** What the AI croupier believes about the visitor, room by room: the same numbers it uses to choose. */
-function Learned({ table, rooms }: { table: Table; rooms: { slug: string; name: string }[] }) {
+export function Learned({ table, rooms }: { table: Table; rooms: { slug: string; name: string }[] }) {
   const cell = (arm: string) =>
     seen(table.memory, arm) === 0 ? (
       <span className="text-ink-muted">pas encore vu</span>
@@ -444,7 +432,7 @@ function Learned({ table, rooms }: { table: Table; rooms: { slug: string; name: 
   return (
     <section aria-labelledby="appris-titre">
       <h2 id="appris-titre" className="font-display text-xl font-extrabold">
-        Ce que le croupier a appris de vous
+        Ce que Nova a appris de vous
       </h2>
       <p className="mt-1 text-sm text-ink-muted">Ses chances estimées que vous répondiez juste, et le nombre de cartes jouées.</p>
       <table className="mt-3 w-full text-sm">
@@ -499,18 +487,18 @@ function Flair({ flair }: { flair: { bet: number; count: number; right: number }
   );
 }
 
-function HowItWorks() {
+export function HowItWorks() {
   return (
     <details className="rounded-xl border border-line p-4 text-sm">
-      <summary className="min-h-11 cursor-pointer content-center font-semibold">Comment le croupier choisit-il&nbsp;?</summary>
+      <summary className="min-h-11 cursor-pointer content-center font-semibold">Comment Nova choisit les cartes</summary>
       <div className="mt-2 space-y-2 text-ink-muted">
         <p>
           C’est une petite intelligence artificielle qui apprend en jouant avec vous. Pour chaque genre de carte (une salle, un fait
-          réel ou un souvenir), il compte vos bonnes et vos mauvaises réponses.
+          réel ou un souvenir), l’IA compte vos bonnes et vos mauvaises réponses.
         </p>
         <p>
-          Avant chaque carte, il imagine pour chaque genre un risque d’erreur plausible, tiré au sort selon ce qu’il a vu, et sert le
-          genre où ce risque est le plus haut. Ce qui vous fait hésiter revient donc plus souvent, et ce qu’il connaît mal est quand
+          Avant chaque carte, Nova imagine pour chaque genre un risque d’erreur plausible, tiré au sort selon ce que l’IA a vu, et sert le
+          genre où ce risque est le plus haut. Ce qui vous fait hésiter revient donc plus souvent, et ce que Nova connaît mal est quand
           même essayé.
         </p>
         <p>

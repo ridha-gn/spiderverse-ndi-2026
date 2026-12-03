@@ -22,7 +22,7 @@ export type Gallery = {
 /** Accent colour of each room, for the light at the end of its passage. */
 export const GALLERY_TINTS: Record<string, { tint: string; accent: number }> = {
   "galerie-archives": { tint: "#c2414b", accent: 0xff5a5f },
-  "galerie-table": { tint: "#2f8f5b", accent: 0x7ee2a8 },
+  "galerie-table": { tint: "#7c3aed", accent: 0xf5d27a },
   "galerie-mur": { tint: "#c0703a", accent: 0xffb27a },
 };
 
