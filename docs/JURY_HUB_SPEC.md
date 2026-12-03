@@ -17,6 +17,12 @@ Build it **last** (05:00 – 06:30), from this spec, after the app is stable.
    Button labels must match the app exactly.
 3. **Logs challenge** (`fig3_challenges.png`) — three doors: incident dashboard, timed
    scenario, live error; demo login shown in plain sight.
+3b. **Cyber Escape** (built) — the game at its subdomain, « Comment ce jeu est protégé », and the
+   **solution guide** `/jury/cyber-escape`: per lock, the mistake it stages, the steps with the game's
+   own labels, the lesson (read from the game, so they cannot drift); the idea behind each part of the
+   incident report; and « Voir directement la fin », which opens the game's judges' shortcut
+   (`/mission?parcours=jury`). The guide never writes an answer (the repo is public; a test tries every
+   word of it on the locks) and is `noindex`.
 4. **Report & slides** (`fig4_report.png`) — read online + PDF; slides embedded + PDF.
 5. **Behind the scenes** — stack, MIT licence, repo link, sources, credits, Claude Code
    credit if the rules ask for it.
