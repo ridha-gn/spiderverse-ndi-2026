@@ -26,6 +26,7 @@ import {
   roomSlots,
 } from "./plan";
 import { buildGallery } from "./gallery";
+import type { Arcade } from "./mur-3d";
 import {
   GALLERY,
   GALLERY_ROOMS,
@@ -77,7 +78,9 @@ export type Target =
   /** An object of the secret quest: a paper to pick up, the microscope, the locked case. */
   | { kind: "quest"; id: QuestSpot; verb: string; label?: string }
   /** The console of a room of the « Galerie haute »: « Jouer » opens the game's own page (`href`). */
-  | { kind: "play"; slug: string; name: string; game: string; href: string };
+  | { kind: "play"; slug: string; name: string; game: string; href: string }
+  /** The console of the brick room: the game is played on the room's far wall. */
+  | { kind: "arcade"; name: string };
 
 type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
 
@@ -117,6 +120,8 @@ export type Area = {
   stations: Station[];
   /** The objects of the secret quest that stand in this area, if any. */
   quest?: QuestProps;
+  /** « Le Mur de l'Oubli » on the far wall of its room in the « Galerie haute ». */
+  arcade?: Arcade;
   ambient: THREE.HemisphereLight;
   ambientBase: number;
   /** `feet` is the height of the visitor's feet: in the rotunda, it says whether they are under the balcony or on it. */

@@ -552,3 +552,20 @@ section), later each game made playable inside its room (e.g. the brick wall as 
 7. **Tests** for the new walking areas (balcony, stairs, rooms, no falling through the railing), and a walk by hand.
 
 Later, not in this step: the games playable inside the rooms; the map doors on the classic site (`/salles`).
+
+### 14.1 Le Mur de l'Oubli, played on the wall of its room
+
+Asked by the team lead on 3 December, as the first game made playable inside its room.
+
+1. **The far wall is the game**: the field of `/mur` (same rules, `src/app/(app)/mur/_lib/wall.ts`) drawn on the
+   wall in metres, in a brass frame. Real 3D bricks, one row per room and one brick per exhibit, teal for real
+   facts and lavender for souvenirs; they crack, then fall out of the wall, and a warm light shows through the holes.
+2. **A glowing ball and a paddle**; the bonuses fall as on the page.
+3. **« Jouer ici »** at the console beside the wall: the view eases to stand in front of the wall, wide enough for
+   the whole field on any screen. Computer: arrows, Q/D or the mouse move the paddle, Espace or a click launches,
+   P pauses, Échap leaves. Phone: slide a finger, « Lancer », « Pause », « Quitter le mur ».
+4. **The score above, the buttons below**: balls, score, record, rooms set free; the news of the game (brick found,
+   bonus, ball lost) above the buttons and read out by screen readers.
+5. **Same rewards as the page**: a fallen row saves that room's souvenirs (« Votre billet »), the record is shared
+   with `/mur`. A game left halfway waits, paused.
+6. **The 2D page stays one step away**: a plaque « La page du jeu » on the side wall opens `/mur`.

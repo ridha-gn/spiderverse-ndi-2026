@@ -1325,7 +1325,7 @@ export function fluorescentAtlas() {
 }
 
 /** The screen of a game's console in the « Galerie haute »: the room, its game, and a « Jouer » button. */
-export function consoleTexture(title: string, game: string, tint: string) {
+export function consoleTexture(title: string, game: string, tint: string, button = "Jouer", note = "Le jeu s’ouvre dans sa propre page") {
   const { element, g } = canvas(768, 480);
   const back = g.createLinearGradient(0, 0, 0, 480);
   back.addColorStop(0, "#0b0d1a");
@@ -1356,11 +1356,11 @@ export function consoleTexture(title: string, game: string, tint: string) {
   g.fillStyle = "rgba(0,0,0,0.3)";
   g.fill();
   g.fillStyle = "#ffffff";
-  g.font = `800 64px ${fontFamily()}`;
-  g.fillText("Jouer", 384, 327);
+  g.font = `800 ${button.length > 6 ? 54 : 64}px ${fontFamily()}`;
+  g.fillText(button, 384, 327);
   g.fillStyle = "#a9a6d6";
   g.font = `500 30px ${fontFamily()}`;
-  g.fillText("Le jeu s’ouvre dans sa propre page", 384, 428);
+  g.fillText(note, 384, 428);
   return finish(element);
 }
 

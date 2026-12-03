@@ -10,6 +10,8 @@ import { copies } from "./kit";
 import { GALLERY, type GalleryRoom } from "./gallery-plan";
 import { GALLERY_TINTS } from "./gallery";
 import { PLAYER_RADIUS } from "./plan";
+import { BASE, FIELD_W, FIELD_H, buildArcade, type Arcade } from "./mur-3d";
+import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { clockTexture, consoleTexture, glowTexture, masonryTexture, portalTexture, signTexture } from "./textures";
 import type { Area, Target } from "./world";
 
@@ -38,6 +40,10 @@ function invisible(geometry: THREE.BufferGeometry, target: Target) {
 }
 
 type Decor = {
+  /** Height of the room, when not the usual one. */
+  high?: number;
+  /** Where the console stands, when not in front of the far wall. */
+  console?: { x: number; z: number; turn: number };
   walls: THREE.Material;
   /** The far wall, when it is not plain wall (the brick wall is built brick by brick). */
   far?: THREE.Material;
@@ -157,25 +163,22 @@ function table(group: THREE.Group, highQuality: boolean): Decor {
   };
 }
 
-function wall(group: THREE.Group, highQuality: boolean): Decor {
+function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade): Decor {
+  const high = 4.6; // taller than the other rooms: the game stands on the far wall, 4 m high
   const masonry = masonryTexture();
   masonry.repeat.set(4, 2);
   const brick = std(0xd0714a, 0.85, 0, { map: masonry });
-  // The far wall, brick by brick, broken open in the middle: light comes through from behind.
+  // The far wall, brick by brick, around the game's field (which has its own bricks: the museum's exhibits).
   const BW = 0.5;
   const BH = 0.25;
+  const fieldHalf = FIELD_W / 2 + 0.12;
   const bricks: { x: number; y: number }[] = [];
-  const fallen: { x: number; y: number }[] = [];
-  for (let row = 0; row < Math.ceil(HIGH / BH); row += 1) {
+  for (let row = 0; row < Math.ceil(high / BH); row += 1) {
     for (let col = -1; col <= Math.ceil(W / BW); col += 1) {
       const x = -W / 2 + col * BW + (row % 2 ? BW / 2 : 0);
       const y = row * BH + BH / 2;
-      // A jagged hole: an ellipse whose edge wanders with each brick.
-      const dx = (x - 0.2) / 1.35;
-      const dy = (y - 2.15) / 0.9;
-      const broken = dx * dx + dy * dy < 0.75 + rand(row * 31 + col) * 0.5;
-      if (broken) fallen.push({ x, y });
-      else if (x > -W / 2 - BW / 2 && x < W / 2 + BW / 2) bricks.push({ x, y });
+      const inField = Math.abs(x) - BW / 2 < fieldHalf && y + BH / 2 > BASE - 0.04 && y - BH / 2 < BASE + FIELD_H + 0.12;
+      if (!inField && x > -W / 2 - BW / 2 && x < W / 2 + BW / 2) bricks.push({ x, y });
     }
   }
   const unit = new THREE.BoxGeometry(BW - 0.02, BH - 0.02, 0.24);
@@ -183,46 +186,41 @@ function wall(group: THREE.Group, highQuality: boolean): Decor {
     const b = bricks[i];
     o.position.set(b.x, b.y, -D + 0.12 + (rand(i + 7) - 0.5) * 0.02);
   });
-  // The bricks that fell, on the floor in front of the hole.
-  copies(group, unit, brick, Math.min(fallen.length, 14), (i, o) => {
-    o.position.set(-0.8 + rand(i + 3) * 2, 0.1 + (i % 3) * 0.05, -D + 0.6 + rand(i + 5) * 1.3);
-    o.rotation.set(rand(i + 11) * 0.6, rand(i + 13) * Math.PI, rand(i + 17) * 0.5);
-  });
-  const beyond = new THREE.Mesh(
-    new THREE.PlaneGeometry(4, 2.8),
-    new THREE.MeshBasicMaterial({ map: glowTexture("255,190,120"), color: 0xffd2a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
-  );
-  beyond.position.set(0.2, 2.15, -D - 0.05);
-  group.add(beyond);
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(5, 3.6), new THREE.MeshBasicMaterial({ color: 0x2a1408 }));
-  back.position.set(0.2, 1.8, -D - 0.1);
+  group.add(arcade.group);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(W, high), new THREE.MeshBasicMaterial({ color: 0x120a06 }));
+  back.position.set(0, high / 2, -D - 0.1);
   group.add(back);
-  const through = new THREE.PointLight(0xffb27a, highQuality ? 16 : 10, 9, 1.6);
-  through.position.set(0.2, 2.15, -D + 0.6);
-  group.add(through);
+  const lamp = new THREE.PointLight(0xffd2a8, highQuality ? 18 : 12, 10, 1.6);
+  lamp.position.set(0, 3.6, -D + 2.2);
+  group.add(lamp);
   const wallMap = masonryTexture();
   wallMap.repeat.set(5, 2);
   return {
+    high,
     walls: std(0xc56a45, 0.88, 0, { map: wallMap }),
     far: new THREE.MeshBasicMaterial({ visible: false }),
     floor: std(0x2b2422, 0.8),
     ceiling: std(0x17120f, 1),
     ambient: [0xb08a78, 0x0c0806, highQuality ? 0.34 : 0.62],
-    colliders: [{ x0: -1.2, x1: 1.4, z0: -D, z1: -D + 1.9 }],
-    tick(time) {
-      through.intensity = (highQuality ? 16 : 10) * (0.92 + 0.08 * Math.sin(time * 2.3));
-    },
+    colliders: [],
+    console: { x: W / 2 - 1.1, z: -2.4, turn: -0.5 },
   };
 }
 
 /** A room of the « Galerie haute », built the first time the visitor walks into it. */
-export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean): Area {
+/** What the brick room's game is built from: the museum's exhibits, row by row. */
+export type WallContent = { specs: BrickSpec[]; rooms: string[]; reducedMotion: boolean };
+
+export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, content: WallContent): Area {
   const group = new THREE.Group();
   const colours = GALLERY_TINTS[room.slug];
-  const decor = room.slug === "galerie-archives" ? archives(group, highQuality) : room.slug === "galerie-table" ? table(group, highQuality) : wall(group, highQuality);
+  const arcade = room.slug === "galerie-mur" ? buildArcade(content.specs, content.rooms, -D + 0.12, content.reducedMotion) : undefined;
+  const decor =
+    room.slug === "galerie-archives" ? archives(group, highQuality) : room.slug === "galerie-table" ? table(group, highQuality) : wall(group, highQuality, arcade!);
+  const high = decor.high ?? HIGH;
 
   // The room itself: one box seen from inside (+x, -x, ceiling, floor, the doorway's wall, the far wall).
-  const shell = new THREE.Mesh(new THREE.BoxGeometry(W, HIGH, D), [
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(W, high, D), [
     decor.walls,
     decor.walls,
     decor.ceiling,
@@ -231,7 +229,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean): Area 
     decor.far ?? decor.walls,
   ]);
   for (const m of [decor.walls, decor.floor, decor.ceiling]) m.side = THREE.BackSide;
-  shell.position.set(0, HIGH / 2, -D / 2);
+  shell.position.set(0, high / 2, -D / 2);
   shell.receiveShadow = true;
   group.add(shell);
 
@@ -256,14 +254,21 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean): Area 
   exitProxy.position.set(0, DOOR_H / 2, -0.15);
   group.add(exitProxy);
 
-  // The console: a dark desk with a tilted screen. « Jouer » opens the game.
-  const consoleZ = room.slug === "galerie-mur" ? -D + 2.4 : -D + 1.1;
+  // The console: a dark desk with a tilted screen. « Jouer » opens the game (in the brick room: on the wall, here).
+  const at = decor.console ?? { x: 0, z: -D + 1.1, turn: 0 };
   const desk = new THREE.Group();
-  desk.position.set(0, 0, consoleZ);
+  desk.position.set(at.x, 0, at.z);
+  desk.rotation.y = at.turn;
   group.add(desk);
   const body = std(0x1a1d2b, 0.45, 0.4);
   mesh(desk, new THREE.BoxGeometry(1.5, 0.95, 0.6), body, 0, 0.475, 0);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.85), new THREE.MeshBasicMaterial({ map: consoleTexture(room.name, room.game, colours.tint), toneMapped: false }));
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.36, 0.85),
+    new THREE.MeshBasicMaterial({
+      map: arcade ? consoleTexture(room.name, room.game, colours.tint, "Jouer ici", "La partie se joue sur le mur") : consoleTexture(room.name, room.game, colours.tint),
+      toneMapped: false,
+    }),
+  );
   screen.position.set(0, 1.32, -0.02);
   screen.rotation.x = -0.32;
   desk.add(screen);
@@ -273,15 +278,35 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean): Area 
   edge.position.set(0, 0.96, 0.31);
   desk.add(edge);
   const play: Target = { kind: "play", slug: room.slug, name: room.name, game: room.game, href: room.href };
-  const playProxy = invisible(new THREE.BoxGeometry(1.6, 1.9, 0.9), play);
+  const playProxy = invisible(new THREE.BoxGeometry(1.6, 1.9, 0.9), arcade ? { kind: "arcade", name: room.name } : play);
   playProxy.position.set(0, 0.95, 0);
   desk.add(playProxy);
+  const interactables: THREE.Object3D[] = [exitProxy, playProxy];
+  if (arcade) {
+    // Beside the door, a plaque for those who prefer the game's own page (the accessible version, with its rules).
+    const plaque = new THREE.Group();
+    plaque.position.set(-W / 2 + 0.03, 1.5, -1.9);
+    plaque.rotation.y = Math.PI / 2;
+    group.add(plaque);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.62), new THREE.MeshStandardMaterial({ color: 0x14172b, roughness: 0.6 }));
+    plaque.add(board);
+    const words = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 0.44),
+      new THREE.MeshBasicMaterial({ map: signTexture("La page du jeu", "Le Mur de l’Oubli en 2D"), transparent: true, toneMapped: false }),
+    );
+    words.position.z = 0.01;
+    plaque.add(words);
+    const pageProxy = invisible(new THREE.PlaneGeometry(1.6, 0.9), play);
+    pageProxy.position.z = 0.05;
+    plaque.add(pageProxy);
+    interactables.push(pageProxy);
+  }
 
   const ambientBase = decor.ambient[2];
   const ambient = new THREE.HemisphereLight(decor.ambient[0], decor.ambient[1], ambientBase);
   group.add(ambient);
 
-  const colliders = [...decor.colliders, { x0: -0.8, x1: 0.8, z0: consoleZ - 0.35, z1: consoleZ + 0.35 }];
+  const colliders = [...decor.colliders, { x0: at.x - 0.8, x1: at.x + 0.8, z0: at.z - 0.5, z1: at.z + 0.5 }];
   const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
   return {
@@ -289,12 +314,13 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean): Area 
     name: room.name,
     group,
     colliders,
-    interactables: [exitProxy, playProxy],
+    interactables,
+    arcade,
     stations: [],
     ambient,
     ambientBase,
     ground: () => 0,
-    ceiling: (_x, z) => (z > -0.3 ? DOOR_H : HIGH),
+    ceiling: (_x, z) => (z > -0.3 ? DOOR_H : high),
     constrain(p) {
       const inDoorway = Math.abs(p.x) < DOOR_W / 2 - PLAYER_RADIUS + 0.1;
       p.x = clamp(p.x, -W / 2 + PLAYER_RADIUS, W / 2 - PLAYER_RADIUS);
@@ -302,8 +328,9 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean): Area 
     },
     trigger: (p) => (p.z > -0.35 && Math.abs(p.x) < DOOR_W / 2 ? exit : null),
     spawn: () => ({ x: 0, z: -1.4, yaw: 0 }),
-    tick(time) {
+    tick(time, dt) {
       decor.tick?.(time);
+      arcade?.tick(time, dt);
     },
   };
 }
