@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/ui/Logo";
 import { displayFont } from "@/lib/fonts";
+import { CasseSite } from "./mur/_components/CasseSite";
 
 // Shell of the museum (national subject): header, visitor navigation, footer.
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -14,7 +15,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             Le Musée qui s’efface
           </Link>
           <nav aria-label="Navigation du musée">
-            <ul className="flex gap-1 text-sm font-medium sm:text-base">
+            <ul className="flex flex-wrap gap-x-1 text-sm font-medium sm:text-base">
               <li>
                 <Link href="/salles" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-surface">
                   Plan du musée
@@ -23,6 +24,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <li>
                 <Link href="/table" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-surface">
                   Table du Temps
+                </Link>
+              </li>
+              <li>
+                <Link href="/mur" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-surface">
+                  Mur de l’Oubli
                 </Link>
               </li>
               <li>
@@ -35,6 +41,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       {children}
+      <CasseSite />
       <footer className="mt-auto border-t border-line bg-surface">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-sm text-ink-muted">
           <span>Nuit de l’Info 2026 · équipe Spiderverse</span>

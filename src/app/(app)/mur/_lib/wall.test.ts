@@ -1,0 +1,160 @@
+import { describe, expect, it } from "vitest";
+import { EXHIBITS, findExhibit, openRooms } from "@/content/museum";
+import {
+  FIELD,
+  LIVES,
+  POWERS,
+  WIDE_SECONDS,
+  createMur,
+  fadeTitle,
+  hitsFor,
+  launch,
+  rowOrder,
+  rowProgress,
+  step,
+  type Mur,
+  type MurEvent,
+} from "./wall";
+
+const ROOMS = openRooms().map((r) => r.slug);
+const SPECS = EXHIBITS.filter((e) => ROOMS.includes(e.room)).map(({ id, room, kind, year }) => ({ id, room, kind, year }));
+const still = { move: 0, aim: null };
+const fresh = () => createMur(SPECS, ROOMS, { slow: false });
+
+/** Sends one ball straight up into a brick from just below it, and returns the frame's events. */
+function shoot(mur: Mur, id: string): MurEvent[] {
+  const brick = mur.bricks.find((b) => b.id === id)!;
+  mur.phase = "jeu";
+  mur.balls = [{ x: brick.x + brick.w / 2, y: brick.y + brick.h + 9, vx: 0, vy: -mur.speed, r: 8 }];
+  return step(mur, 0.02, still);
+}
+
+/** Breaks a brick of the bottom row by shooting it as many times as it takes. */
+function breakBrick(mur: Mur, id: string): MurEvent[] {
+  const events: MurEvent[] = [];
+  const brick = mur.bricks.find((b) => b.id === id)!;
+  while (brick.alive) events.push(...shoot(mur, id));
+  return events;
+}
+
+describe("Le Mur de l’Oubli", () => {
+  it("builds the wall from the museum: one row per room, one brick per exhibit", () => {
+    const mur = fresh();
+    expect(mur.rows).toEqual(ROOMS);
+    expect(mur.bricks).toHaveLength(SPECS.length);
+    for (const room of ROOMS) expect(mur.bricks.filter((b) => b.room === room)).toHaveLength(7);
+    expect(mur.bricks.every((b) => b.left === hitsFor(b.kind))).toBe(true);
+    expect(hitsFor("futur")).toBeGreaterThan(hitsFor("reel"));
+    for (const b of mur.bricks) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.w).toBeLessThanOrEqual(FIELD.w);
+    }
+  });
+
+  it("mixes each row: real facts, with the two souvenirs set among them", () => {
+    const row = rowOrder(SPECS.filter((s) => s.room === "espace"));
+    expect(row.map((s) => s.kind).join(" ")).toBe("reel futur reel reel reel futur reel");
+  });
+
+  it("keeps the ball on the paddle until it is launched", () => {
+    const mur = fresh();
+    step(mur, 0.1, { move: 0, aim: 100 });
+    expect(mur.balls[0].x).toBeCloseTo(100);
+    expect(mur.balls[0].vy).toBe(0);
+    launch(mur);
+    expect(mur.phase).toBe("jeu");
+    expect(mur.balls[0].vy).toBeLessThan(0);
+  });
+
+  it("cracks a brick, then breaks it, scoring each blow", () => {
+    const mur = fresh();
+    const id = mur.bricks.find((b) => b.room === "societe" && b.kind === "reel")!.id;
+    const first = shoot(mur, id);
+    expect(first).toContainEqual({ type: "touche", id });
+    expect(first).not.toContainEqual({ type: "casse", id });
+    const second = shoot(mur, id);
+    expect(second).toContainEqual({ type: "casse", id });
+    expect(mur.score).toBe(10 + 10 + 50);
+  });
+
+  it("frees the room’s souvenirs when its whole row is broken", () => {
+    const mur = fresh();
+    const events = mur.bricks.filter((b) => b.room === "societe").flatMap((b) => breakBrick(mur, b.id));
+    expect(events.filter((e) => e.type === "rangee")).toEqual([{ type: "rangee", room: "societe" }]);
+    expect(mur.cleared).toEqual(["societe"]);
+    expect(rowProgress(mur, "societe")).toEqual({ broken: 7, total: 7 });
+  });
+
+  it("hides its three bonuses in real exhibits of the museum", () => {
+    expect(Object.values(POWERS).sort()).toEqual(["ciseaux", "fusee", "large"]);
+    for (const id of Object.keys(POWERS)) expect(findExhibit(id)?.kind).toBe("reel");
+  });
+
+  it("drops a bonus when its brick breaks, and the paddle catches it", () => {
+    const mur = fresh();
+    for (const b of mur.bricks) if (b.room !== "espace") b.alive = false;
+    const events = breakBrick(mur, "espace-05");
+    expect(events).toContainEqual({ type: "bonus-tombe", power: "large", from: "espace-05" });
+    mur.balls = [{ x: 400, y: 300, vx: 0, vy: -100, r: 8 }];
+    const item = mur.falling[0];
+    item.x = mur.paddle.x;
+    item.y = mur.paddle.y - item.h;
+    const caught = step(mur, 0.02, still);
+    expect(caught).toContainEqual({ type: "bonus", power: "large", from: "espace-05" });
+    step(mur, 0.02, still);
+    expect(mur.paddle.w).toBeGreaterThan(mur.paddle.base);
+    expect(mur.wide).toBeGreaterThan(WIDE_SECONDS - 1);
+  });
+
+  it("« Les ciseaux » split every ball in two", () => {
+    const mur = fresh();
+    launch(mur);
+    mur.balls[0].y = 300;
+    mur.falling = [{ x: mur.paddle.x, y: mur.paddle.y - 10, w: 60, h: 20, power: "ciseaux", from: "sante-01" }];
+    step(mur, 0.01, still);
+    expect(mur.balls).toHaveLength(2);
+    expect(mur.balls[0].vx).toBeCloseTo(-mur.balls[1].vx);
+  });
+
+  it("« Fusée réutilisable » sends a lost ball back up, once", () => {
+    const mur = fresh();
+    launch(mur);
+    mur.net = true;
+    mur.balls = [{ x: 400, y: FIELD.h + 20, vx: 0, vy: 300, r: 8 }];
+    expect(step(mur, 0.02, still)).toContainEqual({ type: "filet" });
+    expect(mur.balls).toHaveLength(1);
+    expect(mur.balls[0].vy).toBeLessThan(0);
+    expect(mur.net).toBe(false);
+    expect(mur.lives).toBe(LIVES);
+  });
+
+  it("loses a ball below the paddle, and the game after the last one", () => {
+    const mur = fresh();
+    for (let life = LIVES - 1; life >= 0; life -= 1) {
+      launch(mur);
+      mur.balls = [{ x: 400, y: FIELD.h + 20, vx: 0, vy: 300, r: 8 }];
+      const events = step(mur, 0.02, still);
+      expect(events).toContainEqual({ type: "balle-perdue", lives: life });
+    }
+    expect(mur.phase).toBe("perdu");
+    expect(step(mur, 0.02, still)).toEqual([]);
+  });
+
+  it("is won when the last brick falls", () => {
+    const mur = fresh();
+    const last = mur.bricks.find((b) => b.room === "societe")!;
+    for (const b of mur.bricks) if (b !== last) b.alive = false;
+    const events = breakBrick(mur, last.id);
+    expect(events).toContainEqual({ type: "gagne" });
+    expect(mur.phase).toBe("gagne");
+  });
+
+  it("gives a souvenir’s title back letter by letter, always the same way", () => {
+    const title = "La première salade lunaire";
+    expect(fadeTitle(title, 1)).toBe(title);
+    expect(fadeTitle(title, 0).replace(/[░ ]/g, "")).toBe("");
+    expect(fadeTitle(title, 0.5)).toBe(fadeTitle(title, 0.5));
+    const shown = (s: string) => [...s].filter((c) => c !== "░").length;
+    expect(shown(fadeTitle(title, 0.3))).toBeLessThanOrEqual(shown(fadeTitle(title, 0.7)));
+  });
+});

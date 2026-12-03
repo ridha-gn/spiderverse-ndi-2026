@@ -3,7 +3,7 @@
 > Read this file fully before every task. It is the contract for this repo.
 > Reference docs: `docs/PLAN.md` · `docs/MUSEUM_SPEC.md` · `docs/LOGS_CHALLENGE_SPEC.md` ·
 > `docs/JURY_HUB_SPEC.md` · `docs/CURL_CHALLENGE_SPEC.md` · `docs/CYBER_ESCAPE_SPEC.md` ·
-> `docs/CASINO_CHALLENGE_SPEC.md` ·
+> `docs/CASINO_CHALLENGE_SPEC.md` · `docs/CASSE_SITE_SPEC.md` ·
 > `docs/mockups/` (interface mockups). Read the relevant spec before working on a module.
 > Replace every «placeholder» right after the subject is revealed (16:39 Thursday).
 
@@ -31,11 +31,13 @@
 | `src/app/terminal/` + `src/proxy.ts` | curl-moi ça — the museum as 80-column text for curl (`docs/CURL_CHALLENGE_SPEC.md`) | «name» |
 | `src/app/cyber-escape/` + `src/app/api/cyber-escape/` | Cyber Escape Challenge — a security escape game in the museum's backstage (`docs/CYBER_ESCAPE_SPEC.md`) | «name» |
 | `src/app/(app)/table/` | All in sur l’expérience utilisateur — « La Table du Temps », a casino table in the museum (`docs/CASINO_CHALLENGE_SPEC.md`) | «name» |
+| `src/app/(app)/mur/` | Casse-site — « Le Mur de l’Oubli », a brick-breaker in the museum (`docs/CASSE_SITE_SPEC.md`) | «name» |
 | `src/app/jury/` | Jury Hub (not a challenge) | «name» |
 
-Only these five are registered: the national subject, the logs challenge, « curl-moi ça », the
-Cyber Escape Challenge (added on 2 December by the team lead; registration opens with the Night) and
-« All in sur l’expérience utilisateur » (CGI, added on 3 December by the team lead).
+Only these six are registered: the national subject, the logs challenge, « curl-moi ça », the
+Cyber Escape Challenge (added on 2 December by the team lead; registration opens with the Night),
+« All in sur l’expérience utilisateur » (CGI, added on 3 December by the team lead) and « Casse-site »
+(Capgemini, added on 3 December by the team lead).
 Do not build features for any other challenge unless a human adds it to this table.
 
 **Stay inside your module's folder.** Touch shared files (`src/lib/`, `src/components/ui/`, layout, config) only when the task says so, and say which shared files you changed.
@@ -97,7 +99,7 @@ A task is done only when all four pass **and** you have listed:
 - **Plan first** for anything bigger than one file: give a short plan, wait for "go".
 - **One challenge = its own branch and pull request.** Never mix two challenges in one branch.
   Label every commit with its challenge: `musee` (national subject), `logs`, `terminal` (curl-moi ça), `cyber` (Cyber Escape),
-  `jury` (Jury Hub), `casino` (La Table du Temps), `domains`/`docs` for shared files. Each challenge folder has a `README.md`.
+  `jury` (Jury Hub), `casino` (La Table du Temps), `casse` (Le Mur de l’Oubli), `domains`/`docs` for shared files. Each challenge folder has a `README.md`.
 - Small steps; commit after each working step (`feat(logs): group identical errors`).
 - If the request is ambiguous, ask one question instead of guessing.
 - Prefer simple, readable code over clever code — a human must explain it to a jury.
