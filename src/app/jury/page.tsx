@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { DisplayCase } from "../(app)/_components/DisplayCase";
 import { KindBadge } from "../(app)/_components/KindBadge";
 import { StatusBadge } from "./_components/StatusBadge";
+import { MISSION_URL, SECURITY_URL } from "./cyber-escape/guide";
 
 // Jury Hub — docs/JURY_HUB_SPEC.md. Served at /jury and at jury.spiderverse-ndi.xyz
 // (see src/proxy.ts). Text between «…» depends on the national subject and is
@@ -22,6 +23,7 @@ const DEMO_PASSWORD = process.env.ADMIN_PASSWORD ?? "« à définir »";
 const NAV = [
   { href: "#demo", label: "Démo" },
   { href: "#defi-logs", label: "Défi logs" },
+  { href: "#cyber-escape", label: "Cyber Escape" },
   { href: "#rapport", label: "Rapport" },
   { href: "#equipe", label: "Équipe" },
 ];
@@ -238,6 +240,37 @@ export default function JuryHubPage() {
               <code className="rounded-md border border-line bg-surface px-2 py-0.5 font-mono font-bold">{DEMO_PASSWORD}</code>
             </p>
           </div>
+        </section>
+
+        {/* Cyber Escape challenge — the game, its solution guide, how it is protected */}
+        <section id="cyber-escape" aria-labelledby="cyber-title" className="mx-auto max-w-6xl px-4 py-16">
+          <p className="text-sm font-bold uppercase tracking-widest text-primary-700">Pour le jury du défi · Cyber Escape Challenge</p>
+          <h2 id="cyber-title" className="mt-1 text-3xl font-extrabold tracking-tight">
+            <Icon name="cadenas" className="mr-2 text-primary-700" />
+            Alerte aux Archives
+          </h2>
+          <p className="mt-2 max-w-3xl text-ink-muted">
+            Un jeu d’évasion dans les coulisses du musée&nbsp;: six verrous, un par catégorie du défi (sécurité web, cryptographie,
+            analyse de traces, sécurité réseau, rétro-ingénierie, exploitation), puis un rapport d’incident. Tout est simulé, et les
+            réponses sont vérifiées sur le serveur.
+          </p>
+          <ul className="mt-6 flex flex-wrap gap-3">
+            <li>
+              <a href={MISSION_URL} className="flex min-h-11 items-center rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-700">
+                Jouer la mission
+              </a>
+            </li>
+            <li>
+              <Link href="/jury/cyber-escape" className="flex min-h-11 items-center rounded-xl border-2 border-primary px-5 font-semibold text-primary-700 hover:bg-primary-50">
+                Guide de résolution et raccourci
+              </Link>
+            </li>
+            <li>
+              <a href={SECURITY_URL} className="flex min-h-11 items-center rounded-xl border border-line px-5 font-semibold hover:bg-surface">
+                Comment ce jeu est protégé
+              </a>
+            </li>
+          </ul>
         </section>
 
         {/* 4 + 5 + 6 — Report, slides, behind the scenes, team */}
