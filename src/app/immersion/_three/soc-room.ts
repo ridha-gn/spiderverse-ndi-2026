@@ -1,0 +1,676 @@
+// « Cyber Escape Challenge »: the security room of the Archives in 3D, 20 m by 14 m, built into a group from
+// the plan in soc-layout.ts. The same room stands behind the balcony's door in the museum (gallery-rooms.ts)
+// and on the game's page (security-room.ts). Every object can be used: the five equipments open the game's
+// views, the decoration says a line (src/app/cyber-escape/_lib/decor.ts). The room follows the mission:
+// status lights, the CCTV wall fading with the meter, the clock, the brick pulled out, the door open.
+// Loaded lazily with three.js; everything is drawn here, no file to download.
+
+import * as THREE from "three";
+import { EQUIPMENT, HOSTS, INCIDENT_ID, RULES, wallClock, type EquipmentId, type EquipmentState, type Stage } from "@/app/cyber-escape/_lib/game";
+import { DECOR } from "@/app/cyber-escape/_lib/decor";
+import { CYBER_ORDER, cyberStates, decorOf, lockLabel, type CyberLock } from "../_lib/cyber";
+import { box, cyl, mat } from "./kit";
+import { masonryTexture } from "./textures";
+import type { QuestSubject } from "./quest-world";
+import type { Target } from "./world";
+import { SOC, SOC_COLLIDERS, SOC_SPAWN, socSpots } from "./soc-layout";
+import type { Box } from "./walker";
+
+export type SecurityRoomState = { meter: number; elapsed: number; stage: Stage; states: Record<EquipmentId, EquipmentState> };
+
+export type SocRoom = {
+  colliders: Box[];
+  /** Invisible boxes the player aims at; `userData.target` is a `verrou` target whose lock is a CyberLock. */
+  interactables: THREE.Object3D[];
+  /** Where the camera goes for each object: ids `verrou:<lock>`. */
+  subjects: QuestSubject[];
+  spawn: { x: number; z: number; yaw: number };
+  setState(state: SecurityRoomState): void;
+  /** The museum only knows which equipment is done: the room changes to match it. */
+  setProgress(solved: readonly string[]): void;
+  /** The object under the player's aim, highlighted (its plate). */
+  setAim(lock: CyberLock | null): void;
+  tick(time: number, dt: number): void;
+};
+
+const H = SOC.h;
+const N = -SOC.d; // the north wall
+const STATE_COLOUR: Record<EquipmentState, number> = { locked: 0xff4b3e, open: 0xfbbf24, solved: 0x3ee08f };
+
+function paper(width: number, height: number) {
+  const element = document.createElement("canvas");
+  element.width = width;
+  element.height = height;
+  const g = element.getContext("2d");
+  if (!g) throw new Error("2D canvas unavailable");
+  const texture = new THREE.CanvasTexture(element);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return { element, g, texture };
+}
+
+const lit = (color: number) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
+
+/** A plate floating above an equipment: its name and its state. */
+function plate(name: string) {
+  const { g, texture, element } = paper(512, 128);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  sprite.scale.set(1.2, 0.3, 1);
+  sprite.renderOrder = 10;
+  const draw = (state: EquipmentState, aimed: boolean) => {
+    g.clearRect(0, 0, element.width, element.height);
+    g.fillStyle = aimed ? "rgba(20,60,60,0.92)" : "rgba(5,10,14,0.82)";
+    g.beginPath();
+    g.roundRect(6, 6, 500, 116, 18);
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = aimed ? "#5eead4" : "#1c3a44";
+    g.stroke();
+    g.fillStyle = `#${STATE_COLOUR[state].toString(16).padStart(6, "0")}`;
+    g.beginPath();
+    g.arc(46, 64, 14, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#e6fffb";
+    g.font = "bold 38px ui-monospace, monospace";
+    g.textBaseline = "middle";
+    g.fillText(name, 78, 48, 410);
+    g.fillStyle = "#9cc4bc";
+    g.font = "28px ui-monospace, monospace";
+    g.fillText(state === "locked" ? "VERROUILLÉ" : state === "solved" ? "ACCESS GRANTED" : "à utiliser", 78, 90, 410);
+    texture.needsUpdate = true;
+  };
+  return { sprite, draw };
+}
+
+/** The numbered brick wall: bricks 1 to 24 in three rows, inside a wider piece of old masonry. */
+function brickTexture() {
+  const { g, texture } = paper(1024, 768);
+  g.fillStyle = "#3b2418";
+  g.fillRect(0, 0, 1024, 768);
+  const rows = 9;
+  const high = 768 / rows;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let row = 0; row < rows; row += 1) {
+    const offset = row % 2 ? 64 : 0;
+    for (let col = -1; col < 9; col += 1) {
+      const x = col * 128 + offset;
+      const shade = 120 + Math.round(rnd() * 40);
+      g.fillStyle = `rgb(${shade + 40},${Math.round(shade * 0.55)},${Math.round(shade * 0.35)})`;
+      g.fillRect(x + 4, row * high + 4, 120, high - 8);
+      g.fillStyle = "rgba(0,0,0,0.18)";
+      g.fillRect(x + 4, (row + 1) * high - 12, 120, 8);
+    }
+  }
+  for (let r = 0; r < 3; r += 1) {
+    for (let c = 0; c < 8; c += 1) {
+      const row = r + 3;
+      const x = c * 128 + (row % 2 ? 64 : 0);
+      g.fillStyle = "rgba(255,244,230,0.9)";
+      g.font = "bold 40px ui-monospace, monospace";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(String(r * 8 + c + 1), Math.min(x + 64, 1024 - 40), row * high + high / 2);
+    }
+  }
+  return texture;
+}
+
+function floorTexture() {
+  const { g, texture } = paper(512, 512);
+  g.fillStyle = "#1b1f26";
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 4; i += 1) {
+    for (let j = 0; j < 4; j += 1) {
+      g.fillStyle = (i + j) % 2 ? "#21262e" : "#1e232a";
+      g.fillRect(i * 128 + 2, j * 128 + 2, 124, 124);
+    }
+  }
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(SOC.w / 2.4, SOC.d / 2.4);
+  return texture;
+}
+
+/** A poster: a title in large letters and a short line, on a coloured band. */
+function posterTexture(title: string, line: string, colour: string) {
+  const { g, texture } = paper(384, 512);
+  g.fillStyle = "#f4f1ea";
+  g.fillRect(0, 0, 384, 512);
+  g.fillStyle = colour;
+  g.fillRect(0, 0, 384, 150);
+  g.fillStyle = "#ffffff";
+  g.font = "bold 40px ui-sans-serif, system-ui, sans-serif";
+  g.textBaseline = "middle";
+  g.fillText(title, 24, 78, 336);
+  g.fillStyle = "#14172b";
+  g.font = "26px ui-sans-serif, system-ui, sans-serif";
+  const words = line.split(" ");
+  let row = "";
+  let y = 210;
+  for (const word of words) {
+    const next = row ? `${row} ${word}` : word;
+    if (g.measureText(next).width > 336) {
+      g.fillText(row, 24, y);
+      row = word;
+      y += 38;
+    } else row = next;
+  }
+  g.fillText(row, 24, y);
+  g.fillStyle = colour;
+  g.font = "bold 22px ui-monospace, monospace";
+  g.fillText("SÉCURITÉ · ARCHIVES", 24, 470);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; museum: boolean }): SocRoom {
+  const { reduced, museum } = options;
+
+  // ---- The shell (the museum builds its own) and the lights ----
+  if (!museum) {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(SOC.w, SOC.d), mat(0xffffff, 0.75, 0.1, { map: floorTexture() }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.z = N / 2;
+    group.add(floor);
+    const wallMaterial = mat(0x1a2029, 0.85, 0.05);
+    const walls: [number, number, number, number][] = [
+      [SOC.w, 0, N, 0],
+      [SOC.w, 0, 0, Math.PI],
+      [SOC.d, -SOC.w / 2, N / 2, Math.PI / 2],
+      [SOC.d, SOC.w / 2, N / 2, -Math.PI / 2],
+    ];
+    for (const [width, x, z, turn] of walls) {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(width, H), wallMaterial);
+      wall.position.set(x, H / 2, z);
+      wall.rotation.y = turn;
+      group.add(wall);
+    }
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(SOC.w, SOC.d), mat(0x0d1117, 0.9));
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, H, N / 2);
+    group.add(ceiling);
+    // The way in, closed behind the player on the game's page.
+    box(group, 1.3, 2.3, 0.06, mat(0x2c323c, 0.4, 0.7), 0, 1.15, -0.04);
+    group.add(new THREE.HemisphereLight(0x5f7fa8, 0x0b0d12, 0.6));
+  }
+  const panel = lit(0x9fb8c8);
+  for (const x of [-6, 0, 6]) for (const z of [-3.5, -10]) box(group, 1.2, 0.02, 0.6, panel, x, H - 0.01, z);
+  for (const [x, z, colour, power] of [
+    [-5, -4, 0xcfe4ff, 5],
+    [5, -4, 0xcfe4ff, 5],
+    [0, -10, 0xcfe4ff, 6],
+    [0, -12.5, 0x2dd4bf, 5],
+    [8, -7, 0x9fb8ff, 4],
+    [-8, -5.5, 0xffd9a0, 3.5],
+    [-8, -11, 0xffd9a0, 2.5],
+  ] as const) {
+    const light = new THREE.PointLight(colour, power, 11, 1.6);
+    light.position.set(x, H - 0.5, z);
+    group.add(light);
+  }
+  const tray = mat(0x2b323d, 0.5, 0.6);
+  box(group, SOC.w, 0.08, 0.25, tray, 0, H - 0.35, N + 0.2);
+  box(group, 0.25, 0.08, SOC.d, tray, SOC.w / 2 - 0.2, H - 0.35, N / 2);
+
+  // ---- Equipment plates and status lights ----
+  const plates = new Map<EquipmentId, ReturnType<typeof plate>>();
+  const leds = new Map<EquipmentId, THREE.MeshBasicMaterial>();
+  const addPlate = (id: EquipmentId, at: [number, number, number]) => {
+    const p = plate(EQUIPMENT[id].short);
+    p.sprite.position.set(...at);
+    group.add(p.sprite);
+    p.draw("locked", false);
+    plates.set(id, p);
+  };
+  const statusLed = (id: EquipmentId, parent: THREE.Object3D, x: number, y: number, z: number, size = 0.035, turn = Math.PI / 2) => {
+    const material = lit(STATE_COLOUR.locked);
+    leds.set(id, material);
+    const led = cyl(parent, size, size, 0.02, material, x, y, z, 12);
+    led.rotation.x = turn;
+  };
+
+  // The SOC-01 desk in the middle of the room, facing the CCTV wall.
+  const desk = new THREE.Group();
+  desk.position.set(0, 0, -9.3);
+  group.add(desk);
+  addPlate("web", [0, 2.15, -9.3]);
+  box(desk, 2.8, 0.05, 1.0, mat(0x2a2f38, 0.4, 0.3), 0, 0.76, 0);
+  for (const x of [-1.35, 1.35]) box(desk, 0.05, 0.74, 0.9, mat(0x1b1f26, 0.6, 0.4), x, 0.37, 0);
+  const socScreen = paper(512, 288);
+  const drawSoc = (state: EquipmentState) => {
+    const g = socScreen.g;
+    g.fillStyle = "#03110f";
+    g.fillRect(0, 0, 512, 288);
+    g.font = "bold 30px ui-monospace, monospace";
+    g.fillStyle = state === "solved" ? "#3ee08f" : "#2dd4bf";
+    g.fillText(state === "solved" ? "ACCESS GRANTED" : `${HOSTS.soc.name} · veille`, 24, 60);
+    g.font = "20px ui-monospace, monospace";
+    g.fillStyle = "#9cfbe4";
+    const lines = state === "solved" ? ["portail admin : connecté", "message épinglé : lu", "→ mur de l’Oubli"] : ["[ WARN ] srv-memoire-01", "effacements en cours…", "appuyez sur ⏻"];
+    lines.forEach((line, i) => g.fillText(line, 24, 120 + i * 36));
+    socScreen.texture.needsUpdate = true;
+  };
+  drawSoc("open");
+  for (const [x, turn] of [
+    [-0.5, 0.12],
+    [0.5, -0.12],
+  ] as const) {
+    const monitor = new THREE.Group();
+    monitor.position.set(x, 0.79, -0.25);
+    monitor.rotation.y = turn;
+    desk.add(monitor);
+    box(monitor, 0.08, 0.28, 0.08, mat(0x14171c, 0.5, 0.6), 0, 0.14, 0);
+    box(monitor, 0.92, 0.54, 0.04, mat(0x0c0e12, 0.5, 0.4), 0, 0.55, 0);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.48), new THREE.MeshBasicMaterial({ map: socScreen.texture, toneMapped: false }));
+    screen.position.set(0, 0.55, 0.021);
+    monitor.add(screen);
+  }
+  box(desk, 0.9, 0.03, 0.28, mat(0x1d2128, 0.6, 0.3), 0, 0.795, 0.3);
+  box(desk, 0.22, 0.48, 0.5, mat(0x111318, 0.4, 0.6), 1.0, 0.24, 0.15);
+  statusLed("web", desk, 1.0, 0.4, 0.41, 0.03);
+  const chair = mat(0x15181f, 0.7, 0.2);
+  box(desk, 0.5, 0.08, 0.5, chair, 0, 0.48, 0.85);
+  box(desk, 0.5, 0.6, 0.06, chair, 0, 0.82, 1.1);
+  cyl(desk, 0.03, 0.03, 0.42, mat(0x7a808c, 0.3, 0.9), 0, 0.22, 0.85, 8);
+
+  // The CCTV wall: nine feeds of the rotunda, fading with the meter.
+  const cctv = paper(1024, 576);
+  const cctvScreen = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 3.04), new THREE.MeshBasicMaterial({ map: cctv.texture, toneMapped: false }));
+  cctvScreen.position.set(0, 1.95, N + 0.07);
+  group.add(cctvScreen);
+  box(group, 5.6, 3.22, 0.08, mat(0x0b0d11, 0.5, 0.5), 0, 1.95, N + 0.03);
+  const ARTWORKS = ["#e85d4a", "#4f46e5", "#14b8a6", "#f59e0b", "#a855f7", "#22c55e", "#ec4899", "#38bdf8", "#eab308"];
+  const drawCctv = (meter: number, elapsed: number) => {
+    const g = cctv.g;
+    const fade = Math.min(1, Math.max(0, 1 - meter / 100));
+    const cw = 1024 / 3;
+    const ch = 576 / 3;
+    for (let i = 0; i < 9; i += 1) {
+      const x0 = (i % 3) * cw;
+      const y0 = Math.floor(i / 3) * ch;
+      g.fillStyle = "#0d1418";
+      g.fillRect(x0, y0, cw, ch);
+      g.fillStyle = "#1c252b";
+      g.fillRect(x0, y0 + ch * 0.68, cw, ch * 0.32);
+      g.strokeStyle = "#2a3640";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(x0 + cw / 2, y0 + ch * 0.68, cw * 0.42, Math.PI, 0);
+      g.stroke();
+      for (let k = 0; k < 3; k += 1) {
+        const fx = x0 + cw * (0.2 + k * 0.24);
+        const fy = y0 + ch * 0.3;
+        const local = Math.min(1, Math.max(0, fade * 1.4 - ((i * 3 + k) % 9) * 0.05));
+        g.fillStyle = "#3a2d1c";
+        g.fillRect(fx - 4, fy - 4, cw * 0.16 + 8, ch * 0.28 + 8);
+        g.fillStyle = ARTWORKS[(i + k) % ARTWORKS.length];
+        g.fillRect(fx, fy, cw * 0.16, ch * 0.28);
+        g.fillStyle = `rgba(235,240,240,${local})`;
+        g.fillRect(fx, fy, cw * 0.16, ch * 0.28);
+      }
+      for (let n = 0; n < 60; n += 1) {
+        g.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`;
+        g.fillRect(x0 + Math.random() * cw, y0 + Math.random() * ch, 2, 2);
+      }
+      g.fillStyle = "rgba(0,0,0,0.55)";
+      g.fillRect(x0 + 6, y0 + 6, 196, 26);
+      g.fillStyle = meter <= RULES.glitchBelow && i % 4 === 0 ? "#ff6b5e" : "#d6fff6";
+      g.font = "bold 16px ui-monospace, monospace";
+      g.fillText(`CAM 0${i + 1} · ROTONDE`, x0 + 12, y0 + 24);
+      g.font = "14px ui-monospace, monospace";
+      g.fillText(wallClock(elapsed), x0 + cw - 84, y0 + ch - 12);
+      g.strokeStyle = "#05080b";
+      g.lineWidth = 6;
+      g.strokeRect(x0, y0, cw, ch);
+    }
+    if (meter <= RULES.glitchBelow) {
+      g.fillStyle = "rgba(255,40,40,0.12)";
+      g.fillRect(0, Math.random() * 576, 1024, 18);
+    }
+    cctv.texture.needsUpdate = true;
+  };
+
+  // The wall clock above the brick wall, synchronised with the game.
+  const clock = paper(320, 96);
+  const clockFace = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.3), new THREE.MeshBasicMaterial({ map: clock.texture, toneMapped: false }));
+  clockFace.position.set(-6.5, 3.1, N + 0.07);
+  group.add(clockFace);
+  box(group, 1.08, 0.36, 0.06, mat(0x0b0d11, 0.4, 0.5), -6.5, 3.1, N + 0.03);
+  const drawClock = (elapsed: number) => {
+    const g = clock.g;
+    g.fillStyle = "#120505";
+    g.fillRect(0, 0, 320, 96);
+    g.fillStyle = "#ff4b4b";
+    g.shadowColor = "#ff2a2a";
+    g.shadowBlur = 14;
+    g.font = "bold 64px ui-monospace, monospace";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(wallClock(elapsed), 160, 50);
+    g.shadowBlur = 0;
+    clock.texture.needsUpdate = true;
+  };
+
+  // The brick wall, north-west: a piece of the old museum kept in the room, one brick hides the key.
+  addPlate("wall", [-6.5, 2.75, -13.3]);
+  const masonry = masonryTexture();
+  masonry.repeat.set(3, 2);
+  const oldWall = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.6), mat(0x8c6a58, 0.95, 0, { map: masonry }));
+  oldWall.position.set(-6.5, 1.3, N + 0.03);
+  group.add(oldWall);
+  const bricks = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.1, 0.12), [
+    mat(0x5a3020, 0.9),
+    mat(0x5a3020, 0.9),
+    mat(0x5a3020, 0.9),
+    mat(0x5a3020, 0.9),
+    mat(0xffffff, 0.92, 0, { map: brickTexture() }),
+    mat(0x5a3020, 0.9),
+  ]);
+  bricks.position.set(-6.5, 1.2, N + 0.1);
+  group.add(bricks);
+  const keyGap = box(group, 0.3, 0.2, 0.02, lit(0x0a0c10), -6.5, 0.9, N + 0.17);
+  keyGap.visible = false;
+  statusLed("wall", group, -4.95, 2.15, N + 0.12);
+
+  // The exit door, north-east, and its six-digit keypad.
+  addPlate("door", [6.6, 2.8, -13.3]);
+  box(group, 1.5, 2.4, 0.14, mat(0x2c323c, 0.4, 0.7), 6.5, 1.2, N + 0.07);
+  const leaf = box(group, 1.26, 2.24, 0.08, mat(0x56606e, 0.35, 0.85), 6.5, 1.12, N + 0.16);
+  box(group, 0.06, 0.5, 0.06, mat(0xc4c8d0, 0.3, 0.9), 6.95, 1.1, N + 0.23);
+  for (const y of [0.5, 1.8]) box(group, 1.2, 0.05, 0.02, lit(0xfbbf24), 6.5, y, N + 0.205);
+  const exitSign = paper(256, 80);
+  exitSign.g.fillStyle = "#06251a";
+  exitSign.g.fillRect(0, 0, 256, 80);
+  exitSign.g.fillStyle = "#3ee08f";
+  exitSign.g.font = "bold 44px ui-monospace, monospace";
+  exitSign.g.textAlign = "center";
+  exitSign.g.textBaseline = "middle";
+  exitSign.g.fillText("SORTIE", 128, 42);
+  exitSign.texture.needsUpdate = true;
+  const exitPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), new THREE.MeshBasicMaterial({ map: exitSign.texture, toneMapped: false }));
+  exitPlate.position.set(6.5, 2.6, N + 0.06);
+  group.add(exitPlate);
+  const keypad = new THREE.Group();
+  keypad.position.set(7.55, 1.3, N + 0.08);
+  group.add(keypad);
+  box(keypad, 0.24, 0.34, 0.05, mat(0x15181f, 0.5, 0.5));
+  for (let i = 0; i < 12; i += 1) box(keypad, 0.05, 0.04, 0.02, mat(0xb7c0cc, 0.4, 0.5), -0.065 + (i % 3) * 0.065, 0.06 - Math.floor(i / 3) * 0.055, 0.03);
+  box(keypad, 0.18, 0.06, 0.02, lit(0x0d3b33), 0, 0.12, 0.03);
+  statusLed("door", keypad, 0, -0.14, 0.03, 0.02);
+
+  // The forensic station, west: an isolated laptop on its USB dock, a lamp, an evidence bag.
+  addPlate("forensics", [-8.6, 1.95, -6]);
+  const lab = new THREE.Group();
+  lab.position.set(-8.6, 0, -6);
+  group.add(lab);
+  box(lab, 1.0, 0.05, 2.0, mat(0x30353f, 0.45, 0.4), 0, 0.76, 0);
+  for (const [x, z] of [
+    [-0.45, -0.9],
+    [0.45, -0.9],
+    [-0.45, 0.9],
+    [0.45, 0.9],
+  ])
+    box(lab, 0.05, 0.74, 0.05, mat(0x1b1f26, 0.5, 0.5), x, 0.37, z);
+  const laptop = new THREE.Group();
+  laptop.position.set(0.05, 0.79, 0);
+  laptop.rotation.y = Math.PI / 2; // the screen faces east, towards the player
+  lab.add(laptop);
+  box(laptop, 0.5, 0.025, 0.34, mat(0x1f232b, 0.4, 0.6), 0, 0.012, 0);
+  const lid = new THREE.Group();
+  lid.position.set(0, 0.025, -0.17);
+  lid.rotation.x = -0.28;
+  laptop.add(lid);
+  box(lid, 0.5, 0.33, 0.015, mat(0x1f232b, 0.4, 0.6), 0, 0.165, 0);
+  const term = paper(256, 160);
+  const drawTerm = (state: EquipmentState, plugged: boolean) => {
+    const g = term.g;
+    g.fillStyle = "#020807";
+    g.fillRect(0, 0, 256, 160);
+    g.fillStyle = state === "solved" ? "#3ee08f" : "#9cfbe4";
+    g.font = "15px ui-monospace, monospace";
+    const lines = state === "solved" ? ["$ cat journal_effaceur.log", "session_key=SK-…", "RAPPORT VERSÉ ✔"] : plugged ? ["$ lsblk", "sdb  8:16  1  7,5G", "$ _"] : ["forensic-01", "hors réseau", "dock USB : vide"];
+    lines.forEach((line, i) => g.fillText(line, 12, 32 + i * 30));
+    term.texture.needsUpdate = true;
+  };
+  drawTerm("locked", false);
+  const lcd = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.29), new THREE.MeshBasicMaterial({ map: term.texture, toneMapped: false }));
+  lcd.position.set(0, 0.165, 0.009);
+  lid.add(lcd);
+  box(lab, 0.22, 0.05, 0.14, mat(0x111318, 0.4, 0.6), 0.25, 0.8, 0.55);
+  const usbKey = box(lab, 0.025, 0.02, 0.06, lit(0x2dd4bf), 0.25, 0.835, 0.55);
+  usbKey.visible = false;
+  statusLed("forensics", lab, 0.37, 0.8, 0.55, 0.015, 0);
+  cyl(lab, 0.08, 0.1, 0.02, mat(0x2b2f37, 0.5, 0.5), -0.3, 0.79, -0.7, 16);
+  cyl(lab, 0.012, 0.012, 0.5, mat(0x2b2f37, 0.5, 0.5), -0.3, 1.04, -0.7, 8);
+  box(lab, 0.3, 0.03, 0.22, mat(0xd7c9a0, 0.9), -0.1, 0.795, 0.7).rotation.y = 0.3;
+
+  // The whiteboard with the incident ticket, on the west wall.
+  const board = paper(640, 384);
+  {
+    const g = board.g;
+    g.fillStyle = "#f2f4f3";
+    g.fillRect(0, 0, 640, 384);
+    g.fillStyle = "#b91c1c";
+    g.font = "bold 34px 'Comic Sans MS', ui-sans-serif, sans-serif";
+    g.fillText(`INCIDENT ${INCIDENT_ID}`, 24, 56);
+    g.fillStyle = "#1e3a8a";
+    g.font = "26px 'Comic Sans MS', ui-sans-serif, sans-serif";
+    [
+      "02h14 : effacements sur srv-memoire-01",
+      "compte de la conservatrice utilisé la nuit",
+      "1. SOC-01 → portail admin",
+      "2. preuve USB → forensic-01 (lecture seule !)",
+      "3. bloquer le canal au pare-feu fw-zt-01",
+      "Zero Trust : ne jamais faire confiance",
+    ].forEach((line, i) => g.fillText(line, 24, 110 + i * 44));
+    board.texture.needsUpdate = true;
+  }
+  const boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.32), mat(0xffffff, 0.35, 0, { map: board.texture }));
+  boardMesh.position.set(-SOC.w / 2 + 0.06, 1.75, -2.8);
+  boardMesh.rotation.y = Math.PI / 2;
+  group.add(boardMesh);
+  box(group, 0.04, 1.42, 2.3, mat(0x9aa3ad, 0.3, 0.8), -SOC.w / 2 + 0.03, 1.75, -2.8);
+
+  // The archive shelves along the west wall: the offline copy of the museum.
+  const metal = mat(0x3a3f4b, 0.5, 0.7);
+  const cardboard = mat(0x8c8577, 0.9);
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const z of [-11.4, -9.6]) {
+    for (let level = 0; level < 5; level += 1) box(group, 0.7, 0.04, 1.7, metal, -9.45, 0.25 + level * 0.55, z);
+    for (const dz of [-0.84, 0.84]) box(group, 0.7, 2.5, 0.04, metal, -9.45, 1.25, z + dz);
+    for (let level = 0; level < 4; level += 1) {
+      for (let slot = 0; slot < 4; slot += 1) {
+        const h = 0.3 + rnd() * 0.12;
+        box(group, 0.5, h, 0.36, cardboard, -9.45 + (rnd() - 0.5) * 0.08, 0.27 + level * 0.55 + h / 2, z - 0.6 + slot * 0.4);
+      }
+    }
+  }
+
+  // The 19" racks and the firewall, east.
+  addPlate("network", [8.6, 2.6, -8.25]);
+  const rack = new THREE.Group();
+  rack.position.set(2.85, 0, -6.8);
+  group.add(rack);
+  const rackBody = mat(0x0f1218, 0.45, 0.7);
+  const ledOn: THREE.MeshBasicMaterial[] = [lit(0x3ee08f), lit(0x2dd4bf), lit(0xfbbf24)];
+  const blinking: THREE.Mesh[] = [];
+  let firewallBand: THREE.MeshBasicMaterial | null = null;
+  for (const z of [-2.05, -0.85]) {
+    box(rack, 1.0, 2.15, 0.62, rackBody, 6.35, 1.075, z);
+    const face = 5.84;
+    const unit = (y: number, h: number, color: number) => box(rack, 0.02, h, 0.52, mat(color, 0.4, 0.6), face, y, z);
+    unit(1.92, 0.08, 0x23272f);
+    for (let p = 0; p < 12; p += 1) box(rack, 0.02, 0.025, 0.025, mat(0x0a0b0e, 0.6), face - 0.012, 1.92, z - 0.2 + p * 0.037);
+    unit(1.8, 0.08, 0x1c2733);
+    for (let p = 0; p < 12; p += 1) blinking.push(box(rack, 0.012, 0.014, 0.014, ledOn[p % 2], face - 0.015, 1.83, z - 0.2 + p * 0.037));
+    unit(1.66, 0.1, 0x2a1d10);
+    const band = lit(0xfbbf24);
+    if (z < -1) firewallBand = band;
+    box(rack, 0.012, 0.02, 0.4, band, face - 0.015, 1.66, z);
+    for (let s = 0; s < 8; s += 1) {
+      unit(1.45 - s * 0.13, 0.11, 0x161b22);
+      for (let l = 0; l < 3; l += 1) {
+        const led = box(rack, 0.012, 0.012, 0.012, ledOn[(s + l) % 3], face - 0.015, 1.45 - s * 0.13, z + 0.15 + l * 0.03);
+        if ((s + l) % 2 === 0) blinking.push(led);
+      }
+    }
+    unit(0.18, 0.28, 0x111111);
+    box(rack, 0.012, 0.05, 0.12, lit(0x2dd4bf), face - 0.015, 0.22, z);
+  }
+  statusLed("network", rack, 5.83, 2.0, -1.45, 0.035, 0);
+
+  // The UPS and the wall-mounted switch, east.
+  box(group, 0.7, 1.0, 0.8, mat(0x16191f, 0.5, 0.5), 9.5, 0.5, -5.6);
+  box(group, 0.012, 0.08, 0.3, lit(0x3ee08f), 9.14, 0.8, -5.6);
+  box(group, 0.35, 0.45, 0.9, mat(0x1c2733, 0.45, 0.6), 9.8, 2.0, -4.2);
+  for (let p = 0; p < 16; p += 1) blinking.push(box(group, 0.012, 0.02, 0.02, ledOn[p % 3], 9.62, 2.05 - Math.floor(p / 8) * 0.1, -4.55 + (p % 8) * 0.1));
+
+  // The coffee corner, south-east.
+  box(group, 1.0, 0.95, 2.0, mat(0x2a2f38, 0.5, 0.3), 9.45, 0.475, -2);
+  box(group, 0.4, 0.45, 0.35, mat(0x0f1115, 0.4, 0.6), 9.6, 1.18, -2.5);
+  box(group, 0.12, 0.04, 0.02, lit(0xff6b3d), 9.39, 1.3, -2.5);
+  for (const dz of [-1.7, -1.5]) cyl(group, 0.045, 0.04, 0.1, mat(0xf4f1ea, 0.5), 9.3, 1.0, dz, 12);
+  box(group, 0.07, 0.005, 0.07, lit(0xfde047), 9.3, 1.055, -1.5);
+
+  // Cables on the floor: blue and yellow from SOC-01 to the racks, grey to the forensic station's lamp.
+  const cable = (points: [number, number, number][], color: number) => {
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.014, 6), mat(color, 0.6)));
+  };
+  cable([[1.2, 0.012, -9.4], [3, 0.012, -9.1], [6, 0.012, -9.0], [8.6, 0.012, -8.9]], 0x2563eb);
+  cable([[1.1, 0.012, -9.2], [3.2, 0.012, -8.6], [6, 0.012, -8.4], [8.6, 0.012, -7.9]], 0xeab308);
+  cable([[-1.3, 0.012, -9.4], [-4, 0.012, -8.4], [-7, 0.012, -7.2], [-8.9, 0.012, -6.7]], 0x6b7280);
+
+  // Three posters on the south wall, by the way in.
+  const posters: [number, string, string, string][] = [
+    [-7, "Mots de passe", "Une phrase longue, différente pour chaque site.", "#4f46e5"],
+    [-4, "Hameçonnage", "Avant de cliquer, regardez l’adresse.", "#b91c1c"],
+    [4.5, "Mises à jour", "Installer vite, c’est fermer la porte.", "#12b76a"],
+  ];
+  for (const [x, title, line, colour] of posters) {
+    const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.28), mat(0xffffff, 0.6, 0, { map: posterTexture(title, line, colour) }));
+    poster.position.set(x, 1.7, -0.03);
+    poster.rotation.y = Math.PI;
+    group.add(poster);
+  }
+  if (museum) {
+    const sign = paper(256, 128);
+    sign.g.fillStyle = "#14172b";
+    sign.g.fillRect(0, 0, 256, 128);
+    sign.g.fillStyle = "#e6fffb";
+    sign.g.font = "bold 30px ui-sans-serif, system-ui, sans-serif";
+    sign.g.textAlign = "center";
+    sign.g.fillText("Balcon", 128, 52);
+    sign.g.font = "22px ui-sans-serif, system-ui, sans-serif";
+    sign.g.fillText("Galerie haute ←", 128, 92);
+    sign.texture.needsUpdate = true;
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.4), new THREE.MeshBasicMaterial({ map: sign.texture, toneMapped: false }));
+    plaque.position.set(1.9, 1.9, -0.04);
+    plaque.rotation.y = Math.PI;
+    group.add(plaque);
+  }
+
+  // The red alarm light, on the ceiling by the door; it turns under 20 %.
+  const beaconBody = lit(0x551111);
+  cyl(group, 0.09, 0.11, 0.18, beaconBody, 5, H - 0.12, -12, 16);
+  const alarm = new THREE.PointLight(0xff2a2a, 0, 16, 1.4);
+  alarm.position.set(5, H - 0.3, -11.8);
+  group.add(alarm);
+
+  // ---- What can be used: an invisible box per object, and where the camera goes to look at it ----
+  const interactables: THREE.Object3D[] = [];
+  const subjects: QuestSubject[] = [];
+  for (const spot of socSpots(museum)) {
+    const label = lockLabel(spot.lock);
+    const target: Target = { kind: "verrou", lock: spot.lock, name: label.name, verb: label.verb };
+    const proxy = new THREE.Mesh(new THREE.BoxGeometry(...spot.size), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    proxy.position.set(...spot.centre);
+    proxy.userData.target = target;
+    group.add(proxy);
+    interactables.push(proxy);
+    subjects.push({
+      id: `verrou:${spot.lock}`,
+      centre: new THREE.Vector3(...spot.centre),
+      distance: spot.distance,
+      elevation: spot.elevation ?? 0.12,
+      facing: spot.facing,
+      range: { min: spot.distance * 0.7, max: spot.distance * 1.5, low: -0.2, high: 0.8, reach: Math.max(4.5, spot.distance * 1.6) },
+    });
+  }
+
+  // ---- Following the mission ----
+  let states: Record<EquipmentId, EquipmentState> = { web: "open", wall: "locked", forensics: "locked", network: "locked", door: "locked" };
+  let latest: SecurityRoomState | null = null;
+  let aimed: EquipmentId | null = null;
+  let lastKey = "";
+  let lastSecond = -1;
+
+  const apply = (state: SecurityRoomState) => {
+    latest = state;
+    states = state.states;
+    const key = JSON.stringify(state.states);
+    if (key === lastKey) return;
+    lastKey = key;
+    for (const [id, p] of plates) p.draw(states[id], aimed === id);
+    for (const [id, material] of leds) material.color.setHex(STATE_COLOUR[states[id]]);
+    drawSoc(states.web);
+    drawTerm(states.forensics, state.stage.gate);
+    usbKey.visible = state.stage.gate;
+    keyGap.visible = state.stage.gate;
+    firewallBand?.color.setHex(state.stage.network ? 0x3ee08f : 0xfbbf24);
+    leaf.position.x = state.stage.exit ? 6.5 - 1.1 : 6.5;
+  };
+  drawCctv(100, 0);
+  drawClock(0);
+
+  return {
+    colliders: SOC_COLLIDERS,
+    interactables,
+    subjects,
+    spawn: SOC_SPAWN,
+    setState: apply,
+    setProgress(solved) {
+      const map = cyberStates(solved);
+      const equipment = Object.fromEntries(CYBER_ORDER.map((id) => [id, map[id] === "open" ? "solved" : map[id] === "next" ? "open" : "locked"])) as Record<EquipmentId, EquipmentState>;
+      const done = (id: EquipmentId) => equipment[id] === "solved";
+      apply({
+        meter: latest?.meter ?? 100,
+        elapsed: latest?.elapsed ?? 0,
+        states: equipment,
+        stage: { web: done("web"), gate: done("wall"), forensics: done("forensics"), network: done("network"), exit: done("door") },
+      });
+    },
+    setAim(lock) {
+      const id = lock && !decorOf(lock) ? (lock as EquipmentId) : null;
+      if (id === aimed) return;
+      const before = aimed;
+      aimed = id;
+      if (before) plates.get(before)?.draw(states[before], false);
+      if (id) plates.get(id)?.draw(states[id], true);
+    },
+    tick(time) {
+      const s = latest;
+      if (s) {
+        const second = Math.floor(s.elapsed);
+        if (second !== lastSecond) {
+          lastSecond = second;
+          drawClock(s.elapsed);
+          drawCctv(s.meter, s.elapsed);
+        }
+        const alarmOn = s.meter <= RULES.glitchBelow;
+        alarm.intensity = alarmOn ? (reduced ? 6 : 4 + 6 * Math.max(0, Math.sin(time * 6))) : 0;
+        beaconBody.color.setHex(alarmOn ? 0xff2a2a : 0x551111);
+      }
+      if (!reduced) {
+        const phase = Math.floor(time * 4);
+        blinking.forEach((led, i) => (led.visible = (phase + i * 7) % 5 !== 0));
+        // The next equipment to use blinks: it is the brightest light in the room.
+        for (const [id, material] of leds) if (states[id] === "open") material.color.setHex(Math.floor(time * 2) % 2 ? STATE_COLOUR.open : 0x5a4310);
+      }
+    },
+  };
+}
+
+/** The decoration's text, for the panels (re-exported so the pages need not import the data file twice). */
+export { DECOR };
