@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Logo } from "@/components/ui/Logo";
 import { displayFont } from "@/lib/fonts";
 import { CasseSite } from "./mur/_components/CasseSite";
+import { ShareBar } from "../conforme/_components/ShareBar";
 
 // Shell of the museum (national subject): header, visitor navigation, footer.
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -43,6 +44,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       {children}
       <CasseSite />
       <footer className="mt-auto border-t border-line bg-surface">
+        <div className="mx-auto max-w-5xl px-4 pt-6">
+          <ShareBar />
+        </div>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-sm text-ink-muted">
           <span>Nuit de l’Info 2026 · équipe Spiderverse</span>
           <Link href="/jury" className="inline-flex min-h-11 items-center font-medium text-primary-700 underline underline-offset-4">
@@ -60,6 +64,15 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           >
             Code source (licence MIT)
           </a>
+          <Link href="/mentions-legales" className="inline-flex min-h-11 items-center font-medium text-primary-700 underline underline-offset-4">
+            Mentions légales
+          </Link>
+          <Link href="/confidentialite" className="inline-flex min-h-11 items-center font-medium text-primary-700 underline underline-offset-4">
+            Confidentialité
+          </Link>
+          <Link href="/statistiques" className="inline-flex min-h-11 items-center font-medium text-primary-700 underline underline-offset-4">
+            Statistiques
+          </Link>
         </div>
       </footer>
     </div>
