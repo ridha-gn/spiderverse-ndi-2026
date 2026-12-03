@@ -14,6 +14,7 @@ challenge. Everything is simulated: the game attacks nothing and adds no real we
 | `src/app/cyber-escape/mission/` | The game's page |
 | `src/app/cyber-escape/securite/` | « Comment ce jeu est protégé »: the game's own protections, the site's security headers (read from `src/lib/security-headers.ts`), and their limits |
 | `_components/Mission.tsx` | The frame: progress, story, hints, lesson, restart |
+| `_components/Salle.tsx` | « Cyber Escape Challenge », the security room: each object opens a lock (the lock navigation), the Jauge de l’Oubli |
 | `_components/Portail.tsx` | Lock 1: a pretend browser on a pretend maintenance portal |
 | `_components/Chiffre.tsx` | Lock 2: an intercepted message and a cipher wheel |
 | `_components/Fichier.tsx` | Lock 3: one file seen three ways (picture, properties, raw bytes) |
@@ -24,6 +25,7 @@ challenge. Everything is simulated: the game attacks nothing and adds no real we
 | `_components/Rapport.tsx` | The incident report, once the six locks are open: seven parts to choose |
 | `_components/Finale.tsx` | « Mission accomplie »: the souvenirs restored, the player's record and grade, the six lessons |
 | `_components/JuryOffer.tsx` | « Parcours jury », offered at `/mission?parcours=jury` (the Jury Hub's guide): opens the six locks in one click |
+| `_lib/room.ts` | The room's objects, their place on the picture and their state, the Jauge de l’Oubli (atmosphere only) |
 | `_lib/report.ts` | The report's questions and options (no answer in it) |
 | `_lib/mission.ts` | The six locks, their hints and lessons, the progress rules (no answer in it) |
 | `_lib/pieces.ts` | What the player is given for locks 2 to 5 (message, file, network log, program) |
