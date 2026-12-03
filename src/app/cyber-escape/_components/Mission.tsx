@@ -1,8 +1,8 @@
 "use client";
 
-// The mission: six locks to open in order. This file is the frame around them
-// (progress, story, hints, what each lock teaches, restart); each lock's own
-// puzzle is a component of its own.
+// The mission: six locks to open in order, each behind an object of the security room
+// (Salle.tsx). This file is the frame around them (progress, story, hints, what each lock
+// teaches, restart); each lock's own puzzle is a component of its own.
 
 import Link from "next/link";
 import { Suspense, useEffect, useState, type ComponentType } from "react";
@@ -18,6 +18,7 @@ import { JuryOffer } from "./JuryOffer";
 import { Portail } from "./Portail";
 import { Rapport } from "./Rapport";
 import { Reseau } from "./Reseau";
+import { Salle } from "./Salle";
 import { Verificateur } from "./Verificateur";
 
 /** The puzzle of each lock that is built. */
@@ -84,51 +85,33 @@ export function Mission({ souvenirs }: { souvenirs: number }) {
         />
       </Suspense>
 
-      <nav aria-label="Les six verrous" className="mt-6">
-        <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-          {LOCKS.map((lock, index) => {
-            const open = progress.solved.includes(lock.id);
-            const here = !atEnd && lock.id === active.id;
-            const can = reachable(progress, lock.id);
-            return (
-              <li key={lock.id}>
-                <button
-                  type="button"
-                  disabled={!can}
-                  aria-current={here ? "step" : undefined}
-                  onClick={() => setPicked(lock.id)}
-                  data-track={`Cyber : verrou ${index + 1}`}
-                  className={`flex min-h-16 w-full flex-col items-start justify-between rounded-xl border-2 p-2 text-left text-xs font-semibold disabled:opacity-50 ${
-                    here ? "border-glow bg-raised" : "border-thread bg-panel hover:bg-raised"
-                  }`}
-                >
-                  <span className="flex w-full items-center justify-between text-sm">
-                    {index + 1}
-                    <Icon name={open ? "valide" : "cadenas"} className={open ? "text-mint" : "text-mist"} />
-                  </span>
-                  <span className="mt-1 text-mist">{lock.field}</span>
-                  <span className="sr-only">{open ? ", ouvert" : can ? ", à ouvrir" : ", pas encore accessible"}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        {/* The last step appears once the six locks are open: the report, then the ending. */}
-        {allOpen && (
-          <button
-            type="button"
-            aria-current={atEnd ? "step" : undefined}
-            onClick={() => setPicked("fin")}
-            data-track={`Cyber : ${finished ? "bilan" : "rapport"}`}
-            className={`mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl border-2 px-3 text-left text-sm font-semibold ${
-              atEnd ? "border-glow bg-raised" : "border-thread bg-panel hover:bg-raised"
-            }`}
-          >
-            <Icon name={finished ? "bouclier" : "lecture"} className={finished ? "text-mint" : "text-glow"} />
-            {finished ? "Bilan de la mission" : "Dernière étape : le rapport d’incident"}
-          </button>
-        )}
-      </nav>
+      {/* The room: each of its objects opens one lock (the picture of _components/Salle.tsx). */}
+      <Salle
+        progress={progress}
+        active={atEnd ? null : active.id}
+        onPick={(id) => {
+          setPicked(id);
+          // On a phone the lock is below the room: bring it into view.
+          requestAnimationFrame(() =>
+            document.getElementById("lock-title")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }),
+          );
+        }}
+      />
+      {/* The last step appears once the six locks are open: the report, then the ending. */}
+      {allOpen && (
+        <button
+          type="button"
+          aria-current={atEnd ? "step" : undefined}
+          onClick={() => setPicked("fin")}
+          data-track={`Cyber : ${finished ? "bilan" : "rapport"}`}
+          className={`mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl border-2 px-3 text-left text-sm font-semibold ${
+            atEnd ? "border-glow bg-raised" : "border-thread bg-panel hover:bg-raised"
+          }`}
+        >
+          <Icon name={finished ? "bouclier" : "lecture"} className={finished ? "text-mint" : "text-glow"} />
+          {finished ? "Bilan de la mission" : "Dernière étape : le rapport d’incident"}
+        </button>
+      )}
 
       {atEnd ? (
         finished ? (

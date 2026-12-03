@@ -35,6 +35,27 @@ for) and, once open, « Ce qu’il faut retenir »: the real mistake it stages a
 sentences. No timer puts the player out, wrong answers cost nothing, and the whole game works on a
 phone and with a keyboard alone.
 
+### The room: « Cyber Escape Challenge » (built)
+
+The mission happens in one room, the security room of the Archives, drawn at the top of the mission
+page (`_components/Salle.tsx`, data in `_lib/room.ts`). Each object of the room opens one lock, so the
+room is the way to move between locks:
+
+| # | Object | Lock |
+|---|---|---|
+| 1 | Le poste de garde (the PC, on the maintenance portal) | Le portail oublié |
+| 2 | Le tiroir du bureau (a printed message inside) | Le message intercepté |
+| 3 | La brique descellée (a USB key behind it) | Le fichier suspect |
+| 4 | La baie des serveurs (its firewall) | La fuite |
+| 5 | L’ordinateur portable (a program on screen) | Le vérificateur |
+| 6 | La porte de sortie (its badge reader) | Le lecteur de badge |
+
+The next object is lit, later ones are dimmed and locked, opened ones change (the drawer opens, the brick
+comes out, the PC says « ACCÈS OK ») and the exit door opens when the six locks are. The **Jauge de
+l’Oubli** goes from 100 % to 0 % as locks open: atmosphere only, it never makes the player lose. The
+picture is hidden from screen readers; the buttons over the objects carry their names and states, and
+work with a keyboard. The clock stays at 02 h 14 and the alarm light only pulses without reduced motion.
+
 ### The ending (built)
 
 1. **The incident report.** Once the six locks are open, the console wants a report before it restarts
