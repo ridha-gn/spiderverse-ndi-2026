@@ -542,10 +542,11 @@ section), later each game made playable inside its room (e.g. the brick wall as 
    the visitor cannot pass. One can walk all of it and look down into the rotunda.
 3. **Two curved staircases** along the wall, one each side of the doorway from the reception hall, reusing the
    podium stairs' steps, handrails and walking heights.
-4. **Three doors on the balcony**, between the room doors below, each with a name plate: « Les Archives »
-   (Cyber Escape), « La Table du Temps » (casino), « Le Mur de l'Oubli » (Casse-site).
-5. **Three small rooms behind them**, decor and light only for now: the Archives dim with a red alarm and
-   « 02 h 14 »; the Table with green felt, a lamp and chips; the Mur with brick walls and a cracked wall. Each has
+4. **Three doors on the balcony**, between the room doors below, each with a name plate: « Cyber Escape Challenge »
+   (the Cyber Escape mission, « Alerte aux Archives »), « La Table du Temps » (casino), « Le Mur de l'Oubli » (Casse-site).
+5. **Three small rooms behind them**, decor and light only for now: « Cyber Escape Challenge », the security room of the
+   Archives, dim with a red alarm and « 02 h 14 », and the objects of the mission's six locks (PC and its drawer,
+   loose brick and USB key, server racks, laptop, exit door with its badge reader); the Table with green felt, a lamp and chips; the Mur with brick walls and a cracked wall. Each has
    a console « Jouer » that opens the game's page; coming back (`/immersion?depuis=galerie`) puts the visitor on
    the balcony, not at reception. No room is ever empty: a judge reaches every game from the 3D museum.
 6. **The portal's miniature museum** shows the gallery too.
