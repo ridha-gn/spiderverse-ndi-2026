@@ -10,7 +10,7 @@ challenge. Everything is simulated: the game attacks nothing and adds no real we
 
 | File | What it does |
 |---|---|
-| `src/app/cyber-escape/page.tsx` | Entry page of the challenge |
+| `src/app/cyber-escape/page.tsx` | Entry page of the challenge: « Jouer dans le musée en 3D » (the mission in its room of the 3D visit, `/immersion?salle=cyber-escape`) or « Jouer en 2D » |
 | `src/app/cyber-escape/mission/` | The game's page |
 | `src/app/cyber-escape/securite/` | « Comment ce jeu est protégé »: the game's own protections, the site's security headers (read from `src/lib/security-headers.ts`), and their limits |
 | `_components/Mission.tsx` | The frame: progress, story, hints, lesson, restart |

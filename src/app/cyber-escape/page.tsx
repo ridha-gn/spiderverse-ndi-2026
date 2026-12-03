@@ -14,6 +14,9 @@ export const metadata: Metadata = {
   description: "Alerte aux Archives : un jeu d’évasion sur la cybersécurité dans le musée « Le Musée qui s’efface ». Six verrous, tout est simulé.",
 };
 
+/** The security room of the 3D visit (src/app/immersion, ?salle=cyber-escape): the visit starts inside it. */
+const ROOM_3D = "/immersion?salle=cyber-escape";
+
 const PROMISES = [
   { title: "Tout est simulé", text: "Le portail, les fichiers et le réseau du jeu sont des décors. Rien n’est attaqué, et le site ne contient aucune vraie faille." },
   { title: "Des indices à chaque verrou", text: "Trois indices, du plus vague au plus direct, seulement si vous les demandez. Pas de chrono qui vous met dehors." },
@@ -45,14 +48,30 @@ export default function CyberEscapePage() {
             de restauration derrière six verrous. Vous êtes l’analyste de garde cette nuit&nbsp;: ouvrez-les avant que le
             dernier souvenir ne disparaisse.
           </p>
-          <Link
-            href="/cyber-escape/mission"
-            data-track="Cyber : commencer la mission"
-            className="mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 text-lg font-semibold text-white hover:bg-primary-700"
-          >
-            <Icon name="lecture" className="mr-2" />
-            Commencer la mission
-          </Link>
+          <div className="mt-5 flex flex-wrap gap-3">
+            {/* The mission played in its room of the 3D museum, « Cyber Escape Challenge ». Same site as this page,
+                so the progress (kept in the browser) is shared with the 2D version. */}
+            <Link
+              href={ROOM_3D}
+              prefetch={false}
+              data-track="Cyber : jouer dans le musée en 3D"
+              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 text-lg font-semibold text-white hover:bg-primary-700"
+            >
+              <Icon name="lecture" className="mr-2" />
+              Jouer dans le musée en 3D
+            </Link>
+            <Link
+              href="/cyber-escape/mission"
+              data-track="Cyber : commencer la mission"
+              className="inline-flex min-h-12 items-center justify-center rounded-xl border-2 border-thread px-6 text-lg font-semibold text-white hover:bg-thread"
+            >
+              Jouer en 2D, sans 3D
+            </Link>
+          </div>
+          <p className="mt-3 text-sm text-mist">
+            En 3D, la mission se joue dans la salle «&nbsp;Cyber Escape Challenge&nbsp;» du musée&nbsp;: chaque objet de la salle cache un
+            verrou. La version 2D est la même mission, plus légère, au clavier ou sur un petit téléphone.
+          </p>
         </section>
 
         <section aria-labelledby="locks-title" className="mt-5">
