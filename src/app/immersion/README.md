@@ -27,7 +27,8 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_components/Ecoute.tsx` | « Écouter la description » on an exhibit's card |
 | `_components/Aide.tsx` | « Aide et commandes »: how to move, on a computer and on a phone; opened from the entrance screen and from « Réglages » |
 | `_three/quest-world.ts` | Quest objects in the rooms: the folded sheets, the locked case, the workbench |
-| `_three/passage.ts`, `quest-passage.ts` | The hidden stairs and the armoured door (plan, then scenery) |
+| `_three/passage.ts`, `quest-passage.ts` | The hidden stairs, the small maze, the fluorescent clues and the armoured door (plan, then scenery) |
+| `_three/flashlight.ts`, `fluorescence.ts` | The flashlight's two lights (white, ultraviolet), and the marks that glow only in the ultraviolet beam |
 | `_three/archive-plan.ts`, `archives.ts` | « Les Archives Oubliées »: the chamber, the core, the restoration |
 
 ## Link with the museum
@@ -45,8 +46,10 @@ Everything in it is fiction and is labelled as imagined. The order of the story:
 2. Salle Santé: the code is engraved on the back of the workshop microscope's base (come closer, or
    switch the flashlight on).
 3. Salle Numérique: the locked case and its keypad; inside, an access card and a second sheet.
-4. Salle Santé, back left corner: one panel of the wall can be pushed; stairs, a corridor, a door
-   that opens with the card.
+4. Salle Santé, back left corner: a sheet pinned beside a panel of the wall says that only
+   ultraviolet light shows the way. Once it is read, the panel can be pushed. Dark stairs lead down
+   to a small maze; with the UV light (key V) footprints, handprints and arrows glow along the right
+   way to the armoured door, which opens with the card.
 5. The archives: examine the core, read its four sentences, wake it.
 
 The journal (« Carnet », key J) restarts the quest alone; « Rejouer » on the ticket resets the
@@ -56,7 +59,8 @@ souvenirs and the quest together.
 
 `/immersion?debug=1` exposes `window.__musee3d` (no mouse capture needed): `state()`, `step(frames)`,
 `moveTo(x, z, yaw)`, `aim(x, y, z)`, `visit(slug)`, `show(exhibitId)`, `interact()`, `endInspect()`,
-`setMove(x, y)`, `audio().log`, `audio().ducked`. The visit starts in the hall (`state().area` is `"accueil"`);
+`setMove(x, y)`, `setSprint(on)`, `toggleLight()` (F), `toggleUv()` (V), `audio().log`, `audio().ducked`.
+`state().light` says which light is on (`mode`: `off`, `white`, `uv`) and how bright each beam is. The visit starts in the hall (`state().area` is `"accueil"`);
 `visit("accueil")` goes back there. Details in `docs/MUSEUM_SPEC.md` §13.
 The same address exposes `window.__museeVoix`, the narrator: `state()` (what is being said, and whether
 it is heard or only shown), `stop()`, `canSpeak()`. `state().host` says what the receptionist is doing
