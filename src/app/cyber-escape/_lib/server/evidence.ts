@@ -42,7 +42,7 @@ export function pictureText(): [string, string][] {
   return [
     ["Title", "Rotonde - camera CAM-03"],
     ["Author", "effaceur"],
-    ["Description", "Archive scellée. Clé : ce que c.verdier tape chaque matin, lu dans un miroir."],
+    ["Description", "Archive scellée. Clé : le mot de passe de c.verdier, écrit à l'envers (comme lu dans un miroir)."],
     ["Software", "eraser-toolkit 0.9.3"],
     ["Creation Time", "2046:12:03 02:09:51"],
   ];

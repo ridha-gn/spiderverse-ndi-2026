@@ -53,6 +53,17 @@ const HELP = `Station d'analyse ${HOSTS.forensic.name} — commandes autorisées
   unzip [-l] [-P MDP] ZIP    lister ou extraire une archive
   clear                      effacer l'écran
 
+Exemples, dans l'ordre d'une analyse\u00a0:
+
+  lsblk
+  mount -o ro /dev/sdb1 /mnt/usb
+  ls /mnt/usb
+  exiftool /mnt/usb/photo.png
+  binwalk -e /mnt/usb/photo.png
+  ls _photo.png.extracted
+  unzip -P MOT_DE_PASSE _photo.png.extracted/FICHIER.zip
+  cat journal_effaceur.log
+
 Pas de shell\u00a0: ni\u00a0; ni | ni & ni $ ni redirections. Le dossier de travail est ~/cas-0417.`;
 
 // ---- The files -------------------------------------------------------------------------------
@@ -433,7 +444,7 @@ function unzip(args: string[], tree: Map<string, Node>, ctx: Context, password: 
   }
   if (pass === undefined) return { output: `Archive:  ${typed}\n${offsetNote}`.trimEnd(), dock, prompt: { kind: "password", command: `unzip ${typed}`, file: typed } };
   if (unzipEntry(evidence.zip, pass) === null) {
-    return { output: `Archive:  ${typed}\n${offsetNote}   skipping: ${ARCHIVE_ENTRY}    incorrect password`, dock, wrong: true };
+    return { output: `Archive:  ${typed}\n${offsetNote}   skipping: ${ARCHIVE_ENTRY}    incorrect password\n(indice\u00a0: le mot de passe est celui de c.verdier, écrit à l'envers, de la dernière lettre à la première)`, dock, wrong: true };
   }
   const replaced = dock.unzipped ? "replace journal_effaceur.log? [y]es: y\n" : "";
   return { output: `Archive:  ${typed}\n${offsetNote}${replaced}  inflating: ${ARCHIVE_ENTRY}`, dock: { ...dock, unzipped: true } };

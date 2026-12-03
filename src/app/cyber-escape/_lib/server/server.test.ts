@@ -3,6 +3,7 @@ import { RULES } from "../game";
 import * as act from "./actions";
 import { buildEvidence, crc32, inspectEvidence, readPng, unzipEntry } from "./evidence";
 import { connections, legitimate, logs } from "./firewall";
+import { hintTexts } from "./hints";
 import { BRICKS, WALL, escapeKey, keyId, puzzle, zipSalt } from "./secrets";
 import { earnedEvidence, failed, freshState, meter, score, seal, toView, unseal, type State } from "./session";
 
@@ -253,5 +254,25 @@ describe("« Preuves trouvées »: the values the player earned, and only those"
 
   it("an old cookie without evidence still builds a view", () => {
     expect(toView(freshState(), T0, P).evidence).toEqual([]);
+  });
+});
+
+describe("plainer clues and step-by-step hints", () => {
+  const mounted = { ...act.jury(P, T0).state, dock: { plugged: true, mounted: "ro" as const, extracted: false, unzipped: false } };
+
+  it("exiftool tells plainly that the key is the password backwards", () => {
+    expect(act.terminal(mounted, T0, P, EVIDENCE, "exiftool /mnt/usb/photo.png").output).toContain("écrit à l'envers"); // PNG text is Latin-1: a straight apostrophe
+  });
+
+  it("no hint contains an answer value", () => {
+    const all = Object.values(hintTexts()).flat().join("\n");
+    for (const value of [P.curatorPassword, P.zipPassword, P.eraserIp, P.sessionKey, P.shutdownCode]) expect(all).not.toContain(value);
+    expect(all).not.toMatch(new RegExp(`brique\D{0,6}${P.brick}\b`));
+  });
+
+  it("the last forensics hint explains -P", () => {
+    const last = hintTexts().forensics.at(-1)!;
+    expect(last).toContain("unzip -P");
+    expect(last).toContain("-P suivi du mot de passe");
   });
 });

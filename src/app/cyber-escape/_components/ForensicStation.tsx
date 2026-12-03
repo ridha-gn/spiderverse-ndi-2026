@@ -34,6 +34,18 @@ function savedLines(): Line[] {
   }
 }
 
+/** The commands of an analysis, in order: a click writes one into the terminal, never runs it. */
+const USEFUL = [
+  "lsblk",
+  "mount -o ro /dev/sdb1 /mnt/usb",
+  "ls /mnt/usb",
+  "exiftool /mnt/usb/photo.png",
+  "binwalk -e /mnt/usb/photo.png",
+  "ls _photo.png.extracted",
+  "unzip -P ",
+  "cat journal_effaceur.log",
+] as const;
+
 export function ForensicStation({ view, state, onClose, onWall }: { view: EscapeView; state: EquipmentState; onClose: () => void; onWall: () => void }) {
   const [lines, setLines] = useState<Line[]>(() => (typeof window === "undefined" ? [] : savedLines()));
   const [input, setInput] = useState("");
@@ -216,6 +228,30 @@ export function ForensicStation({ view, state, onClose, onWall }: { view: Escape
               </a>
             )}
           </section>
+          {dock.plugged && (
+            <section className="rounded-xl border border-[#1c3a44] bg-[#0b141b] p-3 text-sm" aria-labelledby="commandes-utiles">
+              <h3 id="commandes-utiles" className="font-bold text-[#2dd4bf]">
+                Commandes utiles
+              </h3>
+              <p className="mt-1 text-[#9cc4bc]">Un clic écrit la commande dans le terminal{NB}; complétez-la si besoin, puis Entrée.</p>
+              <ul className="mt-2 space-y-1">
+                {USEFUL.map((command) => (
+                  <li key={command}>
+                    <button
+                      type="button"
+                      className="w-full rounded-md px-2 py-1 text-left font-mono text-[12px] text-[#9cfbe4] hover:bg-[#132030] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5eead4]"
+                      onClick={() => {
+                        setInput(command);
+                        field_.current?.focus();
+                      }}
+                    >
+                      {command}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <form onSubmit={(e) => void report(e)} className="rounded-xl border border-[#1c3a44] bg-[#0b141b] p-3">
             <h3 className="font-bold text-[#2dd4bf]">Rapport de preuve</h3>
             <label htmlFor="cle-session" className="mt-2 block text-sm">
