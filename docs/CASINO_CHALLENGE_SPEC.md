@@ -61,6 +61,34 @@ what the visitor gets wrong more than three times as often as chance (`_lib/game
 - A hidden easter egg on the table.
 - The croupier, the chips (drawn, no emoji), the jackpot, the house's credit.
 
+## In the 3D visit: « Casino des Souvenirs — 2046 » (step 1)
+
+Asked by the team lead on 3 December, from their brief and reference images. The balcony room of the table
+(`docs/MUSEUM_SPEC.md` §14.3) becomes a futuristic casino where the same game is played. The croupier now has a
+name everywhere, **Nova** (« l’IA »), without gendered pronouns.
+
+- **Same game, same progress.** Chips, collection, memory and rounds are the table's own (`musee-table-v1`): a
+  card played in 3D counts on `/table`, and the other way round. Rules unchanged: a wrong answer loses the bet.
+- **La Roue des Connaissances.** Five sectors, one per room (colour, name, a drawn mark). Before it turns, the
+  panel shows each room's chance of coming next (`_lib/odds.ts`): with Nova, estimated by running the very same
+  Thompson draw 4 000 times from a fixed seed; at random, the exact share of the cards left. « Lancer la roue »
+  deals the card first (`deal()`), and the wheel stops on that card's room, never another (`spinTarget`). With
+  reduced motion it stops at once.
+- **The card in 3D.** It floats beside the wheel, face down (room, title, « Année cachée »). After the bet it
+  turns over (« Fait réel » or « Souvenir du futur — imaginé », the year), and the panel shows the reveal: label,
+  source, « Pourquoi cette carte ? », link to the room. The face up is drawn only once the bet is placed.
+- **Nova, IA guide.** A hologram (translucent cyan, circuit lines, « NOVA · IA GUIDE », a disc of light, a gentle
+  bob). E on Nova: a line chosen from the visitor's game (`_lib/nova.ts`: welcome, end of round, house credit,
+  streak, chance mode, the kind of card they get wrong with a hint that gives no answer away, confidence), how
+  to play, the IA/hasard switch with the comparison of both modes, « Ce que Nova a appris de vous » and how
+  Nova chooses. Every line is written in advance: no LLM.
+- On arrival Nova greets the visitor; the top bar shows the chips (« jetons virtuels »); « Jetons virtuels :
+  aucun argent réel. » is on the sign and in every panel. `/immersion?salle=casino` starts inside the room, and
+  `/table` links to it (« Jouer dans le musée en 3D »).
+
+Later steps, not built yet: « Poker des Souvenirs » and « Dés du Futur » (step 2); a roulette by period, a 3D
+collection case, rarities and the jackpot shown in the room (step 3).
+
 ## Rules kept
 
 - No real money, no purchase, no value: the page says so.
@@ -73,7 +101,8 @@ what the visitor gets wrong more than three times as often as chance (`_lib/game
 
 See `src/app/(app)/table/README.md`. Shared files touched: `src/app/(app)/layout.tsx` (menu),
 `src/app/(app)/salles/[salle]/page.tsx` (the box), `src/app/(app)/_components/Ticket.tsx` and
-`src/app/(app)/billet/page.tsx` (the ticket line), `src/app/not-found.tsx` (new), `CLAUDE.md`.
+`src/app/(app)/billet/page.tsx` (the ticket line), `src/app/not-found.tsx` (new), `CLAUDE.md`. The 3D casino room
+lives in `src/app/immersion/` (see its README).
 
 ## Still to do
 

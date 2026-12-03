@@ -70,6 +70,6 @@ export function novaLine(table: Table, roomName: (slug: string) => string): Nova
   }
   return {
     mood: "confiance",
-    text: `Vous êtes à l’aise partout où je vous ai testé. Je continue d’essayer les genres de cartes que je connais encore mal, pour ne rien laisser de côté.`,
+    text: `Jusqu’ici, vous êtes à l’aise sur toutes les cartes que je vous ai servies. Je continue d’essayer les genres de cartes que je connais encore mal, pour ne rien laisser de côté.`,
   };
 }

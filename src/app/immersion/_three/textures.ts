@@ -1378,3 +1378,216 @@ export function clockTexture(text: string, colour = "#ff4b4b", glow = "#ff2a2a")
   g.fillText(text, 256, 100);
   return finish(element);
 }
+
+// ---- The casino room « Casino des Souvenirs — 2046 » ----------------------------------------------
+
+/** A small drawn mark for a room of the museum, centred at (0, 0), about `r` wide: no emoji, no icon font. */
+function roomMark(g: CanvasRenderingContext2D, symbol: string, r: number) {
+  g.save();
+  g.lineWidth = r * 0.16;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.beginPath();
+  if (symbol === "orbite") {
+    g.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+    g.moveTo(r * 0.95, 0);
+    g.ellipse(0, 0, r * 0.95, r * 0.3, -0.35, 0, Math.PI * 2);
+  } else if (symbol === "croix") {
+    g.moveTo(0, -r * 0.8);
+    g.lineTo(0, r * 0.8);
+    g.moveTo(-r * 0.8, 0);
+    g.lineTo(r * 0.8, 0);
+  } else if (symbol === "feuille") {
+    g.moveTo(-r * 0.7, r * 0.7);
+    g.quadraticCurveTo(-r * 0.75, -r * 0.75, r * 0.75, -r * 0.75);
+    g.quadraticCurveTo(r * 0.75, r * 0.7, -r * 0.7, r * 0.7);
+    g.moveTo(-r * 0.85, r * 0.85);
+    g.lineTo(r * 0.3, -r * 0.3);
+  } else if (symbol === "puce") {
+    g.rect(-r * 0.5, -r * 0.5, r, r);
+    for (const k of [-0.25, 0.25]) {
+      g.moveTo(r * k, -r * 0.5);
+      g.lineTo(r * k, -r * 0.85);
+      g.moveTo(r * k, r * 0.5);
+      g.lineTo(r * k, r * 0.85);
+      g.moveTo(-r * 0.5, r * k);
+      g.lineTo(-r * 0.85, r * k);
+      g.moveTo(r * 0.5, r * k);
+      g.lineTo(r * 0.85, r * k);
+    }
+  } else {
+    for (const [x, y, s] of [
+      [-0.55, 0.15, 0.7],
+      [0.55, 0.15, 0.7],
+      [0, -0.05, 1],
+    ]) {
+      g.moveTo(r * x + r * 0.22 * s, r * y - r * 0.3 * s);
+      g.arc(r * x, r * y - r * 0.3 * s, r * 0.22 * s, 0, Math.PI * 2);
+      g.moveTo(r * x - r * 0.38 * s, r * y + r * 0.6 * s);
+      g.quadraticCurveTo(r * x, r * y - r * 0.05 * s, r * x + r * 0.38 * s, r * y + r * 0.6 * s);
+    }
+  }
+  g.stroke();
+  g.restore();
+}
+
+/**
+ * The face of the « Roue des Connaissances »: one sector per room, clockwise from the top (casino.ts),
+ * each with its colour, its name and its mark, and gold studs between them.
+ */
+export function wheelTexture(sectors: readonly { label: string; colour: string; symbol: string }[]) {
+  const size = 1024;
+  const { element, g } = canvas(size, size);
+  const c = size / 2;
+  const R = c - 8;
+  const step = (Math.PI * 2) / sectors.length;
+  g.fillStyle = "#14101f";
+  g.beginPath();
+  g.arc(c, c, R, 0, Math.PI * 2);
+  g.fill();
+  sectors.forEach((sector, i) => {
+    const from = -Math.PI / 2 + i * step;
+    const shade = g.createRadialGradient(c, c, R * 0.15, c, c, R * 0.95);
+    shade.addColorStop(0, "#0d0b16");
+    shade.addColorStop(0.35, sector.colour);
+    shade.addColorStop(1, sector.colour);
+    g.beginPath();
+    g.moveTo(c, c);
+    g.arc(c, c, R * 0.95, from, from + step);
+    g.closePath();
+    g.fillStyle = shade;
+    g.fill();
+    g.strokeStyle = "#f5d27a";
+    g.lineWidth = 8;
+    g.stroke();
+    g.save();
+    g.translate(c, c);
+    g.rotate(from + step / 2 + Math.PI / 2);
+    g.fillStyle = "#ffffff";
+    g.strokeStyle = "#ffffff";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    let font = 64;
+    g.font = `800 ${font}px ${fontFamily()}`;
+    while (g.measureText(sector.label.toUpperCase()).width > R * 0.62 && font > 36) {
+      font -= 4;
+      g.font = `800 ${font}px ${fontFamily()}`;
+    }
+    g.shadowColor = "rgba(0,0,0,0.55)";
+    g.shadowBlur = 10;
+    g.fillText(sector.label.toUpperCase(), 0, -R * 0.78);
+    g.translate(0, -R * 0.55);
+    roomMark(g, sector.symbol, R * 0.1);
+    g.restore();
+  });
+  // The rim and its studs, and the hub.
+  g.lineWidth = 18;
+  g.strokeStyle = "#d9a93a";
+  g.beginPath();
+  g.arc(c, c, R * 0.96, 0, Math.PI * 2);
+  g.stroke();
+  for (let i = 0; i < sectors.length * 4; i += 1) {
+    const a = -Math.PI / 2 + (i * step) / 4;
+    g.beginPath();
+    g.arc(c + Math.cos(a) * R * 0.96, c + Math.sin(a) * R * 0.96, i % 4 === 0 ? 14 : 8, 0, Math.PI * 2);
+    g.fillStyle = i % 4 === 0 ? "#fff3c4" : "#f5d27a";
+    g.fill();
+  }
+  const hub = g.createRadialGradient(c - 20, c - 20, 4, c, c, R * 0.18);
+  hub.addColorStop(0, "#fff3c4");
+  hub.addColorStop(1, "#9a7424");
+  g.beginPath();
+  g.arc(c, c, R * 0.16, 0, Math.PI * 2);
+  g.fillStyle = hub;
+  g.fill();
+  const texture = finish(element);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** The neon sign of the casino: its name, its slogan, and that the chips are not money. */
+export function casinoSignTexture(title: string, slogan: string, note: string) {
+  const { element, g } = canvas(1536, 512);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const neon = (text: string, y: number, size: number, colour: string, glow: string, max = 1440) => {
+    g.font = `800 ${size}px ${fontFamily()}`;
+    while (g.measureText(text).width > max && size > 24) {
+      size -= 4;
+      g.font = `800 ${size}px ${fontFamily()}`;
+    }
+    g.shadowColor = glow;
+    g.shadowBlur = 28;
+    g.fillStyle = colour;
+    g.fillText(text, 768, y);
+    g.shadowBlur = 8;
+    g.fillText(text, 768, y);
+    g.shadowBlur = 0;
+  };
+  neon(title, 150, 120, "#fdf4ff", "#c026d3");
+  g.font = `600 52px ${fontFamily()}`;
+  g.fillStyle = "#a5f3fc";
+  g.fillText(slogan, 768, 310);
+  g.font = `700 46px ${fontFamily()}`;
+  g.fillStyle = "#fde68a";
+  g.fillText(note, 768, 420);
+  return finish(element);
+}
+
+/**
+ * One face of the card dealt in the casino room. Face down: its room, its title, « Année cachée ».
+ * Turned over: « Fait réel » or « Souvenir du futur — imaginé », and its year. Never the answer before.
+ */
+export function casinoCardTexture(card: { title: string; roomName: string; revealed: { kind: "reel" | "futur"; year: number } | null }) {
+  const { element, g } = canvas(512, 768);
+  const turned = card.revealed;
+  const band = !turned ? "#d9a93a" : turned.kind === "reel" ? "#0f766e" : "#4338ca";
+  g.fillStyle = "#fbfaf7";
+  g.fillRect(0, 0, 512, 768);
+  g.lineWidth = 18;
+  g.strokeStyle = band;
+  if (turned?.kind === "futur") g.setLineDash([36, 20]);
+  g.strokeRect(16, 16, 480, 736);
+  g.setLineDash([]);
+  g.textAlign = "center";
+  g.textBaseline = "top";
+  g.fillStyle = "#4a4f6a";
+  g.font = `600 34px ${fontFamily()}`;
+  g.fillText(card.roomName, 256, 52);
+  if (turned) {
+    g.fillStyle = band;
+    g.font = `800 40px ${fontFamily()}`;
+    g.fillText(turned.kind === "reel" ? "Fait réel" : "Souvenir du futur", 256, 120);
+    if (turned.kind === "futur") {
+      g.font = `700 32px ${fontFamily()}`;
+      g.fillText("imaginé", 256, 168);
+    }
+    g.fillStyle = "#14172b";
+    g.font = `800 150px ${fontFamily()}`;
+    g.fillText(String(turned.year), 256, 230);
+  } else {
+    // The back's pattern: rings of gold, like the wheel's rim.
+    g.strokeStyle = "rgba(217,169,58,0.55)";
+    g.lineWidth = 6;
+    for (const r of [60, 100, 140]) {
+      g.beginPath();
+      g.arc(256, 300, r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = "#d9a93a";
+    g.font = `800 64px ${fontFamily()}`;
+    g.textBaseline = "middle";
+    g.fillText("?", 256, 300);
+    g.textBaseline = "top";
+  }
+  g.fillStyle = "#14172b";
+  g.font = `800 44px ${fontFamily()}`;
+  const lines = wrap(g, card.title, 430).slice(0, 4);
+  lines.forEach((line, i) => g.fillText(line, 256, 480 + i * 52));
+  if (!turned) {
+    g.fillStyle = "#4a4f6a";
+    g.font = `600 32px ${fontFamily()}`;
+    g.fillText("Année cachée", 256, 690);
+  }
+  return finish(element);
+}

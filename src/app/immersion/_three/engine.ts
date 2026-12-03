@@ -17,6 +17,7 @@ import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { galleryRoom, upstairs } from "./gallery-plan";
 import { buildGalleryRoom } from "./gallery-rooms";
+import { emptyView, type CasinoView } from "../_lib/casino";
 import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
 import { currentPrefs } from "../../(app)/mur/_lib/prefs";
 import { FIELD } from "../../(app)/mur/_lib/wall";
@@ -105,7 +106,7 @@ export type MuseumOptions = {
   debug: boolean;
   /** Back from a game of the « Galerie haute » (`?depuis=galerie`): start on the balcony, in front of this room's door. */
   balcony?: string | null;
-  /** Start inside a room of the « Galerie haute » (`?salle=cyber-escape`: the security room, from the Cyber Escape page). */
+  /** Start inside a room of the « Galerie haute » (`?salle=cyber-escape`: the security room; `?salle=casino`: the casino). */
   start?: string | null;
 };
 
@@ -164,6 +165,8 @@ export type MuseumApi = {
   arcade(action: "launch" | "pause" | "resume" | "stop"): void;
   /** The Cyber Escape mission's progress (the locks solved): the security room shows it. */
   setCyber(solved: readonly string[]): void;
+  /** What the casino room shows: where its wheel stops, and the card dealt (face down, then turned over). */
+  setCasino(view: CasinoView): void;
   /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
   setReading(on: boolean): void;
   /** The keypad's own sounds: a key pressed, a wrong code. */
@@ -230,7 +233,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -318,6 +321,8 @@ export function createMuseum(
 
   /** The locks of the Cyber Escape mission already open, as the page last said. */
   let cyberSolved: readonly string[] = [];
+  /** What the casino room shows, as the page last said. */
+  let casinoView: CasinoView = emptyView;
 
   /** Rooms are built the first time they are entered (during the fade to black). The archives are one of them. */
   function roomArea(slug: string): Area | null {
@@ -348,6 +353,7 @@ export function createMuseum(
     setRestored(built, savedIds, false);
     built.quest?.setSteps(questSteps, false);
     built.cyber?.setProgress(cyberSolved);
+    built.casino?.show(casinoView);
     scene.add(built.group);
     rooms.set(slug, built);
     return built;
@@ -655,6 +661,10 @@ export function createMuseum(
     } else if (target.kind === "verrou") {
       // An object of the security room: the camera comes close to it and the page opens its lock.
       const found = area.cyber?.subjects.find((s) => s.id === `verrou:${target.lock}`);
+      if (found) startInspect(found);
+    } else if (target.kind === "casino") {
+      // The casino's wheel or Nova: the camera comes close and the page opens its panel beside it.
+      const found = area.casino?.subjects.find((s) => s.id === `casino:${target.id}`);
       if (found) startInspect(found);
     } else if (target.kind === "desk") {
       if (!hall) return;
@@ -1601,6 +1611,10 @@ export function createMuseum(
       cyberSolved = [...solved];
       for (const room of rooms.values()) room.cyber?.setProgress(cyberSolved);
     },
+    setCasino(view) {
+      casinoView = view;
+      for (const room of rooms.values()) room.casino?.show(view);
+    },
     setReading(on) {
       if (reading === on) return;
       reading = on;
@@ -1681,7 +1695,7 @@ export function createMuseum(
         airborne: !body.grounded,
         yaw: round(yaw),
         pitch: round(pitch),
-        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" ? nearby.id : nearby.kind === "verrou" ? nearby.lock : nearby.name}`) : null,
+        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" ? nearby.id : nearby.kind === "verrou" ? nearby.lock : nearby.kind === "casino" ? nearby.id : nearby.name}`) : null,
         fps,
         locked,
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",

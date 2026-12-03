@@ -18,6 +18,11 @@ import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
 import { ArcadePanel } from "./ArcadePanel";
 import { CyberPanel } from "./CyberPanel";
+import { CasinoPanel, useCasino } from "./CasinoPanel";
+import { Jeton } from "../../(app)/table/_components/Jeton";
+import type { TableCard, TableRoom } from "../../(app)/table/_lib/deck";
+import { novaLine } from "../../(app)/table/_lib/nova";
+import { CASINO_ROOM } from "../_lib/casino";
 import { currentLock } from "../../cyber-escape/_lib/mission";
 import { useProgress } from "../../cyber-escape/_lib/store";
 import { CYBER_LOCKS, CYBER_OBJECTS, CYBER_ROOM } from "../_lib/cyber";
@@ -39,6 +44,9 @@ type Props = {
   questions: Question[];
   /** Ids of every souvenir of the museum, to show overall progress. */
   souvenirIds: string[];
+  /** « La Table du Temps », played in the casino room: its cards and the museum's rooms. */
+  tableCards: TableCard[];
+  tableRooms: TableRoom[];
 };
 
 type Phase = "intro" | "loading" | "running" | "error";
@@ -48,7 +56,7 @@ type Phase = "intro" | "loading" | "running" | "error";
  * with the museum's real content on top. Labels, quiz and progress are the
  * same components and the same saved state as the classic visit.
  */
-export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
+export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards, tableRooms }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -76,6 +84,16 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     cyberRef.current = cyberProgress;
     api.current?.setCyber(cyberProgress.solved);
   }, [cyberProgress]);
+  /** « La Table du Temps », shared with its own page: the casino room shows the wheel's stop and the card dealt. */
+  const casino = useCasino(tableCards);
+  const casinoRef = useRef(casino);
+  useEffect(() => {
+    casinoRef.current = casino;
+  });
+  const casinoView = JSON.stringify(casino.view);
+  useEffect(() => {
+    api.current?.setCasino(JSON.parse(casinoView));
+  }, [casinoView]);
   const [nearby, setNearby] = useState<Target | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   /** The portal is open: the miniature museum is shown, with the plan beside it. */
@@ -141,6 +159,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             ? `02 h 14, alerte aux Archives : les souvenirs s’effacent. Six verrous à ouvrir, un par objet de la salle. Commencez par ${CYBER_OBJECTS[next.id].name.toLowerCase()}.`
             : `Reprise de la mission : prochain objet, ${CYBER_OBJECTS[next.id].name.toLowerCase()}.`,
       );
+      return;
+    }
+    if (name === CASINO_ROOM) {
+      // The casino: Nova greets the visitor, with what fits their game so far.
+      say(novaLine(casinoRef.current.table, (slug) => tableRooms.find((r) => r.slug === slug)?.name ?? slug).text);
       return;
     }
     const room = rooms.find((r) => r.name === name);
@@ -279,8 +302,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     const params = new URLSearchParams(window.location.search);
     const debug = params.has("debug");
     const balcony = params.get("depuis") === "galerie" ? (balconyToReturnTo() ?? "galerie-archives") : null;
-    // From the Cyber Escape page: straight into its security room, on the balcony of the gallery.
-    const start = params.get("salle") === "cyber-escape" ? "galerie-archives" : null;
+    // From the Cyber Escape page: straight into its security room; from the table's page, into the casino.
+    const salle = params.get("salle");
+    const start = salle === "cyber-escape" ? "galerie-archives" : salle === "casino" ? "galerie-table" : null;
     setTouch(isTouch);
     setReturning(knowsTheWelcome());
     try {
@@ -348,6 +372,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       museum.setSaved(saved, false);
       museum.setQuest(quest, false);
       museum.setCyber(cyberRef.current.solved);
+      museum.setCasino(casinoRef.current.view);
       museum.setAudio(stored);
       museum.setSensitivity(stored.sensitivity);
       narrator.current.setVolume(voiceVolume(stored));
@@ -478,8 +503,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const prop = openId === "quest:microscope" ? "microscope" : openId === "quest:keypad" ? "keypad" : openId === "quest:core" ? "core" : null;
   /** An object of the Cyber Escape security room: the lock it hides (or `fin`, the open exit door). */
   const verrou = openId?.startsWith("verrou:") ? openId.slice("verrou:".length) : null;
+  /** The casino's wheel or Nova, its AI croupier. */
+  const casinoOpen = openId === "casino:roue" ? "roue" : openId === "casino:nova" ? "nova" : null;
   /** Something covers part of the scene: an exhibit's card, an object of the quest or of the security room, or the plan of the museum. */
-  const busy = Boolean(open) || Boolean(prop) || Boolean(verrou) || mapOpen;
+  const busy = Boolean(open) || Boolean(prop) || Boolean(verrou) || Boolean(casinoOpen) || mapOpen;
   /** ... and it is a panel beside the scene (not the words of the core, which are written under it). */
   const beside = busy && !telling;
   /** An object is being turned around, with its card beside it. */
@@ -502,10 +529,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           : nearby.kind === "quest" || nearby.kind === "desk"
             ? { verb: nearby.verb, label: nearby.label }
             : nearby.kind === "play"
-              ? { verb: nearby.slug === "galerie-mur" ? "Ouvrir" : "Jouer", label: nearby.slug === "galerie-mur" ? "La page du jeu" : nearby.game }
+              ? nearby.slug === "galerie-mur" || nearby.slug === "galerie-table"
+                ? { verb: "Ouvrir", label: "La page du jeu" }
+                : { verb: "Jouer", label: nearby.game }
               : nearby.kind === "arcade"
                 ? { verb: "Jouer ici", label: nearby.name }
-                : nearby.kind === "verrou"
+                : nearby.kind === "verrou" || nearby.kind === "casino"
                   ? { verb: nearby.verb, label: nearby.name }
               : nearby.open
               ? { verb: "Entrer", label: nearby.name }
@@ -680,6 +709,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   <span className="sr-only"> souvenirs sauvés</span>
                 </span>
               </p>
+              {areaName === CASINO_ROOM && (
+                <p className={`flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm font-semibold ${busy ? "max-sm:hidden" : ""}`}>
+                  <Jeton className="size-5" />
+                  {casino.table.chips} jeton{casino.table.chips > 1 ? "s" : ""}
+                  <span className="text-lavender max-sm:hidden"> · jetons virtuels</span>
+                </p>
+              )}
               {areaName === CYBER_ROOM && (
                 <p className={`flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm ${busy ? "max-sm:hidden" : ""}`}>
                   <span id="jauge-3d" className="font-semibold">
@@ -1092,6 +1128,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           <Digicode onUnlock={unlockCase} onSound={(name) => api.current?.questSound(name)} />
         </aside>
       )}
+
+      {casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />}
 
       {verrou && <CyberPanel ref={panel} lock={verrou} souvenirs={souvenirIds.length} onLeave={() => api.current?.endInspect()} />}
 

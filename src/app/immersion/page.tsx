@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { QUESTIONS, allSouvenirs, exhibitsOf, openRooms } from "@/content/museum";
 import { displayFont } from "@/lib/fonts";
+import { tableCards, tableRooms } from "../(app)/table/_lib/deck";
 import { Immersion } from "./_components/Immersion";
 
 export const metadata: Metadata = {
@@ -20,6 +21,8 @@ export default function ImmersionPage() {
         exhibits={rooms.flatMap((r) => exhibitsOf(r.slug))}
         questions={QUESTIONS}
         souvenirIds={allSouvenirs().map((e) => e.id)}
+        tableCards={tableCards()}
+        tableRooms={tableRooms()}
       />
     </div>
   );
