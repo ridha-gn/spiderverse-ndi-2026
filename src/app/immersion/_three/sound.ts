@@ -81,7 +81,8 @@ export type Sound = {
   /** Landing on both feet: `strength` is about 0.5 after a jump and 1 after a fall from the podium. */
   land(strength: number): void;
   /** The flashlight's switch: a click, a little brighter when it comes on. */
-  torch(on: boolean): void;
+  /** The flashlight's switch, from one light to another ("off", "white", "uv"). While the ultraviolet light is on, its quiet hum goes on. */
+  torch(mode: "off" | "white" | "uv", from?: "off" | "white" | "uv"): void;
   /** The slide: call every frame with its strength (1 = full speed), and with 0 when it ends. */
   slide(level: number): void;
   /** The display case the visitor is close to (or null), and how present it should be (0..1). */
@@ -111,7 +112,7 @@ const VOICE_GAIN = 4;
 const CUE_GAIN = 5;
 
 /** Central frequency of the slide's hiss on each floor. */
-const SLIDE_HZ: Record<Surface, number> = { marble: 1500, stone: 900, wood: 600, metal: 2600 };
+const SLIDE_HZ: Record<Surface, number> = { marble: 1500, stone: 900, wood: 600, metal: 2600, rock: 750 };
 
 function noiseBuffer(audio: AudioContext, seconds: number, brown: boolean) {
   const buffer = audio.createBuffer(1, Math.floor(audio.sampleRate * seconds), audio.sampleRate);
@@ -289,6 +290,9 @@ export function createSound(alwaysOn = false): Sound {
   let ambience: { id: string; gain: GainNode; stop: () => void } | null = null;
   let voice: { id: string; gain: GainNode; panner: PannerNode; stop: () => void } | null = null;
   let sliding: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
+  /** The ultraviolet light's hum: wanted while it is on, playing once the sound can be heard. */
+  let uvWanted = false;
+  let hum: { gain: GainNode; sources: OscillatorNode[] } | null = null;
   const log: string[] = [];
   const timers = new Set<number>();
 
@@ -354,8 +358,47 @@ export function createSound(alwaysOn = false): Sound {
     if (!awake && graph.audio.state === "running") graph.audio.suspend().catch(() => {});
   }
 
+  /** Starts or stops the quiet electrical hum of the ultraviolet light: a low buzz and a faint high whine. */
+  function syncHum() {
+    const g = live();
+    if (!g) return;
+    const now = g.audio.currentTime;
+    if (uvWanted && !hum) {
+      const gain = g.audio.createGain();
+      gain.gain.value = 0;
+      gain.gain.setTargetAtTime(1, now + 0.15, 0.15);
+      gain.connect(g.effects);
+      const low = g.audio.createBiquadFilter();
+      low.type = "lowpass";
+      low.frequency.value = 420;
+      low.connect(gain);
+      const buzz = g.audio.createOscillator();
+      buzz.type = "sawtooth";
+      buzz.frequency.value = 100;
+      const buzzLevel = g.audio.createGain();
+      buzzLevel.gain.value = 0.006;
+      buzz.connect(buzzLevel).connect(low);
+      const whine = g.audio.createOscillator();
+      whine.frequency.value = 7400;
+      const whineLevel = g.audio.createGain();
+      whineLevel.gain.value = 0.0012;
+      whine.connect(whineLevel).connect(gain);
+      buzz.start();
+      whine.start();
+      hum = { gain, sources: [buzz, whine] };
+      note(g, "uv:hum:on");
+    } else if (!uvWanted && hum) {
+      const ending = hum;
+      hum = null;
+      ending.gain.gain.setTargetAtTime(0, now, 0.05);
+      for (const source of ending.sources) source.stop(now + 0.4);
+      note(g, "uv:hum:off");
+    }
+  }
+
   /** Makes the atmosphere match the area the visitor is in, with a crossfade. */
   function sync() {
+    syncHum();
     const g = live();
     if (!g || ambience?.id === wanted) return;
     const now = g.audio.currentTime;
@@ -446,6 +489,11 @@ export function createSound(alwaysOn = false): Sound {
         burst(g, out, "bandpass", 3200 * vary, 1.2, 0.035, 0.125 * loud);
         burst(g, out, "bandpass", 900 * vary, 2, 0.07, 0.2 * loud);
         ping(g, out, 118 * vary, 0.07, 0.04 * loud, { glide: 0.5 });
+      } else if (floor === "rock") {
+        // Rough stone underfoot: a dull knock, and a little grit under the sole.
+        burst(g, out, "bandpass", 800 * vary, 0.9, 0.07, 0.15 * loud);
+        burst(g, out, "highpass", 3800 * vary, 0.6, 0.05, 0.03 * loud, 0.015);
+        ping(g, out, 90 * vary, 0.09, 0.035 * loud, { glide: 0.5 });
       } else if (floor === "stone") {
         // Duller and shorter: tiles that do not ring.
         burst(g, out, "bandpass", 1100 * vary, 0.8, 0.06, 0.14 * loud);
@@ -482,21 +530,40 @@ export function createSound(alwaysOn = false): Sound {
       if (!g) return;
       // Both feet at once: the floor's own knock, with the weight of the body under it.
       const loud = STEP_GAIN * (0.45 + 0.75 * strength);
-      const knock = { marble: 900, stone: 700, wood: 240, metal: 1500 }[floor];
+      const knock = { marble: 900, stone: 700, wood: 240, metal: 1500, rock: 620 }[floor];
       burst(g, g.effects, "bandpass", knock, 1.4, 0.09, 0.2 * loud);
       burst(g, g.effects, "lowpass", 260, 0.7, 0.12, 0.14 * loud);
       ping(g, g.effects, 74, 0.14, 0.05 * loud, { glide: 0.5 });
       if (floor === "metal") ping(g, g.effects, 540, 0.3, 0.012 * loud);
       note(g, `land:${floor}`);
     },
-    torch(on) {
+    torch(mode, from = "off") {
+      uvWanted = mode === "uv";
       const g = live();
       if (!g) return;
+      const out = g.effects;
+      const on = mode !== "off";
+      let at = 0;
+      if (on && from !== "off") {
+        // From one light to the other: the selector ring turns two notches before the button clicks.
+        burst(g, out, "bandpass", 1900, 5, 0.018, 0.25);
+        burst(g, out, "bandpass", 1700, 5, 0.018, 0.22, 0.07);
+        at = 0.13;
+      }
       // A push button: the spring gives way, then the contact snaps home.
-      burst(g, g.effects, "highpass", 2600, 0.7, 0.012, 0.5);
-      burst(g, g.effects, "bandpass", on ? 3400 : 2300, 4, 0.03, 0.4, 0.028);
-      ping(g, g.effects, on ? 1250 : 880, 0.05, 0.03, { glide: 0.7, delay: 0.028 });
-      note(g, `torch:${on ? "on" : "off"}`);
+      burst(g, out, "highpass", 2600, 0.7, 0.012, 0.5, at);
+      burst(g, out, "bandpass", on ? 3400 : 2300, 4, 0.03, 0.4, at + 0.028);
+      if (mode === "uv") {
+        // The ultraviolet diode wakes with a faint rising whine.
+        ping(g, out, 1900, 0.16, 0.014, { glide: 1.5, delay: at + 0.03 });
+        burst(g, out, "bandpass", 6000, 2, 0.12, 0.012, at + 0.03, 8000);
+      } else if (from === "uv" && !on) {
+        ping(g, out, 1700, 0.14, 0.012, { glide: 0.6, delay: at + 0.03 });
+      } else {
+        ping(g, out, on ? 1250 : 880, 0.05, 0.03, { glide: 0.7, delay: at + 0.028 });
+      }
+      note(g, `torch:${mode === "white" ? "on" : mode === "uv" ? "uv" : "off"}`);
+      syncHum();
     },
     slide(level) {
       const g = live();
@@ -711,6 +778,7 @@ export function createSound(alwaysOn = false): Sound {
       for (const id of timers) window.clearTimeout(id);
       ambience?.stop();
       voice?.stop();
+      for (const source of hum?.sources ?? []) source.stop();
       graph?.audio.close().catch(() => {});
       graph = null;
       failed = true;

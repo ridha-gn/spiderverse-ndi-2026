@@ -201,7 +201,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onOverview: setMapOpen,
           onRoomPick: setMapRoom,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
-          onLight: setLightOn,
+          onLight: (mode) => setLightOn(mode !== "off"),
           onQuest: (event) => {
             if (event.type === "found") {
               addQuestStep("pin");
@@ -215,6 +215,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               const first = !hasQuestStep("archives");
               addQuestStep("archives");
               if (first) say("Vous avez trouvé les Archives Oubliées. Le musée lui-même ne s’en souvenait plus.");
+            } else if (event.type === "read") {
+              // The sheet beside the panel: read where it hangs, kept in the journal.
+              addQuestStep(event.what);
+              setDoc(event.what);
             } else if (event.type === "restored") {
               // Saved only now: the visitor has watched the memory come back to its end.
               addQuestStep("memory");
@@ -333,7 +337,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       if (key === "j" && quest.length > 0 && !busy) setJournal(true);
       else if (key === "m") toggleMap();
       else if (key === "n") toggleMute();
-      else if (key === "v") stopVoice();
+      else if (key === "x") stopVoice(); // V is the ultraviolet light
       else if (key === "h") toggleHud();
       else if (key === "p") toggleImmersive();
     };
@@ -712,7 +716,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-lavender hover:bg-white/10 hover:text-white"
                 >
                   Arrêter
-                  {!touch && <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans text-xs text-white">V</kbd>}
+                  {!touch && <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans text-xs text-white">X</kbd>}
                 </button>
               </div>
             )}
@@ -735,6 +739,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   ["E", "examiner"],
                   ["M", "plan du musée"],
                   ["F", "lampe torche"],
+                  ["V", "lumière UV"],
                   ["P", "mode immersif"],
                   ["H", "interface"],
                   ["N", "son"],
@@ -757,6 +762,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                 <>
                   Glissez pour tourner autour de l’objet · molette pour vous approcher ·{" "}
                   <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">F</kbd> lampe torche ·{" "}
+                  <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">V</kbd> lumière UV ·{" "}
                   <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">Échap</kbd> ou{" "}
                   <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">E</kbd> pour reprendre la visite
                 </>

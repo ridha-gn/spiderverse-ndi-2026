@@ -1215,3 +1215,111 @@ export function lastYearTexture() {
   g.fill();
   return finish(element);
 }
+
+/**
+ * The marks painted in the hidden passage with an ink that only glows under ultraviolet light, four
+ * drawings in one square: a shoe print, a handprint, an arrow, and the seal at the door. White on
+ * nothing: the shader colours them. Edges are a little smudged, like paint pressed by a hand or a sole.
+ * Cells, from the top left: foot, hand / arrow, seal.
+ */
+export function fluorescentAtlas() {
+  const size = 256;
+  const { element, g } = canvas(size * 2, size * 2);
+  g.clearRect(0, 0, size * 2, size * 2);
+  g.fillStyle = "#fff";
+  g.strokeStyle = "#fff";
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  // Soft edges: the whole drawing is blurred a touch, then speckled where the ink did not take.
+  g.filter = "blur(1.6px)";
+
+  // The shoe print (a right foot, toes up): the sole and the heel, with gaps for the tread.
+  g.save();
+  g.translate(128, 128);
+  g.beginPath();
+  g.ellipse(4, -46, 46, 66, 0.08, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.ellipse(-4, 80, 34, 36, 0, 0, Math.PI * 2);
+  g.fill();
+  g.globalCompositeOperation = "destination-out";
+  g.lineWidth = 7;
+  for (let i = 0; i < 6; i += 1) {
+    g.beginPath();
+    g.moveTo(-44, -84 + i * 17);
+    g.lineTo(48, -90 + i * 17);
+    g.stroke();
+  }
+  for (let i = 0; i < 3; i += 1) {
+    g.beginPath();
+    g.moveTo(-36, 64 + i * 15);
+    g.lineTo(30, 64 + i * 15);
+    g.stroke();
+  }
+  g.restore();
+
+  // The handprint (a right hand, fingers up): a palm, four fingers and a thumb.
+  g.save();
+  g.translate(size + 128, 140);
+  g.beginPath();
+  g.ellipse(0, 32, 44, 50, 0, 0, Math.PI * 2);
+  g.fill();
+  const finger = (x: number, y: number, length: number, width: number, turn: number) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(turn);
+    g.beginPath();
+    g.roundRect(-width / 2, -length, width, length, width / 2);
+    g.fill();
+    g.restore();
+  };
+  finger(-30, 0, 62, 19, -0.14);
+  finger(-10, -8, 80, 20, -0.04);
+  finger(11, -6, 76, 20, 0.05);
+  finger(30, 4, 60, 18, 0.15);
+  finger(-40, 46, 56, 21, -1.05);
+  g.restore();
+
+  // The arrow: two brush strokes, the kind of mark drawn quickly on a floor.
+  g.save();
+  g.translate(128, size + 128);
+  g.lineWidth = 22;
+  g.beginPath();
+  g.moveTo(0, 92);
+  g.lineTo(0, -70);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(-58, -20);
+  g.lineTo(0, -92);
+  g.lineTo(58, -20);
+  g.stroke();
+  g.restore();
+
+  // The seal: a ring, and in it a door with a hand raised in front of it.
+  g.save();
+  g.translate(size + 128, size + 128);
+  g.lineWidth = 12;
+  g.beginPath();
+  g.arc(0, 0, 100, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 9;
+  g.strokeRect(-34, -58, 68, 118);
+  g.beginPath();
+  g.arc(20, 6, 6, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  // Ink that did not take everywhere.
+  g.filter = "none";
+  g.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 1400; i += 1) {
+    g.fillStyle = `rgba(0,0,0,${0.2 + Math.random() * 0.6})`;
+    g.beginPath();
+    g.arc(Math.random() * size * 2, Math.random() * size * 2, 0.8 + Math.random() * 2.2, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalCompositeOperation = "source-over";
+  const texture = finish(element, false);
+  texture.anisotropy = 8;
+  return texture;
+}

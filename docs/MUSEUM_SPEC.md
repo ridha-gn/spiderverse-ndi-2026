@@ -278,6 +278,16 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   light is on. The light only adds: the museum's own lighting does not change. While an exhibit is
   examined it stays lit at a fifth of its power (F still switches it), enough to read a detail
   without washing out the object; it is hidden over the miniature museum. It casts no shadows (cost).
+  **Ultraviolet mode:** V switches the same flashlight to ultraviolet light; V again switches it off,
+  F goes back to white (and V from white goes straight to ultraviolet). Only one light is ever on.
+  The beam is the same spotlight, cross-faded to a faint violet at 14 % of the white power, so it
+  never tints the place. It makes the fluorescent marks of the secret quest glow
+  (`_three/fluorescence.ts`): their brightness is computed per pixel from where the lens is and
+  where it points (inside the cone only, brighter when close and face on, zero elsewhere), so they
+  show only where the beam really falls and nothing is shown by the interface. Going from one light
+  to the other, the thumb holds the button longer while the wrist turns the head (a selector ring:
+  two notches, then the click); the lens glows violet. A quiet electrical hum plays while UV is on.
+  Phones have no UV button (not asked for); the « Lampe » button is the white light.
 - **Hand:** `_three/viewmodel.ts` shows the visitor's right hand holding the flashlight, at the bottom
   right of the view. It is an extra layer: a small scene drawn after the museum with its own depth
   and a fixed lens (50°), so it never sinks into a wall and does not stretch when the view widens
@@ -366,7 +376,7 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   the head, 1.1 s) → `worn`. From then on the badge hangs on the chest for the whole visit: it comes
   into view when the visitor looks down, and the top bar shows « Badge visiteur ». The doors unlock
   with the receptionist's last line. Every step follows what the visitor does, not what was heard:
-  cutting the voice short (V) never blocks it. Without the hand's model (data saving) the steps and
+  cutting the voice short (X) never blocks it. Without the hand's model (data saving) the steps and
   the prompts work the same, unseen. The flashlight is put away while the badge is in the hand.
   **« Passer l’accueil »:** a browser that has been through the welcome once (one flag in
   `localStorage`, `_lib/returning.ts`) is offered this button in the hall: badge on, doors unlocked,
@@ -385,7 +395,7 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
     « Fait réel » or « Souvenir du futur, imaginé », the cartel, the story, the source (publisher and
     title). A souvenir not yet saved is not read (its card does not show it either): the voice says it
     is fading and how to save it. A test checks this for all 35 exhibits. The description goes on if
-    the card is closed (V or « Arrêter » on the subtitle ends it) and ends when the visitor changes area.
+    the card is closed (X or « Arrêter » on the subtitle ends it; X, because V is the ultraviolet light) and ends when the visitor changes area.
   - *Room welcomes:* two sentences per room, said once per visit when the visitor walks in, cut when
     they leave; « Réécouter l’accueil » beside the room's name says it again. No fact in them.
 - **Réglages:** sound on or off (key N; M is the plan), general volume, voice, atmosphere, effects, look
@@ -403,8 +413,8 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   blocks the visit and is never announced: no marker shows where anything is. It is a game: nothing
   in it is a fact about a real object, and the engraved code is fiction.
   - **Rules and state:** `src/app/(app)/_lib/quest.ts` holds the rules as plain functions (tested in
-    `quest.test.ts`): the list of steps (`paper, clue, pin, case, card, note2, stairs, door,
-    archives, memory`), the two notes, the hint of the journal, and the one code, `QUEST.pin`, which
+    `quest.test.ts`): the list of steps (`paper, clue, pin, case, card, note2, uvnote, stairs, door,
+    archives, memory`), the three notes, the hint of the journal, and the one code, `QUEST.pin`, which
     the engraved plate, the keypad and the journal all read. `quest-store.ts` keeps the steps done in
     the browser (`localStorage`, key `musee-quete-v1`), next to the souvenirs: nothing is sent to the
     server. React owns the state; the engine is told with `setQuest()` and reports with `onQuest`.
@@ -433,7 +443,8 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
     little cold light on the floor give it away. E pushes it; it goes in, then slides into the wall.
     Behind it: a landing, eighteen stone steps going down 3.24 m (real steps: the feet follow them,
     the visitor can run, jump and climb back), a corridor under three old lamps, and one armoured
-    door, « Archives · niveau −1 », with a line of red light and a card reader. Without the card the
+    door, « Archives · niveau −1 », with a line of red light and a card reader.
+    *(Since the UV passage, see below: the lamps are dead, and a small maze lies between the stairs and the door.)* Without the card the
     reader blinks, says « Carte requise » and the door stays shut. With it, E shows the card: it
     leaves the hand, touches the reader, is read (« Lecture… », then « Accès autorisé »), the bars
     are drawn back, the hub turns half a turn and the two leaves slide into the walls. During those
@@ -443,6 +454,30 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
     invisible boxes, the door cannot be pointed at from the room, nor the room's cases from the
     stairs. The panel can be found at any time, even before the first paper. Restarting the quest
     from behind the wall puts the visitor back at the room's entrance.
+  - **The paper, the UV light and the maze (built):** on the room's wall beside the panel, a real
+    sheet is pinned (« Une feuille épinglée »; E « Lire » opens it in the document interface, word
+    for word: « La lumière ordinaire ne vous montrera pas le chemin. / Certaines traces ne peuvent
+    être révélées qu’à la lumière ultraviolette. / Suivez les empreintes sur les murs et les marques
+    au sol. / Ne perdez pas leur trace. »). It stays on the wall and in the journal (step `uvnote`).
+    The panel can only be pushed once it has been read; visitors who had already opened the stairs
+    keep them open. Behind the panel everything is dark: the three caged lamps are dead, the
+    ambient light falls to a tenth on computers (a quarter less on phones, which have no UV) and the
+    museum's reflected light fades out with depth. At the bottom a compact maze (corridors 1.7 m
+    wide, about 13 × 13 m, `passage.ts` `NODES`/`CORRIDORS`): three junctions, and at each one going
+    straight on leads to a dark dead end (four dead ends in all), so walking straight never reaches the
+    door. The right way: west at the first junction, south at the second (which also offers north
+    and west), west at the third, to the armoured door, which now faces east. Under UV light, painted
+    marks show it (`passage.ts` `CLUES`, generated from the route and tested): one shoe print on each
+    step, left and right in turn, then prints every 0.6 m along the right way only; two handprints on
+    the walls of the stairs; at each junction an arrow on the floor pointing into the right corridor
+    and a handprint 1.35 m up on the far wall of its mouth, fingers leaning the right way; at the door
+    a last handprint on the frame beside the reader and a seal on the floor. Nothing in the dead
+    ends. The marks end at the door; the card and the door's cinematic are unchanged. The walls of
+    the maze are computed from its corridors (`mazeWalls()`), and `keepInPassage` keeps the visitor
+    in them (no invisible walls: every dead end can be walked into and out of).
+    Sound: the passage has its own atmosphere and floor (`soundscape.ts` « souterrain », surface
+    `rock`: still air, a very low drone, a drop of water, a little grit, a distant creak; footsteps
+    with a little grit), chosen as soon as the visitor is behind the wall.
   - **Step 3 (built), « Les Archives Oubliées »:** an area of its own, like a room, reached by
     walking through the open armoured door (fade to black, as for the rooms) and left by its doorway
     (« Remonter vers la Salle Santé », which puts the visitor back in the corridor). `_three/archive-plan.ts`

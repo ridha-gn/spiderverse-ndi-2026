@@ -95,3 +95,32 @@ describe("the end of the quest", () => {
     for (const line of LAST_MEMORY.lines) expect(line).not.toMatch(/[^\u00a0\s]:| :/);
   });
 });
+
+describe("the sheet pinned beside the hidden panel", () => {
+  it("says, word for word, that only ultraviolet light shows the way", () => {
+    expect(NOTES.uvnote.lines).toEqual([
+      "La lumière ordinaire ne vous montrera pas le chemin.",
+      "Certaines traces ne peuvent être révélées qu’à la lumière ultraviolette.",
+      "Suivez les empreintes sur les murs et les marques au sol.",
+      "Ne perdez pas leur trace.",
+    ]);
+  });
+
+  it("comes before the stairs in the story, and is kept in the journal once read", () => {
+    expect(STEPS.indexOf("uvnote")).toBeLessThan(STEPS.indexOf("stairs"));
+    expect(notesOf(["paper", "clue", "uvnote"]).map((note) => note.id)).toEqual(["paper", "uvnote"]);
+  });
+
+  it("only repeats what the sheet said", () => {
+    expect(objective(["uvnote"])).toMatch(/ultraviolette/);
+    expect(objective(["uvnote", "stairs"])).toMatch(/escalier/);
+    expect(objective(["uvnote", "stairs"])).toMatch(/ultraviolette/);
+    expect(objective(["paper", "clue", "pin", "case", "card", "note2", "uvnote", "stairs"])).toMatch(/porte.*ultraviolette/);
+    // Before the stairs are open, the hint does not speak of following traces down there.
+    expect(objective(["paper", "clue", "pin", "case", "card", "note2", "uvnote"])).not.toMatch(/Suivre/);
+  });
+
+  it("is forgotten when the quest starts again, like every other step", () => {
+    expect(parseSteps(["uvnote", "stairs"])).toEqual(["uvnote", "stairs"]);
+  });
+});

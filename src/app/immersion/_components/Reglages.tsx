@@ -182,7 +182,8 @@ export function Reglages({ settings, touch, onChange, onClose, onHelp, className
             ["E", "examiner, entrer, revenir"],
             ["Échap", "libérer la souris"],
             ["F", "lampe torche"],
-            ["V", "arrêter la voix"],
+            ["V", "lumière UV"],
+            ["X", "arrêter la voix"],
             ["P", "mode immersif"],
             ["H", "masquer ou afficher l’interface"],
           ].map(([key, action]) => (

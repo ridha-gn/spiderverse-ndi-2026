@@ -867,12 +867,12 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
     },
     trigger(p) {
       // Past the open armoured door, the light at the end of the tunnel leads to the archives.
-      if (way?.doorOpen() && inPassage(p.x) && p.z > PASSAGE.door.z + 0.55) return { kind: "exit", name: ARCHIVE.name, to: ARCHIVE.id };
+      if (way?.doorOpen() && inPassage(p.x) && p.x < PASSAGE.door.x - 0.55) return { kind: "exit", name: ARCHIVE.name, to: ARCHIVE.id };
       return p.z > -0.35 && Math.abs(p.x) < DOOR_W / 2 ? { kind: "exit", name: "Rotonde" } : null;
     },
     spawn(from) {
-      // Back from the archives: in the corridor, the door behind, the stairs ahead.
-      if (way && from === ARCHIVE.id) return { x: (PASSAGE.well.x0 + PASSAGE.well.x1) / 2, z: PASSAGE.door.z - 1.3, yaw: 0 };
+      // Back from the archives: in the corridor, the door behind, the maze ahead (towards +x).
+      if (way && from === ARCHIVE.id) return { x: PASSAGE.door.x + 1.3, z: PASSAGE.door.z, yaw: -Math.PI / 2 };
       return { x: 0, z: -2.6, yaw: 0 };
     },
     tick(time, dt, look) {
@@ -902,8 +902,9 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
       quest?.tick(time, dt);
       if (way) {
         gloom += (passageGloom(look.x, look.z) - gloom) * (1 - Math.exp(-dt * 3));
-        // Phones have no lamps of their own down there: they keep more of the room's light.
-        area.ambientBase = ambientBase * (1 - (highQuality ? 0.6 : 0.25) * gloom);
+        // Very dark down there on a computer: only the flashlight shows anything. Phones, which have no
+        // ultraviolet light to follow the marks, keep more of the room's light.
+        area.ambientBase = ambientBase * (1 - (highQuality ? 0.9 : 0.25) * gloom);
         if (fill) fill.intensity = 1.6 * (1 - 0.4 * gloom);
       }
     },

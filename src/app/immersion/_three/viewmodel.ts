@@ -19,6 +19,7 @@
 import * as THREE from "three";
 import { loadScene } from "./assets";
 import { buildHeldBadge } from "./badge";
+import type { LightMode } from "./flashlight";
 import { knurlTexture, weaveTexture } from "./textures";
 
 /** How the hand holds the flashlight. Lengths in metres, angles in degrees, in the hand model's own axes. */
@@ -67,6 +68,14 @@ export const VIEW = {
   /** Seconds between the thumb's push and the click, and for the whole push. */
   click: 0.07,
   push: 0.2,
+  /**
+   * From white light to ultraviolet or back: the thumb holds the button down longer while the wrist
+   * turns the head a little, like a selector ring. Seconds to the click, for the whole gesture, and how
+   * far the wrist turns (radians).
+   */
+  twistClick: 0.18,
+  twist: 0.38,
+  twistTurn: 0.22,
   /** The badge held out to the reader, then lifted to pass its lanyard over the head: how far the hand moves. */
   offer: { x: -0.085, y: 0.04, z: -0.1 },
   lift: { x: -0.1, y: 0.12, z: 0.1 },
@@ -102,9 +111,9 @@ export type Viewmodel = {
   camera: THREE.PerspectiveCamera;
   /** True once the hand model has arrived. Until then (or if it never does) the light works without a hand. */
   ready(): boolean;
-  /** The visitor wants the light on or off: the hand comes up, the thumb pushes the switch. */
-  want(on: boolean): void;
-  wanted(): boolean;
+  /** The visitor wants white light, ultraviolet light, or none: the hand comes up, the thumb pushes the switch. */
+  want(mode: LightMode): void;
+  wanted(): LightMode;
   /** What the hand should hold. To change, it goes down, swaps, and comes back up; the light is switched off first. */
   carry(item: Carried): void;
   /** What it holds now. */
@@ -120,8 +129,8 @@ export type Viewmodel = {
   axis: THREE.Vector3;
   resize(aspect: number): void;
   tick(time: number, dt: number, input: HandInput): void;
-  /** How bright the lens looks (0 to 1). */
-  glow(level: number): void;
+  /** How bright the lens looks (0 to 1), in white and in ultraviolet. */
+  glow(white: number, uv?: number): void;
   /** Test helper: the grip's settings and the parts, to adjust the pose by eye. */
   debug(): { grip: typeof GRIP; view: typeof VIEW; pose(): void; rig: THREE.Group; camera: THREE.PerspectiveCamera; parts: Record<string, THREE.Object3D> };
 };
@@ -282,7 +291,11 @@ function buildTorch() {
     group,
     button,
     cap,
-    glow(level: number) {
+    glow(white: number, uv = 0) {
+      // The ultraviolet diode looks violet and much dimmer than the white one.
+      const level = white + 0.45 * uv;
+      const tint = level > 0 ? (0.45 * uv) / level : 0;
+      for (const material of lit) material.emissive.copy(WARM).lerp(VIOLET, tint);
       lit[0].emissiveIntensity = 1.4 * level;
       lit[1].emissiveIntensity = 9 * level;
       lit[2].emissiveIntensity = 2.2 * level;
@@ -291,7 +304,11 @@ function buildTorch() {
   };
 }
 
-export function createViewmodel(environment: THREE.Texture, steady: boolean, onSwitch: (on: boolean) => void): Viewmodel {
+const WARM = new THREE.Color(0xfff4de);
+const VIOLET = new THREE.Color(0x8a5cff);
+
+/** `onSwitch` runs at the click of the switch: that is when the light really changes, from `from` to `mode`. */
+export function createViewmodel(environment: THREE.Texture, steady: boolean, onSwitch: (mode: LightMode, from: LightMode) => void): Viewmodel {
   const scene = new THREE.Scene();
   scene.environment = environment;
   scene.environmentIntensity = 0.55;
@@ -323,8 +340,9 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
   const lens = new THREE.Vector3(0.2, -0.2, -0.3);
   const axis = new THREE.Vector3(0, 0, -1);
   let ready = false;
-  let wish = false; // what the visitor asked for
-  let lit = false; // what the switch says
+  let wish: LightMode = "off"; // what the visitor asked for
+  let lit: LightMode = "off"; // what the switch says
+  let twisting = false; // the push under way goes from one light to the other
   let raise = 0;
   let raiseSpeed = 0;
   let push = -1; // seconds since the thumb started pushing; negative = not pushing
@@ -469,13 +487,13 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
     scene,
     camera,
     ready: () => ready,
-    want(on) {
+    want(mode) {
       // No light while the badge is in the hand.
-      wish = on && wantItem === "torch";
+      wish = wantItem === "torch" ? mode : "off";
     },
     carry(next) {
       wantItem = next;
-      if (next !== "torch") wish = false;
+      if (next !== "torch") wish = "off";
     },
     carried: () => item,
     flash(color, intensity) {
@@ -492,9 +510,10 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
       camera.aspect = value;
       camera.updateProjectionMatrix();
     },
-    glow(level) {
-      torch.glow(level);
-      spill.intensity = 0.12 * level;
+    glow(white, uv = 0) {
+      torch.glow(white, uv);
+      spill.intensity = 0.12 * white + 0.03 * uv;
+      spill.color.copy(WARM).lerp(VIOLET, white + uv > 0 ? uv / (white + uv) : 0);
     },
     debug: () => ({ grip: GRIP, view: VIEW, pose, rig, camera, parts }),
     tick(time, dt, input) {
@@ -502,24 +521,28 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
       const up = input.allowed > 0.5;
 
       // The switch: the hand must be up before the thumb pushes; the light changes at the click.
-      if (push < 0 && up && wish !== lit && (lit || raise > 0.9)) {
+      if (push < 0 && up && wish !== lit && (lit !== "off" || raise > 0.9)) {
         push = 0;
         clicked = false;
+        twisting = wish !== "off" && lit !== "off";
       }
+      const length = twisting ? VIEW.twist : VIEW.push;
       if (push >= 0) {
         push += dt;
-        if (!clicked && push >= VIEW.click) {
+        if (!clicked && push >= (twisting ? VIEW.twistClick : VIEW.click)) {
           clicked = true;
+          const from = lit;
           lit = wish;
-          onSwitch(lit);
+          onSwitch(lit, from);
         }
-        if (push >= VIEW.push) push = -1;
+        if (push >= length) push = -1;
       }
-      const pressing = push >= 0 ? Math.sin((Math.PI * push) / VIEW.push) : 0;
+      const pressing = push >= 0 ? Math.sin((Math.PI * push) / length) : 0;
+      const twist = twisting && push >= 0 ? pressing * VIEW.twistTurn * (steady ? 0.3 : 1) : 0;
 
       // A change of object happens out of sight: down, swap, up again.
       const swapping = wantItem !== item;
-      if (swapping && !lit && push < 0 && raise < 0.03) {
+      if (swapping && lit === "off" && push < 0 && raise < 0.03) {
         item = wantItem;
         torch.group.visible = item === "torch";
         badge.visible = item === "badge";
@@ -527,7 +550,7 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
       }
       // Up while the light is on, wanted, or being switched, and while the badge is held;
       // put away otherwise, and during an examination.
-      const goal = up && !swapping && (item === "badge" || wish || lit || push >= 0) ? 1 : 0;
+      const goal = up && !swapping && (item === "badge" || wish !== "off" || lit !== "off" || push >= 0) ? 1 : 0;
       if (steady) {
         raise += (goal - raise) * (1 - Math.exp(-dt * 16));
       } else {
@@ -594,7 +617,7 @@ export function createViewmodel(environment: THREE.Texture, steady: boolean, onS
       offset.set(
         away * VIEW.away.pitch - swayY * 0.55 - 0.1 * run + tread * 0.012 * walk * (1 + run) + pressing * 0.014 + Math.sin(time * 1.7 + 1) * 0.004 * breath,
         -swayX * 0.6 + swing * 0.014 * walk * (1 + run),
-        away * VIEW.away.roll + swayX * 0.35 + 0.16 * run - 0.34 * input.crouch + Math.sin(time * 1.1) * 0.006 * breath,
+        away * VIEW.away.roll + swayX * 0.35 + 0.16 * run - 0.34 * input.crouch + Math.sin(time * 1.1) * 0.006 * breath + twist,
       );
       rig.quaternion.multiply(turn.setFromEuler(offset));
 
