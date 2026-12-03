@@ -33,12 +33,29 @@ for) and, once open, « Ce qu’il faut retenir »: the real mistake it stages a
 sentences. No timer puts the player out, wrong answers cost nothing, and the whole game works on a
 phone and with a keyboard alone.
 
+### The ending (built)
+
+1. **The incident report.** Once the six locks are open, the console wants a report before it restarts
+   the Archives, as an analyst writes one after a real attack. Seven multiple-choice parts: one per lock
+   (how the intruder got in, how they hid their message, what gave the file's author away, how the leak
+   was spotted, why the program could not keep its password, which flaw gave the admin badge), then a
+   recommendation. The wrong options are the very mistakes the locks staged (robots.txt as a hiding
+   place, a home-made cipher, a bigger buffer). The server says which parts to look at again, never which
+   option is right; tries are unlimited, within the locks' rate limit.
+2. **Mission accomplie.** The souvenirs du futur of the museum come back on a progress bar (played once,
+   not with reduced motion), then the player's record: six locks, hints asked out of 18, time from the
+   first opening of the mission to the report (when known), and a grade: « Analyste d’élite » (0–3 hints),
+   « Analyste de confiance » (4–9), « Analyste en devenir » (10 or more). Every grade is a success. The
+   six lessons are gathered in one list, the fiction is stated once more, and « Retour au musée » closes
+   the game. « Bilan de la mission » stays in the list of locks to come back to it.
+
 ## Rules we hold ourselves to
 
 1. **Everything is simulated.** The portal of lock 1 is a table of pretend pages on the server: an
    address is a key in that table, no file is read, nothing is executed, there is no real account.
    The game adds no real weakness to the site and asks nobody to attack anything.
-2. **Answers are checked on the server** (`POST /api/cyber-escape/check` → `{ ok: true | false }`).
+2. **Answers are checked on the server** (`POST /api/cyber-escape/check` → `{ ok: true | false }`;
+   the report: `POST /api/cyber-escape/report` → `{ ok, wrong }`, the positions of the parts to redo).
    The right answer is never sent to the browser and a wrong one is not echoed.
 3. **The browser only gets what the player has opened** for lock 1: the pages of the pretend portal
    are served one at a time (`GET /api/cyber-escape/intranet?path=…`). Locks 2 to 5 give the player a
@@ -53,8 +70,8 @@ phone and with a keyboard alone.
    value is protected.
 5. **Guessing is slowed down:** 20 answers a minute per address (the logger's in-memory limiter, per
    server instance: a brake, not a wall).
-6. **Nothing personal:** progress (locks open, hints asked) stays in the browser (`localStorage`,
-   key `cyber-escape-v1`). No account, no name, nothing stored on the server.
+6. **Nothing personal:** progress (locks open, hints asked, when the mission started and ended) stays
+   in the browser (`localStorage`, key `cyber-escape-v1`). No account, no name, nothing stored on the server.
 7. **Fiction is labelled:** the intruder, the portal and the Archives are imagined, and the entry page
    says so. No fact about the real world is claimed, so nothing here needs a source.
 8. **The site practises what the game teaches.** Every response of the whole site (museum, game, API)
@@ -78,6 +95,7 @@ request (labelled `domains`); the game only explains them.
    entry page, the game's frame, answer checking, lock 1.
 2. **The five other locks (built).** Outside addresses in lock 4 come from the ranges reserved for
    documentation (RFC 5737), so they belong to nobody.
-3. The ending, and the links with the museum in both directions; phone and keyboard pass.
+3. The ending (built: the incident report and « Mission accomplie »); the links with the museum in both
+   directions; phone and keyboard pass.
 4. Tests, the subdomain (`vercel domains add`, then a CNAME at Porkbun added by a human), pull request.
    Going live is a human decision.

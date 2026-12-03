@@ -9,6 +9,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readBadge } from "./badge";
 import type { LockId } from "./mission";
+import type { OptionId } from "./report";
 
 export const ANSWER_MAX = 80;
 
@@ -33,6 +34,30 @@ export function normalise(answer: string): string {
 
 export function fingerprint(lock: LockId, answer: string): string {
   return createHash("sha256").update(`${PREFIX}:${lock}:${normalise(answer)}`).digest("hex");
+}
+
+/** The incident report: the fingerprint of the right option of each question, in order. */
+const REPORT_FINGERPRINTS: readonly string[] = [
+  "3f97fefdde41982b4559e9a18b0c1f2a8882599721e567fc3944ec471ca033d0",
+  "16c4254a1df7e44b177210a22268a3c308805bc20971d9fb93c33a8705e19c0a",
+  "186ea1fa0e66b27dbb5f8e7120aecd33835859beae52335bb36f60f6573c1478",
+  "ea1447ab986789b888809ab31265106c61bd37f89fc15eb456f65f4f2a4aa570",
+  "0b934d7fabce056593d127b5336766278455cb547f999bc701f20a4416b36e87",
+  "33414c755996955822ed35c714ae01be0c860e2f631ec77866df8a63eb897ecb",
+  "5b3978e71dd7d14cbfb3e9729269ebd5670f70abc305f88666e2d2a02451da35",
+];
+
+/**
+ * Which questions of the report are wrong (their positions, from 0)? An empty list means the report is right.
+ * The player learns which parts to look at again, never which option is right.
+ */
+export function wrongInReport(answers: readonly OptionId[]): number[] {
+  return REPORT_FINGERPRINTS.flatMap((expected, index) => {
+    const option = answers[index];
+    if (!option) return [index];
+    const mine = createHash("sha256").update(`${PREFIX}:rapport-${index + 1}:${option}`).digest();
+    return timingSafeEqual(mine, Buffer.from(expected, "hex")) ? [] : [index];
+  });
 }
 
 export function isRight(lock: LockId, answer: string): boolean {

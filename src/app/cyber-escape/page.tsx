@@ -3,13 +3,11 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import { displayFont } from "@/lib/fonts";
-import { CHALLENGE, LOCKS, MISSION } from "./_lib/mission";
+import { CHALLENGE, LOCKS, MISSION, MUSEUM_URL as MUSEUM } from "./_lib/mission";
 
 // Entry page of the Cyber Escape challenge, separate from the museum (national subject).
 // Served at the root of cyber-escape.spiderverse-ndi.xyz (src/lib/subdomains.ts)
 // and at /cyber-escape on every other address.
-
-const MUSEUM = "https://spiderverse-ndi.xyz";
 
 export const metadata: Metadata = {
   title: CHALLENGE,

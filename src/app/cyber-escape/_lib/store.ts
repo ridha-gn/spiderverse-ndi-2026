@@ -6,7 +6,7 @@
 
 import { useSyncExternalStore } from "react";
 import { clientLogger } from "@/lib/logger/client";
-import { FRESH, parseProgress, withHint, withSolved, type LockId, type Progress } from "./mission";
+import { FRESH, parseProgress, withHint, withReport, withSolved, withStart, type LockId, type Progress } from "./mission";
 
 const KEY = "cyber-escape-v1";
 
@@ -65,5 +65,9 @@ function update(change: (progress: Progress) => Progress): void {
 
 export const markSolved = (id: LockId) => update((progress) => withSolved(progress, id));
 export const askHint = (id: LockId) => update((progress) => withHint(progress, id));
-/** Start the mission again: every lock is shut, every hint is hidden. */
-export const resetMission = () => write(FRESH);
+/** The mission page is open: the clock of the ending starts, once. */
+export const markStarted = () => update((progress) => withStart(progress, Date.now()));
+/** The incident report is right: the mission is over. */
+export const markReported = () => update((progress) => withReport(progress, Date.now()));
+/** Start the mission again: every lock is shut, every hint is hidden, the clock starts again. */
+export const resetMission = () => write(withStart(FRESH, Date.now()));
