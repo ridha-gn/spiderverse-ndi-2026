@@ -552,3 +552,30 @@ section), later each game made playable inside its room (e.g. the brick wall as 
 7. **Tests** for the new walking areas (balcony, stairs, rooms, no falling through the railing), and a walk by hand.
 
 Later, not in this step: the games playable inside the rooms; the map doors on the classic site (`/salles`).
+
+### 14.1 Le Mur de l'Oubli, played on the museum screen of its room
+
+Asked by the team lead on 3 December, as the first game made playable inside its room; reshaped the same day
+from their choices: a modern museum screen, display cases for bricks, and all four extras below.
+
+1. **A large museum screen** (6 m × 3.4 m, 16:9, thin bezel) hangs on the brick wall of the Mur room, its centre
+   near eye level. Its light spreads as a halo on the bricks, a soft reflection on the floor, and a light on the
+   room that flashes a little with every case opened. Asleep, it shows the title and « Approchez-vous de la console ».
+2. **One game, start to finish**: « Jouer ici » at the console → the screen wakes on the welcome (title, the two kinds
+   of cases, the controls for keys or touch) → « Salle 1 / 5 » card → 3-2-1 → play → « Salle libérée ! » → next
+   room → results (score, record and « Nouveau record ! », cases opened, rooms set free, best combo) → « Rejouer ».
+3. **The bricks are display cases**: a glass case with a glowing object inside and the year on its plinth. A hit
+   cracks the glass, always in the same places; the last one shatters it and the memory rises from it. Clear glass
+   for real facts (2 hits), lavender glass and a turning crystal for « souvenirs du futur » (3 hits).
+4. **One level per room** (the open rooms, in order): the room's cases as two rows, or a pyramid of three; a little
+   faster in each room; score and balls carried over.
+5. **Combos**: every case broken before the ball comes back to the paddle earns its points again (×2 … ×5), with
+   « COMBO ×3 +150 », a shake and a flash (none of it with reduced motion). Ball trail, floating points.
+6. **The memory found**: a card with its title and year for about 1.5 s; souvenirs say « Souvenir du futur — imaginé ».
+7. **Same rules and rewards as `/mur`** (`src/app/(app)/mur/_lib/wall.ts` is unchanged): bonuses, a room set free
+   saves its souvenirs (« Votre billet »), the record is shared with `/mur` (combo points count towards it).
+   `/mur` itself does not change. A game left halfway waits, paused.
+8. **Controls**: computer: arrows, Q/D or the mouse move the paddle, Espace or a click (start, launch, continue,
+   play again), P pause, Échap leave. Phone: slide a finger, « Commencer » / « Lancer » / « Continuer » /
+   « Rejouer », « Pause », « Quitter le mur ». Screen readers hear the news of the game.
+9. **The 2D page stays one step away**: a plaque « La page du jeu » on the side wall opens `/mur`.

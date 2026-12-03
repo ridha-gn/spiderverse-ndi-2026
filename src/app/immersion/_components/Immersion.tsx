@@ -11,7 +11,12 @@ import { SouvenirCard } from "../../(app)/_components/SouvenirCard";
 import { ASSET_CREDITS } from "../credits";
 import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
 import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
-import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
+import { saveSouvenir, useSavedSouvenirs } from "../../(app)/_lib/visit-store";
+import { currentPrefs, updatePrefs } from "../../(app)/mur/_lib/prefs";
+import { playSound, type MurSound } from "../../(app)/mur/_lib/sound";
+import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
+import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
+import { ArcadePanel } from "./ArcadePanel";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
@@ -95,6 +100,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [badge, setBadge] = useState<"none" | "asked" | "held" | "presented" | "read" | "worn">("none");
   /** This browser has been through the welcome before: it may skip it. */
   const [returning, setReturning] = useState(false);
+  /** « Le Mur de l'Oubli » on the wall of its room: the game's state while the visitor plays it, and its last news. */
+  const [arcade, setArcade] = useState<ArcadeState | null>(null);
+  const [arcadeNote, setArcadeNote] = useState<string | null>(null);
 
   function say(message: string) {
     setNotice(message);
@@ -180,6 +188,60 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     window.location.assign(target.href);
   }
 
+  /** What the brick wall says and plays, event by event: the same words and sounds as on the /mur page. */
+  function onArcade(state: ArcadeState | null, happened: ArcadeEvent[]) {
+    setArcade(state);
+    if (!state) {
+      setArcadeNote(null);
+      return;
+    }
+    const sound = (name: MurSound) => currentPrefs().sound && playSound(name);
+    const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+    for (const e of happened) {
+      if (e.type === "touche") sound("touche");
+      else if (e.type === "raquette") sound("raquette");
+      else if (e.type === "casse") {
+        sound("casse");
+        const found = exhibits.find((x) => x.id === e.id);
+        if (found) setArcadeNote(`Retrouvé : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
+      } else if (e.type === "rangee") {
+        // Every case of the room is open: its souvenirs are saved, as on the /mur page.
+        sound("rangee");
+        const room = rooms.find((r) => r.slug === e.room);
+        exhibits.filter((x) => x.room === e.room && x.kind === "futur").forEach((x) => saveSouvenir(x.id));
+        setArcadeNote(`Salle libérée : ${room?.name ?? "une salle"}. Ses souvenirs du futur sont sauvés.`);
+      } else if (e.type === "salle") {
+        const room = rooms.find((r) => r.slug === e.room);
+        setArcadeNote(`Salle ${e.index + 1} sur ${state.levels} : ${room?.name ?? ""}.`);
+      } else if (e.type === "compte") {
+        sound(e.n === 0 ? "raquette" : "touche");
+        if (e.n === 0) setArcadeNote("C’est parti !");
+      } else if (e.type === "combo") {
+        if (e.n >= 3) sound("bonus");
+        setArcadeNote(`Combo ×${Math.min(e.n, 5)} : ${e.points} points.`);
+      } else if (e.type === "bonus-tombe") {
+        setArcadeNote(`Un bonus tombe : « ${POWER_TEXT[e.power].name} ». Attrapez-le avec la raquette.`);
+      } else if (e.type === "bonus") {
+        sound("bonus");
+        setArcadeNote(`« ${POWER_TEXT[e.power].name} » : ${POWER_TEXT[e.power].effect}.`);
+      } else if (e.type === "filet") {
+        sound("bonus");
+        setArcadeNote("La fusée réutilisable renvoie la balle en jeu.");
+      } else if (e.type === "balle-perdue") {
+        sound("perdue");
+        if (e.lives > 0) setArcadeNote(`Balle perdue. Il vous reste ${plural(e.lives, "balle")}.`);
+      } else if (e.type === "perdu" || e.type === "gagne") {
+        if (e.type === "gagne") sound("gagne");
+        updatePrefs((p) => (state.score > p.best ? { ...p, best: state.score } : p));
+        setArcadeNote(
+          e.type === "gagne"
+            ? `Le musée est revenu ! Score : ${state.score}.`
+            : `Le mur tient bon. Score : ${state.score}, ${plural(state.cleared.length, "salle")} libérée${state.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`,
+        );
+      }
+    }
+  }
+
   async function start() {
     if (!container.current) return;
     setPhase("loading");
@@ -213,6 +275,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onRoomPick: setMapRoom,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
           onPlay: play,
+          onArcade,
           onLight: (mode) => setLightOn(mode !== "off"),
           onQuest: (event) => {
             if (event.type === "found") {
@@ -409,7 +472,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           : nearby.kind === "quest" || nearby.kind === "desk"
             ? { verb: nearby.verb, label: nearby.label }
             : nearby.kind === "play"
-              ? { verb: "Jouer", label: nearby.game }
+              ? { verb: nearby.slug === "galerie-mur" ? "Ouvrir" : "Jouer", label: nearby.slug === "galerie-mur" ? "La page du jeu" : nearby.game }
+              : nearby.kind === "arcade"
+                ? { verb: "Jouer ici", label: nearby.name }
               : nearby.open
               ? { verb: "Entrer", label: nearby.name }
               : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
@@ -569,7 +634,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           )}
           {/* Where the visitor is, and the two buttons of the visit. On a phone the place gives its room to the
               examination hint while an exhibit is open. */}
-          {phase === "running" && (
+          {phase === "running" && !arcade && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <p className={`rounded-lg bg-black/55 px-3 py-1.5 text-sm ${busy ? "max-sm:hidden" : ""}`}>
                 <span className="font-display font-extrabold">{areaName}</span>
@@ -681,7 +746,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           )}
 
           {/* One click on the scene captures the mouse: say so in the middle of the view, where the click goes. */}
-          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && (
+          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && !arcade && (
             <p className="pointer-events-none absolute left-1/2 top-[40%] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-black/70 px-6 py-4 text-center">
               <span className="block font-display text-xl font-extrabold">Cliquez pour explorer</span>
               <span className="mt-1 block text-sm text-lavender">
@@ -689,6 +754,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               </span>
             </p>
           )}
+
+          {arcade && <ArcadePanel state={arcade} note={arcadeNote} touch={touch} api={api.current} />}
 
           {/* Messages, the hint of what E does, and under them the narrator's subtitle. Beside a card on a
               computer, above it on a phone; on a touch screen, clear of the buttons under the thumbs. */}
@@ -699,7 +766,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           >
             <div role="status" className="flex flex-col items-center gap-2">
               {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
-              {prompt && !busy && !reading && (
+              {prompt && !busy && !reading && !arcade && (
                 <p className="rounded-xl bg-black/70 px-4 py-2">
                   {!touch && nearby?.kind !== "door" && <kbd className="mr-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-sm">E</kbd>}
                   {!touch && nearby?.kind === "door" && nearby.open && <span className="mr-2 text-sm text-lavender">Avancez ou</span>}
@@ -739,7 +806,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           </div>
 
           {/* Reminder of the keys: a few seconds at the start and when the interface comes back, then it fades. */}
-          {!touch && hud && !busy && (
+          {!touch && hud && !busy && !arcade && (
             <p
               aria-hidden={!tips}
               className={`pointer-events-none absolute inset-x-0 bottom-3 px-4 text-center text-xs text-lavender transition-opacity duration-700 ${
@@ -817,7 +884,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
             </button>
           )}
 
-          {touch && !busy && !reading && (
+          {touch && !busy && !reading && !arcade && (
             <>
               <Joystick onMove={(x, y) => api.current?.setMove(x, y)} />
               <button
@@ -870,7 +937,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   className="absolute bottom-[5.25rem] right-[6.75rem] min-h-12 rounded-full bg-primary px-5 text-lg max-sm:px-4 font-semibold shadow-lg"
                 >
                   {/* Short words here, so the button stays clear of the joystick; the hint above says it in full. */}
-                  {nearby.kind === "portal" ? "Explorer" : nearby.kind === "desk" ? (nearby.id === "pocket" ? "Prendre" : "Présenter") : prompt.verb}
+                  {nearby.kind === "portal" ? "Explorer" : nearby.kind === "desk" ? (nearby.id === "pocket" ? "Prendre" : "Présenter") : nearby.kind === "arcade" ? "Jouer" : prompt.verb}
                 </button>
               )}
             </>

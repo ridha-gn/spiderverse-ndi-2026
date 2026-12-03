@@ -15,6 +15,13 @@ export const POWERS: Readonly<Record<string, Power>> = {
   "espace-03": "fusee", // the first orbital rocket to land again: « Fusée réutilisable », one ball sent back up
 };
 
+/** The bonuses as the player reads them: on the /mur page and on the wall of the 3D visit. */
+export const POWER_TEXT: Record<Power, { name: string; label: string; effect: string }> = {
+  large: { name: "Vue large", label: "Webb", effect: "la raquette s’élargit pendant 15 secondes" },
+  ciseaux: { name: "Les ciseaux", label: "CRISPR", effect: "chaque balle se coupe en deux" },
+  fusee: { name: "Fusée réutilisable", label: "Fusée", effect: "la prochaine balle perdue revient en jeu, une fois" },
+};
+
 export const FIELD = { w: 800, h: 600 } as const;
 const TOP = 0;
 const ROW_TOP = 64;

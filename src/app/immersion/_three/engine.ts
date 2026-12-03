@@ -17,6 +17,9 @@ import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { galleryRoom, upstairs } from "./gallery-plan";
 import { buildGalleryRoom } from "./gallery-rooms";
+import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
+import { currentPrefs } from "../../(app)/mur/_lib/prefs";
+import { FIELD } from "../../(app)/mur/_lib/wall";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
 import { PASSAGE_SOUND } from "./soundscape";
@@ -59,6 +62,11 @@ export type MuseumEvents = {
   onClosedDoor(name: string): void;
   /** « Jouer » on a console of the « Galerie haute »: the page opens the game. */
   onPlay(target: Extract<Target, { kind: "play" }>): void;
+  /**
+   * « Le Mur de l'Oubli » on the wall of its room: the game's state after something happened (null: the visitor
+   * has stepped back from the wall), and what happened, for sounds, messages and the souvenirs it gives back.
+   */
+  onArcade(state: ArcadeState | null, events: ArcadeEvent[]): void;
   /** The flashlight has been switched: white light, ultraviolet light, or off. */
   onLight(mode: LightMode): void;
   /** The secret quest: an object has reached the visitor's hand, or the engraved code has been seen. */
@@ -137,6 +145,8 @@ export type MuseumState = {
   hand: { ready: boolean; wanted: LightMode; raised: number };
   /** The secret quest: what is done, whether a paper is being read, whether the visitor is watching the armoured door open. */
   quest: { steps: string[]; reading: boolean; watching: boolean };
+  /** The brick wall of the « Galerie haute », when the visitor is playing it. */
+  arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
 };
 
 export type ReceptionEvent = "greet" | "taken" | "presented" | "read" | "worn" | "locked";
@@ -148,6 +158,8 @@ export type MuseumApi = {
   setSaved(ids: readonly string[], animate: boolean): void;
   /** The secret quest's progress: papers taken, case opened. With `animate` the visitor watches the change. */
   setQuest(steps: readonly string[], animate: boolean): void;
+  /** The page's buttons for the brick wall: launch the ball, pause, resume, or step back from the wall. */
+  arcade(action: "launch" | "pause" | "resume" | "stop"): void;
   /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
   setReading(on: boolean): void;
   /** The keypad's own sounds: a key pressed, a wrong code. */
@@ -214,7 +226,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -310,7 +322,16 @@ export function createMuseum(
     } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
     } else if (galleryRoom(slug)) {
-      built = buildGalleryRoom(galleryRoom(slug)!, highQuality);
+      // The brick wall is built from the museum itself: one level per open room, one display case per exhibit.
+      const open = content.rooms.filter((r) => r.open);
+      const inOpen = content.exhibits.filter((e) => open.some((r) => r.slug === e.room));
+      built = buildGalleryRoom(galleryRoom(slug)!, highQuality, {
+        specs: inOpen.map(({ id, room, kind, year }) => ({ id, room, kind, year })),
+        levels: open.map((r) => ({ room: r.slug, name: r.name })),
+        exhibits: new Map(inOpen.map((e) => [e.id, { title: e.title, year: e.year, kind: e.kind }])),
+        reducedMotion: options.reducedMotion,
+        touch: options.touch,
+      });
     } else {
       const info = content.rooms.find((r) => r.slug === slug);
       if (!info) return null;
@@ -383,7 +404,15 @@ export function createMuseum(
   const grand = () => (subject && !("object" in subject) ? (subject.range ?? null) : null);
   const limits = () => (mapShown ? MAP_ORBIT : (grand() ?? ORBIT));
 
+  // « Le Mur de l'Oubli », played on the wall of its room: declared before the first enter(), which reads it.
+  let arcadeOn = false;
+  /** 0 = walking, 1 = standing in front of the wall: the view eases from one to the other. */
+  let arcadeK = 0;
+  /** Where the pointer wants the paddle, in field units; null = the keys move it. */
+  let aimX: number | null = null;
+
   function enter(next: Area, from?: string) {
+    if (arcadeOn) stopArcade();
     area = next;
     blend = 0;
     subject = null;
@@ -412,6 +441,64 @@ export function createMuseum(
   const balcony = galleryRoom(options.balcony ?? undefined);
   if (balcony) enter(rotunda, balcony.slug);
   else enter(roomArea(RECEPTION.id) ?? rotunda);
+
+  // ---- « Le Mur de l'Oubli », played on the wall of its room (its state is above, with the visit's) ----
+  const FIELD_WIDTH = FIELD.w;
+  const paddleCentre = () => {
+    const paddle = area.arcade?.game().mur.paddle;
+    return paddle ? paddle.x + paddle.w / 2 : FIELD_WIDTH / 2;
+  };
+  /** Where a point of the screen falls on the wall's plane, in field units. */
+  const wallRay = new THREE.Raycaster();
+  function wallPoint(ndc: THREE.Vector2): number | null {
+    const arcade = area.arcade;
+    if (!arcade) return null;
+    wallRay.setFromCamera(ndc, camera);
+    const { origin, direction } = wallRay.ray;
+    if (Math.abs(direction.z) < 1e-4) return null;
+    const t = (arcade.planeZ - origin.z) / direction.z;
+    return t > 0 ? THREE.MathUtils.clamp(toFieldX(origin.x + direction.x * t), 0, FIELD_WIDTH) : null;
+  }
+  /** A lens wide enough to show the whole museum screen from where the player stands, on any display. */
+  function arcadeFov(): number {
+    const arcade = area.arcade;
+    if (!arcade) return baseFov;
+    return fieldFov(arcade.standZ - arcade.planeZ, width / height);
+  }
+  /** Tells the page how the game stands now, and what has just happened in it. */
+  function arcadeUpdate(happened: ArcadeEvent[] = []) {
+    events.onArcade(area.arcade?.state() ?? null, happened);
+  }
+  function startArcade() {
+    const arcade = area.arcade;
+    if (!arcade) return;
+    arcadeOn = true;
+    aimX = null;
+    arcade.start(currentPrefs().slow);
+    nearby = null;
+    events.onNearby(null);
+    arcadeUpdate();
+  }
+  function stopArcade() {
+    if (!arcadeOn) return;
+    arcadeOn = false;
+    const arcade = area.arcade;
+    // A game left halfway waits, paused, for the visitor to come back to the console.
+    arcade?.leave();
+    events.onArcade(null, []);
+  }
+  /** A press, a click or a tap while playing: resume a paused game, start, launch the ball, play again. */
+  function arcadePress() {
+    const arcade = area.arcade;
+    if (!arcade) return;
+    arcadeUpdate(arcade.press());
+  }
+  function arcadePause(paused: boolean) {
+    const arcade = area.arcade;
+    if (!arcade || arcade.paused() === paused) return;
+    arcade.setPaused(paused);
+    arcadeUpdate();
+  }
 
   /** Walk through a doorway: fade to black, change room, fade back in. `then` runs once the visitor has arrived. */
   function travel(destination: () => Area | null, from: string, then?: () => void) {
@@ -549,6 +636,9 @@ export function createMuseum(
       travel(() => (to && to !== rotunda.id ? roomArea(to) : rotunda), from);
     } else if (target.kind === "portal") {
       startOverview();
+    } else if (target.kind === "arcade") {
+      sound.cue("door");
+      startArcade();
     } else if (target.kind === "play") {
       sound.cue("door");
       events.onPlay(target);
@@ -668,6 +758,8 @@ export function createMuseum(
   }
   const onLockChange = () => {
     locked = document.pointerLockElement === canvas;
+    // Escape frees the mouse before the page hears the key: at the wall, that pauses the game.
+    if (!locked && arcadeOn) arcadePause(true);
     if (locked) {
       everLocked = true;
       lockRefusals = 0;
@@ -697,6 +789,12 @@ export function createMuseum(
   };
   const onMouseMove = (event: MouseEvent) => {
     if (!locked || inspectOn) return;
+    if (arcadeOn) {
+      // At the wall, the mouse moves the paddle instead of the eyes.
+      const from = aimX ?? paddleCentre();
+      aimX = THREE.MathUtils.clamp(from + THREE.MathUtils.clamp(event.movementX, -160, 160) * 1.2 * sensitivity, 0, FIELD_WIDTH);
+      return;
+    }
     // The first movement after the capture can be a jump from where the cursor was: skip it.
     // The others are capped, so that a hiccup of the mouse never throws the view around.
     if (skipMouse) {
@@ -748,6 +846,12 @@ export function createMuseum(
   const onPointerDown = (event: PointerEvent) => {
     sound.unlock();
     if (reading) return;
+    if (arcadeOn) {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (event.pointerType === "mouse" && !locked) requestLock();
+      arcadePress();
+      return;
+    }
     if (locked) {
       if (nearby) activate(nearby);
       return;
@@ -765,6 +869,20 @@ export function createMuseum(
   const onPointerMove = (event: PointerEvent) => {
     pointerInside = true;
     toNdc(event, pointer);
+    if (arcadeOn && !locked) {
+      const last = pointers.get(event.pointerId);
+      if (event.pointerType === "mouse") {
+        // A free mouse: the paddle goes where the cursor points on the wall.
+        aimX = wallPoint(pointer);
+      } else if (last) {
+        // A finger sliding anywhere on the screen moves the paddle by as much.
+        const from = aimX ?? paddleCentre();
+        aimX = THREE.MathUtils.clamp(from + ((event.clientX - last.x) / Math.max(1, width)) * FIELD_WIDTH * 1.4, 0, FIELD_WIDTH);
+        last.x = event.clientX;
+        last.y = event.clientY;
+      }
+      return;
+    }
     const last = pointers.get(event.pointerId);
     if (mapOn && !last && event.pointerType === "mouse" && performance.now() - hoverTime > 50) {
       // The mouse moves over the miniature museum: the room under it answers.
@@ -793,6 +911,7 @@ export function createMuseum(
   };
   const onPointerUp = (event: PointerEvent) => {
     if (!pointers.delete(event.pointerId)) return;
+    if (arcadeOn) return;
     pinch = 0;
     canvas.style.cursor = "grab";
     const start = tap;
@@ -837,6 +956,19 @@ export function createMuseum(
       return;
     }
     if (inText(event) || (NAVIGATION.test(event.code) && onControl(event))) return;
+    if (arcadeOn) {
+      // At the wall: left and right move the paddle, Space launches, P pauses, Escape steps back.
+      keys.add(event.code);
+      if (NAVIGATION.test(event.code)) event.preventDefault();
+      if (event.repeat) return;
+      if (event.code === "Escape") stopArcade();
+      else if (event.code === "KeyP") arcadePause(!area.arcade?.paused());
+      else if (/^(Space|Enter|ArrowUp|KeyW)$/.test(event.code)) {
+        aimX = null;
+        arcadePress();
+      } else if (/^(ArrowLeft|ArrowRight|KeyA|KeyD)$/.test(event.code)) aimX = null;
+      return;
+    }
     // event.code is the key's position, so this is WASD on QWERTY and ZQSD on AZERTY.
     keys.add(event.code);
     if (NAVIGATION.test(event.code)) event.preventDefault();
@@ -949,7 +1081,7 @@ export function createMuseum(
 
     // Lens: a little wider when running, tighter on an object; and the object is
     // centred in the part of the screen that the information panel leaves free.
-    const fov = THREE.MathUtils.lerp(baseFov + sprintKick, inspectFov, k);
+    const fov = THREE.MathUtils.lerp(THREE.MathUtils.lerp(baseFov + sprintKick, arcadeFov(), easeInOut(arcadeK)), inspectFov, k);
     const offsetX = Math.round(panel.right * 0.5 * k);
     const offsetY = Math.round(panel.bottom * 0.5 * k);
     // The hand moves by the whole panel, so that it stays in the corner of what is left of the view.
@@ -1039,7 +1171,20 @@ export function createMuseum(
       }
       if (watch.left <= 0) watch = null;
     }
-    const exploring = !inspectOn && blend === 0 && !travelling && !reading && !watch;
+    const arcade = arcadeOn ? area.arcade : undefined;
+    arcadeK = THREE.MathUtils.clamp(arcadeK + (arcade ? dt : -dt) / (options.reducedMotion ? 0.1 : 0.7), 0, 1);
+    if (arcade) {
+      const happened = arcade.step(dt, { move: (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x, aim: aimX });
+      if (happened.length) arcadeUpdate(happened);
+      // The visitor steps in front of the wall and takes it all in.
+      const ease = 1 - Math.exp(-dt * (options.reducedMotion ? 30 : 4));
+      position.x += (arcade.centre.x - position.x) * ease;
+      position.z += (arcade.standZ - position.z) * ease;
+      yaw += Math.atan2(Math.sin(-yaw), Math.cos(-yaw)) * ease;
+      const up = Math.atan2(arcade.centre.y - (EYE + eyeLift), arcade.standZ - arcade.planeZ);
+      pitch += (up - pitch) * ease;
+    }
+    const exploring = !arcadeOn && !inspectOn && blend === 0 && !travelling && !reading && !watch;
     if (exploring) {
       const forward = (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0) + move.y;
       const strafe = (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x;
@@ -1248,7 +1393,7 @@ export function createMuseum(
     const holding = mapShown ? walking : 1;
     beamShown = mapShown ? walking : THREE.MathUtils.lerp(INSPECT_BEAM, 1, walking);
     hand.tick(time, dt, {
-      allowed: travelling ? 0 : holding,
+      allowed: travelling ? 0 : holding * (1 - arcadeK),
       yaw,
       pitch,
       speed: Math.hypot(velocity.x, velocity.z),
@@ -1488,8 +1633,24 @@ export function createMuseum(
       blend = 1;
       return true;
     },
+    arcade(action) {
+      if (action === "stop") stopArcade();
+      else if (!arcadeOn) return;
+      else if (action === "launch") arcadePress();
+      else arcadePause(action === "pause");
+    },
     state() {
+      const game = area.arcade?.game();
       return {
+        arcade:
+          arcadeOn && game
+            ? {
+                ...area.arcade!.state()!,
+                balls: game.mur.balls.map((b) => ({ x: round(b.x), y: round(b.y) })),
+                paddle: round(game.mur.paddle.x + game.mur.paddle.w / 2),
+                bricks: game.mur.bricks.filter((b) => b.alive).length,
+              }
+            : null,
         area: area.id,
         x: round(position.x),
         z: round(position.z),

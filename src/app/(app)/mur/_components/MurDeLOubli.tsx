@@ -6,7 +6,7 @@ import { saveSouvenir, useSavedSouvenirs } from "../../_lib/visit-store";
 import { isSmashing, startCasseSite } from "../_lib/casse-event";
 import { COMPONENT, updatePrefs, useMurPrefs } from "../_lib/prefs";
 import { playSound, type MurSound } from "../_lib/sound";
-import { FIELD, LIVES, createMur, fadeTitle, launch, rowProgress, step, type Mur, type MurEvent, type Power } from "../_lib/wall";
+import { FIELD, LIVES, POWER_TEXT, createMur, fadeTitle, launch, rowProgress, step, type Mur, type MurEvent, type Power } from "../_lib/wall";
 import { clientLogger } from "@/lib/logger/client";
 
 export type WallBrick = { id: string; room: string; kind: "reel" | "futur"; year: number; title: string };
@@ -19,12 +19,6 @@ export type PowerFact = {
   year: number;
   cartel: string;
   source: { publisher: string; title: string; url: string; english: boolean };
-};
-
-const POWER_TEXT: Record<Power, { name: string; label: string; effect: string }> = {
-  large: { name: "Vue large", label: "Webb", effect: "la raquette s’élargit pendant 15 secondes" },
-  ciseaux: { name: "Les ciseaux", label: "CRISPR", effect: "chaque balle se coupe en deux" },
-  fusee: { name: "Fusée réutilisable", label: "Fusée", effect: "la prochaine balle perdue revient en jeu, une fois" },
 };
 
 // Canvas colours: the design tokens (globals.css), drawn on the night background.
