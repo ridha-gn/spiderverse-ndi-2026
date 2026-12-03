@@ -23,6 +23,7 @@ challenge. Everything is simulated: the game attacks nothing and adds no real we
 | `_components/AnswerForm.tsx` | The answer field shared by locks 2 to 5 |
 | `_components/Rapport.tsx` | The incident report, once the six locks are open: seven parts to choose |
 | `_components/Finale.tsx` | « Mission accomplie »: the souvenirs restored, the player's record and grade, the six lessons |
+| `_components/JuryOffer.tsx` | « Parcours jury », offered at `/mission?parcours=jury` (the Jury Hub's guide): opens the six locks in one click |
 | `_lib/report.ts` | The report's questions and options (no answer in it) |
 | `_lib/mission.ts` | The six locks, their hints and lessons, the progress rules (no answer in it) |
 | `_lib/pieces.ts` | What the player is given for locks 2 to 5 (message, file, network log, program) |

@@ -6,7 +6,7 @@
 
 import { useSyncExternalStore } from "react";
 import { clientLogger } from "@/lib/logger/client";
-import { FRESH, parseProgress, withHint, withReport, withSolved, withStart, type LockId, type Progress } from "./mission";
+import { FRESH, juryShortcut, parseProgress, withHint, withReport, withSolved, withStart, type LockId, type Progress } from "./mission";
 
 const KEY = "cyber-escape-v1";
 
@@ -69,5 +69,7 @@ export const askHint = (id: LockId) => update((progress) => withHint(progress, i
 export const markStarted = () => update((progress) => withStart(progress, Date.now()));
 /** The incident report is right: the mission is over. */
 export const markReported = () => update((progress) => withReport(progress, Date.now()));
+/** The judges' shortcut: the six locks open at once, in this browser, and what was there before is replaced. */
+export const takeJuryShortcut = () => write(juryShortcut(Date.now()));
 /** Start the mission again: every lock is shut, every hint is hidden, the clock starts again. */
 export const resetMission = () => write(withStart(FRESH, Date.now()));

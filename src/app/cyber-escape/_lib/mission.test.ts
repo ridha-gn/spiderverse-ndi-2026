@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   FRESH,
   HINTS_TOTAL,
+  JURY_QUERY,
   LOCKS,
   LOCK_IDS,
   currentLock,
   duration,
   grade,
   hintsUsed,
+  juryShortcut,
   parseProgress,
   reachable,
   withHint,
@@ -82,6 +84,20 @@ describe("the mission", () => {
     expect(grade(9).stars).toBe(2);
     expect(grade(10).stars).toBe(1);
     expect(grade(HINTS_TOTAL).stars).toBe(1);
+  });
+
+  it("opens the six locks for the judges' shortcut, without a grade to show", () => {
+    const shortcut = juryShortcut(7_000);
+    expect(shortcut).toEqual({ solved: [...LOCK_IDS], hints: {}, started: 7_000, jury: true });
+    expect(currentLock(shortcut)).toBeNull();
+    // The report still has to be filed, and the mark survives it and a reload.
+    const filed = withReport(shortcut, 9_000);
+    expect(filed.finished).toBe(9_000);
+    expect(parseProgress(JSON.parse(JSON.stringify(filed)))).toEqual(filed);
+    // The mark only means something with the six locks open.
+    expect(parseProgress({ solved: ["web"], hints: {}, jury: true }).jury).toBeUndefined();
+    expect(parseProgress({ solved: [...LOCK_IDS], hints: {}, jury: "oui" }).jury).toBeUndefined();
+    expect(JURY_QUERY).toEqual({ name: "parcours", value: "jury" });
   });
 
   it("reads stored progress whatever it contains", () => {
