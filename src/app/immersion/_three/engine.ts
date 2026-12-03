@@ -10,13 +10,14 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createDust } from "./dust";
-import { createFlashlight } from "./flashlight";
+import { createFlashlight, type LightMode } from "./flashlight";
 import { createViewmodel, type Viewmodel } from "./viewmodel";
 import { createWornBadge } from "./badge";
 import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
-import { PASSAGE, inPassage } from "./passage";
+import { PASSAGE, inPassage, passageGloom } from "./passage";
+import { PASSAGE_SOUND } from "./soundscape";
 import { buildReception, type Reception } from "./reception";
 import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
 import type { Gesture } from "./receptionist";
@@ -54,8 +55,8 @@ export type MuseumEvents = {
   onRoomPick(slug: string | null): void;
   /** The visitor tried a door that does not lead anywhere yet. */
   onClosedDoor(name: string): void;
-  /** The flashlight has been switched on or off. */
-  onLight(on: boolean): void;
+  /** The flashlight has been switched: white light, ultraviolet light, or off. */
+  onLight(mode: LightMode): void;
   /** The secret quest: an object has reached the visitor's hand, or the engraved code has been seen. */
   onQuest(event: QuestEvent): void;
   /**
@@ -78,6 +79,8 @@ export type QuestEvent =
   | { type: "open"; what: "stairs" | "door" }
   /** The armoured door was tried without a card. */
   | { type: "refused"; what: "door" }
+  /** The sheet pinned beside the hidden panel has been read (it stays on the wall). */
+  | { type: "read"; what: "uvnote" }
   /** The visitor has walked into the archives. */
   | { type: "enter"; what: "archives" }
   /** The restoration of the last memory has played to its end. */
@@ -119,10 +122,13 @@ export type MuseumState = {
   inspecting: string | null;
   /** The miniature museum: shown or not, which room is chosen, and how far the opening has gone (0 to 1). */
   overview: { open: boolean; room: string | null; reveal: number };
-  /** The flashlight: switched on or not, and how bright the beam really is (softer while examining an object, 0 over the miniature museum). */
-  light: { on: boolean; beam: number };
-  /** The hand that holds the flashlight: has the model arrived, is the light asked for, how far up the hand is (0 to 1). */
-  hand: { ready: boolean; wanted: boolean; raised: number };
+  /**
+   * The flashlight: switched on or not, which light (white or ultraviolet), how bright the white beam really is
+   * (softer while examining an object, 0 over the miniature museum), and how bright the ultraviolet one is.
+   */
+  light: { on: boolean; mode: LightMode; beam: number; uv: number };
+  /** The hand that holds the flashlight: has the model arrived, which light is asked for, how far up the hand is (0 to 1). */
+  hand: { ready: boolean; wanted: LightMode; raised: number };
   /** The secret quest: what is done, whether a paper is being read, whether the visitor is watching the armoured door open. */
   quest: { steps: string[]; reading: boolean; watching: boolean };
 };
@@ -151,8 +157,10 @@ export type MuseumApi = {
   slide(): void;
   /** Jump button on phones (Space on a keyboard). Only from the ground. */
   jump(): void;
-  /** Flashlight button on phones (F on a keyboard): on, off. */
+  /** Flashlight button on phones (F on a keyboard): white light on, off; from ultraviolet, back to white. */
   toggleLight(): void;
+  /** V on a keyboard: ultraviolet light on, off; from white, over to ultraviolet. */
+  toggleUv(): void;
   setAudio(settings: AudioSettings): void;
   /** The narrator's voice is being heard: the atmosphere of the room is lowered meanwhile. */
   setNarrating(on: boolean): void;
@@ -255,10 +263,10 @@ export function createMuseum(
   const torch = createFlashlight(highQuality, options.reducedMotion);
   scene.add(torch.group);
   // The hand that holds it. The light changes when the thumb's push clicks, not when the key is pressed.
-  const hand = createViewmodel(environment, options.reducedMotion, (on) => {
-    torch.set(on);
-    sound.torch(on);
-    events.onLight(on);
+  const hand = createViewmodel(environment, options.reducedMotion, (mode, from) => {
+    torch.set(mode);
+    sound.torch(mode, from);
+    events.onLight(mode);
   });
   const rotunda = buildRotunda(content.rooms, content.exhibits, highQuality);
   scene.add(rotunda.group);
@@ -345,6 +353,10 @@ export function createMuseum(
   let subject: Station | QuestSubject | null = null;
   let station: Station | null = null;
   let beamShown = 0;
+  /** Under Salle Santé: 0 in the room, 1 in the maze. The museum's reflected light does not reach down there. */
+  let under = 0;
+  /** The atmosphere and the floor the visitor hears: the area's own, or the passage's once behind the wall. */
+  let heard = "";
   let blend = 0; // 0 = at the visitor's eyes, 1 = at the object
   const orbit = { distance: 1.25, azimuth: 0, elevation: 0.1 };
   const orbitGoal = { distance: 1.25, azimuth: 0, elevation: 0.1 };
@@ -384,6 +396,7 @@ export function createMuseum(
     events.onNearby(null);
     events.onArea(next.name);
     sound.area(next.id);
+    heard = next.id;
     if (next === vault) events.onQuest({ type: "enter", what: "archives" });
   }
   // Every visit starts in the reception hall; the rotunda is behind its glass doors.
@@ -553,6 +566,10 @@ export function createMuseum(
         // Examined like an exhibit: the camera goes to the object and can turn around it.
         const found = quest.subjects.find((s) => s.id === `quest:${target.id}`);
         if (found) startInspect(found);
+      } else if (target.id === "uvnote") {
+        // Read where it hangs: the sheet stays pinned to the wall.
+        sound.cue("paper");
+        events.onQuest({ type: "read", what: "uvnote" });
       } else if (target.id === "panel") {
         // The page records the discovery; the panel then slides away (setQuest).
         events.onQuest({ type: "open", what: "stairs" });
@@ -672,20 +689,29 @@ export function createMuseum(
     const cap = (value: number) => THREE.MathUtils.clamp(value, -160, 160);
     turn(cap(event.movementX), cap(event.movementY), 0.0022 * sensitivity);
   };
-  function toggleLight() {
+  /**
+   * F asks for the white light, V for the ultraviolet one. The same key again switches it off; the other
+   * key goes straight from one light to the other. Only one is ever on.
+   */
+  function switchLight(key: "white" | "uv") {
     // Over the miniature museum the hand is lowered: nothing to switch. Around an object the light stays in the hand.
     if (travelling || reading || mapShown) return;
     // The hand is busy with the badge.
     if (hand.carried() === "badge" || badgeStep === "held" || badgeStep === "scanning" || badgeStep === "read" || badgeStep === "wearing") return;
+    const current: LightMode = hand.ready() ? hand.wanted() : torch.mode();
+    const next: LightMode = current === key ? "off" : key;
     if (hand.ready()) {
-      hand.want(!hand.wanted());
+      hand.want(next);
       return;
     }
     // The hand's model has not arrived (or was not wanted, to save data): the light works without it.
-    torch.set(!torch.lit());
-    sound.torch(torch.lit());
-    events.onLight(torch.lit());
+    const from = torch.mode();
+    torch.set(next);
+    sound.torch(next, from);
+    events.onLight(next);
   }
+  const toggleLight = () => switchLight("white");
+  const toggleUv = () => switchLight("uv");
   function tryJump() {
     if (inspectOn || blend > 0 || travelling || reading || watch) return;
     jumpWanted = JUMP.buffer;
@@ -803,10 +829,13 @@ export function createMuseum(
     if (inspectOn) {
       if (event.code === "KeyE") endInspect();
       else if (event.code === "KeyF" && !event.ctrlKey && !event.metaKey && !event.altKey) toggleLight();
+      else if (event.code === "KeyV" && !event.ctrlKey && !event.metaKey && !event.altKey) toggleUv();
     } else if (event.code === "Space") {
       tryJump();
     } else if (event.code === "KeyF" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       toggleLight();
+    } else if (event.code === "KeyV" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      toggleUv();
     } else if ((event.code === "KeyE" || event.code === "Enter") && nearby) {
       activate(nearby);
     } else if (event.code === "ControlLeft" || event.code === "ControlRight" || event.code === "KeyC") {
@@ -1175,6 +1204,18 @@ export function createMuseum(
       sound.cue("locked");
       events.onReception("locked");
     }
+    // Behind the wall of Salle Santé: the stone of the passage underfoot, its own still air, and less and less
+    // light from the museum (phones, which have no ultraviolet light, keep a little more).
+    const way = area.quest?.way;
+    const deep = way ? passageGloom(position.x, position.z) : 0;
+    under += (deep - under) * (1 - Math.exp(-dt * 3));
+    if (under < 0.001) under = 0;
+    scene.environmentIntensity = 0.28 * (1 - (highQuality ? 0.92 : 0.5) * under);
+    const hearing = way && inPassage(position.x) ? PASSAGE_SOUND : area.id;
+    if (hearing !== heard) {
+      heard = hearing;
+      sound.area(hearing);
+    }
     area.tick(time, dt, {
       focusId: exploring && nearby?.kind === "exhibit" ? nearby.id : null,
       inspectId: subject?.id ?? null,
@@ -1199,12 +1240,13 @@ export function createMuseum(
       crouch,
       rise: body.grounded ? 0 : body.vy,
       dip,
-      daylight: area === rotunda || area.id === RECEPTION.id ? 1 : 0.62, // the rooms are kept dim around their display cases
+      // The rooms are kept dim around their display cases; under Salle Santé it is almost black.
+      daylight: area === rotunda || area.id === RECEPTION.id ? 1 : 0.62 * (1 - 0.7 * under),
       offer,
       // The hand lifts the badge while the lanyard comes up, and lets go as it passes over the head.
       lift: badgeStep === "wearing" ? Math.sin(Math.min(1, worn.progress() / 0.8) * Math.PI * 0.5) : 0,
     });
-    hand.glow(torch.level() * holding);
+    hand.glow(torch.level() * holding, torch.uvLevel() * holding);
     torch.tick(time, dt, camera, beamShown, canvas.height, hand.visible() ? hand : null);
     // The engraved code: seen for good once the visitor has really looked at it.
     if (!pinSeen && !travelling && !reading && area.quest?.sees(camera, torch.level(), dt)) {
@@ -1259,6 +1301,10 @@ export function createMuseum(
     toggleLight() {
       sound.unlock();
       toggleLight();
+    },
+    toggleUv() {
+      sound.unlock();
+      toggleUv();
     },
     setAudio(settings) {
       sound.configure(settings);
@@ -1441,14 +1487,14 @@ export function createMuseum(
         speed: round(Math.hypot(velocity.x, velocity.z)),
         sprinting: pace > (WALK + SPRINT) / 2,
         sliding: slide.on,
-        surface: surfaceOf(area.id),
+        surface: surfaceOf(heard),
         dust: dust.count(),
         fov: round(camera.fov),
         camera: { x: round(camera.position.x), y: round(camera.position.y), z: round(camera.position.z) },
         orbit: subject ? { distance: round(orbit.distance), azimuth: round(orbit.azimuth), elevation: round(orbit.elevation) } : null,
         inspecting: inspectOn && subject ? subject.id : null,
         overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
-        light: { on: torch.lit(), beam: round(torch.level() * beamShown) },
+        light: { on: torch.lit(), mode: torch.mode(), beam: round(torch.level() * beamShown), uv: round(torch.uvLevel() * beamShown) },
         host: hall?.host.probe() ?? null,
         badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0) },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },

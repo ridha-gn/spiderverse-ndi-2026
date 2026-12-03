@@ -18,7 +18,7 @@ import { KEYPAD_KEYS, cardTexture, engravingTextures, keypadTexture, labelTextur
 import type { Target } from "./world";
 
 /** What the visitor can point at. */
-export type QuestSpot = "paper" | "microscope" | "keypad" | "card" | "note2" | "panel" | "reader" | "core";
+export type QuestSpot = "paper" | "microscope" | "keypad" | "card" | "note2" | "uvnote" | "panel" | "reader" | "core";
 /** What the visitor can pick up. */
 export type QuestItem = "paper" | "card" | "note2";
 

@@ -8,7 +8,8 @@
 // No import from three or from the browser: this file is plain data, checked
 // by soundscape.test.ts against the museum's content.
 
-export type Surface = "marble" | "stone" | "wood" | "metal";
+/** "rock": the rough stone of the hidden passage under Salle Santé, a little gritty underfoot. */
+export type Surface = "marble" | "stone" | "wood" | "metal" | "rock";
 
 /** One ingredient of an atmosphere. Levels are between 0 and 1, before the visitor's volume settings. */
 export type Layer =
@@ -37,7 +38,13 @@ export type Ambience = {
   layers: Layer[];
 };
 
-/** Keyed by area id: "accueil", "rotonde", the slug of each room, and "archives" (the chamber of the secret quest). */
+/** The atmosphere heard once behind the wall of Salle Santé, on the hidden stairs and in the maze under the room. */
+export const PASSAGE_SOUND = "souterrain";
+
+/**
+ * Keyed by area id: "accueil", "rotonde", the slug of each room, "archives" (the chamber of the secret quest),
+ * and "souterrain" (the passage that leads to it).
+ */
 export const AMBIENCES: Record<string, Ambience> = {
   // The reception hall: marble and carpet, the quiet breath of the ventilation, a warm low note.
   accueil: {
@@ -117,6 +124,20 @@ export const AMBIENCES: Record<string, Ambience> = {
       { kind: "drone", notes: [220, 277.2, 329.6], level: 0.07, beat: 0.15 },
       { kind: "air", band: "band", hz: 500, q: 0.8, level: 0.24, sway: [0.5, 0.7] },
       { kind: "tones", notes: [523.3, 659.3, 784], every: [6, 14], level: 0.028, decay: 1.2 },
+    ],
+  },
+  // The hidden passage: still, cold air, a very low hum of the building above, a drop of water now and then,
+  // a little grit trickling somewhere, and far away the building settling. Mysterious, never frightening.
+  souterrain: {
+    surface: "rock",
+    echo: 0.6,
+    key: 174.6,
+    layers: [
+      { kind: "air", band: "band", hz: 190, q: 0.5, level: 0.12, sway: [0.03, 0.4] },
+      { kind: "drone", notes: [49, 73.4], level: 0.03, beat: 0.04 },
+      { kind: "tones", notes: [1568, 2093, 2349], every: [4, 11], level: 0.03, decay: 0.16, glide: 1.35 },
+      { kind: "ticks", every: [7, 16], level: 0.01, tone: 2600, burst: 4 },
+      { kind: "tones", range: [140, 210], every: [16, 32], level: 0.012, decay: 1.1, glide: 0.82, swell: true },
     ],
   },
   // Under the museum, a round stone chamber that nobody has entered for a long time: a very low

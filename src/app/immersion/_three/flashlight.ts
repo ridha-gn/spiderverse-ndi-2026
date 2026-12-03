@@ -2,9 +2,19 @@
 // the eyes), follows the gaze with a slight delay like something held, and shows
 // the dust of the air it crosses. It adds light; nothing else in the museum gets
 // darker when it is on. There is no battery: it never runs out.
+//
+// It has two lights in the same head: the ordinary white one, and an
+// ultraviolet one. The ultraviolet light barely lights anything (a faint
+// violet), but makes the fluorescent marks glow (fluorescence.ts). Only one is
+// on at a time; switching from one to the other fades one out as the other
+// comes in.
 
 import * as THREE from "three";
+import { UV_BEAM } from "./fluorescence";
 import { beamTexture } from "./textures";
+
+/** What the flashlight is doing: off, white light, or ultraviolet light. */
+export type LightMode = "off" | "white" | "uv";
 
 export const TORCH = {
   /** Brightness of the beam one metre from the lens. */
@@ -19,6 +29,9 @@ export const TORCH = {
   decay: 1.15,
   /** Half the angle of the cone, in radians: a bright heart about 60 cm wide on a wall 2 m away, in a pool of 2 m. */
   angle: 0.5,
+  /** The ultraviolet light: its colour, and its power as a share of the white light's. Faint on purpose: it shows the marks, not the place. */
+  uvColour: 0x7a52ff,
+  uvPower: 0.09,
   /** The hand catches up with the gaze at this rate (per second): higher is stiffer. */
   follow: 16,
   /** Where the lens is, seen from the eyes: to the right, below, slightly ahead. Within the visitor's radius, so never in a wall. */
@@ -28,10 +41,14 @@ export const TORCH = {
 export type Flashlight = {
   /** Goes in the scene: the light, the point it aims at and the dust. */
   group: THREE.Group;
+  /** Is any light on? Which one? */
   lit(): boolean;
-  set(on: boolean): void;
-  /** How bright the beam is right now, from 0 to 1 (it comes on and goes off in a few hundredths of a second). */
+  mode(): LightMode;
+  set(mode: LightMode): void;
+  /** How bright the white beam is right now, from 0 to 1 (it comes on and goes off in a few hundredths of a second). */
   level(): number;
+  /** How bright the ultraviolet beam is right now, from 0 to 1. */
+  uvLevel(): number;
   /**
    * Call every frame, once the camera is in place. `allowed` goes from 1 (walking) to 0 (examining an
    * object: the hand is lowered), `viewHeight` is the height of the picture in pixels. `held` is where
@@ -76,12 +93,15 @@ const MOTES_VERTEX = /* glsl */ `
   }
 `;
 const MOTES_FRAGMENT = /* glsl */ `
+  uniform vec3 uColour;
   varying float vGlow;
   void main() {
     float soft = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5));
-    gl_FragColor = vec4(1.0, 0.96, 0.88, soft * vGlow);
+    gl_FragColor = vec4(uColour, soft * vGlow);
   }
 `;
+const WHITE = new THREE.Color(0xfff4e2);
+const MOTE_WHITE = new THREE.Color(1, 0.96, 0.88);
 
 /** `steady`: for people who asked for less motion, the beam stays locked to the gaze, with no delay. */
 export function createFlashlight(highQuality: boolean, steady: boolean): Flashlight {
@@ -103,7 +123,9 @@ export function createFlashlight(highQuality: boolean, steady: boolean): Flashli
     uLevel: { value: 0 },
     uCos: { value: Math.cos(TORCH.angle) },
     uScale: { value: 600 },
+    uColour: { value: MOTE_WHITE.clone() },
   };
+  const violet = new THREE.Color(TORCH.uvColour);
   const motes = new THREE.Points(
     geometry,
     new THREE.ShaderMaterial({
@@ -121,25 +143,34 @@ export function createFlashlight(highQuality: boolean, steady: boolean): Flashli
 
   const aim = new THREE.Quaternion();
   const spot = new THREE.Vector3();
-  let on = false;
+  let mode: LightMode = "off";
   let level = 0;
+  let uv = 0;
   let started = false;
+  /** Eases a level towards 1 or 0: quick to come on, a little slower to go. */
+  const ease = (value: number, on: boolean, dt: number) => {
+    const next = value + ((on ? 1 : 0) - value) * (1 - Math.exp(-dt * (on ? 30 : 22)));
+    return !on && next < 0.002 ? 0 : next;
+  };
 
   return {
     group,
-    lit: () => on,
+    lit: () => mode !== "off",
+    mode: () => mode,
     set(value) {
-      on = value;
+      mode = value;
     },
     level: () => level,
+    uvLevel: () => uv,
     tick(time, dt, camera, allowed, viewHeight, held) {
       // The hand follows the head a moment later; on the first frame it is simply where the head is.
       if (!started || steady) aim.copy(camera.quaternion);
       else aim.slerp(camera.quaternion, 1 - Math.exp(-dt * TORCH.follow));
       started = true;
-      level += ((on ? 1 : 0) - level) * (1 - Math.exp(-dt * (on ? 30 : 22)));
-      if (!on && level < 0.002) level = 0;
+      level = ease(level, mode === "white", dt);
+      uv = ease(uv, mode === "uv", dt);
       const shown = level * allowed;
+      const shownUv = uv * allowed;
 
       if (held) {
         // The light leaves the lens the hand holds, and goes where the hand points. The source never
@@ -152,14 +183,26 @@ export function createFlashlight(highQuality: boolean, steady: boolean): Flashli
         spot.set(0, 0, -7).applyQuaternion(aim).add(camera.position);
       }
       light.target.position.copy(spot);
-      light.intensity = TORCH.power * shown;
+      // One light, two colours: while one fades out the other fades in.
+      const white = TORCH.power * shown;
+      const violetPower = TORCH.power * TORCH.uvPower * shownUv;
+      light.intensity = white + violetPower;
+      if (light.intensity > 0) light.color.copy(WHITE).lerp(violet, violetPower / light.intensity);
 
-      motes.visible = shown > 0.01;
+      // The fluorescent marks read where the ultraviolet beam is.
+      UV_BEAM.uLens.value.copy(light.position);
+      UV_BEAM.uAxis.value.copy(spot).sub(light.position).normalize();
+      UV_BEAM.uCos.value = Math.cos(TORCH.angle);
+      UV_BEAM.uLevel.value = shownUv;
+
+      const dusty = shown + 0.3 * shownUv;
+      motes.visible = dusty > 0.01;
       if (motes.visible) {
         uniforms.uLens.value.copy(light.position);
-        uniforms.uAxis.value.copy(spot).sub(light.position).normalize();
+        uniforms.uAxis.value.copy(UV_BEAM.uAxis.value);
         uniforms.uTime.value = time;
-        uniforms.uLevel.value = shown * 0.85;
+        uniforms.uLevel.value = dusty * 0.85;
+        uniforms.uColour.value.copy(MOTE_WHITE).lerp(violet, shownUv / (shown + shownUv + 1e-6));
         uniforms.uScale.value = viewHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
       }
     },

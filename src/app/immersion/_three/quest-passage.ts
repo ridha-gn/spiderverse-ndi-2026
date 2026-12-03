@@ -1,14 +1,17 @@
-// The hidden way down from Salle Santé, as scenery: a panel of the wall that
-// can be pushed and slides away, a landing, eighteen stone steps, a corridor
-// under old lamps, and at its end one armoured door with a card reader.
+// The hidden way down from Salle Santé, as scenery: a sheet pinned to the
+// room's wall, a panel of the wall that can be pushed and slides away, a
+// landing, eighteen stone steps under dead lamps, a small dark maze, and at
+// the end of the right way one armoured door with a card reader. The marks
+// that show the way glow only under ultraviolet light (fluorescence.ts).
 // Where things are (and where the visitor may walk) is in passage.ts.
 //
 // Everything here is fiction made for the game.
 
 import * as THREE from "three";
+import { buildFluorescentMarks } from "./fluorescence";
 import { ball, box, copies, mat, part, put, rod, steel, V } from "./kit";
-import { PASSAGE, PASSAGE_DEPTH, STAIRS_FOOT, passageGround } from "./passage";
-import { cardTexture, glowTexture, labelTexture, masonryTexture, portalTexture, readerTextures } from "./textures";
+import { CLUES, MAZE_RECTS, PASSAGE, PASSAGE_DEPTH, STAIRS_FOOT, mazeWalls, passageGround } from "./passage";
+import { cardTexture, glowTexture, labelTexture, masonryTexture, paperTexture, portalTexture, readerTextures } from "./textures";
 import type { Target } from "./world";
 
 export type Passage = {
@@ -40,7 +43,8 @@ const GAP_W = gap.z1 - gap.z0;
 const GAP_Z = (gap.z0 + gap.z1) / 2;
 const FLOOR = -PASSAGE_DEPTH;
 const TOP = PASSAGE.height;
-const END = DOOR.z + 1.7; // where the tunnel behind the door ends in a wall of light
+/** The sheet pinned to the room's wall, beside the panel (on the side of the room's entrance). */
+const NOTE = { y: 1.45, z: gap.z1 + 0.55 };
 
 /** The card's journey: to the reader, held against it, then back to the hand. */
 const FLY = 0.45;
@@ -98,9 +102,9 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
   const flat = (x0: number, z0: number, x1: number, z1: number, y: number, material: THREE.Material, up: boolean) =>
     face(g, [V(x0, y, z0), V(x1, y, z0), V(x1, y, z1), V(x0, y, z1)], material, V(x0, y + (up ? 1 : -1), z0));
 
-  // ---- The shell: the opening in the wall, the landing, the stairwell, the corridor ----
-  wall(well.x0, gap.z0, well.x0, END, FLOOR, TOP, inWell);
-  wall(well.x1, gap.z1, well.x1, END, FLOOR, TOP, inWell);
+  // ---- The shell: the opening in the wall, the landing, the stairwell ----
+  wall(well.x0, gap.z0, well.x0, STAIRS_FOOT, FLOOR, TOP, inWell);
+  wall(well.x1, gap.z1, well.x1, STAIRS_FOOT, FLOOR, TOP, inWell);
   wall(well.x1, gap.z1, BACK, gap.z1, 0, TOP, inLanding);
   wall(well.x0, gap.z0, BACK, gap.z0, 0, TOP, inLanding);
   wall(BACK, gap.z0, BACK, gap.z1, gap.h, TOP, inLanding);
@@ -116,8 +120,23 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
     ceilingMaterial,
     V(AXIS, -1.5, (gap.z1 + STAIRS_FOOT) / 2),
   );
-  flat(well.x0, STAIRS_FOOT, well.x1, END, FLOOR, stone(WIDE, END - STAIRS_FOOT, 0x6d7079), true);
-  flat(well.x0, STAIRS_FOOT, well.x1, END, FLOOR + TOP, ceilingMaterial, false);
+
+  // ---- The maze: its walls, and one floor and one ceiling over all of it (outside the corridors they are behind the walls) ----
+  for (const piece of mazeWalls()) {
+    const from = V((piece.x0 + piece.x1) / 2 + piece.nx * 0.5, FLOOR + 1, (piece.z0 + piece.z1) / 2 + piece.nz * 0.5);
+    wall(piece.x0, piece.z0, piece.x1, piece.z1, FLOOR, FLOOR + TOP, from);
+  }
+  const west = Math.min(...MAZE_RECTS.map((r) => r.x0));
+  const south = Math.min(...MAZE_RECTS.map((r) => r.z0));
+  const north = Math.max(...MAZE_RECTS.map((r) => r.z1));
+  // Two pieces, so that neither passes under or over the stairs.
+  for (const [x0, z0, x1, z1] of [
+    [west, south, well.x0, north],
+    [well.x0, STAIRS_FOOT, well.x1, north],
+  ]) {
+    flat(x0, z0, x1, z1, FLOOR, stone(x1 - x0, z1 - z0, 0x6d7079), true);
+    flat(x0, z0, x1, z1, FLOOR + TOP, ceilingMaterial, false);
+  }
 
   // The steps: one block each, the first one being the edge of the landing. A worn brass strip marks every edge.
   const tread = stone(WIDE, step.run, 0x7b7e88);
@@ -136,40 +155,31 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
     const at = railTop.clone().lerp(railFoot, i / 4);
     rod(g, at, V(well.x0, at.y - 0.06, at.z), 0.008, iron, 6);
   }
+  // They come down the stairs and go into the wall at the bottom: they do not show the way.
   for (const [offset, radius] of [[0, 0.012], [0.035, 0.008]] as const) {
     const x = well.x1 - 0.05 - offset;
     const drop = 0.12 + offset;
     rod(g, V(x, TOP - drop, gap.z1), V(x, FLOOR + TOP - drop, STAIRS_FOOT), radius, iron, 6);
-    rod(g, V(x, FLOOR + TOP - drop, STAIRS_FOOT), V(x, FLOOR + TOP - drop, DOOR.z - DOOR.frame / 2), radius, iron, 6);
+    rod(g, V(x, FLOOR + TOP - drop, STAIRS_FOOT), V(well.x1, FLOOR + TOP - drop, STAIRS_FOOT + 0.25), radius, iron, 6);
   }
 
-  // Old caged lamps: warm, weak, and one of them tired.
-  type Lamp = { bulb: THREE.MeshStandardMaterial; halo: THREE.SpriteMaterial; light: THREE.PointLight | null; power: number; tired: boolean; phase: number };
-  const lamps: Lamp[] = [];
-  const warm = glowTexture("255,214,160");
-  const lamp = (x: number, y: number, z: number, side: 1 | -1, power: number, tired = false) => {
+  // Old caged lamps, dead for a long time: dark bulbs, no light. Only the flashlight shows the way down.
+  const deadBulb = mat(0x3a3328, 0.35, 0.1, { transparent: true, opacity: 0.85 });
+  const lamp = (x: number, y: number, z: number, side: 1 | -1) => {
     box(g, 0.04, 0.16, 0.11, iron, x + side * 0.02, y, z);
-    const bulb = mat(0xffd9a0, 0.5, 0, { emissive: 0xffc27a, emissiveIntensity: 2 });
-    ball(g, 0.04, bulb, x + side * 0.1, y, z, 14).castShadow = false;
+    ball(g, 0.04, deadBulb, x + side * 0.1, y, z, 14).castShadow = false;
     for (const turn of [0, Math.PI / 2]) {
       const cage = part(g, new THREE.TorusGeometry(0.058, 0.004, 6, 20), iron, x + side * 0.1, y, z);
       cage.rotation.y = turn;
     }
-    const halo = new THREE.SpriteMaterial({ map: warm, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-    const sprite = new THREE.Sprite(halo);
-    sprite.scale.setScalar(0.8);
-    put(g, sprite, x + side * 0.12, y, z);
-    let light: THREE.PointLight | null = null;
-    if (highQuality) {
-      light = new THREE.PointLight(0xffc98a, power, 7, 1.7);
-      put(g, light, x + side * 0.3, y, z);
-    }
-    lamps.push({ bulb, halo, light, power, tired, phase: lamps.length * 2.3 });
   };
-  lamp(well.x0, 2.05, GAP_Z, 1, 3);
+  lamp(well.x0, 2.05, GAP_Z, 1);
   const midway = gap.z1 + (STAIRS_FOOT - gap.z1) * 0.5;
-  lamp(well.x0, passageGround(AXIS, midway) + 2.1, midway, 1, 3.4, true);
-  lamp(well.x1, FLOOR + 2.05, STAIRS_FOOT + 2.1, -1, 3);
+  lamp(well.x0, passageGround(AXIS, midway) + 2.1, midway, 1);
+  lamp(well.x1, FLOOR + 2.05, STAIRS_FOOT + 2.1, -1);
+
+  // The marks in fluorescent ink: invisible until the ultraviolet beam falls on them.
+  g.add(buildFluorescentMarks(CLUES));
 
   // ---- The panel of the wall -------------------------------------------------
   // Flush with the wall and painted like it: only a hairline all around, a short piece of skirting
@@ -192,10 +202,34 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
   leak.castShadow = false;
   const panelProxy = put(g, spot(new THREE.BoxGeometry(0.5, gap.h, GAP_W), { kind: "quest", id: "panel", verb: "Pousser", label: "Panneau du mur" }), WALL - 0.1, gap.h / 2, GAP_Z);
 
+  // ---- The sheet pinned beside the panel ------------------------------------
+  // A real sheet of paper on the room's side of the wall, held by a brass pin, its lower corner curling a little.
+  const note = put(g, new THREE.Group(), WALL + 0.006, NOTE.y, NOTE.z);
+  note.rotation.y = Math.PI / 2; // its face looks into the room (+x)
+  const sheetGeometry = new THREE.PlaneGeometry(0.21, 0.297, 4, 6);
+  const corners = sheetGeometry.attributes.position;
+  for (let i = 0; i < corners.count; i += 1) {
+    const x = corners.getX(i);
+    const y = corners.getY(i);
+    // The bottom right corner lifts off the wall.
+    corners.setZ(i, Math.max(0, (x + 0.02) * 0.3) * Math.max(0, -y - 0.05) * 1.6);
+  }
+  sheetGeometry.computeVertexNormals();
+  const sheetFace = paperTexture();
+  sheetFace.rotation = Math.PI / 2;
+  sheetFace.center.set(0.5, 0.5);
+  part(note, sheetGeometry, mat(0xf1ead6, 0.85, 0, { map: sheetFace, side: THREE.DoubleSide }), 0, 0, 0).castShadow = false;
+  ball(note, 0.008, brass, 0, 0.125, 0.006, 10);
+  const noteProxy = put(g, spot(new THREE.BoxGeometry(0.3, 0.55, 0.5), { kind: "quest", id: "uvnote", verb: "Lire", label: "Feuille épinglée" }), WALL + 0.15, NOTE.y, NOTE.z);
+
   // ---- The armoured door -----------------------------------------------------
-  // Built with its front towards +z, then turned to face the stairs. The visitor's right is +x here.
-  const d = put(g, new THREE.Group(), AXIS, FLOOR, DOOR.z);
-  d.rotation.y = Math.PI;
+  // Built with its front towards +z, then turned to face the way the visitor comes (+x). In its own
+  // frame the visitor's right is +x.
+  const d = put(g, new THREE.Group(), DOOR.x, FLOOR, DOOR.z);
+  d.rotation.y = Math.PI / 2;
+  d.updateMatrix();
+  /** A point given in the door's own frame, in the room's space. */
+  const fromDoor = (x: number, y: number, z: number) => V(x, y, z).applyMatrix4(d.matrix);
   const OW = DOOR.width;
   const OH = DOOR.height;
   const FD = DOOR.frame;
@@ -276,11 +310,10 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
   // Behind the door, a few steps and then light, as in every doorway of the museum: what is there
   // belongs to the next part of the story. The wall is solid, so nothing of the room above shows through.
   const beyond = new THREE.Mesh(new THREE.PlaneGeometry(WIDE, TOP), new THREE.MeshBasicMaterial({ map: portalTexture(true, "#3fb8d8"), color: 0x000000, fog: false }));
-  beyond.rotation.y = Math.PI;
-  put(g, beyond, AXIS, FLOOR + TOP / 2, END);
+  put(d, beyond, 0, TOP / 2, -PASSAGE.end + 0.01);
 
   const doorTarget: Target = { kind: "quest", id: "reader", verb: "Ouvrir", label: "Porte blindée" };
-  const doorProxy = put(g, spot(new THREE.BoxGeometry(WIDE, 2.4, 0.5), doorTarget), AXIS, FLOOR + 1.2, DOOR.z - 0.2);
+  const doorProxy = put(d, spot(new THREE.BoxGeometry(WIDE, 2.4, 0.5), doorTarget), 0, 1.2, 0.2);
 
   // The card the visitor shows: it only exists during the gesture.
   const card = new THREE.Group();
@@ -289,9 +322,9 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
   part(card, new THREE.PlaneGeometry(0.11, 0.0696), mat(0xffffff, 0.35, 0.1, { map: cardFace, emissive: 0xffffff, emissiveMap: cardFace, emissiveIntensity: 0.5 }), 0, 0, 0.0011);
   card.visible = false;
   g.add(card);
-  const slot = V(AXIS - (OW / 2 + PIER / 2), FLOOR + 1.21, DOOR.z - FD / 2 - 0.075);
-  const atReader = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0));
-  const away = slot.clone().add(V(0.12, -0.3, -0.35));
+  const slot = fromDoor(OW / 2 + PIER / 2, 1.21, FD / 2 + 0.075);
+  const atReader = d.quaternion.clone();
+  const away = slot.clone().add(V(-0.12, -0.3, 0.35).applyQuaternion(d.quaternion));
 
   let panelGoal = 0;
   let panelOpen = 0;
@@ -304,9 +337,9 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
 
   return {
     group: g,
-    interactables: [panelProxy, doorProxy],
+    interactables: [noteProxy, panelProxy, doorProxy],
     panelCentre: V(WALL, gap.h / 2, GAP_Z),
-    doorCentre: V(AXIS, FLOOR + 1.25, DOOR.z),
+    doorCentre: fromDoor(0, 1.25, 0),
     panelOpen: () => panelOpen > 0.85,
     doorOpen: () => doorOpen > 0.9,
     setSteps(steps, animate) {
@@ -317,7 +350,8 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
         doorOpen = doorGoal;
       }
       doorTarget.verb = steps.includes("card") ? "Utiliser la carte" : "Ouvrir";
-      enable(panelProxy, panelGoal === 0);
+      // The panel gives way only to someone who has read the sheet beside it (or opened it before).
+      enable(panelProxy, panelGoal === 0 && steps.includes("uvnote"));
       enable(doorProxy, doorGoal === 0);
     },
     swipe(camera, done) {
@@ -344,15 +378,6 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
       panel.position.x = WALL - 0.03 - 0.12 * push;
       panel.position.z = GAP_Z - (GAP_W + 0.02) * aside;
       leak.material.opacity = 0.12 + 0.025 * Math.sin(time * 1.7) + 0.2 * aside;
-
-      for (const entry of lamps) {
-        // The tired lamp dips now and then; the others barely breathe.
-        const dipped = entry.tired && Math.sin(time * 0.9 + entry.phase) > 0.93 ? 0.35 + 0.3 * Math.sin(time * 47) : 1;
-        const level = dipped * (1 + 0.04 * Math.sin(time * 2.1 + entry.phase));
-        entry.bulb.emissiveIntensity = 2 * level;
-        entry.halo.opacity = 0.4 * level;
-        if (entry.light) entry.light.intensity = entry.power * level;
-      }
 
       // The card's gesture.
       let state: "idle" | "scan" | "granted" | "refused" = refused > 0 ? "refused" : "idle";

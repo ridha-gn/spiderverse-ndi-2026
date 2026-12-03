@@ -12,7 +12,7 @@ export const QUEST = {
 } as const;
 
 /** Everything that can happen in the quest, in the order of the story. */
-export const STEPS = ["paper", "clue", "pin", "case", "card", "note2", "stairs", "door", "archives", "memory"] as const;
+export const STEPS = ["paper", "clue", "pin", "case", "card", "note2", "uvnote", "stairs", "door", "archives", "memory"] as const;
 export type QuestStep = (typeof STEPS)[number];
 
 /** What the visitor has done, in the order they did it. */
@@ -38,9 +38,9 @@ export function checkPin(input: string): boolean {
   return input.replace(/\D/g, "") === QUEST.pin;
 }
 
-export type QuestNote = { id: "paper" | "note2"; title: string; lines: string[] };
+export type QuestNote = { id: "paper" | "note2" | "uvnote"; title: string; lines: string[] };
 
-/** The two papers of the quest, word for word. */
+/** The three papers of the quest, word for word. */
 export const NOTES: Record<QuestNote["id"], QuestNote> = {
   paper: {
     id: "paper",
@@ -61,6 +61,17 @@ export const NOTES: Record<QuestNote["id"], QuestNote> = {
       "Prenez cette carte.",
     ],
   },
+  // Pinned to the wall of Salle Santé, beside the panel that hides the stairs: it stays there once read.
+  uvnote: {
+    id: "uvnote",
+    title: "Une feuille épinglée",
+    lines: [
+      "La lumière ordinaire ne vous montrera pas le chemin.",
+      "Certaines traces ne peuvent être révélées qu’à la lumière ultraviolette.",
+      "Suivez les empreintes sur les murs et les marques au sol.",
+      "Ne perdez pas leur trace.",
+    ],
+  },
 };
 
 /** What the journal says about a step once it is done. Steps that are not done are never listed. */
@@ -71,6 +82,7 @@ export const STEP_LABELS: Record<QuestStep, string> = {
   case: "Vous avez ouvert la vitrine verrouillée.",
   card: "Vous avez pris la carte d’accès.",
   note2: "Vous avez ramassé un second feuillet.",
+  uvnote: "Vous avez lu une feuille épinglée au mur.",
   stairs: "Vous avez découvert un escalier dérobé.",
   door: "La porte du sous-sol s’est ouverte.",
   archives: "Vous êtes entré dans les Archives Oubliées.",
@@ -79,7 +91,7 @@ export const STEP_LABELS: Record<QuestStep, string> = {
 
 /** The papers the visitor holds, in the order they were found. */
 export function notesOf(steps: QuestSteps): QuestNote[] {
-  return steps.filter((step): step is QuestNote["id"] => step === "paper" || step === "note2").map((id) => NOTES[id]);
+  return steps.filter((step): step is QuestNote["id"] => step === "paper" || step === "note2" || step === "uvnote").map((id) => NOTES[id]);
 }
 
 /**
@@ -92,14 +104,17 @@ export function objective(steps: QuestSteps): string | null {
   if (has("memory")) return null;
   if (has("archives")) return "Quelque chose attend au centre des Archives.";
   if (has("door")) return "La porte est ouverte.";
-  if (has("note2")) return has("card") ? "Une porte existe sous la Salle Santé." : "Une porte existe sous la Salle Santé. Il faut une carte.";
+  // Down the stairs, after the sheet: only what it said.
+  const traces = has("stairs") && has("uvnote") ? " Suivre les traces à la lumière ultraviolette." : "";
+  if (has("note2")) return (has("card") ? "Une porte existe sous la Salle Santé." : "Une porte existe sous la Salle Santé. Il faut une carte.") + traces;
   if (has("card")) return "Cette carte ouvre quelque chose. Reste à trouver quoi.";
   if (has("case")) return "La vitrine est ouverte.";
   if (has("pin") && has("clue")) return "Vous avez un code. Reste à trouver ce qu’il ouvre.";
   if (has("clue")) return "Trouver l’instrument qui permet de voir ce que l’œil humain ne peut percevoir.";
   if (has("pin")) return "Quatre chiffres gravés sur un microscope. À quoi servent-ils ?";
-  // Found by chance, before any paper: say only what they saw.
-  if (has("stairs")) return "Un escalier dérobé descend sous la Salle Santé.";
+  // Found by chance, before any paper: say only what they saw or read.
+  if (has("stairs")) return `Un escalier dérobé descend sous la Salle Santé.${traces}`;
+  if (has("uvnote")) return "Certaines traces ne se révèlent qu’à la lumière ultraviolette.";
   return "Lire le feuillet.";
 }
 
