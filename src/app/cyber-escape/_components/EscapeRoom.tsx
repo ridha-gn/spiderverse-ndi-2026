@@ -260,7 +260,7 @@ export function EscapeRoom({ museum }: { museum: number }) {
           <>
             <SecurityRoom3D meter={meter} elapsed={elapsed} stage={view.stage} reduced={reduced} paused={open !== null} onOpen={tryOpen} onUnavailable={() => setPrefs({ textMode: true })} />
             <p className={`${styles.fade} mx-auto max-w-7xl px-3 pt-2 text-sm text-[#9cc4bc]`}>
-              Cliquez un équipement dans la salle (glisser pour regarder autour), ou utilisez les touches 1 à 5. Prochaine étape{NB}:{" "}
+              Marchez avec les flèches ou ZQSD, visez un objet et appuyez sur E (ou cliquez dessus){NB}; tout se touche, même le décor. Touches 1 à 5{NB}: les équipements. Prochaine étape{NB}:{" "}
               <strong className="text-[#e6fffb]">{EQUIPMENT[nextStep(view.stage)].name}</strong>.
             </p>
             <RoomText stage={view.stage} meter={meter} onOpen={tryOpen} full={false} />

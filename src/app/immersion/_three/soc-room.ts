@@ -191,18 +191,19 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     group.add(ceiling);
     // The way in, closed behind the player on the game's page.
     box(group, 1.3, 2.3, 0.06, mat(0x2c323c, 0.4, 0.7), 0, 1.15, -0.04);
-    group.add(new THREE.HemisphereLight(0x5f7fa8, 0x0b0d12, 0.6));
+    group.add(new THREE.HemisphereLight(0x7f9fc8, 0x1a1d24, 1.5));
   }
   const panel = lit(0x9fb8c8);
   for (const x of [-6, 0, 6]) for (const z of [-3.5, -10]) box(group, 1.2, 0.02, 0.6, panel, x, H - 0.01, z);
   for (const [x, z, colour, power] of [
-    [-5, -4, 0xcfe4ff, 5],
-    [5, -4, 0xcfe4ff, 5],
-    [0, -10, 0xcfe4ff, 6],
-    [0, -12.5, 0x2dd4bf, 5],
-    [8, -7, 0x9fb8ff, 4],
-    [-8, -5.5, 0xffd9a0, 3.5],
-    [-8, -11, 0xffd9a0, 2.5],
+    [-5, -4, 0xcfe4ff, 8],
+    [5, -4, 0xcfe4ff, 8],
+    [0, -10, 0xcfe4ff, 9],
+    [0, -12.5, 0x2dd4bf, 6],
+    [8, -7, 0x9fb8ff, 6],
+    [-8, -3, 0xffd9a0, 6],
+    [-8, -6.5, 0xffd9a0, 5],
+    [-8, -11, 0xffd9a0, 4.5],
   ] as const) {
     const light = new THREE.PointLight(colour, power, 11, 1.6);
     light.position.set(x, H - 0.5, z);
