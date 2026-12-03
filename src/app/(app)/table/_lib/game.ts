@@ -56,6 +56,8 @@ export type Table = {
   mode: Mode;
   sound: boolean;
   egg: boolean;
+  /** « Comment jouer » was closed: it no longer opens by itself. */
+  guideSeen: boolean;
   round: Round;
 };
 
@@ -70,6 +72,7 @@ export const initialTable = (): Table => ({
   mode: "ia",
   sound: true,
   egg: false,
+  guideSeen: false,
   round: freshRound(1),
 });
 
@@ -134,6 +137,7 @@ export function newRound(table: Table, deck: readonly Card[], rng: Rng): Table {
 /** Switching between the AI croupier and pure chance. The card waiting keeps the mode it was dealt with. */
 export const setMode = (table: Table, mode: Mode): Table => ({ ...table, mode });
 export const setSound = (table: Table, sound: boolean): Table => ({ ...table, sound });
+export const closeGuide = (table: Table): Table => (table.guideSeen ? table : { ...table, guideSeen: true });
 
 /** The hidden « 777 »: pays once. */
 export function findEgg(table: Table): Table {
@@ -220,6 +224,7 @@ export function parseTable(raw: unknown, deck: readonly Card[]): Table {
     mode: t.mode === "hasard" ? "hasard" : "ia",
     sound: t.sound !== false,
     egg: t.egg === true,
+    guideSeen: t.guideSeen === true,
     round,
   };
 }

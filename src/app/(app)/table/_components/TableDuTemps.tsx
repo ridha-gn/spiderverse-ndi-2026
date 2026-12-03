@@ -7,7 +7,7 @@ import type { IconName } from "@/content/museum";
 import { ExhibitIcon } from "../../_components/ExhibitIcon";
 import { KindBadge } from "../../_components/KindBadge";
 import { errorEstimate, explain, seen, type Card, type Kind } from "../_lib/croupier";
-import { ROUND_SIZE, byMode, calibration, deal, findEgg, maxBet, newRound, next, placeBet, setMode, setSound, type Table } from "../_lib/game";
+import { ROUND_SIZE, byMode, calibration, closeGuide, deal, findEgg, maxBet, newRound, next, placeBet, setMode, setSound, type Table } from "../_lib/game";
 import { seeded, type Rng } from "../_lib/rng";
 import { playSound, type TableSound } from "../_lib/sound";
 import { updateTable, useTable } from "../_lib/store";
@@ -35,6 +35,11 @@ export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { sl
   const rngRef = useRef<Rng | null>(null);
   const typed = useRef("");
   const nextButton = useRef<HTMLButtonElement>(null);
+  const guideButton = useRef<HTMLButtonElement>(null);
+  const guideTitle = useRef<HTMLHeadingElement>(null);
+  // « Comment jouer » opens by itself until it is closed once; the button below the table reopens it.
+  const [guideAgain, setGuideAgain] = useState(false);
+  const guideOpen = !table.guideSeen || guideAgain;
 
   const rng = () => (rngRef.current ??= seeded((Date.now() ^ (table.history.length * 2654435761)) >>> 0));
   const sound = (name: TableSound) => table.sound && playSound(name);
@@ -92,12 +97,26 @@ export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { sl
     else if (round.phase === "mise" && key === "f") choose("futur");
   }
 
+  function closeHowTo() {
+    const wasReopened = guideAgain;
+    setGuideAgain(false);
+    update(closeGuide);
+    if (wasReopened) window.setTimeout(() => guideButton.current?.focus(), 0);
+  }
+
+  function openHowTo() {
+    setGuideAgain(true);
+    window.setTimeout(() => guideTitle.current?.focus(), 0);
+  }
+
   const flair = calibration(table.history);
   const modes = byMode(table.history);
   const roundRight = round.plays.filter((p) => p.right).length;
 
   return (
     <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {guideOpen && <HowToPlay titleRef={guideTitle} onClose={closeHowTo} />}
+
       {/* The table: keys work while focus is inside it (1 2 3 to bet, R or F to choose). */}
       <section
         aria-labelledby="table-titre"
@@ -208,6 +227,17 @@ export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { sl
             <input type="checkbox" checked={table.sound} onChange={(e) => update((t) => setSound(t, e.target.checked))} className="size-4 accent-warning" />
             Sons de la table
           </label>
+          {!guideOpen && (
+            <button
+              ref={guideButton}
+              type="button"
+              onClick={openHowTo}
+              data-track="Table : comment jouer"
+              className="inline-flex min-h-11 items-center gap-2 self-end font-semibold text-glow underline underline-offset-4"
+            >
+              Comment jouer&nbsp;?
+            </button>
+          )}
         </div>
       </section>
 
@@ -226,6 +256,57 @@ export function TableDuTemps({ cards, rooms }: { cards: TableCard[]; rooms: { sl
 
       <Collection cards={cards} collected={table.collection} />
     </div>
+  );
+}
+
+/** « Comment jouer »: the rules in three steps, open on the first visit until the visitor closes it. */
+function HowToPlay({ titleRef, onClose }: { titleRef: React.RefObject<HTMLHeadingElement | null>; onClose: () => void }) {
+  return (
+    <section aria-labelledby="regles-titre" className="rounded-2xl border-2 border-warning bg-surface p-4 sm:p-6 lg:col-span-2">
+      <h2 id="regles-titre" ref={titleRef} tabIndex={-1} className="font-display text-2xl font-extrabold">
+        Comment jouer
+      </h2>
+      <ol className="mt-3 grid gap-4 sm:grid-cols-3">
+        <li className="flex gap-3">
+          <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning font-extrabold text-ink">
+            1
+          </span>
+          <p>
+            Le croupier pose une carte du musée face cachée&nbsp;: vous ne voyez que son titre et sa salle, pas son année.
+          </p>
+        </li>
+        <li className="flex gap-3">
+          <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning font-extrabold text-ink">
+            2
+          </span>
+          <p>
+            Misez 1, 2 ou 3 jetons, puis choisissez&nbsp;: «&nbsp;Fait réel&nbsp;» (c’est arrivé, entre 2006 et 2026) ou
+            «&nbsp;Souvenir du futur&nbsp;» (un futur imaginé, entre 2027 et 2046). Plus vous êtes sûr, plus vous misez.
+          </p>
+        </li>
+        <li className="flex gap-3">
+          <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning font-extrabold text-ink">
+            3
+          </span>
+          <p>
+            La carte se retourne&nbsp;: si vous avez vu juste, vous gagnez votre mise et la carte rejoint votre collection. Sinon,
+            vous perdez votre mise.
+          </p>
+        </li>
+      </ol>
+      <p className="mt-4 text-ink-muted">
+        Le croupier est une petite intelligence artificielle&nbsp;: il retient les genres de cartes où vous vous trompez et vous en
+        sert davantage, pour que vous progressiez. Une partie dure dix cartes, et les jetons n’ont aucune valeur.
+      </p>
+      <button
+        type="button"
+        onClick={onClose}
+        data-track="Table : fermer comment jouer"
+        className="mt-4 min-h-11 rounded-xl bg-ink px-5 font-bold text-white hover:bg-primary"
+      >
+        J’ai compris
+      </button>
+    </section>
   );
 }
 

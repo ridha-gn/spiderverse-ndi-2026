@@ -10,6 +10,7 @@ import {
   START_CHIPS,
   byMode,
   calibration,
+  closeGuide,
   deal,
   findEgg,
   initialTable,
@@ -98,6 +99,14 @@ describe("the rules of the table", () => {
     expect(again.round.phase).toBe("mise");
     expect(again.collection).toEqual(table.collection);
     expect(again.memory).toEqual(table.memory);
+  });
+
+  it("opens « Comment jouer » until the visitor closes it", () => {
+    expect(initialTable().guideSeen).toBe(false);
+    const closed = closeGuide(initialTable());
+    expect(closed.guideSeen).toBe(true);
+    expect(closeGuide(closed)).toBe(closed);
+    expect(parseTable(JSON.parse(JSON.stringify(closed)), DECK).guideSeen).toBe(true);
   });
 
   it("pays the hidden 777 only once", () => {
