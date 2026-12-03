@@ -529,3 +529,26 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   drive the portal, and `.audio()` reports what
   the sound engine plays: atmosphere, case sound, a log of the last sounds, and the last samples sent
   to the speakers, so that loudness can be measured by a test that cannot listen.
+
+## 14. La Galerie haute — the games' floor in the 3D visit
+
+Asked by the team lead on 3 December: make the 3D museum bigger, with stairs up to doors leading to the
+challenges' games, **the five rooms left exactly as they are**. Built in two steps: first the building (this
+section), later each game made playable inside its room (e.g. the brick wall as real 3D bricks).
+
+1. **Taller rotunda.** The wall goes from 7.5 m to about 11 m; the dome, the oculus, the central podium and its
+   portal are kept and lifted with it where needed.
+2. **A ring balcony** about 4 m up, all the way round the wall, above the five room doors, with a stone railing
+   the visitor cannot pass. One can walk all of it and look down into the rotunda.
+3. **Two curved staircases** along the wall, one each side of the doorway from the reception hall, reusing the
+   podium stairs' steps, handrails and walking heights.
+4. **Three doors on the balcony**, between the room doors below, each with a name plate: « Les Archives »
+   (Cyber Escape), « La Table du Temps » (casino), « Le Mur de l'Oubli » (Casse-site).
+5. **Three small rooms behind them**, decor and light only for now: the Archives dim with a red alarm and
+   « 02 h 14 »; the Table with green felt, a lamp and chips; the Mur with brick walls and a cracked wall. Each has
+   a console « Jouer » that opens the game's page; coming back (`/immersion?depuis=galerie`) puts the visitor on
+   the balcony, not at reception. No room is ever empty: a judge reaches every game from the 3D museum.
+6. **The portal's miniature museum** shows the gallery too.
+7. **Tests** for the new walking areas (balcony, stairs, rooms, no falling through the railing), and a walk by hand.
+
+Later, not in this step: the games playable inside the rooms; the map doors on the classic site (`/salles`).
