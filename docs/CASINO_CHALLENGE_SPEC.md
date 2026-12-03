@@ -77,8 +77,9 @@ name everywhere, **Nova** (« l’IA »), without gendered pronouns.
 - **The card in 3D.** It floats beside the wheel, face down (room, title, « Année cachée »). After the bet it
   turns over (« Fait réel » or « Souvenir du futur — imaginé », the year), and the panel shows the reveal: label,
   source, « Pourquoi cette carte ? », link to the room. The face up is drawn only once the bet is placed.
-- **Nova, IA guide.** A hologram (translucent cyan, circuit lines, « NOVA · IA GUIDE », a disc of light, a gentle
-  bob). E on Nova: a line chosen from the visitor's game (`_lib/nova.ts`: welcome, end of round, house credit,
+- **Nova, IA guide.** A hologram of a young man in a three-piece suit (`_three/nova.ts`): light gathering on the
+  edges and faint scan lines, short curly hair, gold circuit lines over the suit, an « IA GUIDE » badge, one hand
+  held out palm up with two chips and a card floating above it, a ring of light under the feet, a gentle bob. E on Nova: a line chosen from the visitor's game (`_lib/nova.ts`: welcome, end of round, house credit,
   streak, chance mode, the kind of card they get wrong with a hint that gives no answer away, confidence), how
   to play, the IA/hasard switch with the comparison of both modes, « Ce que Nova a appris de vous » and how
   Nova chooses. Every line is written in advance: no LLM.

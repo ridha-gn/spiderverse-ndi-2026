@@ -2,14 +2,15 @@
 // balcony (docs/CASINO_CHALLENGE_SPEC.md, docs/MUSEUM_SPEC.md §14.3). Neon circuits on the ceiling, violet,
 // cyan and gold spotlights on a glossy dark floor, the casino's sign on the far wall, and on a central stage
 // the « Roue des Connaissances »: one sector per room of the museum. Beside it floats the card dealt, and
-// Nova, the AI croupier, stands as a hologram. Pressing E on the wheel or on Nova brings the camera close and
+// Nova, the AI croupier, stands as a hologram (nova.ts). Pressing E on the wheel or on Nova brings the camera close and
 // the page opens its panel (CasinoPanel.tsx); the page then tells the room what to show (`show`): where the
 // wheel stops (always the room of the card the croupier dealt) and the card, turned over once the bet is placed.
 
 import * as THREE from "three";
 import { copies } from "./kit";
 import type { QuestSubject } from "./quest-world";
-import { casinoCardTexture, casinoSignTexture, glowTexture, labelTexture, wheelTexture } from "./textures";
+import { buildNova } from "./nova";
+import { casinoCardTexture, casinoSignTexture, glowTexture, wheelTexture } from "./textures";
 import type { Target } from "./world";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
 
@@ -204,77 +205,13 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   cardHalo.position.z = -0.05;
   cardGroup.add(cardHalo);
 
-  // ---- Nova, the AI croupier: a hologram of light on a glowing disc ------------------------------------
+  // ---- Nova, the AI croupier: a hologram in a three-piece suit, on a ring of light (nova.ts) -------------
   const novaAt = new THREE.Vector3(2.05, 0, stage.z + 0.6);
-  const nova = new THREE.Group();
+  const novaFigure = buildNova(reducedMotion, highQuality);
+  const nova = novaFigure.group;
   nova.position.copy(novaAt);
   nova.rotation.y = -0.6;
   group.add(nova);
-  const body = new THREE.Group();
-  nova.add(body);
-  const holo = glow(0x22d3ee, 0.32);
-  const wire = new THREE.MeshBasicMaterial({ color: 0x67e8f9, wireframe: true, transparent: true, opacity: 0.35, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending });
-  const part = (geometry: THREE.BufferGeometry, x: number, y: number, z = 0, rz = 0) => {
-    for (const material of [holo, wire]) {
-      const m = new THREE.Mesh(geometry, material);
-      m.position.set(x, y, z);
-      m.rotation.z = rz;
-      body.add(m);
-    }
-  };
-  part(new THREE.CapsuleGeometry(0.2, 0.55, 6, 16), 0, 1.05); // the body
-  part(new THREE.CylinderGeometry(0.06, 0.3, 0.6, 20, 1, true), 0, 0.55); // a robe of light down to the disc
-  part(new THREE.SphereGeometry(0.15, 20, 14), 0, 1.62); // the head
-  part(new THREE.CapsuleGeometry(0.05, 0.42, 4, 10), -0.27, 1.1, 0.04, 0.35); // the arms, one held out to the wheel
-  part(new THREE.CapsuleGeometry(0.05, 0.42, 4, 10), 0.3, 1.2, 0.1, -0.9);
-  // Eyes and the circuit lines across the body.
-  for (const x of [-0.05, 0.05]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), glow(0xffffff));
-    eye.position.set(x, 1.64, 0.13);
-    body.add(eye);
-  }
-  const veins: number[] = [];
-  for (let i = 0; i < 7; i += 1) {
-    const y = 0.8 + i * 0.09;
-    const x = (rand(i + 300) - 0.5) * 0.18;
-    veins.push(x, y, 0.2, x + 0.06, y + 0.06, 0.19, x + 0.06, y + 0.06, 0.19, x + 0.06, y + 0.14, 0.18);
-  }
-  const veinGeometry = new THREE.BufferGeometry();
-  veinGeometry.setAttribute("position", new THREE.Float32BufferAttribute(veins, 3));
-  body.add(new THREE.LineSegments(veinGeometry, new THREE.LineBasicMaterial({ color: 0xe0f2fe, toneMapped: false, transparent: true, opacity: 0.8 })));
-  // The disc of light it stands on, and its glow on the floor.
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.05, 48), glow(0x0891b2));
-  disc.position.y = 0.025;
-  nova.add(disc);
-  const discRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.015, 6, 64), glow(0x67e8f9));
-  discRing.rotation.x = Math.PI / 2;
-  discRing.position.y = 0.055;
-  nova.add(discRing);
-  const pool = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.8, 1.8),
-    new THREE.MeshBasicMaterial({ map: glowTexture("34,211,238"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 }),
-  );
-  pool.rotation.x = -Math.PI / 2;
-  pool.position.y = 0.012;
-  nova.add(pool);
-  // Its badge, « NOVA · IA GUIDE », above it, and three chips turning around it.
-  const badge = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.9, 0.225),
-    new THREE.MeshBasicMaterial({ map: labelTexture("NOVA · IA GUIDE", "#22d3ee"), transparent: true, toneMapped: false }),
-  );
-  badge.position.y = 2.02;
-  nova.add(badge);
-  const chips = Array.from({ length: 3 }, (_, i) => {
-    const chip = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.014, 20), glow([0xf5d27a, 0x8b5cf6, 0x22d3ee][i]));
-    const a = (i * Math.PI * 2) / 3;
-    chip.position.set(Math.cos(a) * 0.55, 1.2, Math.sin(a) * 0.55);
-    chip.rotation.z = 0.6;
-    nova.add(chip);
-    return chip;
-  });
-  const novaLight = new THREE.PointLight(0x22d3ee, highQuality ? 4 : 3, 4, 1.8);
-  novaLight.position.set(0, 1.3, 0.4);
-  nova.add(novaLight);
   interactables.push(proxy(nova, [0.9, 2.1, 0.9], [0, 1.05, 0], target("nova")));
   subject("nova", [novaAt.x, 1.2, novaAt.z], 3, -0.6, 0.08, 4.2);
 
@@ -387,17 +324,10 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       const chase = spin && !reducedMotion ? Math.floor(time * 18) : -1;
       bulbs.forEach((b, i) => (b.material = chase >= 0 ? ((i + chase) % 3 === 0 ? bulbOn : bulbOff) : i % 2 === 0 ? bulbOn : bulbOff));
       flipNow = ease(flipNow, flipGoal, dt);
+      novaFigure.tick(time, dt);
       flip.rotation.y = flipNow;
       if (reducedMotion) return;
       cardGroup.position.y = cardHome.y + Math.sin(time * 1.3) * 0.03;
-      body.position.y = Math.sin(time * 1.1) * 0.04;
-      badge.position.y = 2.02 + Math.sin(time * 1.1) * 0.04;
-      holo.opacity = 0.28 + 0.06 * Math.sin(time * 7.3) * Math.sin(time * 2.1);
-      chips.forEach((chip, i) => {
-        const a = time * 0.8 + (i * Math.PI * 2) / 3;
-        chip.position.set(Math.cos(a) * 0.55, 1.2 + Math.sin(time * 1.4 + i) * 0.15, Math.sin(a) * 0.55);
-        chip.rotation.set(time + i, 0, 0.6);
-      });
       (traces.material as THREE.LineBasicMaterial).color.setHSL(0.73 + 0.03 * Math.sin(time * 0.6), 0.9, 0.62);
       for (const beam of beams) (beam.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.02 * Math.sin(time * 0.9 + beam.position.x);
     },

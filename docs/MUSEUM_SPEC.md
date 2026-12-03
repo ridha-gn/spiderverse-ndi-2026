@@ -620,7 +620,8 @@ The balcony's room of « La Table du Temps » (`docs/CASINO_CHALLENGE_SPEC.md`) 
 - On a central stage, **la Roue des Connaissances** (five rooms). E on it: the camera steps back to show the wheel
   and the card beside it, and the panel opens (below on a phone): each room's chance, « Lancer la roue », the
   bet, the reveal. The card floats face down and turns over once the bet is placed.
-- **Nova**, the AI croupier, stands as a hologram on the right. E on it: its advice, the rules, the IA/hasard
+- **Nova**, the AI croupier, stands on the right: a hologram of a young man in a three-piece suit with gold circuit
+  lines and an « IA GUIDE » badge, chips and a card floating above his open hand. E on it: its advice, the rules, the IA/hasard
   switch, what it has learned of the visitor.
 - Keys 1 2 3 (bet), R and F (choose) work in the panel and do not reach the visit (F stays the flashlight
   elsewhere). « Reculer », Échap or E steps back.
