@@ -6,7 +6,10 @@
 
 import * as THREE from "three";
 import { ball, box, copies, cyl, dna, glow, gold, hoop, lathe, mat, rod, slab, V, white } from "./kit";
-import { DOOR_W, H, LANE, MINI_SCALE, PODIUM, PORTAL, R, ROOM_D, ROOM_H, ROOM_W, doorAngle, roomCentre, roomSlots } from "./plan";
+import { GALLERY, GALLERY_ROOMS, RISE, stepArc } from "./gallery-plan";
+import { GALLERY_TINTS } from "./gallery";
+import { band } from "./podium";
+import { DOOR_W, LANE, MINI_SCALE, PODIUM, PORTAL, R, ROOM_D, ROOM_H, ROOM_W, doorAngle, roomCentre, roomSlots } from "./plan";
 import { earthTexture, glowTexture, labelTexture } from "./textures";
 import { themeOf } from "./themes";
 
@@ -218,6 +221,25 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
   const here = new THREE.Mesh(new THREE.TorusGeometry(PORTAL.ring, 0.16, 8, 32), glow(0xaab4ff, 2.6));
   here.position.y = 0.3 + PODIUM.height + PORTAL.pivot;
   rotunda.add(here);
+  // The « Galerie haute »: the balcony floats above the low walls, its two flights of stairs climb to it,
+  // and a light marks each of the games' doors.
+  const balcony = new THREE.Mesh(band(GALLERY.inner, R, 0.3 + GALLERY.floor - 0.3, 0.3 + GALLERY.floor, GALLERY.span), mat(0xc9a45c, 0.35, 0.6));
+  rotunda.add(balcony);
+  const flights = ([-1, 1] as const).flatMap((side) => Array.from({ length: GALLERY.steps }, (_, i) => ({ side, index: i + 1 })));
+  copies(rotunda, new THREE.BoxGeometry(1, 1, 1), stone, flights.length, (i, o) => {
+    const { side, index } = flights[i];
+    const [from, to] = stepArc(index, side);
+    const angle = (from + to) / 2;
+    const middle = (GALLERY.inner + R) / 2;
+    const height = index * RISE;
+    o.position.set(Math.cos(angle) * middle, 0.3 + height / 2, Math.sin(angle) * middle);
+    o.rotation.y = -angle;
+    o.scale.set(R - GALLERY.inner, height, Math.max(0.3, (to - from) * middle));
+  });
+  for (const room of GALLERY_ROOMS) {
+    const mark = box(rotunda, 0.5, 2.4, DOOR_W, glow(GALLERY_TINTS[room.slug].accent, 2.4), Math.cos(room.angle) * (R - 0.2), 0.3 + GALLERY.floor + 1.2, Math.sin(room.angle) * (R - 0.2));
+    mark.rotation.y = -room.angle;
+  }
   const pin = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.9, 16), glow(0xffe2a8, 2.2));
   pin.rotation.x = Math.PI;
   rotunda.add(pin);
@@ -362,7 +384,7 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
       group.scale.setScalar(Math.max(0.001, easeOut((reveal - 0.28) / 0.3)));
       rotunda.scale.y = Math.max(0.001, easeOutBack((reveal - 0.42) / 0.26));
       here.rotation.y = time * 0.8;
-      pin.position.y = 0.3 + PODIUM.height + PORTAL.pivot + H * 0.9 + 0.5 * Math.sin(time * 2.2);
+      pin.position.y = 0.3 + PODIUM.height + PORTAL.pivot + 6.75 + 0.5 * Math.sin(time * 2.2);
       const ease = 1 - Math.exp(-dt * 9);
       const labels = clamp01((reveal - 0.82) / 0.18);
       built.forEach((room, index) => {

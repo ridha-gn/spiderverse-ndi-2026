@@ -23,3 +23,24 @@ export function rememberWelcome(): void {
     clientLogger.exception(COMPONENT, error, { step: "écriture du passage à l’accueil" });
   }
 }
+
+// Back from one of the « Galerie haute »'s games (`/immersion?depuis=galerie`): the visitor
+// reappears on the balcony, in front of the door they went through. Kept for this tab only.
+const BALCONY = "musee-3d-galerie-v1";
+
+export function rememberBalcony(slug: string): void {
+  try {
+    window.sessionStorage.setItem(BALCONY, slug);
+  } catch (error) {
+    clientLogger.exception(COMPONENT, error, { step: "écriture de la porte de la galerie" });
+  }
+}
+
+export function balconyToReturnTo(): string | null {
+  try {
+    return window.sessionStorage.getItem(BALCONY);
+  } catch (error) {
+    clientLogger.exception(COMPONENT, error, { step: "lecture de la porte de la galerie" });
+    return null;
+  }
+}

@@ -1323,3 +1323,58 @@ export function fluorescentAtlas() {
   texture.anisotropy = 8;
   return texture;
 }
+
+/** The screen of a game's console in the « Galerie haute »: the room, its game, and a « Jouer » button. */
+export function consoleTexture(title: string, game: string, tint: string) {
+  const { element, g } = canvas(768, 480);
+  const back = g.createLinearGradient(0, 0, 0, 480);
+  back.addColorStop(0, "#0b0d1a");
+  back.addColorStop(1, "#141833");
+  g.fillStyle = back;
+  g.fillRect(0, 0, 768, 480);
+  g.strokeStyle = tint;
+  g.lineWidth = 6;
+  g.strokeRect(14, 14, 740, 452);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#cecbf6";
+  g.font = `600 40px ${fontFamily()}`;
+  g.fillText(game, 384, 92);
+  g.fillStyle = "#ffffff";
+  let size = 72;
+  g.font = `800 ${size}px ${fontFamily()}`;
+  while (g.measureText(title).width > 700 && size > 40) {
+    size -= 4;
+    g.font = `800 ${size}px ${fontFamily()}`;
+  }
+  g.fillText(title, 384, 186);
+  // The button: white text on a darker shade of the room's colour, so that it reads well.
+  g.beginPath();
+  g.roundRect(214, 270, 340, 110, 26);
+  g.fillStyle = tint;
+  g.fill();
+  g.fillStyle = "rgba(0,0,0,0.3)";
+  g.fill();
+  g.fillStyle = "#ffffff";
+  g.font = `800 64px ${fontFamily()}`;
+  g.fillText("Jouer", 384, 327);
+  g.fillStyle = "#a9a6d6";
+  g.font = `500 30px ${fontFamily()}`;
+  g.fillText("Le jeu s’ouvre dans sa propre page", 384, 428);
+  return finish(element);
+}
+
+/** Red digits on a black face: the clock of the archives, stopped at the time of the alert. */
+export function clockTexture(text: string) {
+  const { element, g } = canvas(512, 192);
+  g.fillStyle = "#070708";
+  g.fillRect(0, 0, 512, 192);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = `700 120px ui-monospace, "Cascadia Mono", Consolas, monospace`;
+  g.shadowColor = "#ff2a2a";
+  g.shadowBlur = 24;
+  g.fillStyle = "#ff4b4b";
+  g.fillText(text, 256, 100);
+  return finish(element);
+}

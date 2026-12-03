@@ -13,7 +13,7 @@ import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
 import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
 import { useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
-import { knowsTheWelcome, rememberWelcome } from "../_lib/returning";
+import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
 import type { MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
@@ -171,6 +171,15 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     api.current?.hostGesture("present");
   }
 
+  /** « Jouer » in a room of the « Galerie haute »: the game opens in its own page; coming back leads to the balcony. */
+  function play(target: Extract<Target, { kind: "play" }>) {
+    rememberBalcony(target.slug);
+    // The browser's « Précédent » comes back to the balcony too, not to the reception desk.
+    window.history.replaceState(window.history.state, "", "/immersion?depuis=galerie");
+    if (document.pointerLockElement) document.exitPointerLock();
+    window.location.assign(target.href);
+  }
+
   async function start() {
     if (!container.current) return;
     setPhase("loading");
@@ -182,7 +191,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       api.current?.hostSpeaks(state.status === "speaking" && state.kind === "reception");
     });
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
-    const debug = new URLSearchParams(window.location.search).has("debug");
+    const params = new URLSearchParams(window.location.search);
+    const debug = params.has("debug");
+    const balcony = params.get("depuis") === "galerie" ? (balconyToReturnTo() ?? "galerie-archives") : null;
     setTouch(isTouch);
     setReturning(knowsTheWelcome());
     try {
@@ -201,6 +212,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           onOverview: setMapOpen,
           onRoomPick: setMapRoom,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
+          onPlay: play,
           onLight: (mode) => setLightOn(mode !== "off"),
           onQuest: (event) => {
             if (event.type === "found") {
@@ -241,7 +253,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           },
           onFade: setDark,
         },
-        { touch: isTouch, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, debug },
+        { touch: isTouch, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, debug, balcony },
       );
       const stored = loadSettings();
       setSettings(stored);
@@ -252,6 +264,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
       narrator.current.setVolume(voiceVolume(stored));
       welcomesOn.current = stored.welcomes;
       api.current = museum;
+      // Back from a game: the badge is still around the visitor's neck.
+      if (balcony) museum.skipReception();
       if (debug) {
         (window as unknown as { __musee3d?: MuseumApi }).__musee3d = museum;
         (window as unknown as { __museeVoix?: Narrator }).__museeVoix = narrator.current;
@@ -394,7 +408,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           ? { verb: nearby.name }
           : nearby.kind === "quest" || nearby.kind === "desk"
             ? { verb: nearby.verb, label: nearby.label }
-            : nearby.open
+            : nearby.kind === "play"
+              ? { verb: "Jouer", label: nearby.game }
+              : nearby.open
               ? { verb: "Entrer", label: nearby.name }
               : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
 

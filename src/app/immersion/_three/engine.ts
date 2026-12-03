@@ -15,6 +15,8 @@ import { createViewmodel, type Viewmodel } from "./viewmodel";
 import { createWornBadge } from "./badge";
 import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
+import { galleryRoom, upstairs } from "./gallery-plan";
+import { buildGalleryRoom } from "./gallery-rooms";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
 import { PASSAGE_SOUND } from "./soundscape";
@@ -55,6 +57,8 @@ export type MuseumEvents = {
   onRoomPick(slug: string | null): void;
   /** The visitor tried a door that does not lead anywhere yet. */
   onClosedDoor(name: string): void;
+  /** « Jouer » on a console of the « Galerie haute »: the page opens the game. */
+  onPlay(target: Extract<Target, { kind: "play" }>): void;
   /** The flashlight has been switched: white light, ultraviolet light, or off. */
   onLight(mode: LightMode): void;
   /** The secret quest: an object has reached the visitor's hand, or the engraved code has been seen. */
@@ -91,6 +95,8 @@ export type MuseumOptions = {
   reducedMotion: boolean;
   /** Test mode: no pointer capture, so the scene can be driven by plain drags and clicks. */
   debug: boolean;
+  /** Back from a game of the « Galerie haute » (`?depuis=galerie`): start on the balcony, in front of this room's door. */
+  balcony?: string | null;
 };
 
 export type MuseumState = {
@@ -197,8 +203,8 @@ export type MuseumApi = {
   step(frames: number): void;
   /** Test helper: go straight to an exhibit, in whichever room it is, and examine it. */
   show(id: string): boolean;
-  /** Test helper: put the visitor somewhere in the current area. */
-  moveTo(x: number, z: number, yaw: number): void;
+  /** Test helper: put the visitor somewhere in the current area (`feet`: on the rotunda's balcony, give its height). */
+  moveTo(x: number, z: number, yaw: number, feet?: number): void;
   /** Test helper: walk straight into a room, without the fade. */
   visit(slug: string): boolean;
   /** Test helper: turn the visitor's eyes to a point of the area. */
@@ -208,7 +214,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -303,6 +309,8 @@ export function createMuseum(
       built = hall = buildReception(content.rooms, highQuality, options.reducedMotion);
     } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
+    } else if (galleryRoom(slug)) {
+      built = buildGalleryRoom(galleryRoom(slug)!, highQuality);
     } else {
       const info = content.rooms.find((r) => r.slug === slug);
       if (!info) return null;
@@ -385,7 +393,7 @@ export function createMuseum(
     for (const room of rooms.values()) room.group.visible = room === next;
     const spawn = next.spawn(from);
     position.set(spawn.x, EYE, spawn.z);
-    body.y = eyeLift = next.ground(spawn.x, spawn.z);
+    body.y = eyeLift = next.ground(spawn.x, spawn.z, spawn.y ?? 0);
     body.vy = 0;
     body.grounded = true;
     yaw = spawn.yaw;
@@ -400,7 +408,10 @@ export function createMuseum(
     if (next === vault) events.onQuest({ type: "enter", what: "archives" });
   }
   // Every visit starts in the reception hall; the rotunda is behind its glass doors.
-  enter(roomArea(RECEPTION.id) ?? rotunda);
+  // Back from one of the gallery's games, the visitor finds themselves on the balcony, where they left it.
+  const balcony = galleryRoom(options.balcony ?? undefined);
+  if (balcony) enter(rotunda, balcony.slug);
+  else enter(roomArea(RECEPTION.id) ?? rotunda);
 
   /** Walk through a doorway: fade to black, change room, fade back in. `then` runs once the visitor has arrived. */
   function travel(destination: () => Area | null, from: string, then?: () => void) {
@@ -538,6 +549,9 @@ export function createMuseum(
       travel(() => (to && to !== rotunda.id ? roomArea(to) : rotunda), from);
     } else if (target.kind === "portal") {
       startOverview();
+    } else if (target.kind === "play") {
+      sound.cue("door");
+      events.onPlay(target);
     } else if (target.kind === "desk") {
       if (!hall) return;
       if (target.id === "pocket" && badgeStep === "asked") {
@@ -620,6 +634,9 @@ export function createMuseum(
       const hidden = target.kind === "quest" && target.id === "reader";
       const shared = target.kind === "quest" && target.id === "panel";
       if (!shared && hidden !== behindWall) continue;
+      // In the rotunda, a door is reached from its own floor: the rooms' from below, the games' from the balcony.
+      const level = hit.object.userData.upstairs as boolean | undefined;
+      if (level !== undefined && level !== upstairs(body.y)) continue;
       return hit.distance <= REACH[target.kind] * reachScale ? target : null;
     }
     return null;
@@ -953,7 +970,7 @@ export function createMuseum(
   /** The feet follow the floor (steps), rise and fall (jump), or drop when the floor ends; the view follows the feet. */
   function settle(dt: number) {
     const inAir = !body.grounded;
-    const impact = stepBody(body, area.ground(position.x, position.z), dt, area.ceiling(position.x, position.z));
+    const impact = stepBody(body, area.ground(position.x, position.z, body.y), dt, area.ceiling(position.x, position.z, body.y));
     if (inAir && body.grounded) {
       // Landing: a thud, the knees bend, and a little dust after a real jump.
       const strength = THREE.MathUtils.clamp((impact - 1) / 7.5, 0.15, 1);
@@ -1058,10 +1075,10 @@ export function createMuseum(
       position.x += velocity.x * dt;
       position.z += velocity.z * dt;
       collide(position, area.colliders);
-      area.constrain(position);
+      area.constrain(position, body.y);
       collide(position, area.colliders);
       // A rise taller than a step is a wall: give up the move, or keep the part of it that runs along the wall.
-      const wall = (x: number, z: number) => !canStepOnto(body, area.ground(x, z));
+      const wall = (x: number, z: number) => !canStepOnto(body, area.ground(x, z, body.y));
       if (wall(position.x, position.z)) {
         if (!wall(position.x, fromZ)) position.z = fromZ;
         else if (!wall(fromX, position.z)) position.x = fromX;
@@ -1126,7 +1143,7 @@ export function createMuseum(
         sprintKick += ((slide.on ? 9 : effort * 6) - sprintKick) * (1 - Math.exp(-dt * 6));
       }
 
-      const through = area.trigger(position);
+      const through = area.trigger(position, body.y);
       if (through) activate(through);
 
       pickTime += dt;
@@ -1360,9 +1377,9 @@ export function createMuseum(
     },
     pickRoom,
     enterRoom,
-    moveTo(x, z, nextYaw) {
+    moveTo(x, z, nextYaw, feet = 0) {
       position.set(x, EYE, z);
-      body.y = eyeLift = area.ground(x, z);
+      body.y = eyeLift = area.ground(x, z, feet);
       body.vy = 0;
       body.grounded = true;
       velocity.set(0, 0, 0);
