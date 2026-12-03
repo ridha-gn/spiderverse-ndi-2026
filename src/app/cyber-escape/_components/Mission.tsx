@@ -5,15 +5,16 @@
 // puzzle is a component of its own.
 
 import Link from "next/link";
-import { useEffect, useState, type ComponentType } from "react";
+import { Suspense, useEffect, useState, type ComponentType } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import { CHALLENGE, LOCKS, MISSION, currentLock, lockOf, reachable, type Lock, type LockId } from "../_lib/mission";
-import { askHint, markReported, markSolved, markStarted, resetMission, useProgress } from "../_lib/store";
+import { askHint, markReported, markSolved, markStarted, resetMission, takeJuryShortcut, useProgress } from "../_lib/store";
 import { Badge } from "./Badge";
 import { Chiffre } from "./Chiffre";
 import { Fichier } from "./Fichier";
 import { Finale } from "./Finale";
+import { JuryOffer } from "./JuryOffer";
 import { Portail } from "./Portail";
 import { Rapport } from "./Rapport";
 import { Reseau } from "./Reseau";
@@ -71,6 +72,17 @@ export function Mission({ souvenirs }: { souvenirs: number }) {
         <span className="block text-sm font-bold uppercase tracking-widest text-bug">02&nbsp;h&nbsp;14 · les souvenirs s’effacent</span>
         {MISSION}
       </h1>
+
+      {/* Read from the address in the browser only: the page itself stays static. */}
+      <Suspense fallback={null}>
+        <JuryOffer
+          onTake={() => {
+            takeJuryShortcut();
+            setPicked("fin");
+            setMoved(true);
+          }}
+        />
+      </Suspense>
 
       <nav aria-label="Les six verrous" className="mt-6">
         <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">

@@ -51,6 +51,16 @@ phone and with a keyboard alone.
    six lessons are gathered in one list, the fiction is stated once more, and « Retour au musée » closes
    the game. « Bilan de la mission » stays in the list of locks to come back to it.
 
+### The judges' shortcut (built)
+
+A judge has little time. The solution guide in the Jury Hub links to `/mission?parcours=jury`, which
+offers « Parcours jury »: one click opens the six locks in that browser only (the progress already there
+is replaced, and the page says so), so the judge can look at every puzzle and its lesson, then fill in
+the incident report. Nothing happens without that click, and the address forgets the query once it is
+answered. The report must still be right; the ending then shows « Parcours jury » instead of a grade, as
+no grade was earned. « Recommencer la mission » removes the mark. Progress is in the browser anyway, so
+the shortcut gives nothing a player could not already do to their own copy of the game.
+
 ## Rules we hold ourselves to
 
 1. **Everything is simulated.** The portal of lock 1 is a table of pretend pages on the server: an

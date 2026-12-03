@@ -156,6 +156,8 @@ export type Progress = {
   started?: number;
   /** Set when the incident report is right: the mission is over. */
   finished?: number;
+  /** The six locks were opened by the judges' shortcut, not by playing: the ending gives no grade. */
+  jury?: true;
 };
 export const FRESH: Progress = { solved: [], hints: {} };
 
@@ -164,7 +166,7 @@ const isTime = (value: unknown): value is number => typeof value === "number" &&
 /** Reads what was stored, whatever it is: unknown locks, doubles and odd numbers are dropped. */
 export function parseProgress(value: unknown): Progress {
   if (!value || typeof value !== "object") return FRESH;
-  const raw = value as { solved?: unknown; hints?: unknown; started?: unknown; finished?: unknown };
+  const raw = value as { solved?: unknown; hints?: unknown; started?: unknown; finished?: unknown; jury?: unknown };
   const listed = Array.isArray(raw.solved) ? raw.solved : [];
   const solved = LOCK_IDS.filter((id) => listed.includes(id));
   const hints: Partial<Record<LockId, number>> = {};
@@ -178,6 +180,8 @@ export function parseProgress(value: unknown): Progress {
   if (isTime(raw.started)) progress.started = raw.started;
   // A report can only have been filed once the six locks are open.
   if (isTime(raw.finished) && solved.length === LOCK_IDS.length) progress.finished = raw.finished;
+  // The shortcut opens all six locks at once, so its mark means nothing on fewer.
+  if (raw.jury === true && solved.length === LOCK_IDS.length) progress.jury = true;
   return solved.length === 0 && Object.keys(hints).length === 0 && progress.started === undefined ? FRESH : progress;
 }
 
@@ -195,7 +199,19 @@ export function withReport(progress: Progress, now: number): Progress {
   return { ...progress, finished: now };
 }
 
-export const hintsUsed = (progress: Progress): number => LOCK_IDS.reduce((sum, id) => sum + (progress.hints[id] ?? 0), 0);
+/**
+ * The judges' shortcut (from the solution guide in the Jury Hub): the six locks open at once, in this
+ * browser only, so a judge can look at every puzzle and reach the incident report in a minute. The
+ * report still has to be answered, and the ending says it was the shortcut instead of giving a grade.
+ */
+export function juryShortcut(now: number): Progress {
+  return { solved: [...LOCK_IDS], hints: {}, started: now, jury: true };
+}
+
+/** The query that offers the shortcut on the mission page: /mission?parcours=jury. */
+export const JURY_QUERY = { name: "parcours", value: "jury" } as const;
+
+export const hintsUsed =(progress: Progress): number => LOCK_IDS.reduce((sum, id) => sum + (progress.hints[id] ?? 0), 0);
 export const HINTS_TOTAL = LOCKS.reduce((sum, lock) => sum + lock.hints.length, 0);
 
 /** The analyst's grade at the end: fewer hints, more stars. Every grade is a success. */
