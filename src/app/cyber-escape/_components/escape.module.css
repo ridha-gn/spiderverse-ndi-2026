@@ -1,0 +1,167 @@
+/* « Cyber Escape Challenge »: one design for the room and every equipment. Dark, monospace, teal.
+   The Oblivion Meter's effects live here: texts that blur below 50 %, glitches below 20 %. Every
+   animation stops with prefers-reduced-motion (the effects then become a still tint). */
+
+.root {
+  --esc-bg: #05080d;
+  --esc-panel: #0b141b;
+  --esc-raised: #10202a;
+  --esc-line: #1c3a44;
+  --esc-text: #e6fffb;
+  --esc-muted: #9cc4bc;
+  --esc-teal: #2dd4bf;
+  --esc-teal-dim: #14b8a6;
+  --esc-red: #ff6b5e;
+  --esc-green: #3ee08f;
+  --esc-amber: #fbbf24;
+  font-family: var(--font-mono);
+  background: var(--esc-bg);
+  color: var(--esc-text);
+}
+
+.root :focus-visible {
+  outline: 3px solid var(--esc-teal);
+  outline-offset: 2px;
+}
+
+/* Below 50 %: the room's texts lose focus now and then, like a memory slipping away. */
+.blur .fade {
+  animation: esc-blur 7s ease-in-out infinite;
+}
+
+@keyframes esc-blur {
+  0%,
+  55%,
+  100% {
+    filter: none;
+  }
+  65%,
+  80% {
+    filter: blur(1.3px);
+  }
+}
+
+/* Below 20 %: scan lines, a jitter, and the red alarm. */
+.glitch::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  background:
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.03) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 55%, rgb(255 40 40 / 0.28) 100%);
+  animation: esc-alarm 1.6s ease-in-out infinite;
+}
+
+.glitch .fade {
+  animation:
+    esc-blur 5s ease-in-out infinite,
+    esc-jitter 3.2s steps(1) infinite;
+}
+
+@keyframes esc-alarm {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes esc-jitter {
+  0%,
+  91%,
+  100% {
+    transform: none;
+    text-shadow: none;
+  }
+  92% {
+    transform: translateX(-2px);
+    text-shadow: 2px 0 rgb(255 0 80 / 0.6), -2px 0 rgb(0 220 255 / 0.6);
+  }
+  95% {
+    transform: translateX(2px);
+    text-shadow: -2px 0 rgb(255 0 80 / 0.6), 2px 0 rgb(0 220 255 / 0.6);
+  }
+}
+
+/* An equipment opening over the room. */
+.enter {
+  animation: esc-enter 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes esc-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.led {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  box-shadow: 0 0 8px currentColor;
+  background: currentColor;
+}
+
+.blink {
+  animation: esc-blink 1.1s steps(2) infinite;
+}
+
+@keyframes esc-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.granted {
+  animation: esc-granted 0.6s ease-out;
+}
+
+@keyframes esc-granted {
+  from {
+    opacity: 0;
+    letter-spacing: 0.6em;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.port {
+  animation: esc-blink 0.9s steps(2) infinite;
+}
+
+.caret {
+  animation: esc-blink 1s steps(2) infinite;
+}
+
+.crt {
+  background:
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, #0b1a20 0%, #04080b 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blur .fade,
+  .glitch .fade,
+  .glitch::after,
+  .enter,
+  .blink,
+  .granted,
+  .port,
+  .caret {
+    animation: none;
+  }
+  .glitch::after {
+    opacity: 0.7;
+  }
+}

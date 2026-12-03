@@ -51,7 +51,8 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every page address. Not the API, the logs dashboard, Next.js files, or files with an extension
-  // (models, images, the Draco decoder): those are never pages, for a browser or for curl.
-  matcher: ["/((?!api/|admin|terminal|_next/|.*\\..*).*)"],
+  // Every page address. Not the API, the logs dashboard, Next.js files, files with an extension
+  // (models, images, the Draco decoder), or the Cyber Escape's fake portal (/escape/…, the same raw
+  // pages for a browser and for curl): those are never museum pages, for a browser or for curl.
+  matcher: ["/((?!api/|admin|terminal|escape|_next/|.*\\..*).*)"],
 };

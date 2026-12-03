@@ -2,17 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
-import { LOCKS, MISSION } from "@/app/cyber-escape/_lib/mission";
-import { REPORT } from "@/app/cyber-escape/_lib/report";
-import { MISSION_URL, REPORT_IDEAS, SECURITY_URL, SHORTCUT_URL, WALKTHROUGH } from "./guide";
+import { CHALLENGES, MISSION } from "@/app/cyber-escape/_lib/game";
+import { MISSION_URL, SECURITY_URL, SHORTCUT_URL, WALKTHROUGH } from "./guide";
 
 // Jury Hub — the solution guide to the Cyber Escape game (docs/JURY_HUB_SPEC.md),
-// for the judges of that challenge: how each lock opens, what it teaches, and a
-// shortcut to the end of the mission. Served at /jury/cyber-escape.
+// for the judges of that challenge: how each of the three challenges is solved, what it
+// teaches, and a shortcut to the end of the mission. Served at /jury/cyber-escape.
 
 export const metadata: Metadata = {
   title: "Guide de résolution · Cyber Escape Challenge · Espace jury",
-  description: "Comment ouvrir chacun des six verrous d’« Alerte aux Archives », ce que chacun enseigne, et un raccourci vers la fin.",
+  description: "Comment résoudre les trois défis de «\u00a0L’Effaceur\u00a0», ce que chacun enseigne, et un raccourci vers la fin.",
   // For the judges: the game is more fun for players who have not read it.
   robots: { index: false, follow: false },
 };
@@ -38,9 +37,11 @@ export default function CyberEscapeGuidePage() {
         <p className="text-sm font-bold uppercase tracking-widest text-primary-700">Pour le jury du défi · Cyber Escape Challenge</p>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">Guide de résolution</h1>
         <p className="mt-4 max-w-prose text-lg text-ink-muted">
-          «&nbsp;{MISSION}&nbsp;» est un jeu d’évasion dans les coulisses de notre musée&nbsp;: six verrous à ouvrir dans l’ordre,
-          un par catégorie du défi, puis un rapport d’incident. Cette page montre comment chacun s’ouvre et ce qu’il enseigne. Tout
-          est simulé&nbsp;: l’intrus, le portail et les Archives sont imaginés, et le jeu n’attaque rien.
+          «&nbsp;{MISSION}&nbsp;» est un jeu d’évasion dans la salle de sécurité de notre musée&nbsp;: trois défis dans l’ordre (sécurité
+          web, investigation numérique, sécurité réseau), puis le code d’arrêt à la porte de sortie. Cette page montre comment chacun se
+          résout et ce qu’il enseigne, sans écrire les réponses&nbsp;: elles sont calculées sur le serveur à partir d’une clé secrète, et
+          l’équipe peut les afficher avec <code>npm run escape:solutions</code>. Tout est simulé&nbsp;: L’Effaceur, le portail et les
+          Archives sont imaginés, et le jeu n’attaque rien.
         </p>
 
         <section aria-labelledby="essayer" className="mt-8 rounded-2xl border border-line bg-surface p-5 sm:p-6">
@@ -54,7 +55,7 @@ export default function CyberEscapeGuidePage() {
                 Jouer la mission
               </a>
               <p className="mt-2 text-sm text-ink-muted">
-                Comme un joueur&nbsp;: trois indices par verrou, demandés seulement si besoin, et une note à la fin.
+                Comme un joueur&nbsp;: trois indices par défi, demandés seulement si besoin, et un score à la fin. Un mode sans chrono est proposé.
               </p>
             </div>
             <div>
@@ -62,8 +63,8 @@ export default function CyberEscapeGuidePage() {
                 Voir directement la fin
               </a>
               <p className="mt-2 text-sm text-ink-muted">
-                Le jeu propose d’ouvrir les six verrous dans votre navigateur. Chaque énigme et sa leçon restent visibles, et le
-                rapport d’incident reste à remplir. La note est remplacée par «&nbsp;Parcours jury&nbsp;».
+                Le jeu propose d’ouvrir les trois défis dans votre navigateur, sans chrono. Chaque équipement et sa leçon restent visibles.
+                Le code d’arrêt se lit dans les journaux du pare-feu, et la porte de sortie reste à ouvrir. Pas de score.
               </p>
             </div>
           </div>
@@ -77,21 +78,21 @@ export default function CyberEscapeGuidePage() {
           </p>
         </section>
 
-        <section aria-labelledby="verrous" className="mt-12">
-          <h2 id="verrous" className="text-2xl font-extrabold tracking-tight">
-            Les six verrous
+        <section aria-labelledby="defis" className="mt-12">
+          <h2 id="defis" className="text-2xl font-extrabold tracking-tight">
+            Les trois défis
           </h2>
           <ol className="mt-5 space-y-5">
-            {LOCKS.map((lock, index) => {
-              const guide = WALKTHROUGH[lock.id];
+            {CHALLENGES.map((challenge, index) => {
+              const guide = WALKTHROUGH[challenge.id];
               return (
-                <li key={lock.id}>
-                  <article aria-labelledby={`verrou-${lock.id}`} className="rounded-2xl border border-line p-5 sm:p-6">
+                <li key={challenge.id}>
+                  <article aria-labelledby={`defi-${challenge.id}`} className="rounded-2xl border border-line p-5 sm:p-6">
                     <p className="text-xs font-bold uppercase tracking-widest text-ink-muted">
-                      Verrou {index + 1} · {lock.field} <span lang="en">({lock.category})</span>
+                      Défi {index + 1} · {challenge.field} <span lang="en">({challenge.category})</span> · {challenge.equipment}
                     </p>
-                    <h3 id={`verrou-${lock.id}`} className="mt-1 text-xl font-bold">
-                      {lock.title}
+                    <h3 id={`defi-${challenge.id}`} className="mt-1 text-xl font-bold">
+                      {challenge.title}
                     </h3>
                     <p className="mt-2 text-ink-muted">
                       <span className="font-semibold text-ink">Ce qu’il met en scène&nbsp;: </span>
@@ -103,42 +104,25 @@ export default function CyberEscapeGuidePage() {
                         <li key={step}>{step}</li>
                       ))}
                     </ol>
+                    <p className="mt-3 text-ink-muted">
+                      <span className="font-semibold text-ink">Ensuite&nbsp;: </span>
+                      {guide.then}
+                    </p>
                     <div className="mt-4 rounded-xl bg-success-50 p-4">
                       <h4 className="font-semibold text-success-700">
                         <Icon name="valide" className="mr-1.5" />
                         Ce qu’il faut retenir
                       </h4>
-                      <p className="mt-1">{lock.lesson}</p>
+                      <p className="mt-1">{challenge.lesson}</p>
                     </div>
                   </article>
                 </li>
               );
             })}
           </ol>
-        </section>
-
-        <section aria-labelledby="rapport" className="mt-12">
-          <h2 id="rapport" className="text-2xl font-extrabold tracking-tight">
-            Le rapport d’incident
-          </h2>
-          <p className="mt-2 max-w-prose text-ink-muted">
-            Une fois les six verrous ouverts, la console demande un rapport, comme après une vraie attaque&nbsp;: sept questions à
-            choix. Les mauvaises options sont les erreurs que les verrous ont mises en scène. Le serveur dit quelles parties revoir,
-            jamais quelle option est juste. Voici l’idée attendue pour chacune.
-          </p>
-          <ol className="mt-5 space-y-3">
-            {REPORT.map((part, index) => (
-              <li key={part.part} className="rounded-xl border border-line p-4">
-                <p className="font-semibold">
-                  {index + 1}. {part.part}&nbsp;: {part.question}
-                </p>
-                <p className="mt-1 text-ink-muted">{REPORT_IDEAS[index]}</p>
-              </li>
-            ))}
-          </ol>
           <p className="mt-5 max-w-prose text-ink-muted">
-            Le rapport accepté, la console restaure les souvenirs du futur du musée, puis affiche le bilan du joueur et les six leçons
-            de la nuit, avec un lien de retour au musée.
+            La porte ouverte, le jeu affiche le onzième souvenir du musée («&nbsp;L’Archive inviolable&nbsp;», 2043, imaginé), le badge
+            «&nbsp;Archiviste certifié&nbsp;» (11 souvenirs sur 11), le score calculé par le serveur et les trois leçons de la nuit.
           </p>
         </section>
 

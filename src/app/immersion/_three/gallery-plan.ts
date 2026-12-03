@@ -50,7 +50,7 @@ export type GalleryRoom = {
 
 export const GALLERY_ROOMS: readonly GalleryRoom[] = [
   // Straight ahead from the arrival, above the first room's door.
-  { slug: "galerie-archives", name: CYBER_ROOM, game: "Alerte aux Archives", href: "/cyber-escape/mission", angle: -Math.PI / 2 },
+  { slug: "galerie-archives", name: CYBER_ROOM, game: "L’Effaceur", href: "/salles/cyber-escape", angle: -Math.PI / 2 },
   // Front left and front right, in the middle of two pairs of columns.
   { slug: "galerie-table", name: CASINO_ROOM, game: CASINO_GAME, href: "/table", angle: (162 * Math.PI) / 180 },
   { slug: "galerie-mur", name: "Le Mur de l’Oubli", game: "Le casse-briques", href: "/mur", angle: (18 * Math.PI) / 180 },

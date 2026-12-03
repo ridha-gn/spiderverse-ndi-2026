@@ -1,3 +1,4 @@
+import { ARCHIVE_MEMORY } from "@/app/cyber-escape/_lib/game";
 import type { Metadata } from "next";
 import { allSouvenirs, exhibitsOf, findRoom, openRooms } from "@/content/museum";
 import { sources, type SourceId } from "@/content/sources";
@@ -19,7 +20,8 @@ export default async function TicketPage({ searchParams }: { searchParams: Searc
 
   // A shared link looks like /billet?s=espace-f1,espace-f2. Only known ids are kept.
   const raw = (await searchParams).s;
-  const shared = typeof raw === "string" ? raw.split(",").filter((id) => souvenirs.some((s) => s.id === id)) : null;
+  // The 11th, « L’Archive inviolable », comes from the Cyber Escape Challenge.
+  const shared = typeof raw === "string" ? raw.split(",").filter((id) => id === ARCHIVE_MEMORY.id || souvenirs.some((s) => s.id === id)) : null;
 
   const usedSources = [
     ...new Set<SourceId>(openRooms().flatMap((room) => exhibitsOf(room.slug).map((e) => e.source))),

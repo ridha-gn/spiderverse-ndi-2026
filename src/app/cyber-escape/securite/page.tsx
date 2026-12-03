@@ -4,7 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import { displayFont } from "@/lib/fonts";
 import { securityHeaders } from "@/lib/security-headers";
-import { CHALLENGE } from "../_lib/mission";
+import { CHALLENGE, ROOM_PATH, RULES } from "../_lib/game";
 
 // « Comment ce jeu est protégé »: how the escape game keeps its own answers and its players safe,
 // what the whole site sends to every browser, and, honestly, what all this does not protect.
@@ -12,35 +12,45 @@ import { CHALLENGE } from "../_lib/mission";
 
 export const metadata: Metadata = {
   title: `Comment ce jeu est protégé · ${CHALLENGE}`,
-  description: "Réponses vérifiées sur le serveur, empreintes au lieu de réponses, en-têtes de sécurité, aucune donnée personnelle : comment le Cyber Escape Challenge se protège, et ses limites.",
+  description: "Réponses vérifiées sur le serveur, partie signée, terminal simulé, en-têtes de sécurité, aucune donnée personnelle : comment le Cyber Escape Challenge se protège, et ses limites.",
 };
 
 const REPO = "https://github.com/ridha-gn/spiderverse-ndi-2026";
 
+const NB = " ";
+
 const MEASURES = [
   {
     title: "Vos réponses sont vérifiées sur le serveur",
-    text: "Le navigateur envoie ce que vous avez trouvé, et le serveur répond seulement « oui » ou « non ». La bonne réponse n’arrive jamais dans votre navigateur, et une réponse fausse ne vous est pas renvoyée. C’est la leçon du verrou 5, appliquée au jeu lui-même.",
+    text: `Le navigateur envoie ce que vous avez trouvé, et le serveur répond seulement «${NB}oui${NB}» ou «${NB}non${NB}». Les solutions, les indices non demandés et l’état «${NB}résolu${NB}» n’existent jamais dans le code envoyé au navigateur${NB}: un test automatique échoue si un fichier de la page importe le code du serveur.`,
   },
   {
-    title: "Les réponses ne sont écrites nulle part dans le code",
-    text: "Notre code est public. Le serveur ne garde donc pas les réponses, mais leur empreinte SHA-256, et compare votre empreinte à la sienne en temps constant : le temps de réponse ne dit pas si vous êtes près du but.",
+    title: "Aucune réponse dans le code public",
+    text: `Notre code est public. Le mot de passe de la conservatrice, la brique, le mot de passe de l’archive, l’adresse de L’Effaceur, sa clé de session et le code d’arrêt sont calculés sur le serveur à partir d’une clé secrète (HMAC-SHA256) que le dépôt ne contient pas. Les comparaisons se font en temps constant.`,
   },
   {
-    title: "Le navigateur ne reçoit que ce que vous ouvrez",
-    text: "Les pages du faux portail du verrou 1 sont servies une à une, à la demande. Un test automatique échoue si un fichier envoyé au navigateur importe les réponses ou les pages du portail.",
+    title: "Une partie signée, que le navigateur ne peut pas modifier",
+    text: `Votre partie tient dans un cookie HttpOnly (inaccessible aux scripts), SameSite=Strict, préfixé __Host- et Secure en production, et signé HMAC-SHA256. Changer une lettre l’invalide${NB}: impossible de s’accorder un défi ou de remonter la jauge.`,
+  },
+  {
+    title: "Des requêtes vérifiées",
+    text: `Chaque réponse doit venir de ce site (en-têtes Origin et Sec-Fetch-Site), en JSON, et peser moins de 600${NB}octets. Une page d’un autre site ne peut donc pas jouer à votre place.`,
   },
   {
     title: "Deviner prend du temps",
-    text: "Vingt réponses par minute et par adresse. Au-delà, le serveur demande d’attendre une minute.",
+    text: `Trente réponses par minute et par adresse, cent vingt commandes du terminal. Au-delà, le serveur demande d’attendre. Chaque erreur coûte aussi ${RULES.wrongPenalty}${NB}% de jauge.`,
+  },
+  {
+    title: "Un terminal simulé, jamais un vrai",
+    text: `La station forensic-01 ne lance aucune commande${NB}: le serveur reconnaît huit commandes d’une liste blanche (lsblk, mount, ls, cat, file, exiftool, binwalk, unzip) et calcule leur sortie sur un système de fichiers imaginaire. Pas de shell, pas d’eval, et les caractères comme ; | & $ sont refusés.`,
+  },
+  {
+    title: "Un faux portail isolé",
+    text: `Les pages du portail des Archives (/escape/…) sont de vraies routes du site, lisibles avec curl, mais elles ne touchent à aucune donnée du musée. Le navigateur intégré au jeu n’accepte que ces adresses et affiche leurs pages sans jamais exécuter leur HTML.`,
   },
   {
     title: "Rien de personnel",
-    text: "Ni compte, ni nom, ni adresse e-mail. Votre progression reste dans votre navigateur, et vos réponses ne sont pas enregistrées. Seules les erreurs techniques du site sont journalisées, sans adresse IP, pour pouvoir les corriger.",
-  },
-  {
-    title: "Tout est simulé",
-    text: "Le portail, le fichier, le réseau et le lecteur de badge sont des décors : une adresse du portail n’est qu’une clé dans une table, aucun fichier n’est lu, rien n’est exécuté. Le jeu n’ajoute aucune vraie faille au site.",
+    text: "Ni compte, ni nom, ni adresse e-mail. Votre partie tient dans son cookie, vos préférences (son, mode texte, carnet) dans votre navigateur. Seules les erreurs techniques du site sont journalisées, sans adresse IP, pour pouvoir les corriger.",
   },
 ];
 
@@ -56,10 +66,10 @@ const MEANING: Record<string, string> = {
 };
 
 const LIMITS = [
-  "Une réponse courte peut être trouvée en essayant : le frein de vingt essais par minute ralentit, il n’empêche pas. Il compte par serveur, pas pour tout le site.",
-  "Comme le code est public, on peut aussi essayer des réponses contre les empreintes, sans passer par le serveur. Les réponses n’ont aucune valeur : nous protégeons le plaisir de jouer, pas un secret.",
+  `Une réponse courte peut être trouvée en essayant${NB}: le frein ralentit, il n’empêche pas. Il compte par serveur, pas pour tout le site.`,
+  `Qui détient la clé secrète du serveur (l’équipe) peut afficher les solutions avec la commande npm run escape:solutions. Si elle fuitait, il suffirait d’en changer${NB}: toutes les réponses changeraient avec elle.`,
   "Les pages du site sont préparées à l’avance pour être rapides. Elles contiennent de petits scripts que Next.js écrit dans la page, et la politique de sécurité doit donc les accepter. Les interdire demanderait de fabriquer chaque page à chaque visite.",
-  "Chaque réponse peut, par nature, être déduite de ce que le jeu vous montre : c’est le jeu.",
+  `Chaque réponse peut, par nature, être déduite de ce que le jeu vous montre${NB}: c’est le jeu.`,
 ];
 
 const FURTHER = [
@@ -144,8 +154,8 @@ export default function SecuritePage() {
             Comment nous le vérifions
           </h2>
           <p className="mt-2 max-w-3xl text-lavender">
-            Des tests automatiques accompagnent le code, et nous les lançons avant chaque mise en ligne. Ils résolvent chaque verrou à partir de ce que le joueur
-            voit, sans jamais écrire la réponse, vérifient qu’aucune réponse n’atteint le navigateur, et contrôlent ces en-têtes.
+            Des tests automatiques accompagnent le code, et nous les lançons avant chaque mise en ligne. Ils jouent chaque défi à partir de ce que le joueur
+            voit, sans jamais écrire la réponse, vérifient qu’aucune réponse n’atteint le navigateur, qu’une partie falsifiée est refusée, et contrôlent ces en-têtes.
             Tout le code est lisible sur{" "}
             <a href={REPO} className="font-semibold text-glow underline underline-offset-4">
               GitHub
@@ -178,7 +188,7 @@ export default function SecuritePage() {
 
         <div className="mt-10 flex flex-wrap gap-3">
           <Link
-            href="/cyber-escape/mission"
+            href={ROOM_PATH}
             className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 text-lg font-semibold text-white hover:bg-primary-700"
           >
             <Icon name="lecture" className="mr-2" />

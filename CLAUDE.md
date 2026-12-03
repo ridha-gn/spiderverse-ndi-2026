@@ -29,7 +29,7 @@
 | `src/app/un-cafe-deux-sucres/` + `src/lib/logger/` + `src/app/admin/logs/` + `src/app/api/logs/` | Un café, deux sucres, trois erreurs dans les logs | «name» |
 | `src/app/immersion/` | Immersive 3D visit of the museum (prototype, `docs/MUSEUM_SPEC.md` §13) | «name» |
 | `src/app/terminal/` + `src/proxy.ts` | curl-moi ça — the museum as 80-column text for curl (`docs/CURL_CHALLENGE_SPEC.md`) | «name» |
-| `src/app/cyber-escape/` + `src/app/api/cyber-escape/` | Cyber Escape Challenge — a security escape game in the museum's backstage (`docs/CYBER_ESCAPE_SPEC.md`) | «name» |
+| `src/app/cyber-escape/` + `src/app/api/cyber-escape/` + `src/app/escape/` + `src/app/(app)/salles/cyber-escape/` | Cyber Escape Challenge — a security escape game in the museum's backstage (`docs/CYBER_ESCAPE_SPEC.md`) | «name» |
 | `src/app/(app)/table/` | All in sur l’expérience utilisateur — « Casino des Souvenirs — 2046 », the museum's casino (`docs/CASINO_CHALLENGE_SPEC.md`) | «name» |
 | `src/app/(app)/mur/` | Casse-site — « Le Mur de l’Oubli », a brick-breaker in the museum (`docs/CASSE_SITE_SPEC.md`) | «name» |
 | `src/app/jury/` | Jury Hub (not a challenge) | «name» |

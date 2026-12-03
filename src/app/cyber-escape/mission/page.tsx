@@ -1,19 +1,20 @@
 import type { Metadata } from "next";
 import { allSouvenirs } from "@/content/museum";
 import { displayFont } from "@/lib/fonts";
-import { Mission } from "../_components/Mission";
-import { CHALLENGE, MISSION } from "../_lib/mission";
+import { EscapeRoom } from "../_components/EscapeRoom";
+import { CHALLENGE, MISSION } from "../_lib/game";
 
 export const metadata: Metadata = {
   title: `${MISSION} · ${CHALLENGE}`,
-  description: "Six verrous à ouvrir pour sauver les Archives du musée : un jeu d’évasion sur la cybersécurité, où tout est simulé.",
+  description: "Enfermé·e dans la salle de sécurité du musée, trouvez le code d’arrêt de L’Effaceur\u00a0: trois défis de cybersécurité, tout est simulé.",
 };
 
+/** The mission on the challenge's own subdomain (cyber-escape.…/mission): the same room as /salles/cyber-escape. */
 export default function MissionPage() {
   return (
-    <main id="contenu" className={`theme-toile ${displayFont.variable} min-h-dvh bg-night text-white`}>
-      {/* The ending brings back the museum's souvenirs du futur: counted here, on the server, so the content stays out of the page's code. */}
-      <Mission souvenirs={allSouvenirs().length} />
+    <main id="contenu" className={`${displayFont.variable} min-h-dvh bg-[#05080d] text-white`}>
+      {/* The victory counts the museum's souvenirs du futur: counted here, on the server. */}
+      <EscapeRoom museum={allSouvenirs().length} />
     </main>
   );
 }

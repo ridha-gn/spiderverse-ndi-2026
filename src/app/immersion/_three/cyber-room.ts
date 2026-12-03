@@ -1,24 +1,24 @@
 // « Cyber Escape Challenge » in the 3D visit: the security room of the Archives, behind its door on
-// the balcony, where the whole mission is played (docs/MUSEUM_SPEC.md §14.2). Each object hides one of
-// the six locks of the Cyber Escape game (src/app/cyber-escape): the guard's PC, the drawer of its desk,
-// a loose brick with a USB key, the server racks and their firewall, a laptop, and the badge reader of the
-// exit door. Pressing E on an object brings the camera close to it and the page opens its puzzle beside
-// it; the room then shows the mission's progress (a drawer opened, a brick pulled out, the door open).
-// The puzzles themselves, their answers and their checks stay those of the Cyber Escape game.
+// the balcony (docs/MUSEUM_SPEC.md §14.2). Its objects are the equipment of the Cyber Escape game
+// (src/app/cyber-escape): the SOC-01 workstation (the console), the brick wall with the USB key, the
+// server racks and their firewall, the isolated forensic laptop, and the exit door with its keypad.
+// Pressing E on an object brings the camera close to it and the page opens that equipment beside it;
+// the room then shows the mission's progress (a brick pulled out, the firewall green, the door open).
+// The challenges themselves, their answers and their checks stay those of the Cyber Escape game.
 
 import * as THREE from "three";
 import { copies } from "./kit";
 import type { QuestSubject } from "./quest-world";
 import { clockTexture, masonryTexture } from "./textures";
 import type { Target } from "./world";
-import { CYBER_EXIT, CYBER_LOCKS, CYBER_OBJECTS, cyberStates, type CyberLock } from "../_lib/cyber";
+import { CYBER_OBJECTS, CYBER_ORDER, cyberStates, type CyberObject } from "../_lib/cyber";
 
 export type CyberRoom = {
   interactables: THREE.Object3D[];
-  /** Where the camera goes for each object: ids `verrou:<lock>`, and `verrou:fin` for the open door. */
+  /** Where the camera goes for each object: ids `verrou:<equipment>`. */
   subjects: QuestSubject[];
   colliders: { x0: number; x1: number; z0: number; z1: number }[];
-  /** The mission's progress, as saved by the game: the room changes to match it. */
+  /** The equipment already done, as the game's server says: the room changes to match it. */
   setProgress(solved: readonly string[]): void;
   tick(time: number, dt: number): void;
 };
@@ -69,7 +69,7 @@ export function buildCyberRoom(
   reducedMotion: boolean,
 ): CyberRoom & { pcTarget: Target } {
   const metal = std(0x3a3f4b, 0.5, 0.7);
-  const target = (lock: CyberLock): Target => ({
+  const target = (lock: CyberObject): Target => ({
     kind: "verrou",
     lock,
     name: CYBER_OBJECTS[lock].name,
@@ -91,21 +91,10 @@ export function buildCyberRoom(
       range: { min: distance * 0.7, max: distance * 1.5, low: -0.2, high: 0.8, reach },
     });
 
-  // Lock 1: the guard's PC is the console (its screen at 1.32 m); lock 2: the drawer on its front.
+  // The SOC-01 workstation is the console (its screen at 1.32 m).
   subject("web", [desk.x, 1.3, desk.z], 2.3, 0, 0.08);
-  const drawer = new THREE.Group();
-  drawer.position.set(desk.x + 0.4, 0.7, desk.z + 0.31);
-  group.add(drawer);
-  mesh(drawer, new THREE.BoxGeometry(0.56, 0.2, 0.03), std(0x2a2e38, 0.5, 0.4));
-  mesh(drawer, new THREE.BoxGeometry(0.2, 0.03, 0.03), std(0xa5b4fc, 0.3, 0.6), 0, 0, 0.025);
-  // The drawer's inside and the printed message, seen once it is pulled out.
-  mesh(drawer, new THREE.BoxGeometry(0.52, 0.16, 0.3), std(0x15171d, 0.8), 0, -0.01, -0.16);
-  const sheet = mesh(drawer, new THREE.PlaneGeometry(0.3, 0.2), std(0xeeeae0, 0.9), 0, 0.075, -0.16);
-  sheet.rotation.x = -Math.PI / 2;
-  interactables.push(proxy(group, [0.7, 0.4, 0.4], [desk.x + 0.4, 0.7, desk.z + 0.45], target("crypto")));
-  subject("crypto", [desk.x + 0.4, 0.72, desk.z + 0.4], 1.35, 0, 0.62);
 
-  // Lock 3: a piece of old brick wall on the far wall, one brick loose, a USB key behind it.
+  // The brick wall: a piece of old masonry on the far wall, one brick loose, the USB key behind it.
   const masonry = masonryTexture();
   masonry.repeat.set(1.5, 1.8);
   const patch = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.2), std(0xb7653f, 0.9, 0, { map: masonry }));
@@ -114,10 +103,10 @@ export function buildCyberRoom(
   mesh(group, new THREE.BoxGeometry(0.34, 0.14, 0.02), std(0x07080c, 1), 2.2, 1.32, -d + 0.03); // the hole behind it
   const brick = mesh(group, new THREE.BoxGeometry(0.34, 0.14, 0.12), std(0xc06a44, 0.9), 2.2, 1.32, -d + 0.08);
   const usb = mesh(group, new THREE.BoxGeometry(0.1, 0.035, 0.03), std(0x9fe1cb, 0.3, 0.4), 2.2, 1.3, -d + 0.05);
-  interactables.push(proxy(group, [0.8, 0.7, 0.4], [2.2, 1.32, -d + 0.25], target("traces")));
-  subject("traces", [2.2, 1.3, -d + 0.1], 1.5, 0);
+  interactables.push(proxy(group, [0.8, 0.7, 0.4], [2.2, 1.32, -d + 0.25], target("wall")));
+  subject("wall", [2.2, 1.3, -d + 0.1], 1.5, 0);
 
-  // Lock 4: two server racks on the right wall, their lights, and the firewall's band.
+  // Two server racks on the right wall, their lights, and the firewall's band.
   const rackX = w / 2 - 0.4;
   const racks = [-2.5, -3.5];
   for (const z of racks) mesh(group, new THREE.BoxGeometry(0.62, 2.1, 0.9), std(0x0f1224, 0.4, 0.6), rackX, 1.05, z);
@@ -144,10 +133,10 @@ export function buildCyberRoom(
     band.position.set(rackX - 0.32, 1.95, z);
     group.add(band);
   }
-  interactables.push(proxy(group, [0.9, 2.1, 2], [rackX - 0.2, 1.05, -3], target("reseau")));
-  subject("reseau", [rackX - 0.3, 1.1, -3], 3.4, -Math.PI / 2, 0.05, 5.5);
+  interactables.push(proxy(group, [0.9, 2.1, 2], [rackX - 0.2, 1.05, -3], target("network")));
+  subject("network", [rackX - 0.3, 1.1, -3], 3.4, -Math.PI / 2, 0.05, 5.5);
 
-  // Lock 5: a laptop on a small table, a program on its screen.
+  // The forensic station: an isolated laptop on a small table, a terminal on its screen.
   const tableZ = -5.4;
   mesh(group, new THREE.BoxGeometry(0.7, 0.05, 0.9), metal, rackX, 0.78, tableZ);
   mesh(group, new THREE.BoxGeometry(0.06, 0.76, 0.06), metal, rackX, 0.38, tableZ);
@@ -169,10 +158,10 @@ export function buildCyberRoom(
     line.position.set(-0.15 + length / 2, 0.08 - i * 0.05, 0.002);
     laptop.add(line);
   }
-  interactables.push(proxy(group, [0.8, 0.8, 1], [rackX - 0.1, 0.9, tableZ], target("reverse")));
-  subject("reverse", [rackX, 0.95, tableZ], 1.3, -Math.PI / 2, 0.38, 2.6);
+  interactables.push(proxy(group, [0.8, 0.8, 1], [rackX - 0.1, 0.9, tableZ], target("forensics")));
+  subject("forensics", [rackX, 0.95, tableZ], 1.3, -Math.PI / 2, 0.38, 2.6);
 
-  // Lock 6: the exit door, its sign and its badge reader. The door opens once the six locks are.
+  // The exit door, its sign and its keypad. The door opens once the shutdown code is entered.
   const doorX = -2.1;
   mesh(group, new THREE.BoxGeometry(1.2, 2.3, 0.08), metal, doorX, 1.15, -d + 0.04);
   // Behind the door: the light of the way out.
@@ -197,34 +186,31 @@ export function buildCyberRoom(
   const readerLed = new THREE.Mesh(new THREE.CircleGeometry(0.025, 12), new THREE.MeshBasicMaterial({ color: 0xf97066, toneMapped: false }));
   readerLed.position.set(doorX + 0.85, 1.33, -d + 0.07);
   group.add(readerLed);
-  const doorTarget = target("pwn");
+  const doorTarget = target("door");
   interactables.push(proxy(group, [1.9, 2.3, 0.5], [doorX + 0.3, 1.15, -d + 0.3], doorTarget));
-  subject("pwn", [doorX + 0.85, 1.25, -d + 0.1], 1.6, 0);
-  subject(CYBER_EXIT, [doorX, 1.2, -d + 0.1], 2.9, 0.15, 0.05);
+  subject("door", [doorX + 0.85, 1.25, -d + 0.1], 1.6, 0);
 
   // A small lamp by each object: red while shut, blue for the next one, green once open.
-  const lampSpots: Record<CyberLock, [number, number, number]> = {
+  const lampSpots: Record<CyberObject, [number, number, number]> = {
     web: [desk.x - 0.62, 1.02, desk.z + 0.31],
-    crypto: [desk.x + 0.75, 0.78, desk.z + 0.32],
-    traces: [1.7, 2.0, -d + 0.05],
-    reseau: [rackX - 0.33, 2.2, -3],
-    reverse: [rackX - 0.32, 0.83, tableZ - 0.4],
-    pwn: [doorX + 0.85, 1.5, -d + 0.06],
+    wall: [1.7, 2.0, -d + 0.05],
+    network: [rackX - 0.33, 2.2, -3],
+    forensics: [rackX - 0.32, 0.83, tableZ - 0.4],
+    door: [doorX + 0.85, 1.5, -d + 0.06],
   };
   const lamps = Object.fromEntries(
-    CYBER_LOCKS.map((lock) => {
+    CYBER_ORDER.map((lock) => {
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: COLOUR.shut, toneMapped: false }));
       lamp.position.set(...lampSpots[lock]);
       group.add(lamp);
       return [lock, lamp];
     }),
-  ) as Record<CyberLock, THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>>;
+  ) as Record<CyberObject, THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>>;
 
   // What the progress moves, eased from where it is to where it should be.
   let states = cyberStates([]);
   let doorOpen = 0;
   let doorGoal = 0;
-  let drawerOut = 0;
   let brickOut = 0;
   const ease = (from: number, to: number, dt: number) => (reducedMotion ? to : from + (to - from) * (1 - Math.exp(-dt * 3)));
 
@@ -238,35 +224,22 @@ export function buildCyberRoom(
     ],
     setProgress(solved) {
       states = cyberStates(solved);
-      for (const lock of CYBER_LOCKS) lamps[lock].material.color.setHex(COLOUR[states[lock]]);
-      ledMaterial.color.setHex(states.reseau === "open" ? 0x9fe1cb : 0xa5b4fc);
-      bandMaterial.color.setHex(states.reseau === "open" ? 0x12b76a : 0xf97066);
-      codeMaterial.color.setHex(states.reverse === "open" ? 0x9fe1cb : 0xa5b4fc);
-      readerLed.material.color.setHex(states.pwn === "open" ? 0x12b76a : 0xf97066);
-      usb.visible = states.traces !== "open"; // taken: it is the file of lock 3
-      doorGoal = states.pwn === "open" ? 1 : 0;
-      // The door: the badge reader until lock 6 is open, then the way out (the report, then the end).
-      Object.assign(
-        doorTarget,
-        states.pwn === "open"
-          ? { lock: CYBER_EXIT, name: "La sortie", verb: "Sortir" }
-          : {
-              lock: "pwn",
-              name: CYBER_OBJECTS.pwn.name,
-              verb: CYBER_OBJECTS.pwn.verb,
-            },
-      );
+      for (const lock of CYBER_ORDER) lamps[lock].material.color.setHex(COLOUR[states[lock]]);
+      ledMaterial.color.setHex(states.network === "open" ? 0x9fe1cb : 0xa5b4fc);
+      bandMaterial.color.setHex(states.network === "open" ? 0x12b76a : 0xf97066);
+      codeMaterial.color.setHex(states.forensics === "open" ? 0x9fe1cb : 0xa5b4fc);
+      readerLed.material.color.setHex(states.door === "open" ? 0x12b76a : 0xf97066);
+      usb.visible = states.wall !== "open"; // taken: it is the evidence of the forensics challenge
+      doorGoal = states.door === "open" ? 1 : 0;
     },
     tick(time, dt) {
-      drawerOut = ease(drawerOut, states.crypto === "open" ? 1 : 0, dt);
-      brickOut = ease(brickOut, states.traces === "open" ? 1 : 0, dt);
+      brickOut = ease(brickOut, states.wall === "open" ? 1 : 0, dt);
       doorOpen = ease(doorOpen, doorGoal, dt);
-      drawer.position.z = desk.z + 0.31 + drawerOut * 0.26;
       brick.position.set(2.2 + brickOut * 0.12, 1.32 - brickOut * 1.25, -d + 0.08 + brickOut * 0.3);
       brick.rotation.set(0, brickOut * 0.5, brickOut * 0.3);
       hinge.rotation.y = -doorOpen * 1.35; // into the room
       // The next object's lamp breathes, so that the eye finds it.
-      for (const lock of CYBER_LOCKS) {
+      for (const lock of CYBER_ORDER) {
         const pulse = states[lock] === "next" && !reducedMotion ? 1 + 0.45 * (0.5 + 0.5 * Math.sin(time * 4)) : states[lock] === "next" ? 1.4 : 1;
         lamps[lock].scale.setScalar(pulse);
       }
