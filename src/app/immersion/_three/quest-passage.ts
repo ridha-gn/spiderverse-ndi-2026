@@ -216,8 +216,6 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
   }
   sheetGeometry.computeVertexNormals();
   const sheetFace = paperTexture();
-  sheetFace.rotation = Math.PI / 2;
-  sheetFace.center.set(0.5, 0.5);
   part(note, sheetGeometry, mat(0xf1ead6, 0.85, 0, { map: sheetFace, side: THREE.DoubleSide }), 0, 0, 0).castShadow = false;
   ball(note, 0.008, brass, 0, 0.125, 0.006, 10);
   const noteProxy = put(g, spot(new THREE.BoxGeometry(0.3, 0.55, 0.5), { kind: "quest", id: "uvnote", verb: "Lire", label: "Feuille épinglée" }), WALL + 0.15, NOTE.y, NOTE.z);

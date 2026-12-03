@@ -1237,23 +1237,23 @@ export function fluorescentAtlas() {
   g.save();
   g.translate(128, 128);
   g.beginPath();
-  g.ellipse(4, -48, 36, 62, 0.08, 0, Math.PI * 2);
+  g.ellipse(4, -46, 46, 66, 0.08, 0, Math.PI * 2);
   g.fill();
   g.beginPath();
-  g.ellipse(-4, 78, 27, 34, 0, 0, Math.PI * 2);
+  g.ellipse(-4, 80, 34, 36, 0, 0, Math.PI * 2);
   g.fill();
   g.globalCompositeOperation = "destination-out";
-  g.lineWidth = 5;
+  g.lineWidth = 7;
   for (let i = 0; i < 6; i += 1) {
     g.beginPath();
-    g.moveTo(-34, -88 + i * 15);
-    g.lineTo(38, -92 + i * 15);
+    g.moveTo(-44, -84 + i * 17);
+    g.lineTo(48, -90 + i * 17);
     g.stroke();
   }
   for (let i = 0; i < 3; i += 1) {
     g.beginPath();
-    g.moveTo(-28, 62 + i * 14);
-    g.lineTo(22, 62 + i * 14);
+    g.moveTo(-36, 64 + i * 15);
+    g.lineTo(30, 64 + i * 15);
     g.stroke();
   }
   g.restore();

@@ -46,7 +46,7 @@ const FRAGMENT = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vNormal;
   void main() {
-    float ink = texture2D(uAtlas, vUv).r;
+    float ink = texture2D(uAtlas, vUv).a;
     vec3 to = vWorld - uLens;
     float distance = length(to);
     vec3 ray = to / distance;
@@ -58,8 +58,8 @@ const FRAGMENT = /* glsl */ `
     float glow = ink * cone * (0.3 + 0.7 * facing) * step(0.001, facing) * falloff * uLevel;
     if (glow < 0.003) discard;
     // A cold green, whiter where the ink is thick and the light strong: how fluorescent paint answers.
-    vec3 colour = mix(vec3(0.3, 1.0, 0.7), vec3(0.85, 1.0, 0.95), clamp(glow * 0.6, 0.0, 1.0));
-    gl_FragColor = vec4(colour * glow * 1.7, 1.0);
+    vec3 colour = mix(vec3(0.22, 0.95, 0.62), vec3(0.75, 1.0, 0.9), clamp(glow * 0.5, 0.0, 1.0));
+    gl_FragColor = vec4(colour * min(glow * 1.6, 1.15), 1.0);
   }
 `;
 

@@ -31,7 +31,7 @@ export const TORCH = {
   angle: 0.5,
   /** The ultraviolet light: its colour, and its power as a share of the white light's. Faint on purpose: it shows the marks, not the place. */
   uvColour: 0x7a52ff,
-  uvPower: 0.09,
+  uvPower: 0.14,
   /** The hand catches up with the gaze at this rate (per second): higher is stiffer. */
   follow: 16,
   /** Where the lens is, seen from the eyes: to the right, below, slightly ahead. Within the visitor's radius, so never in a wall. */

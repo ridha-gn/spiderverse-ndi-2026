@@ -285,7 +285,7 @@ function hand(x: number, y: number, z: number, nx: number, nz: number, go: { x: 
   const along = go.x * -nz + go.z * nx >= 0 ? 1 : -1; // is "go" to the right or the left of the wall, seen from the corridor?
   const sx = -nz * along * Math.sin(lean);
   const sz = nx * along * Math.sin(lean);
-  return { kind: "hand", at: { x: x + nx * 0.006, y, z: z + nz * 0.006 }, normal: { x: nx, y: 0, z: nz }, up: { x: sx, y: Math.cos(lean), z: sz }, size: 0.24, mirror };
+  return { kind: "hand", at: { x: x + nx * 0.006, y, z: z + nz * 0.006 }, normal: { x: nx, y: 0, z: nz }, up: { x: sx, y: Math.cos(lean), z: sz }, size: 0.32, mirror };
 }
 const floorMark = (kind: ClueKind, x: number, y: number, z: number, go: { x: number; z: number }, size: number, mirror = false): Clue => ({
   kind,
