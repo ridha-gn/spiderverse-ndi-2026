@@ -8,19 +8,22 @@ import { clientLogger } from "@/lib/logger/client";
 import { LAST_MEMORY, QUEST, archiveStatus } from "../_lib/quest";
 import { useQuestSteps } from "../_lib/quest-store";
 import { resetVisit, useOrigin, useSavedSouvenirs } from "../_lib/visit-store";
+import { useTableCollection } from "../table/_lib/store";
 
 type SouvenirSummary = { id: string; title: string; year: number; room: string; roomName: string };
 
 /**
  * « Votre billet »: what the visitor saved, a link to share it, and « Rejouer ».
  * With `sharedIds` it shows someone else's visit instead (read from the link).
+ * `tableTotal` is the number of cards at « La Table du Temps » (every exhibit).
  */
-export function Ticket({ souvenirs, sharedIds }: { souvenirs: SouvenirSummary[]; sharedIds: string[] | null }) {
+export function Ticket({ souvenirs, sharedIds, tableTotal }: { souvenirs: SouvenirSummary[]; sharedIds: string[] | null; tableTotal: number }) {
   const router = useRouter();
   const mine = useSavedSouvenirs();
   const origin = useOrigin();
   // The secret quest is only on the visitor's own ticket: a shared link carries the saved souvenirs and nothing else.
   const secret = archiveStatus(useQuestSteps());
+  const tableCards = useTableCollection().length;
   const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
 
   const savedIds = sharedIds ?? mine;
@@ -123,6 +126,24 @@ export function Ticket({ souvenirs, sharedIds }: { souvenirs: SouvenirSummary[];
                 )}
               </li>
             </ul>
+          </section>
+        )}
+        {!sharedIds && tableCards > 0 && (
+          <section aria-labelledby="table-title" className="border-t-2 border-dashed border-ink px-5 py-5 sm:px-7">
+            <h2 id="table-title" className="font-display text-xl font-extrabold">
+              La Table du Temps
+            </h2>
+            <p className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <span>
+                <span className="font-semibold">
+                  {tableCards} carte{tableCards > 1 ? "s" : ""} gagnée{tableCards > 1 ? "s" : ""} sur {tableTotal}
+                </span>
+                <span className="text-ink-muted"> · faits réels et souvenirs du futur reconnus</span>
+              </span>
+              <Link href="/table" className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4">
+                Retourner à la table
+              </Link>
+            </p>
           </section>
         )}
       </div>

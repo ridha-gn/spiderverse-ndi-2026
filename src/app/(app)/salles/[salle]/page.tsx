@@ -70,7 +70,24 @@ export default async function RoomPage({ params }: { params: Params }) {
         </section>
       )}
 
-      <nav aria-label="Suite de la visite" className="mt-14 border-t border-line pt-6">
+      <aside aria-labelledby="table-title" className="mt-14 rounded-2xl border-2 border-warning bg-warning-50 p-5">
+        <h2 id="table-title" className="font-display text-xl font-extrabold">
+          Fait réel ou souvenir du futur&nbsp;?
+        </h2>
+        <p className="mt-1">
+          Les cartes de cette salle vous attendent à la Table du Temps&nbsp;: misez vos jetons de mémoire, et le croupier vous servira
+          ce qui vous fait hésiter.
+        </p>
+        <Link
+          href="/table"
+          data-track={`Table du Temps depuis ${room.name}`}
+          className="mt-3 inline-flex min-h-11 items-center font-semibold text-primary-700 underline underline-offset-4"
+        >
+          S’asseoir à la Table du Temps
+        </Link>
+      </aside>
+
+      <nav aria-label="Suite de la visite" className="mt-10 border-t border-line pt-6">
         {next ? (
           <Link
             href={`/salles/${next.slug}`}
