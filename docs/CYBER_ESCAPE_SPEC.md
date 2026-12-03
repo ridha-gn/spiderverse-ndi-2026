@@ -7,7 +7,9 @@ technology are free.
 
 Our own subdomain for this challenge: `https://cyber-escape.spiderverse-ndi.xyz`. It is the same app
 as the museum (`src/lib/subdomains.ts`), so the game is in the main application as the challenge asks,
-and it has its own folder, branch and address like our other challenges.
+and it has its own folder, branch and address like our other challenges. On that subdomain its pages
+have short addresses: `/mission` (the game) and `/securite`; the long ones (`/cyber-escape/mission`)
+send there, and the main domain keeps them.
 
 > **To re-check on Thursday 3 December at 16:39:** the expected deliverables and the prize are hidden
 > until the Night starts, registration opens then, and the page does not say whether the challenge is

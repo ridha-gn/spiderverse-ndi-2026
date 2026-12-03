@@ -1,22 +1,36 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { wantsText } from "./app/terminal/client";
-import { subdomainOf } from "./lib/subdomains";
+import { pageOf, shortOf, subdomainOf } from "./lib/subdomains";
 
 // Two jobs, before any page is served:
 //
 // 1. A terminal (curl, wget…) gets the museum as plain text, at the same address
 //    as the web page (challenge « curl-moi ça », src/app/terminal/).
 // 2. Each challenge has its own subdomain (src/lib/subdomains.ts): its root shows
-//    that challenge's page. Every other path on a subdomain is the same app, so
-//    links between pages keep working.
+//    that challenge's page, and its own pages have short addresses there
+//    (cyber-escape.…/mission). Every other path on a subdomain is the same app,
+//    so links between pages keep working.
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
-  const site = pathname === "/" ? subdomainOf(request.headers.get("host")) : null;
+  const subdomain = subdomainOf(request.headers.get("host"));
+  const site = pathname === "/" ? subdomain : null;
   const rewrite = (path: string) => {
     const target = request.nextUrl.clone();
     target.pathname = path;
     return NextResponse.rewrite(target);
   };
+
+  // A challenge's own page at its short address; the long address on that subdomain sends there.
+  if (subdomain) {
+    const page = pageOf(subdomain, pathname);
+    if (page) return rewrite(page);
+    const short = shortOf(subdomain, pathname);
+    if (short) {
+      const target = request.nextUrl.clone();
+      target.pathname = short;
+      return NextResponse.redirect(target);
+    }
+  }
 
   if (wantsText(request.headers, searchParams)) {
     if (site?.text || site?.home) return rewrite(site.text ?? site.home!);
