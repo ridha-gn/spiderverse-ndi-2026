@@ -580,3 +580,31 @@ from their choices: a modern museum screen, display cases for bricks, and all fo
    play again), P pause, Échap leave. Phone: slide a finger, « Commencer » / « Lancer » / « Continuer » /
    « Rejouer », « Pause », « Quitter le mur ». Screen readers hear the news of the game.
 9. **The 2D page stays one step away**: a plaque « La page du jeu » on the side wall opens `/mur`.
+
+### 14.2 Cyber Escape Challenge, played in its room
+
+The balcony's room « Cyber Escape Challenge » is the security room of the Archives, and the whole Cyber
+Escape mission (`docs/CYBER_ESCAPE_SPEC.md`) is played on its objects, without leaving the 3D visit:
+
+| Object | Lock | Seen on the object |
+|---|---|---|
+| Le poste de garde (the console) | 1 · Le portail oublié | the PC's screen: the pretend browser |
+| Le tiroir du bureau | 2 · Le message intercepté | the printed message and the cipher wheel |
+| La brique descellée (USB key behind it) | 3 · Le fichier suspect | the key's file, in its three views |
+| La baie des serveurs | 4 · La fuite | the firewall's network log |
+| L'ordinateur portable | 5 · Le vérificateur | the program |
+| Le lecteur de badge (exit door) | 6 · Le lecteur de badge | the reader's memory |
+
+- E (or a tap) on an object: the camera comes close to it, from the front, and the lock opens beside it
+  (below it on a phone, where the camera steps back so the whole object stays visible). « Reculer », Échap
+  or E steps back. Hints and « Ce qu'il faut retenir » are in the same panel.
+- The puzzles, their checks on the server and the saved progress (`cyber-escape-v1`) are the game's own:
+  a lock opened in the room is open on `/cyber-escape/mission`, and the other way round.
+- The room follows the progress: a lamp by each object (red shut, blue for the next one, green open), the
+  drawer pulled out, the brick on the floor and the key gone, the racks' lights green, the door open on a
+  white light once the six locks are. A locked object says which one to open first.
+- On arrival: the 02 h 14 alert and the object to start with (or where the mission stands). The top bar
+  shows the **Jauge de l'Oubli** (100 % → 0 %, atmosphere only).
+- The open exit door: the incident report, then « Mission accomplie ».
+- `/immersion?salle=cyber-escape` starts the visit inside the room (from the Cyber Escape page). A plaque
+  by the door still leads to the game's own page.

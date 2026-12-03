@@ -7,6 +7,7 @@
 // The rotunda now has two floors over the same ground: under the balcony, and on
 // it. Where the visitor's feet are (`feet`, in metres) says which one they are on.
 
+import { CYBER_ROOM } from "../_lib/cyber";
 import { DOOR_H, PLAYER_RADIUS, PODIUM, R, podiumHeight } from "./plan";
 
 export const GALLERY = {
@@ -48,7 +49,7 @@ export type GalleryRoom = {
 
 export const GALLERY_ROOMS: readonly GalleryRoom[] = [
   // Straight ahead from the arrival, above the first room's door.
-  { slug: "galerie-archives", name: "Cyber Escape Challenge", game: "Alerte aux Archives", href: "/cyber-escape/mission", angle: -Math.PI / 2 },
+  { slug: "galerie-archives", name: CYBER_ROOM, game: "Alerte aux Archives", href: "/cyber-escape/mission", angle: -Math.PI / 2 },
   // Front left and front right, in the middle of two pairs of columns.
   { slug: "galerie-table", name: "La Table du Temps", game: "Le jeu de la table", href: "/table", angle: (162 * Math.PI) / 180 },
   { slug: "galerie-mur", name: "Le Mur de l’Oubli", game: "Le casse-briques", href: "/mur", angle: (18 * Math.PI) / 180 },
