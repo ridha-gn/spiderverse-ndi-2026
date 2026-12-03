@@ -10,7 +10,7 @@ export const PLAYER_RADIUS = 0.42;
 
 // ---- The rotunda and its doorways -----------------------------------------
 export const R = 11; // wall radius
-export const H = 7.5; // wall height, the dome starts here
+export const H = 11; // wall height, the dome starts here (tall enough for the « Galerie haute » balcony, 4 m up)
 export const DOOR_W = 2.6;
 export const DOOR_H = 3.4;
 export const LANE = 3.6; // depth of the doorway passages

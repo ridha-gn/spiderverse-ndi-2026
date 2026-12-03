@@ -1,0 +1,137 @@
+// The « Galerie haute » as plain numbers (docs/MUSEUM_SPEC.md §14): a balcony
+// that runs around the rotunda 4 m above its floor, two curved flights of stairs
+// against the wall behind the visitor's arrival, and three doors on the balcony
+// that lead to the rooms of the museum's games. No 3D here: the building
+// (gallery.ts, world.ts), the miniature and the tests all read the same plan.
+//
+// The rotunda now has two floors over the same ground: under the balcony, and on
+// it. Where the visitor's feet are (`feet`, in metres) says which one they are on.
+
+import { DOOR_H, PLAYER_RADIUS, PODIUM, R, podiumHeight } from "./plan";
+
+export const GALLERY = {
+  /** Height of the balcony's floor; its slab is 22 cm thick, just above the frames of the rooms' doors (3.72 m). */
+  floor: 4,
+  slab: 0.22,
+  /** Radius of the balcony's inner edge, just behind the ring of columns. */
+  inner: 9.2,
+  /** The parapet along the inner edge: its thickness and its height above the floor. */
+  parapet: 0.18,
+  parapetHeight: 1.05,
+  /** The doors on the balcony, and the short passage behind each. */
+  doorW: 2.2,
+  doorH: 3,
+  lane: 2.2,
+  /**
+   * Each flight of stairs: sixteen rises of 25 cm over the 25° of wall left between the arrival and the
+   * next room's door. The lowest step is shared by both flights and wide enough (8°) to step onto from the floor.
+   */
+  steps: 16,
+  span: (25 * Math.PI) / 180,
+  foot: (4 * Math.PI) / 180,
+} as const;
+
+export const RISE = GALLERY.floor / GALLERY.steps;
+
+/** The two flights start together at +z, behind the visitor's arrival, and climb away from each other. */
+export const STAIRS_ANGLE = Math.PI / 2;
+
+/** The rooms of the museum's games, behind the balcony's doors. `href` is the game's own page. */
+export type GalleryRoom = {
+  slug: "galerie-archives" | "galerie-table" | "galerie-mur";
+  name: string;
+  /** The game it opens, as written on the door. */
+  game: string;
+  href: string;
+  angle: number;
+};
+
+export const GALLERY_ROOMS: readonly GalleryRoom[] = [
+  // Straight ahead from the arrival, above the first room's door.
+  { slug: "galerie-archives", name: "Les Archives", game: "Cyber Escape", href: "/cyber-escape/mission", angle: -Math.PI / 2 },
+  // Front left and front right, in the middle of two pairs of columns.
+  { slug: "galerie-table", name: "La Table du Temps", game: "Le jeu de la table", href: "/table", angle: (162 * Math.PI) / 180 },
+  { slug: "galerie-mur", name: "Le Mur de l’Oubli", game: "Le casse-briques", href: "/mur", angle: (18 * Math.PI) / 180 },
+];
+
+export const galleryRoom = (slug: string | undefined) => GALLERY_ROOMS.find((room) => room.slug === slug);
+
+const TAU = Math.PI * 2;
+
+/** The signed difference between two directions, between -π and π. */
+export function angleGap(a: number, b: number): number {
+  let d = (a - b) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d <= -Math.PI) d += TAU;
+  return d;
+}
+
+/** Feet nearer the balcony's floor than the rotunda's: the visitor is upstairs (or near the top of the stairs). */
+export const upstairs = (feet: number) => feet > GALLERY.floor - 1.2;
+
+/** On the stairs: which step the point is on (1 = the lowest, `steps` = level with the balcony), or 0 off them. */
+export function stairStep(x: number, z: number): number {
+  if (Math.hypot(x, z) < GALLERY.inner) return 0;
+  const away = Math.abs(angleGap(Math.atan2(z, x), STAIRS_ANGLE));
+  if (away > GALLERY.span) return 0;
+  if (away <= GALLERY.foot) return 1;
+  return Math.min(GALLERY.steps, Math.floor((away - GALLERY.foot) / STEP_ANGLE) + 2);
+}
+
+/** The angle each step after the first covers. */
+export const STEP_ANGLE = (GALLERY.span - GALLERY.foot) / (GALLERY.steps - 1);
+
+/** The directions (from the centre) between which step `index` of a flight lies; `side` is -1 or 1. */
+export function stepArc(index: number, side: -1 | 1): [number, number] {
+  const from = index === 1 ? 0 : GALLERY.foot + (index - 2) * STEP_ANGLE;
+  const to = index === 1 ? GALLERY.foot : GALLERY.foot + (index - 1) * STEP_ANGLE;
+  const a = STAIRS_ANGLE + side * from;
+  const b = STAIRS_ANGLE + side * to;
+  return a < b ? [a, b] : [b, a];
+}
+
+/** Height of the floor under a point of the rotunda, for feet at height `feet`: the floor, the podium, a step, or the balcony. */
+export function rotundaGround(x: number, z: number, feet = 0): number {
+  const step = stairStep(x, z);
+  if (step) return step * RISE;
+  if (upstairs(feet) && Math.hypot(x, z) >= GALLERY.inner) return GALLERY.floor;
+  return podiumHeight(x, z);
+}
+
+/** Height of the ceiling above a point: under the balcony, in a doorway, or the dome. */
+export function rotundaCeiling(x: number, z: number, feet = 0): number {
+  const distance = Math.hypot(x, z);
+  if (upstairs(feet)) return distance > R - 0.3 ? GALLERY.floor + GALLERY.doorH : Infinity;
+  if (stairStep(x, z)) return Infinity;
+  if (distance > R - 0.3) return DOOR_H;
+  if (distance >= GALLERY.inner - 0.05) return GALLERY.floor - GALLERY.slab;
+  return Infinity;
+}
+
+/** Where the visitor's centre may come closest to the rotunda's centre while on the stairs or the balcony. */
+export const PARAPET_EDGE = GALLERY.inner + GALLERY.parapet + PLAYER_RADIUS;
+
+/** The parapet: from the second step up, and all along the balcony, nobody leans or falls over it. */
+export function parapetConstrain(p: { x: number; z: number }, feet: number): void {
+  if (feet < RISE * 1.5) return;
+  const distance = Math.hypot(p.x, p.z);
+  // On the podium the feet are high too, but far from the parapet.
+  if (distance <= PODIUM.radius + 2 || distance >= PARAPET_EDGE) return;
+  p.x *= PARAPET_EDGE / distance;
+  p.z *= PARAPET_EDGE / distance;
+}
+
+/** A doorway seen from the centre: how far along its direction a point is, and how far to its side. */
+export function alongDoor(p: { x: number; z: number }, angle: number) {
+  const dx = Math.cos(angle);
+  const dz = Math.sin(angle);
+  return { forward: p.x * dx + p.z * dz, lateral: -p.x * dz + p.z * dx, dx, dz };
+}
+
+/** Where a visitor coming out of a room of the gallery stands: on the balcony, in front of its door, facing the centre. */
+export function balconySpawn(room: GalleryRoom) {
+  const distance = R - 1.05;
+  const dx = Math.cos(room.angle);
+  const dz = Math.sin(room.angle);
+  return { x: dx * distance, z: dz * distance, yaw: Math.atan2(dx, dz), y: GALLERY.floor };
+}

@@ -18,7 +18,7 @@ const { radius: RADIUS, height: TOP, rise: RISE, tread: TREAD, stairHalf: HALF, 
 const RAIL_H = 0.98; // height of the balustrade above the platform
 
 /** A ring (or part of one) with a rectangular section, lying flat. The gap, if any, is centred on +z. */
-function band(inner: number, outer: number, y0: number, y1: number, gap = 0) {
+export function band(inner: number, outer: number, y0: number, y1: number, gap = 0) {
   const profile = [
     [inner, y0],
     [outer, y0],

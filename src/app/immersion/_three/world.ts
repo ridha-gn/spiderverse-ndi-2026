@@ -23,9 +23,20 @@ import {
   STAIR_WALLS,
   doorAngle,
   podiumConstrain,
-  podiumHeight,
   roomSlots,
 } from "./plan";
+import { buildGallery } from "./gallery";
+import {
+  GALLERY,
+  GALLERY_ROOMS,
+  alongDoor,
+  balconySpawn,
+  galleryRoom,
+  parapetConstrain,
+  rotundaCeiling,
+  rotundaGround,
+  upstairs,
+} from "./gallery-plan";
 import { ARCHIVE } from "./archive-plan";
 import { PASSAGE, inPassage, keepInPassage, passageCeiling, passageGloom, passageGround } from "./passage";
 import { buildPodium } from "./podium";
@@ -64,7 +75,9 @@ export type Target =
   /** At the reception desk: the badge in the visitor's pocket, then the reader on the counter. */
   | { kind: "desk"; id: "pocket" | "reader"; verb: string; label?: string }
   /** An object of the secret quest: a paper to pick up, the microscope, the locked case. */
-  | { kind: "quest"; id: QuestSpot; verb: string; label?: string };
+  | { kind: "quest"; id: QuestSpot; verb: string; label?: string }
+  /** The console of a room of the « Galerie haute »: « Jouer » opens the game's own page (`href`). */
+  | { kind: "play"; slug: string; name: string; game: string; href: string };
 
 type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
 
@@ -106,13 +119,15 @@ export type Area = {
   quest?: QuestProps;
   ambient: THREE.HemisphereLight;
   ambientBase: number;
-  constrain(p: THREE.Vector3): void;
-  /** Height of the floor under a point: 0 everywhere except on the rotunda's podium and its stairs. */
-  ground(x: number, z: number): number;
+  /** `feet` is the height of the visitor's feet: in the rotunda, it says whether they are under the balcony or on it. */
+  constrain(p: THREE.Vector3, feet?: number): void;
+  /** Height of the floor under a point: 0 everywhere except on the rotunda's podium, its stairs and its balcony. */
+  ground(x: number, z: number, feet?: number): number;
   /** Height of the ceiling above a point: lower in the doorways. A jump cannot go through it. */
-  ceiling(x: number, z: number): number;
-  trigger(p: THREE.Vector3): Target | null;
-  spawn(from?: string): { x: number; z: number; yaw: number };
+  ceiling(x: number, z: number, feet?: number): number;
+  trigger(p: THREE.Vector3, feet?: number): Target | null;
+  /** Where a visitor coming from `from` appears; `y` when they arrive above the floor (on the balcony). */
+  spawn(from?: string): { x: number; z: number; yaw: number; y?: number };
   tick(time: number, dt: number, look: Look): void;
 };
 
@@ -216,22 +231,40 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Curved wall, left open at each doorway, with a lintel above.
+  // Curved wall, left open at each doorway: the rooms' doors on the floor, the games' doors on the balcony.
   const wall = std(0x23253a, 0.92, 0, { side: THREE.BackSide });
   const delta = Math.asin((DOOR_W / 2 + 0.14) / R);
-  for (const door of doors) {
-    const arc = new THREE.Mesh(
-      new THREE.CylinderGeometry(R, R, H, 20, 1, true, Math.PI / 2 - (door.angle + step - delta), step - 2 * delta),
-      wall,
-    );
-    arc.receiveShadow = true;
-    add(group, arc, 0, H / 2, 0);
-    const lintel = new THREE.Mesh(
-      new THREE.CylinderGeometry(R, R, H - DOOR_H, 6, 1, true, Math.PI / 2 - (door.angle + delta), 2 * delta),
-      wall,
-    );
-    add(group, lintel, 0, DOOR_H + (H - DOOR_H) / 2, 0);
-  }
+  const galleryDelta = Math.asin((GALLERY.doorW / 2 + 0.14) / R);
+  const openings = [
+    ...doors.map((d) => ({ angle: d.angle, half: delta, y0: 0, y1: DOOR_H })),
+    ...GALLERY_ROOMS.map((g) => ({ angle: g.angle, half: galleryDelta, y0: GALLERY.floor, y1: GALLERY.floor + GALLERY.doorH })),
+  ];
+  // Cut the circle wherever an opening starts or ends; each slice of wall is solid except where an opening crosses it.
+  const TAU = Math.PI * 2;
+  const norm = (a: number) => ((a % TAU) + TAU) % TAU;
+  const cuts = [...new Set(openings.flatMap((o) => [norm(o.angle - o.half), norm(o.angle + o.half)]).map((a) => Math.round(a * 1e6) / 1e6))].sort((a, b) => a - b);
+  cuts.forEach((from, i) => {
+    const to = i + 1 < cuts.length ? cuts[i + 1] : cuts[0] + TAU;
+    const middle = (from + to) / 2;
+    const holes = openings
+      .filter((o) => Math.abs(Math.atan2(Math.sin(middle - o.angle), Math.cos(middle - o.angle))) < o.half)
+      .sort((a, b) => a.y0 - b.y0);
+    let y = 0;
+    const solid: [number, number][] = [];
+    for (const hole of holes) {
+      if (hole.y0 > y) solid.push([y, hole.y0]);
+      y = Math.max(y, hole.y1);
+    }
+    if (y < H) solid.push([y, H]);
+    for (const [y0, y1] of solid) {
+      const piece = new THREE.Mesh(
+        new THREE.CylinderGeometry(R, R, y1 - y0, Math.max(2, Math.ceil((to - from) * 16)), 1, true, Math.PI / 2 - to, to - from),
+        wall,
+      );
+      piece.receiveShadow = true;
+      add(group, piece, 0, (y0 + y1) / 2, 0);
+    }
+  });
 
   // Cornice and dome with an oculus: the one idea borrowed from bright architecture.
   const corniceStone = std(0xc9c6bd, 0.7, 0, { emissive: 0xaab4ff, emissiveIntensity: 0 });
@@ -282,6 +315,11 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       colliders.push({ x, z, r: 0.62 });
     }
   }
+
+  // Around the wall, 4 m up: the balcony of the games, and the two flights of stairs that lead to it.
+  const gallery = buildGallery(highQuality);
+  group.add(gallery.group);
+  interactables.push(...gallery.interactables);
 
   // Under the oculus: the podium, its stairs, and the portal that shows the whole museum in miniature.
   const podium = buildPodium(doors.map((d) => d.angle), highQuality);
@@ -337,10 +375,12 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       ),
       0,
       DOOR_H + 1.05,
-      -(R - 0.55),
+      -(GALLERY.inner - 0.02), // on the balcony's parapet, right above the doorway
     );
     const target: Target = { kind: "door", slug: door.room.slug, name: door.room.name, open };
-    interactables.push(add(g, proxy(new THREE.PlaneGeometry(DOOR_W, DOOR_H), target), 0, DOOR_H / 2, -(R - 0.3)));
+    const doorProxy = add(g, proxy(new THREE.PlaneGeometry(DOOR_W, DOOR_H), target), 0, DOOR_H / 2, -(R - 0.3));
+    doorProxy.userData.upstairs = false;
+    interactables.push(doorProxy);
     if (open) {
       add(g, new THREE.PointLight(themeOf(door.room.slug).accent, 30, 11, 2), 0, 2.3, -(R + 1.4));
     } else {
@@ -378,7 +418,8 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
   // Light: a dim cool fill, and the daylight from the oculus (the only shadow caster).
   const ambient = new THREE.HemisphereLight(0x9aa4d8, 0x0b0c14, 0.42);
   group.add(ambient);
-  const sun = new THREE.SpotLight(0xfff1dc, 620, 40, 0.5, 0.75, 2);
+  // As bright on the floor as before the rotunda was raised to make room for the balcony (the light fades with the square of the distance).
+  const sun = new THREE.SpotLight(0xfff1dc, 620 * ((oculusY + 3) / 15.97) ** 2, 40, 0.5, 0.75, 2);
   sun.position.set(1.2, oculusY + 3, 0.8);
   sun.target.position.set(0, 0, 0);
   if (highQuality) {
@@ -415,12 +456,30 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       setSaved: miniature.setSaved,
       reveal: () => reveal,
     },
-    ground: podiumHeight,
-    ceiling: (x, z) => (Math.hypot(x, z) > R - 0.3 ? DOOR_H : H),
-    constrain(p) {
+    ground: rotundaGround,
+    ceiling: rotundaCeiling,
+    constrain(p, feet = 0) {
       podiumConstrain(p);
+      parapetConstrain(p, feet);
       const distance = Math.hypot(p.x, p.z);
       if (distance <= limit) return;
+      if (upstairs(feet)) {
+        // On the balcony: the wall, except in front of the games' doors.
+        for (const room of GALLERY_ROOMS) {
+          const { forward, lateral, dx, dz } = alongDoor(p, room.angle);
+          const side = GALLERY.doorW / 2 - PLAYER_RADIUS + 0.05;
+          if (forward > 0 && Math.abs(lateral) < side + 0.25) {
+            const l = clamp(lateral, -side, side);
+            const f = Math.min(forward, R + GALLERY.lane - 0.9);
+            p.x = dx * f - dz * l;
+            p.z = dz * f + dx * l;
+            return;
+          }
+        }
+        p.x *= limit / distance;
+        p.z *= limit / distance;
+        return;
+      }
       for (const door of doors) {
         if (!door.room.open) continue;
         const forward = p.x * door.dx + p.z * door.dz;
@@ -436,7 +495,14 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       p.x *= limit / distance;
       p.z *= limit / distance;
     },
-    trigger(p) {
+    trigger(p, feet = 0) {
+      if (upstairs(feet)) {
+        for (const room of GALLERY_ROOMS) {
+          const { forward, lateral } = alongDoor(p, room.angle);
+          if (forward > R + 0.7 && Math.abs(lateral) < GALLERY.doorW / 2) return { kind: "door", slug: room.slug, name: room.name, open: true };
+        }
+        return null;
+      }
       for (const door of doors) {
         if (!door.room.open) continue;
         const forward = p.x * door.dx + p.z * door.dz;
@@ -448,9 +514,13 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       return null;
     },
     spawn(from) {
+      // Back from a room of the gallery: on the balcony, in front of its door.
+      const above = galleryRoom(from);
+      if (above) return balconySpawn(above);
       const door = doors.find((d) => d.room.slug === from);
-      // Arriving in the museum: between two columns, facing the stairs and the portal above them.
-      if (!door) return { x: 0, z: 9.3, yaw: 0 };
+      // Arriving in the museum: between two columns, facing the stairs and the portal above them
+      // (the gallery's stairs start just behind, against the wall).
+      if (!door) return { x: 0, z: 8.6, yaw: 0 };
       // Coming back from a room: just inside its doorway, facing the centre.
       return { x: door.dx * (R - 2.6), z: door.dz * (R - 2.6), yaw: Math.atan2(door.dx, door.dz) };
     },
@@ -468,6 +538,7 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       stone.emissiveIntensity = 0.16 * archGlow;
       corniceStone.emissiveIntensity = 0.5 * archGlow;
       podium.tick(time, archGlow);
+      gallery.tick(time, archGlow);
       for (let i = 0; i < MOTES; i += 1) {
         let y = motePositions[i * 3 + 1] + moteSpeeds[i] * dt;
         if (y > oculusY - 0.2) y = 0.4;
