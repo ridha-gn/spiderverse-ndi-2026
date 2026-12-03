@@ -1,0 +1,7 @@
+# Security contact for spiderverse-ndi.xyz and its subdomains (RFC 9116).
+# Team Spiderverse, Nuit de l'Info 2026. The Cyber Escape game on this site is a simulation:
+# its "flaws" are pretend and need no report. Real problems with the site itself are welcome.
+Contact: https://github.com/ridha-gn/spiderverse-ndi-2026/security/advisories/new
+Expires: 2027-11-30T23:00:00.000Z
+Preferred-Languages: fr, en
+Canonical: https://spiderverse-ndi.xyz/.well-known/security.txt
