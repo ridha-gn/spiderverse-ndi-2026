@@ -31,7 +31,7 @@ export default async function TicketPage({ searchParams }: { searchParams: Searc
         {shared ? "Un billet du musée" : "Votre billet"}
       </h1>
       <div className="mt-6">
-        <Ticket souvenirs={souvenirs} sharedIds={shared} />
+        <Ticket souvenirs={souvenirs} sharedIds={shared} tableTotal={openRooms().reduce((n, room) => n + exhibitsOf(room.slug).length, 0)} />
       </div>
 
       <section aria-labelledby="sources-title" className="mt-14">

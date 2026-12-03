@@ -21,6 +21,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </Link>
               </li>
               <li>
+                <Link href="/table" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-surface">
+                  Table du Temps
+                </Link>
+              </li>
+              <li>
                 <Link href="/billet" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-surface">
                   Votre billet
                 </Link>
