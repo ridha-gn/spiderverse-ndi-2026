@@ -4,7 +4,7 @@
 //     at 02 h 14, and the objects that hide the six locks of the mission (PC, drawer, loose brick, servers,
 //     laptop, exit door with its badge reader), as on the mission page;
 //   - Casino des Souvenirs — 2046: neon, spotlights, the « Roue des Connaissances » and Nova, the AI croupier
-//     (casino-room.ts), where « La Table du Temps » is played;
+//     (casino-room.ts), with the stations of its games: poker, dice, roulette, jackpot and the collection case;
 //   - Le Mur de l'Oubli: brick walls, one of them cracked open (the brick-breaker).
 // Each room is entered from z = 0 and runs towards -z, like the exhibition rooms.
 
@@ -130,14 +130,14 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
 }
 
 function casino(group: THREE.Group, highQuality: boolean, reducedMotion: boolean): Decor {
-  // The wheel on its stage, the card, Nova and the lights (casino-room.ts); the console, against the left wall,
-  // opens « La Table du Temps » in its own page.
+  // The wheel on its stage, the card, Nova, the games' stations and the lights (casino-room.ts); the console,
+  // against the left wall between the poker table and the roulette, opens the casino's own pages.
   const high = 4.6; // taller than the usual rooms: the sign stays in sight above the wheel
   const room = buildCasinoRoom(group, W, D, high, reducedMotion, highQuality);
   return {
     high,
     ...casinoShell(highQuality),
-    console: { x: -W / 2 + 0.45, z: -3, turn: Math.PI / 2 },
+    console: { x: -W / 2 + 0.45, z: -3.6, turn: Math.PI / 2 },
     colliders: room.colliders,
     casino: room,
     tick: room.tick,

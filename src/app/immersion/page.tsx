@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { QUESTIONS, allSouvenirs, exhibitsOf, openRooms } from "@/content/museum";
 import { displayFont } from "@/lib/fonts";
-import { tableCards, tableRooms } from "../(app)/table/_lib/deck";
+import { tableCards, tableRooms } from "../(app)/table/_lib/data/deck";
 import { Immersion } from "./_components/Immersion";
 
 export const metadata: Metadata = {

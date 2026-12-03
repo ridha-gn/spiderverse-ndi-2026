@@ -9,7 +9,7 @@
 // Everything is plain arithmetic in the visitor's browser: no model to download, no data sent anywhere.
 // Randomness comes from a seeded generator (rng.ts), so the tests are exact.
 
-import type { Rng } from "./rng";
+import type { Rng } from "../rng";
 
 export type Kind = "reel" | "futur";
 /** An arm: one kind of card, e.g. "sante:futur". */

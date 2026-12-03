@@ -1329,6 +1329,8 @@ export function createMuseum(
         if (JSON.stringify(target) !== JSON.stringify(nearby)) {
           nearby = target;
           events.onNearby(target);
+          // In the casino, the station the visitor stands near lights up.
+          area.casino?.highlight(target?.kind === "casino" ? target.id : null);
           canvas.style.cursor = target && cursor ? "pointer" : "grab";
         }
       }

@@ -7,7 +7,7 @@
 // The wheel then stops on the room of the card actually dealt, never on another.
 
 import { armOf, betaSample, type Card, type Memory, type Mode } from "./croupier";
-import { seeded } from "./rng";
+import { seeded } from "../rng";
 
 export type Odds = Readonly<Record<string, number>>;
 

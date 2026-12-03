@@ -1,29 +1,46 @@
-# Challenge « All in sur l’expérience utilisateur » — La Table du Temps
+# Challenge « All in sur l’expérience utilisateur » — Casino des Souvenirs — 2046
 
-Spec: `docs/CASINO_CHALLENGE_SPEC.md` · Address: https://spiderverse-ndi.xyz/table
+Spec: `docs/CASINO_CHALLENGE_SPEC.md` · Deliverables, routes, limits, demo script: `docs/CASINO_DELIVERABLES.md`
+Address: https://spiderverse-ndi.xyz/table (and the casino room of the 3D visit, `/immersion?salle=casino`)
 
-A casino table inside the museum: the croupier deals the museum's cards face down, the visitor bets « jetons de
-mémoire » on « Fait réel » or « Souvenir du futur ». An AI croupier (a multi-armed bandit) learns where the
-visitor hesitates and deals more of it. No real money. The same game, with the same progress, is played in the
-3D visit's « Casino des Souvenirs — 2046 » (`src/app/immersion`, `docs/MUSEUM_SPEC.md` §14.3).
+The museum's casino: six games played with virtual chips (no real money), all with the museum's own cards. The
+server deals, draws, counts and pays; the browser only says what the visitor chose. An AI guide, Nova (a
+multi-armed bandit), learns where the visitor hesitates and deals more of it. The same game, with the same
+chips and collection, is played on these pages and in the 3D room.
+
+## Pages
+
+| Address | Game |
+|---|---|
+| `/table` | La Roue des Connaissances and La Table du Temps: fait réel or souvenir du futur |
+| `/table/poker` | Poker des Souvenirs: Nova tells the truth or bluffs |
+| `/table/des` | Dés du Futur: theory against observed frequencies (and a golden die hidden on the page) |
+| `/table/roulette` | Roulette Souvenir: choose a period, read its odds, win one of its cards |
+| `/table/jackpot` | Jackpot Souvenir: Salle, Année, Impact; a coherent pull wins the legendary edition |
+| `/table/collection` | La vitrine de collection: every card, rarity, copies, points, title |
 
 ## Where the code lives
 
 | File | What it does |
 |---|---|
-| `page.tsx` | The page, and its link to the casino room of the 3D visit (`/immersion?salle=casino`) |
-| `_components/TableDuTemps.tsx` | The table: card, bets, reveal, what the croupier learned, flair, collection |
-| `_components/Jeton.tsx` | The chip, drawn |
+| `layout.tsx`, `page.tsx`, `*/page.tsx` | The casino's header (slogan, « Jetons virtuels : aucun argent réel. », the 3D link) and one page per game |
+| `_components/CasinoPage.tsx` | A game on its page: the bar, the game, Nova beside it |
+| `_components/CasinoBar.tsx` | Chips, title, the ticket's line, sound (off by default), « Comment jouer », achievements, the games' menu |
+| `_components/TableGame.tsx`, `Wheel.tsx`, `spin.ts`, `Bet.tsx` | The wheel and the table; the spin shared with the 3D room |
+| `_components/Poker.tsx`, `Dice.tsx`, `Roulette.tsx`, `Jackpot.tsx`, `Collection.tsx` | The other games (also opened in the 3D room) |
+| `_components/Cards.tsx`, `casino.module.css` | Cards that turn over, rarity frames, « Scénario fictif » stamp, the card's sheet; the motion (stopped by reduced motion) |
+| `_components/Nova.tsx` | Nova's line, what it learned, the IA/hasard switch with the real comparison, flair, how it chooses |
+| `_components/useCasino.ts` | The game as the server last showed it, for a page or a panel |
+| `_lib/data/deck.ts`, `_lib/data/cards.ts` | The deck, built from the museum's content; each card's type, rarity and impact |
+| `_lib/ai/croupier.ts`, `_lib/ai/odds.ts`, `_lib/ai/nova.ts` | The bandit (Thompson sampling over 10 kinds of card), the odds shown before a spin, Nova's lines (written in advance) |
+| `_lib/games/*.ts` | The rules of each game, the collection, achievements and titles |
+| `_lib/store/state.ts`, `actions.ts`, `view.ts` | The visitor's state, every action the server accepts, and what the browser may see of it |
+| `_lib/store/client.ts` | The browser side: the sealed token and the last view (`localStorage`, key `musee-casino-v2`), moves sent one at a time |
+| `_lib/server/token.ts`, `_lib/server/handle.ts` | Sealing the state (AES-256-GCM), replay and double-claim protection |
+| `src/app/api/casino/route.ts` | `POST /api/casino`, rate-limited, logged |
+| `_lib/sound.ts`, `_lib/rng.ts` | Synthesised sounds; a seeded random generator for exact tests |
+| `*.test.ts`, `src/app/api/casino/route.test.ts` | Rules, bandit, odds and normalisation, jackpot, house credit, double claim, corrupted save, forged tokens |
 | `_components/RandomRoom.tsx` | « Une salle au hasard » (used by the site's 404) |
-| `_lib/deck.ts` | The deck, built from the museum's content: for this page and for the 3D casino room |
-| `_lib/croupier.ts` | The AI croupier, Nova: Thompson sampling over 10 kinds of card, and its explanations |
-| `_lib/odds.ts` | Each room's chance of coming next, shown before the 3D wheel turns |
-| `_lib/nova.ts` | What Nova says, chosen from the visitor's game (written in advance, no LLM) |
-| `_lib/game.ts` | The rules: deal, bet, jackpot, the house's credit, rounds, flair, reading what was stored |
-| `_lib/rng.ts` | A seeded random generator, so tests are exact |
-| `_lib/store.ts` | The table kept in the browser (`localStorage`, key `musee-table-v1`) |
-| `_lib/sound.ts` | Chips, card and jackpot sounds, synthesised |
-| `_lib/game.test.ts`, `_lib/casino.test.ts` | Rules and croupier tests; odds, Nova's lines, the table cleared for the wheel |
 
 ## Git
 

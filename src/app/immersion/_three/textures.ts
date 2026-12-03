@@ -1536,9 +1536,10 @@ export function casinoSignTexture(title: string, slogan: string, note: string) {
 
 /**
  * One face of the card dealt in the casino room. Face down: its room, its title, « Année cachée ».
- * Turned over: « Fait réel » or « Souvenir du futur — imaginé », and its year. Never the answer before.
+ * Turned over: « Fait réel » or « Souvenir du futur » stamped « SCÉNARIO FICTIF », its year and its rarity.
+ * Never the answer before.
  */
-export function casinoCardTexture(card: { title: string; roomName: string; revealed: { kind: "reel" | "futur"; year: number } | null }) {
+export function casinoCardTexture(card: { title: string; roomName: string; revealed: { kind: "reel" | "futur"; year: number; rarity?: string } | null }) {
   const { element, g } = canvas(512, 768);
   const turned = card.revealed;
   const band = !turned ? "#d9a93a" : turned.kind === "reel" ? "#0f766e" : "#4338ca";
@@ -1559,12 +1560,27 @@ export function casinoCardTexture(card: { title: string; roomName: string; revea
     g.font = `800 40px ${fontFamily()}`;
     g.fillText(turned.kind === "reel" ? "Fait réel" : "Souvenir du futur", 256, 120);
     if (turned.kind === "futur") {
-      g.font = `700 32px ${fontFamily()}`;
-      g.fillText("imaginé", 256, 168);
+      // The stamp: dashed, a little tilted, as on the casino's page.
+      g.save();
+      g.translate(256, 186);
+      g.rotate(-0.05);
+      g.font = `800 30px ${fontFamily()}`;
+      const width = g.measureText("SCÉNARIO FICTIF").width + 36;
+      g.setLineDash([10, 6]);
+      g.lineWidth = 4;
+      g.strokeRect(-width / 2, -10, width, 50);
+      g.setLineDash([]);
+      g.fillText("SCÉNARIO FICTIF", 0, 0);
+      g.restore();
     }
     g.fillStyle = "#14172b";
     g.font = `800 150px ${fontFamily()}`;
-    g.fillText(String(turned.year), 256, 230);
+    g.fillText(String(turned.year), 256, 240);
+    if (turned.rarity) {
+      g.fillStyle = "#4a4f6a";
+      g.font = `700 34px ${fontFamily()}`;
+      g.fillText(`Rareté : ${turned.rarity}`, 256, 410);
+    }
   } else {
     // The back's pattern: rings of gold, like the wheel's rim.
     g.strokeStyle = "rgba(217,169,58,0.55)";
@@ -1588,6 +1604,43 @@ export function casinoCardTexture(card: { title: string; roomName: string; revea
     g.fillStyle = "#4a4f6a";
     g.font = `600 32px ${fontFamily()}`;
     g.fillText("Année cachée", 256, 690);
+  }
+  return finish(element);
+}
+
+/**
+ * A floating screen of the casino: a hologram's frame, a title, a line under it, and an optional third line.
+ * Used above each station and at the entrance.
+ */
+export function casinoScreenTexture(title: string, line: string, note = "", colour = "#22d3ee") {
+  const { element, g } = canvas(1024, 512);
+  g.fillStyle = "rgba(8,12,30,0.82)";
+  g.fillRect(0, 0, 1024, 512);
+  g.strokeStyle = colour;
+  g.lineWidth = 10;
+  g.strokeRect(14, 14, 996, 484);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  let size = 96;
+  g.font = `800 ${size}px ${fontFamily()}`;
+  while (g.measureText(title).width > 940 && size > 40) {
+    size -= 4;
+    g.font = `800 ${size}px ${fontFamily()}`;
+  }
+  g.shadowColor = colour;
+  g.shadowBlur = 24;
+  g.fillStyle = "#ffffff";
+  g.fillText(title, 512, note ? 150 : 190);
+  g.shadowBlur = 0;
+  g.fillStyle = "#cecbf6";
+  g.font = `600 44px ${fontFamily()}`;
+  wrap(g, line, 900)
+    .slice(0, 3)
+    .forEach((text, i) => g.fillText(text, 512, (note ? 260 : 310) + i * 56));
+  if (note) {
+    g.fillStyle = "#fde68a";
+    g.font = `700 40px ${fontFamily()}`;
+    g.fillText(note, 512, 440);
   }
   return finish(element);
 }
