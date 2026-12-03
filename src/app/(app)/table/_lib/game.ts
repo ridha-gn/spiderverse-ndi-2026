@@ -129,6 +129,34 @@ export function next(table: Table, deck: readonly Card[], rng: Rng): Table {
   return deal({ ...table, round: { ...table.round, current: null, phase: "mise" } }, deck, rng);
 }
 
+/**
+ * Clears the table without dealing: after a card is turned over, the next one waits (or the round ends after
+ * ten); after the end of a round, a new round waits. In the casino room of the 3D visit, the wheel deals.
+ */
+export function clearCard(table: Table): Table {
+  const { round } = table;
+  if (round.phase === "fin") return { ...table, round: freshRound(round.number + 1) };
+  if (round.phase !== "revele") return table;
+  return { ...table, round: { ...round, current: null, last: null, phase: round.plays.length >= ROUND_SIZE ? "fin" : "mise" } };
+}
+
+const KIND_NAME: Record<Kind, string> = { reel: "fait réel", futur: "souvenir du futur" };
+
+/** What the visitor hears once the card is turned over: won or lost, the jackpot, the house's credit, the collection. */
+export function outcomeText(outcome: Outcome, kind: Kind): string {
+  const chips = (n: number) => `${n} jeton${n > 1 ? "s" : ""}`;
+  return [
+    outcome.right
+      ? `Gagné : c’était un ${KIND_NAME[kind]}. Plus ${chips(outcome.bet)}.`
+      : `Perdu : c’était un ${KIND_NAME[kind]}. Moins ${chips(outcome.bet)}.`,
+    outcome.jackpot ? "Jackpot : cinq bonnes réponses d’affilée, dix jetons de plus." : "",
+    outcome.credit ? "La maison vous offre trois jetons : ici, on ne perd jamais pour de vrai." : "",
+    outcome.collected ? "La carte rejoint votre collection." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** A new round: chips, collection and the croupier's memory are kept. */
 export function newRound(table: Table, deck: readonly Card[], rng: Rng): Table {
   return deal({ ...table, round: freshRound(table.round.number + 1) }, deck, rng);

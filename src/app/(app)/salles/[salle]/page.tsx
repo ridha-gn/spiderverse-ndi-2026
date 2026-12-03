@@ -75,7 +75,7 @@ export default async function RoomPage({ params }: { params: Params }) {
           Fait réel ou souvenir du futur&nbsp;?
         </h2>
         <p className="mt-1">
-          Les cartes de cette salle vous attendent à la Table du Temps&nbsp;: misez vos jetons de mémoire, et le croupier vous servira
+          Les cartes de cette salle vous attendent à la Table du Temps&nbsp;: misez vos jetons de mémoire, et Nova, l’IA du casino, vous servira
           ce qui vous fait hésiter.
         </p>
         <Link
