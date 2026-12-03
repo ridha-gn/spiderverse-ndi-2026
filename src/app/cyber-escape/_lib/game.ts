@@ -157,6 +157,10 @@ export type Stage = {
   exit: boolean;
 };
 
+/** A value the player has found, shown in « Preuves trouvées ». Sent by the server only once earned. */
+export type EvidenceId = "login" | "password" | "brick" | "usb" | "ip" | "sessionKey" | "code";
+export type Evidence = { id: EvidenceId; label: string; value: string };
+
 export type DockState = { plugged: boolean; mounted: "ro" | "rw" | null; extracted: boolean; unzipped: boolean };
 
 export type EscapeView = {
@@ -179,6 +183,8 @@ export type EscapeView = {
   result: { score: number; remaining: number; seconds: number } | null;
   /** Opened by the judges' shortcut: no score. */
   jury: boolean;
+  /** What the player has found so far, in the order of the mission. */
+  evidence: Evidence[];
 };
 
 export const EMPTY_VIEW: EscapeView = {
@@ -194,6 +200,7 @@ export const EMPTY_VIEW: EscapeView = {
   wrong: 0,
   result: null,
   jury: false,
+  evidence: [],
 };
 
 export type EquipmentState = "locked" | "open" | "solved";

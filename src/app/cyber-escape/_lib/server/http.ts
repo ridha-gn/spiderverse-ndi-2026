@@ -79,7 +79,7 @@ export async function body(request: Request): Promise<Record<string, unknown> | 
 
 /** The answer to a move: the new view, what to say, and the new state in the cookie. */
 export function reply(g: Game, outcome: { state: State; ok: boolean; message?: string; status?: number }, extra: object = {}): Response {
-  return json({ ok: outcome.ok, message: outcome.message, ...extra, view: toView(outcome.state, g.now) }, outcome.status ?? 200, outcome.state, g.key);
+  return json({ ok: outcome.ok, message: outcome.message, ...extra, view: toView(outcome.state, g.now, g.puzzle) }, outcome.status ?? 200, outcome.state, g.key);
 }
 
 /** The usual front of a POST route: key, origin, rate limit, body. */

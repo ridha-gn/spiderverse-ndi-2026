@@ -7,8 +7,8 @@
 // answer: those are derived from the key (secrets.ts) each time.
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { CHALLENGE_IDS, EMPTY_VIEW, RULES, type ChallengeId, type DockState, type EscapeView, type Stage } from "../game";
-import { derive } from "./secrets";
+import { CHALLENGE_IDS, EMPTY_VIEW, EVIDENCE_LABEL, RULES, type ChallengeId, type DockState, type EscapeView, type Evidence, type EvidenceId, type Stage } from "../game";
+import { derive, type Puzzle } from "./secrets";
 import { hintTexts } from "./hints";
 
 export type State = {
@@ -72,8 +72,32 @@ export function score(state: State, now: number) {
   return { score: remaining + CHALLENGE_IDS.length * RULES.challengeBonus, remaining, seconds: Math.round(elapsed(state, now)) };
 }
 
-/** What the page may know: no answer, and only the hints already asked for. */
-export function toView(state: State, now: number): EscapeView {
+const EVIDENCE_LABELS: Record<EvidenceId, string> = {
+  login: "Identifiant de la conservatrice",
+  password: "Mot de passe de la conservatrice",
+  brick: "Brique qui cache la clé",
+  usb: "Clé USB",
+  ip: "Adresse de L’Effaceur",
+  sessionKey: "Clé de session de L’Effaceur",
+  code: "Code d’arrêt d’urgence",
+};
+
+/**
+ * The values the player has earned in play, for « Preuves trouvées ». Nothing before its step is solved, and
+ * nothing at all after the judges' shortcut: the code is then read in the firewall's logs, as the guide says.
+ */
+export function earnedEvidence(state: State, p: Puzzle): Evidence[] {
+  if (state.jury) return [];
+  const found: [EvidenceId, string][] = [];
+  if (state.stage.web) found.push(["login", p.curatorLogin], ["password", p.curatorPassword], ["brick", String(p.brick)]);
+  if (state.stage.gate) found.push(["usb", EVIDENCE_LABEL]);
+  if (state.stage.forensics) found.push(["ip", p.eraserIp], ["sessionKey", p.sessionKey]);
+  if (state.stage.network) found.push(["code", p.shutdownCode]);
+  return found.map(([id, value]) => ({ id, label: EVIDENCE_LABELS[id], value }));
+}
+
+/** What the page may know: the values already earned, and only the hints already asked for. */
+export function toView(state: State, now: number, p: Puzzle): EscapeView {
   const lost = failed(state, now);
   const over = lost || state.fin !== null;
   const texts = hintTexts();
@@ -94,6 +118,7 @@ export function toView(state: State, now: number): EscapeView {
     wrong: state.wrong,
     result: state.fin !== null && !state.jury ? score(state, now) : null,
     jury: state.jury,
+    evidence: earnedEvidence(state, p),
   };
 }
 

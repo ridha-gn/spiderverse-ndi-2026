@@ -11,7 +11,7 @@ export const GET = withLogging("Cyber Escape · Session", (request: Request) => 
   if (g instanceof Response) return g;
   const refused = limited(g.ip, "read");
   if (refused) return refused;
-  return json({ view: toView(g.state, g.now) });
+  return json({ view: toView(g.state, g.now, g.puzzle) });
 });
 
 /** Cyber Escape: enter the room, start again, switch the timer off, or take the judges' shortcut. */
