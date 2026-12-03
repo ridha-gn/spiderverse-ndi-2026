@@ -105,6 +105,8 @@ export type MuseumOptions = {
   debug: boolean;
   /** Back from a game of the « Galerie haute » (`?depuis=galerie`): start on the balcony, in front of this room's door. */
   balcony?: string | null;
+  /** Start inside a room of the « Galerie haute » (`?salle=cyber-escape`: the security room, from the Cyber Escape page). */
+  start?: string | null;
 };
 
 export type MuseumState = {
@@ -160,6 +162,8 @@ export type MuseumApi = {
   setQuest(steps: readonly string[], animate: boolean): void;
   /** The page's buttons for the brick wall: launch the ball, pause, resume, or step back from the wall. */
   arcade(action: "launch" | "pause" | "resume" | "stop"): void;
+  /** The Cyber Escape mission's progress (the locks solved): the security room shows it. */
+  setCyber(solved: readonly string[]): void;
   /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
   setReading(on: boolean): void;
   /** The keypad's own sounds: a key pressed, a wrong code. */
@@ -226,7 +230,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -312,6 +316,9 @@ export function createMuseum(
   let lockedToldAt = -60;
   const SCAN = 1.5;
 
+  /** The locks of the Cyber Escape mission already open, as the page last said. */
+  let cyberSolved: readonly string[] = [];
+
   /** Rooms are built the first time they are entered (during the fade to black). The archives are one of them. */
   function roomArea(slug: string): Area | null {
     const existing = rooms.get(slug);
@@ -340,6 +347,7 @@ export function createMuseum(
     built.group.visible = false;
     setRestored(built, savedIds, false);
     built.quest?.setSteps(questSteps, false);
+    built.cyber?.setProgress(cyberSolved);
     scene.add(built.group);
     rooms.set(slug, built);
     return built;
@@ -439,7 +447,9 @@ export function createMuseum(
   // Every visit starts in the reception hall; the rotunda is behind its glass doors.
   // Back from one of the gallery's games, the visitor finds themselves on the balcony, where they left it.
   const balcony = galleryRoom(options.balcony ?? undefined);
-  if (balcony) enter(rotunda, balcony.slug);
+  const straightIn = galleryRoom(options.start ?? undefined);
+  if (straightIn) enter(roomArea(straightIn.slug) ?? rotunda, rotunda.id);
+  else if (balcony) enter(rotunda, balcony.slug);
   else enter(roomArea(RECEPTION.id) ?? rotunda);
 
   // ---- « Le Mur de l'Oubli », played on the wall of its room (its state is above, with the visit's) ----
@@ -642,6 +652,10 @@ export function createMuseum(
     } else if (target.kind === "play") {
       sound.cue("door");
       events.onPlay(target);
+    } else if (target.kind === "verrou") {
+      // An object of the security room: the camera comes close to it and the page opens its lock.
+      const found = area.cyber?.subjects.find((s) => s.id === `verrou:${target.lock}`);
+      if (found) startInspect(found);
     } else if (target.kind === "desk") {
       if (!hall) return;
       if (target.id === "pocket" && badgeStep === "asked") {
@@ -1149,6 +1163,11 @@ export function createMuseum(
           }
         }
       }
+      // Something against a wall (the security room's objects) is seen from the front only.
+      if (subject && !("object" in subject) && subject.facing !== undefined) {
+        orbitGoal.azimuth = subject.facing;
+        orbitGoal.elevation = subject.elevation ?? 0.1;
+      }
       // The miniature museum is heavier than an exhibit: the camera moves around it more slowly.
       const ease = 1 - Math.exp(-dt * (mapShown ? 4.5 : 11));
       if (mapShown) orbitCentre.lerp(orbitCentreGoal, ease);
@@ -1578,6 +1597,10 @@ export function createMuseum(
       sound.cue("memory", chamber.coreCentre);
       return true;
     },
+    setCyber(solved) {
+      cyberSolved = [...solved];
+      for (const room of rooms.values()) room.cyber?.setProgress(cyberSolved);
+    },
     setReading(on) {
       if (reading === on) return;
       reading = on;
@@ -1658,7 +1681,7 @@ export function createMuseum(
         airborne: !body.grounded,
         yaw: round(yaw),
         pitch: round(pitch),
-        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" ? nearby.id : nearby.name}`) : null,
+        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" ? nearby.id : nearby.kind === "verrou" ? nearby.lock : nearby.name}`) : null,
         fps,
         locked,
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",

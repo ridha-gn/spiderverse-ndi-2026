@@ -17,6 +17,10 @@ import { playSound, type MurSound } from "../../(app)/mur/_lib/sound";
 import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
 import { ArcadePanel } from "./ArcadePanel";
+import { CyberPanel } from "./CyberPanel";
+import { currentLock } from "../../cyber-escape/_lib/mission";
+import { useProgress } from "../../cyber-escape/_lib/store";
+import { CYBER_LOCKS, CYBER_OBJECTS, CYBER_ROOM } from "../_lib/cyber";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
@@ -65,6 +69,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [touch, setTouch] = useState(false);
   const [areaName, setAreaName] = useState<string>(RECEPTION.name);
+  /** The Cyber Escape mission's progress, shared with its own page: the security room of the 3D visit shows it. */
+  const cyberProgress = useProgress();
+  const cyberRef = useRef(cyberProgress);
+  useEffect(() => {
+    cyberRef.current = cyberProgress;
+    api.current?.setCyber(cyberProgress.solved);
+  }, [cyberProgress]);
   const [nearby, setNearby] = useState<Target | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   /** The portal is open: the miniature museum is shown, with the plan beside it. */
@@ -120,6 +131,18 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     setAreaName(name);
     // What was being said belongs to the place the visitor has just left.
     narrator.current?.stop();
+    if (name === CYBER_ROOM) {
+      // The security room: where the mission stands, and the object to go to.
+      const next = currentLock(cyberRef.current);
+      say(
+        next === null
+          ? "Les six verrous sont ouverts. La porte de sortie attend votre rapport d’incident."
+          : cyberRef.current.solved.length === 0
+            ? `02 h 14, alerte aux Archives : les souvenirs s’effacent. Six verrous à ouvrir, un par objet de la salle. Commencez par ${CYBER_OBJECTS[next.id].name.toLowerCase()}.`
+            : `Reprise de la mission : prochain objet, ${CYBER_OBJECTS[next.id].name.toLowerCase()}.`,
+      );
+      return;
+    }
     const room = rooms.find((r) => r.name === name);
     if (!room || !welcomesOn.current || welcomed.current.has(room.slug)) return;
     welcomed.current.add(room.slug);
@@ -256,6 +279,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
     const params = new URLSearchParams(window.location.search);
     const debug = params.has("debug");
     const balcony = params.get("depuis") === "galerie" ? (balconyToReturnTo() ?? "galerie-archives") : null;
+    // From the Cyber Escape page: straight into its security room, on the balcony of the gallery.
+    const start = params.get("salle") === "cyber-escape" ? "galerie-archives" : null;
     setTouch(isTouch);
     setReturning(knowsTheWelcome());
     try {
@@ -316,19 +341,20 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           },
           onFade: setDark,
         },
-        { touch: isTouch, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, debug, balcony },
+        { touch: isTouch, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, debug, balcony, start },
       );
       const stored = loadSettings();
       setSettings(stored);
       museum.setSaved(saved, false);
       museum.setQuest(quest, false);
+      museum.setCyber(cyberRef.current.solved);
       museum.setAudio(stored);
       museum.setSensitivity(stored.sensitivity);
       narrator.current.setVolume(voiceVolume(stored));
       welcomesOn.current = stored.welcomes;
       api.current = museum;
-      // Back from a game: the badge is still around the visitor's neck.
-      if (balcony) museum.skipReception();
+      // Back from a game, or sent straight into a room: the badge is already around the visitor's neck.
+      if (balcony || start) museum.skipReception();
       if (debug) {
         (window as unknown as { __musee3d?: MuseumApi }).__musee3d = museum;
         (window as unknown as { __museeVoix?: Narrator }).__museeVoix = narrator.current;
@@ -438,6 +464,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
   const question = open ? questions.find((q) => q.restores === open.id) : undefined;
   const about = question ? exhibits.find((e) => e.id === question.about) : undefined;
   const savedCount = souvenirIds.filter((id) => saved.includes(id)).length;
+  /** The Jauge de l’Oubli of the security room: the share of the six locks still shut. */
+  const oblivion = Math.round(100 - (CYBER_LOCKS.filter((id) => cyberProgress.solved.includes(id)).length * 100) / CYBER_LOCKS.length);
   /** The room the visitor stands in (none in the rotunda or the archives). */
   const here = rooms.find((r) => r.name === areaName && ROOM_WELCOMES[r.slug]);
   /** The narrator is on the description of the exhibit whose card is open: its sentences are shown in the card. */
@@ -448,8 +476,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
 
   /** An object of the quest examined like an exhibit: the bench's microscope, or the locked case and its keypad. */
   const prop = openId === "quest:microscope" ? "microscope" : openId === "quest:keypad" ? "keypad" : openId === "quest:core" ? "core" : null;
-  /** Something covers part of the scene: an exhibit's card, an object of the quest, or the plan of the museum. */
-  const busy = Boolean(open) || Boolean(prop) || mapOpen;
+  /** An object of the Cyber Escape security room: the lock it hides (or `fin`, the open exit door). */
+  const verrou = openId?.startsWith("verrou:") ? openId.slice("verrou:".length) : null;
+  /** Something covers part of the scene: an exhibit's card, an object of the quest or of the security room, or the plan of the museum. */
+  const busy = Boolean(open) || Boolean(prop) || Boolean(verrou) || mapOpen;
   /** ... and it is a panel beside the scene (not the words of the core, which are written under it). */
   const beside = busy && !telling;
   /** An object is being turned around, with its card beside it. */
@@ -475,6 +505,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
               ? { verb: nearby.slug === "galerie-mur" ? "Ouvrir" : "Jouer", label: nearby.slug === "galerie-mur" ? "La page du jeu" : nearby.game }
               : nearby.kind === "arcade"
                 ? { verb: "Jouer ici", label: nearby.name }
+                : nearby.kind === "verrou"
+                  ? { verb: nearby.verb, label: nearby.name }
               : nearby.open
               ? { verb: "Entrer", label: nearby.name }
               : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
@@ -648,6 +680,24 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
                   <span className="sr-only"> souvenirs sauvés</span>
                 </span>
               </p>
+              {areaName === CYBER_ROOM && (
+                <p className={`flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm ${busy ? "max-sm:hidden" : ""}`}>
+                  <span id="jauge-3d" className="font-semibold">
+                    Jauge de l’Oubli
+                  </span>
+                  <span
+                    role="meter"
+                    aria-labelledby="jauge-3d"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={oblivion}
+                    className="block h-2 w-16 overflow-hidden rounded-full bg-white/15 sm:w-24"
+                  >
+                    <span className="block h-full rounded-full bg-bug transition-[width] duration-700 motion-reduce:transition-none" style={{ width: `${oblivion}%` }} />
+                  </span>
+                  <span className="tabular-nums">{oblivion}&nbsp;%</span>
+                </p>
+              )}
               {here && !busy && (
                 <button
                   type="button"
@@ -1042,6 +1092,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds }: Props) {
           <Digicode onUnlock={unlockCase} onSound={(name) => api.current?.questSound(name)} />
         </aside>
       )}
+
+      {verrou && <CyberPanel ref={panel} lock={verrou} souvenirs={souvenirIds.length} onLeave={() => api.current?.endInspect()} />}
 
       {prop === "core" && telling && (
         <Noyau ref={panel} touch={touch} restoring={restoring} onRestore={wakeCore} onLeave={() => api.current?.endInspect()} />

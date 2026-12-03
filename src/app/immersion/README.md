@@ -32,6 +32,7 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_three/archive-plan.ts`, `archives.ts` | « Les Archives Oubliées »: the chamber, the core, the restoration |
 | `_three/gallery-plan.ts`, `gallery.ts`, `gallery-rooms.ts` | « La Galerie haute » (`docs/MUSEUM_SPEC.md` §14): the balcony 4 m up, its two flights of stairs, the three doors to the games' rooms, and the rooms with their « Jouer » console. `/immersion?depuis=galerie` brings the visitor back onto the balcony |
 | `_three/arcade-game.ts`, `mur-screen.ts`, `mur-3d.ts`, `_components/ArcadePanel.tsx` | « Le Mur de l'Oubli » on the museum screen of its room (§14.1): the game flow on the `/mur` rules (welcome, one level per room, combos, results), the picture with its display cases, the screen in the room, the buttons over the view |
+| `_three/cyber-room.ts`, `_lib/cyber.ts`, `_components/CyberPanel.tsx` | « Cyber Escape Challenge », the security room (§14.2): the whole Cyber Escape mission played on the room's objects (PC, drawer, loose brick, server racks, laptop, badge reader), each opening its lock beside it with the game's own puzzles and server checks; the room shows the progress (lamps, drawer, brick, open door) and the Jauge de l'Oubli; the open exit door leads to the incident report and « Mission accomplie ». `/immersion?salle=cyber-escape` starts inside the room |
 
 ## Link with the museum
 

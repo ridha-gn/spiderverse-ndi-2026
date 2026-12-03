@@ -26,6 +26,7 @@ import {
   roomSlots,
 } from "./plan";
 import { buildGallery } from "./gallery";
+import type { CyberRoom } from "./cyber-room";
 import type { Arcade } from "./mur-3d";
 import {
   GALLERY,
@@ -80,7 +81,9 @@ export type Target =
   /** The console of a room of the « Galerie haute »: « Jouer » opens the game's own page (`href`). */
   | { kind: "play"; slug: string; name: string; game: string; href: string }
   /** The console of the brick room: the game is played on the room's far wall. */
-  | { kind: "arcade"; name: string };
+  | { kind: "arcade"; name: string }
+  /** An object of the Cyber Escape security room: it hides one lock of the mission (`fin`: the open exit door). */
+  | { kind: "verrou"; lock: string; name: string; verb: string };
 
 type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
 
@@ -122,6 +125,8 @@ export type Area = {
   quest?: QuestProps;
   /** « Le Mur de l'Oubli » on the far wall of its room in the « Galerie haute ». */
   arcade?: Arcade;
+  /** The security room of the Cyber Escape mission, in the « Galerie haute ». */
+  cyber?: CyberRoom;
   ambient: THREE.HemisphereLight;
   ambientBase: number;
   /** `feet` is the height of the visitor's feet: in the rotunda, it says whether they are under the balcony or on it. */

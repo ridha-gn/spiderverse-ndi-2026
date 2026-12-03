@@ -33,6 +33,8 @@ export type QuestSubject = {
   elevation?: number;
   /** The camera turns slowly around it by itself while a text is on screen, in radians per second. */
   drift?: number;
+  /** The camera stays on this side of the object (an angle around it, 0 = from +z) and cannot be turned around it: something against a wall. */
+  facing?: number;
 };
 
 type BoxCollider = { x0: number; x1: number; z0: number; z1: number };
