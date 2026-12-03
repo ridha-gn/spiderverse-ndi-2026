@@ -7,6 +7,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { RULES, challengeOf, type ChallengeId, type EquipmentState, type EscapeView } from "../_lib/game";
 import { askHint } from "../_lib/client";
+import { EvidencePanel } from "./Guide";
 import styles from "./escape.module.css";
 
 const LIGHT: Record<EquipmentState, { colour: string; label: string }> = {
@@ -81,6 +82,8 @@ export function EquipmentShell({ title, host, state, challenge, view, onClose, c
         )}
 
         {state !== "solved" && (intro ?? (info && <p className={`${styles.fade} mt-4 max-w-3xl text-[#9cc4bc]`}>{info.brief}</p>))}
+
+        <EvidencePanel evidence={view.evidence} className="mt-4" />
 
         <div className="mt-4">{children}</div>
 

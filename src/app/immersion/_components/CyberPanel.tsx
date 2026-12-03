@@ -17,6 +17,7 @@ import { ServerRack } from "../../cyber-escape/_components/ServerRack";
 import { Workstation } from "../../cyber-escape/_components/Workstation";
 import { liveMeter, refresh, restartGame, startGame, useEscape, usePrefs } from "../../cyber-escape/_lib/client";
 import { ARCHIVE_MEMORY, BADGE, EQUIPMENT, ROOM_PATH, RULES, equipmentState, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
+import { EvidencePanel, Objective } from "../../cyber-escape/_components/Guide";
 import styles from "../../cyber-escape/_components/escape.module.css";
 import { CYBER_OBJECTS, isCyberObject, type CyberObject } from "../_lib/cyber";
 
@@ -61,6 +62,12 @@ export function CyberPanel({ lock, souvenirs, onLeave, ref }: Props) {
       </button>
       <p className="text-xs font-bold uppercase tracking-widest text-glow">Cyber Escape Challenge · salle de sécurité</p>
       <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">{CYBER_OBJECTS[id].name}</h2>
+      {loaded && view.started && (
+        <>
+          <Objective view={view} className="mt-3" />
+          <EvidencePanel evidence={view.evidence} className="mt-3" />
+        </>
+      )}
 
       {!loaded ? (
         <p role="status" className="mt-4 text-lavender">

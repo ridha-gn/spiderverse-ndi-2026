@@ -230,6 +230,25 @@ export function nextStep(stage: Stage): EquipmentId {
   return "door";
 }
 
+/** The « Objectif » line: one plain sentence for the step in progress (the brick named once it is known). */
+export function objective(stage: Stage, evidence: readonly Evidence[]): string {
+  if (stage.exit) return "Mission accomplie\u00a0: le onzième souvenir est sauvé.";
+  switch (nextStep(stage)) {
+    case "web":
+      return "Trouvez le mot de passe de la conservatrice sur le portail des Archives (poste SOC-01).";
+    case "wall": {
+      const brick = evidence.find((e) => e.id === "brick");
+      return brick ? `Cassez la brique n°\u00a0${brick.value} du mur pour récupérer la clé USB.` : "Cassez la brique indiquée par le panneau d’administration.";
+    }
+    case "forensics":
+      return "Analysez la clé USB dans le terminal de la station forensic-01.";
+    case "network":
+      return "Bloquez l’adresse de L’Effaceur au pare-feu fw-zt-01.";
+    case "door":
+      return "Tapez le code d’arrêt sur le clavier de la porte de sortie.";
+  }
+}
+
 export const solvedCount = (stage: Stage) => CHALLENGE_IDS.filter((id) => stage[id]).length;
 
 /** The room's clock: the night started at 02:14:00 and runs with the game. */

@@ -32,6 +32,7 @@ import { RoomText, SHORTCUTS } from "./RoomText";
 import { ServerRack } from "./ServerRack";
 import { Workstation } from "./Workstation";
 import { button, primaryButton } from "./EquipmentShell";
+import { EvidencePanel, Objective } from "./Guide";
 import styles from "./escape.module.css";
 
 const NB = " ";
@@ -217,6 +218,12 @@ export function EscapeRoom({ museum }: { museum: number }) {
             </Link>
           </div>
         </div>
+        {view.started && (
+          <div className="mx-auto flex max-w-7xl flex-wrap items-start gap-x-4 gap-y-2 px-3 pb-2">
+            <Objective view={view} className="min-w-[16rem] flex-1 self-center" />
+            <EvidencePanel evidence={view.evidence} className="py-1.5" />
+          </div>
+        )}
         {confirmRestart && (
           <div role="alertdialog" aria-labelledby="recommencer" className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-3 pb-3">
             <p id="recommencer" className="font-bold text-[#fbbf24]">
