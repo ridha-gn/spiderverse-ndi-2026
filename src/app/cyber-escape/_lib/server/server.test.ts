@@ -179,7 +179,7 @@ describe("a whole night, in order", () => {
     s = act.exit(s, now, P, P.shutdownCode).state;
     expect(s.stage.exit).toBe(true);
     const result = score(s, now)!;
-    expect(result.bonus).toBe(3 * RULES.noHintBonus);
+    expect(result.score).toBe(result.remaining + 3 * RULES.challengeBonus);
     expect(act.login(s, now, P, "x", "y").status).toBe(409); // the night is over
   });
 
@@ -196,5 +196,32 @@ describe("a whole night, in order", () => {
     expect(s.stage).toMatchObject({ web: true, forensics: true, network: true, exit: false });
     expect(toView(s, T0).jury).toBe(true);
     expect(meter(s, T0 + 10 * RULES.duration * 1000)).toBe(100);
+  });
+});
+
+describe("easier rules: free hints, a softer meter", () => {
+  const finished = (extra: Partial<State> = {}): State => ({
+    ...freshState(),
+    t0: T0,
+    fin: T0 + 600_000,
+    stage: { web: true, gate: true, forensics: true, network: true, exit: true },
+    ...extra,
+  });
+
+  it("a wrong answer costs 1 % of the meter", () => {
+    const s: State = { ...freshState(), t0: T0, wrong: 2 };
+    expect(meter(s, T0)).toBe(98);
+  });
+
+  it("hints are free and do not change the score", () => {
+    const none = score(finished(), T0 + 600_000);
+    const all = score(finished({ hints: { web: 3, forensics: 3, network: 3 } }), T0 + 600_000);
+    expect(all.score).toBe(none.score);
+  });
+
+  it("the score is the seconds left plus 300 per challenge", () => {
+    const result = score(finished({ nt: true, hints: { web: 1, forensics: 2, network: 3 } }), T0 + 600_000);
+    expect(result.remaining).toBe(0);
+    expect(result.score).toBe(900);
   });
 });

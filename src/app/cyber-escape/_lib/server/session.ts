@@ -66,19 +66,13 @@ export function meter(state: State, now: number): number {
 
 export const failed = (state: State, now: number) => state.t0 !== null && state.fin === null && meter(state, now) <= 0;
 
-export function hintCost(count: number): number {
-  return RULES.hintCosts.slice(0, count).reduce((sum, cost) => sum + cost, 0);
-}
-
-/** The final score: the time left, plus a bonus per challenge solved without a hint, minus what the hints cost. */
+/** The final score: the seconds left, plus 300 per challenge. Hints are free and never change it. */
 export function score(state: State, now: number) {
   const remaining = state.nt ? 0 : Math.round((meter(state, now) / 100) * RULES.duration);
-  const cost = CHALLENGE_IDS.reduce((sum, id) => sum + hintCost(state.hints[id]), 0);
-  const bonus = CHALLENGE_IDS.filter((id) => state.hints[id] === 0).length * RULES.noHintBonus;
-  return { score: Math.max(0, remaining + bonus - cost), remaining, hintCost: cost, bonus, seconds: Math.round(elapsed(state, now)) };
+  return { score: remaining + CHALLENGE_IDS.length * RULES.challengeBonus, remaining, seconds: Math.round(elapsed(state, now)) };
 }
 
-/** What the page may know: no answer, and only the hints already paid for. */
+/** What the page may know: no answer, and only the hints already asked for. */
 export function toView(state: State, now: number): EscapeView {
   const lost = failed(state, now);
   const over = lost || state.fin !== null;
@@ -141,7 +135,7 @@ export function unseal(value: string | undefined, key: Buffer): State | null {
     if (typeof raw.frozen !== "number" || raw.frozen < 0 || raw.frozen > 100) return null;
     if (![s.web, s.gate, s.forensics, s.network, s.exit, d.plugged, d.extracted, d.unzipped].every(isBool)) return null;
     if (!(d.mounted === null || d.mounted === "ro" || d.mounted === "rw")) return null;
-    if (!CHALLENGE_IDS.every((id) => isCount(h[id], RULES.hintCosts.length))) return null;
+    if (!CHALLENGE_IDS.every((id) => isCount(h[id], RULES.hintsPerChallenge))) return null;
     if (!Array.isArray(raw.fw) || raw.fw.length > FW_MAX || !raw.fw.every((ip) => typeof ip === "string" && ip.length <= 15)) return null;
     return raw as State;
   } catch {

@@ -23,7 +23,7 @@ const PROMISES = [
   { title: "Tout est simulé", text: "Le portail, la clé USB, le terminal et le réseau du jeu sont des décors. Rien n’est attaqué, et le site ne contient aucune vraie faille." },
   {
     title: "Des indices à chaque défi",
-    text: `Trois indices, du plus vague au plus direct, seulement si vous les demandez (${RULES.hintCosts.join(", ")}${NB}points). Un mode sans chrono et un mode texte.`,
+    text: `Trois indices, du plus vague au plus direct, gratuits, seulement si vous les demandez. Un mode sans chrono et un mode texte.`,
   },
   { title: "Une leçon à chaque porte", text: "Chaque défi réussi explique l’erreur qu’il met en scène et comment l’éviter pour de vrai." },
 ];

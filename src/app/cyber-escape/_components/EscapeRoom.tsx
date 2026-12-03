@@ -358,7 +358,7 @@ function Briefing({ juryLink, busy, error, noTimer, textMode }: { juryLink: bool
           <strong className="text-[#2dd4bf]">Jauge de l’Oubli</strong> · {Math.round(RULES.duration / 60)}{NB}minutes, −{RULES.wrongPenalty}{NB}% par erreur. À 0{NB}%, la nuit est perdue.
         </li>
         <li className="rounded-xl border border-[#1c3a44] bg-[#0b141b] p-3">
-          <strong className="text-[#2dd4bf]">3 indices par défi</strong> · ils coûtent {RULES.hintCosts.join(", ")}{NB}points. Score = temps restant + bonus sans indice.
+          <strong className="text-[#2dd4bf]">3 indices par défi</strong> · gratuits, du plus vague au plus précis. Score = temps restant + {RULES.challengeBonus}{NB}points par défi.
         </li>
       </ul>
       <p className="mt-4 text-sm text-[#9cc4bc]">{STORY.fiction}</p>
