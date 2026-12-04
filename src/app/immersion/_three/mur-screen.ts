@@ -403,6 +403,14 @@ export function createPainter(
 
       // Between rooms and on the results, the ball and the bonuses are gone from the field.
       const inPlay = game.screen !== "salle-finie" && game.screen !== "resultats";
+      // The photo of the memory just found, under the bonuses, the paddle and the moon(s): it never hides the play.
+      if (photo && !game.paused && (photo.life -= dt) <= 0) photo = null;
+      if (photo && inPlay) {
+        const p = photo;
+        const k = Math.min(1, (PHOTO_SECONDS - p.life) / 0.2, p.life / 0.3);
+        const size = p.at.size * (reducedMotion ? 1 : 0.85 + 0.15 * Math.min(1, (PHOTO_SECONDS - p.life) / 0.2));
+        inField(() => drawPhoto(ctx, pictures.get(p.id) ?? null, { ...p.at, size }, { year: p.year, futur: p.futur }, k));
+      }
       // The bonuses falling towards the paddle.
       for (const item of inPlay ? game.mur.falling : []) {
         const x = fx(item.x);
@@ -429,14 +437,6 @@ export function createPainter(
       ctx.fillStyle = pg;
       round(px, py, pw, ph, ph / 2);
       ctx.fill();
-      // The photo of the memory just found, under the moon(s) so the ball is never hidden.
-      if (photo && !game.paused && (photo.life -= dt) <= 0) photo = null;
-      if (photo && inPlay) {
-        const p = photo;
-        const k = Math.min(1, (PHOTO_SECONDS - p.life) / 0.2, p.life / 0.3);
-        const size = p.at.size * (reducedMotion ? 1 : 0.85 + 0.15 * Math.min(1, (PHOTO_SECONDS - p.life) / 0.2));
-        inField(() => drawPhoto(ctx, pictures.get(p.id) ?? null, { ...p.at, size }, { year: p.year, futur: p.futur }, k));
-      }
       const moving = !reducedMotion && game.screen === "jeu" && !game.paused && game.mur.phase === "jeu";
       (inPlay ? game.mur.balls : []).forEach((ball, i) => {
         const trail = (trails[i] ??= createTrail());

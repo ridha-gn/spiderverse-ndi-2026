@@ -567,6 +567,14 @@ function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles:
     drawPiece(ctx, look.pieces.get(b.id) ?? "vase", b, { time: look.time, flash: look.hits.get(b.id) ?? 0 });
   }
 
+  // The photo of the memory just found: it fades in (and grows a little, unless motion is reduced), then out.
+  const photo = look.photo;
+  if (photo) {
+    const k = Math.min(1, (PHOTO_SECONDS - photo.life) / 0.2, photo.life / 0.3);
+    const size = photo.at.size * (look.reduced ? 1 : 0.85 + 0.15 * Math.min(1, (PHOTO_SECONDS - photo.life) / 0.2));
+    drawPhoto(ctx, look.pictures.get(photo.id) ?? null, { ...photo.at, size }, { year: photo.year, futur: photo.futur }, k);
+  }
+
   // Shards of the broken piece, falling.
   for (const p of particles) {
     ctx.globalAlpha = Math.max(0, p.life / 0.7);
@@ -608,15 +616,7 @@ function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles:
   ctx.roundRect(p.x, p.y, p.w, p.h, 7);
   ctx.fill();
 
-  // The photo of the memory just found: it fades in (and grows a little, unless motion is reduced), then out.
-  const photo = look.photo;
-  if (photo) {
-    const k = Math.min(1, (PHOTO_SECONDS - photo.life) / 0.2, photo.life / 0.3);
-    const size = photo.at.size * (look.reduced ? 1 : 0.85 + 0.15 * Math.min(1, (PHOTO_SECONDS - photo.life) / 0.2));
-    drawPhoto(ctx, look.pictures.get(photo.id) ?? null, { ...photo.at, size }, { year: photo.year, futur: photo.futur }, k);
-  }
-
-  // The moon(s), over the photo so the ball is never hidden, with the years along their light.
+  // The moon(s), over the photo so the ball is never hidden (the bonuses and the paddle are over it too), with the years along their light.
   mur.balls.forEach((ball, i) => {
     const trail = look.trails[i];
     if (look.reduced || mur.phase === "pret" || !trail) drawYearLabel(ctx, ball.x, ball.y, ball.r, look.years);
