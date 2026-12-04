@@ -2,6 +2,7 @@ import { and, desc, eq, gte, ilike, isNull, lt, ne, or, sql, type SQL } from "dr
 import { getDb } from "@/db";
 import { logEvents, type LogEvent, type LogLevel } from "@/db/schema";
 import { startOfParisDay } from "./format";
+import { foldHours, type HourBucket } from "./hours";
 import type { Scope } from "./scope";
 
 export type Period = "24h" | "hier" | "7j" | "30j" | "tout";
@@ -69,8 +70,8 @@ const incidentColumns = {
   lastSeen: sql<Date>`max(${t.timestamp})`.mapWith(t.timestamp),
 };
 
-/** Incidents (events grouped by fingerprint) matching the filters, most recent first. */
-export async function listIncidents(scope: Scope, filters: Filters): Promise<IncidentRow[]> {
+/** The board's filters as SQL conditions (scope, period, level, component, free text). */
+export function filterConditions(scope: Scope, filters: Filters): SQL[] {
   const conditions: SQL[] = [scopeCondition(scope), ...periodConditions(filters.period)];
   if (filters.level) conditions.push(eq(t.level, filters.level));
   if (filters.component) conditions.push(eq(t.component, filters.component));
@@ -79,13 +80,29 @@ export async function listIncidents(scope: Scope, filters: Filters): Promise<Inc
     const text = or(ilike(t.message, pattern), ilike(t.component, pattern), ilike(t.route, pattern));
     if (text) conditions.push(text);
   }
+  return conditions;
+}
+
+/** Incidents (events grouped by fingerprint) matching the filters, most recent first. */
+export async function listIncidents(scope: Scope, filters: Filters): Promise<IncidentRow[]> {
   return getDb()
     .select(incidentColumns)
     .from(t)
-    .where(and(...conditions))
+    .where(and(...filterConditions(scope, filters)))
     .groupBy(t.fingerprint)
     .orderBy(sql`max(${t.timestamp}) desc`)
     .limit(100);
+}
+
+/** Occurrences matching the filters, per hour of the day in Paris time (DST included: the column is timestamptz). */
+export async function hourlyCounts(scope: Scope, filters: Filters): Promise<HourBucket[]> {
+  const hour = sql<number>`extract(hour from ${t.timestamp} at time zone 'Europe/Paris')::int`.mapWith(Number);
+  const rows = await getDb()
+    .select({ hour, level: t.level, n: sql<number>`count(*)`.mapWith(Number) })
+    .from(t)
+    .where(and(...filterConditions(scope, filters)))
+    .groupBy(sql`1`, t.level);
+  return foldHours(rows);
 }
 
 export type Kpis = {
