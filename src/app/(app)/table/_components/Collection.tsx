@@ -14,11 +14,12 @@ import { LevelLine } from "./Level";
 import { CardSheet, RarityBadge } from "./Cards";
 import styles from "./casino.module.css";
 import type { CasinoHook } from "./useCasino";
+import { GAME_SOUND } from "../_lib/sound";
 
 const NB = " ";
 
 export function Collection({ casino, cards, rooms }: { casino: CasinoHook; cards: readonly TableCard[]; rooms: readonly TableRoom[] }) {
-  const { view, byId } = casino;
+  const { view, byId, sound } = casino;
   const [open, setOpen] = useState<string | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   if (!view) return <p className="text-mist">La vitrine s’éclaire…</p>;
@@ -31,6 +32,7 @@ export function Collection({ casino, cards, rooms }: { casino: CasinoHook; cards
 
   function show(id: string) {
     setOpen(id);
+    sound(GAME_SOUND.collection);
     window.setTimeout(() => sheet.current?.focus({ preventScroll: false }), 0);
   }
 

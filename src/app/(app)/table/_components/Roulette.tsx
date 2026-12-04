@@ -13,6 +13,7 @@ import { CardSheet, FictionStamp, GameCard } from "./Cards";
 import styles from "./casino.module.css";
 import { Jeton } from "./Jeton";
 import { reducedMotion, type CasinoHook } from "./useCasino";
+import { GAME_SOUND } from "../_lib/sound";
 
 const NB = " ";
 const BALL_MS = 1800;
@@ -41,11 +42,12 @@ export function Roulette({ casino, cards, rooms, name }: { casino: CasinoHook; c
     if (!reply.ok || !after) return;
     const ms = reducedMotion() ? 0 : BALL_MS;
     setRolling(ms > 0);
+    if (ms > 0) sound(GAME_SOUND.roulette, ms / 1000);
     window.setTimeout(() => {
       setRolling(false);
       setFresh(true);
       const won = byId.get(after.card);
-      sound(after.won.isNew ? "decouverte" : "carte");
+      sound(after.won.isNew ? "decouverte" : "gagne");
       setMessage(won ? `La bille s’arrête sur «${NB}${won.title}${NB}». ${gainText(after.won, won.title)}` : "");
     }, ms);
   }

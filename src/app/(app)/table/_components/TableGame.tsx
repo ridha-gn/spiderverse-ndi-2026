@@ -16,6 +16,7 @@ import { CardSheet, GameCard } from "./Cards";
 import { startSpin, useSpin } from "./spin";
 import { reducedMotion, type CasinoHook } from "./useCasino";
 import { Wheel } from "./Wheel";
+import { GAME_SOUND } from "../_lib/sound";
 
 const NB = " ";
 
@@ -67,6 +68,7 @@ export function TableGame({ casino, cards, rooms, showWheel, name }: Props) {
     const dealt = result.view?.round.current;
     if (!result.ok || !dealt) return;
     const ms = startSpin(dealt.card, reducedMotion());
+    if (ms > 0) sound(GAME_SOUND.roue, ms / 1000);
     window.setTimeout(() => sound("carte"), ms);
     if (result.view?.round.phase === "fin") setMessage("Le paquet est épuisé pour cette partie.");
   }

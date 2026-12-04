@@ -13,6 +13,7 @@ import { CardSheet, GameCard } from "./Cards";
 import styles from "./casino.module.css";
 import { Jeton } from "./Jeton";
 import { reducedMotion, type CasinoHook } from "./useCasino";
+import { GAME_SOUND } from "../_lib/sound";
 
 const NB = " ";
 /** Each reel stops a little after the one before. */
@@ -46,10 +47,11 @@ export function Jackpot({ casino, rooms }: { casino: CasinoHook; rooms: readonly
       return;
     }
     setStopped(0);
+    sound(GAME_SOUND.jackpot, STOP_MS[2] / 1000);
     STOP_MS.forEach((ms, i) =>
       window.setTimeout(() => {
         setStopped(i + 1);
-        sound("carte");
+        sound("arret");
         if (i === 2) finish(after.card, after.won);
       }, ms),
     );

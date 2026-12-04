@@ -15,9 +15,9 @@ export function useCasino(cards: readonly TableCard[], gate: { allowed: boolean;
   const view = useCasinoView();
   const status = useCasinoStatus();
   const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
-  const sound = (name: TableSound) => {
+  const sound = (name: TableSound, seconds?: number) => {
     const volume = effectVolume(view, gate);
-    if (volume !== null) playSound(name, volume);
+    if (volume !== null) playSound(name, volume, seconds);
   };
   return { view, status, busy: status.busy, byId, play, sound };
 }

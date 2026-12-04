@@ -7,6 +7,7 @@ import { useState } from "react";
 import { DICE_ROLLS, diceValues, frequencies, lesson, theory, total, type DiceCount, type DiceRolls } from "../_lib/games/dice";
 import styles from "./casino.module.css";
 import type { CasinoHook } from "./useCasino";
+import { GAME_SOUND } from "../_lib/sound";
 
 const NB = " ";
 const pct = (x: number) => `${(x * 100).toFixed(1).replace(".", ",")}${NB}%`;
@@ -50,7 +51,7 @@ export function Dice({ casino, name }: { casino: CasinoHook; name: string }) {
     const result = await play({ type: "dice", dice, rolls });
     const got = result.view?.diceLast?.results;
     if (!result.ok || !got) return;
-    sound("carte");
+    sound(GAME_SOUND.des);
     setMessage(
       rolls === 1
         ? `Résultat${NB}: ${got[0]}.`
