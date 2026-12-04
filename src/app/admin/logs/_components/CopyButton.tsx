@@ -23,12 +23,12 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         type="button"
         onClick={copy}
         data-track={label}
-        className="rounded-xl bg-primary px-4 py-2.5 font-semibold text-white hover:bg-primary-700"
+        className="min-h-11 rounded-[6px] bg-glow px-4 font-semibold text-night transition-colors hover:bg-silk"
       >
         {label}
       </button>
       <span role="status" className="text-sm">
-        {status === "done" && <span className="text-mint">Copié&nbsp;! Collez-le dans un message.</span>}
+        {status === "done" && <span className="text-silk">Copié&nbsp;! Collez-le dans un message.</span>}
         {status === "failed" && (
           <span className="text-bug">Copie impossible&nbsp;: sélectionnez le texte ci-dessous.</span>
         )}
