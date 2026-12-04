@@ -15,6 +15,8 @@
 //       One short sentence with that voice (about 60 characters), to hear it before recording everything.
 //   node scripts/voice-receptionist.mjs make <voice_id> [<public_owner_id>]
 //       Records the seven sentences of HOST_LINES (about 330 characters).
+//   node scripts/voice-receptionist.mjs make auto
+//       The same, with the most used native French female voice of the library that suits a welcome desk.
 //
 // A voice of the shared library is first added to your account ("public_owner_id" comes from `voices`).
 
@@ -152,16 +154,29 @@ if (mode === "voices") {
   console.log(`Sample → ${out}`);
   await subscription();
 } else if (mode === "make" && voiceId) {
-  const name = await ensureVoice(voiceId, ownerId);
+  let id = voiceId;
+  let owner = ownerId;
+  if (voiceId === "auto") {
+    // The most used native French woman's voice of the library that suits a welcome desk.
+    const shared = (await call("/v1/shared-voices?page_size=40&language=fr&gender=female&sort=usage_character_count_1y")).voices ?? [];
+    const suits = (v) => /conversational|informative|narrative|social|entertainment/i.test(v.use_case ?? "") && !/old/i.test(v.age ?? "");
+    const chosen = shared.find(suits) ?? shared[0];
+    if (!chosen) throw new Error("No French female voice found in the library.");
+    id = chosen.voice_id;
+    owner = chosen.public_owner_id;
+    console.log(`Chosen voice: ${chosen.name} (${[chosen.accent, chosen.age, chosen.use_case].filter(Boolean).join(", ")})`);
+  }
+  const name = await ensureVoice(id, owner);
+  const voiceIdUsed = id;
   const lines = await hostSentences();
   const all = lines.flatMap((l) => l.sentences);
   await mkdir(AUDIO_DIR, { recursive: true });
-  const manifest = { voice: { name, id: voiceId, model: MODEL, recorded: new Date().toISOString().slice(0, 10) }, sentences: {} };
+  const manifest = { voice: { name, id: voiceIdUsed, model: MODEL, recorded: new Date().toISOString().slice(0, 10) }, sentences: {} };
   let n = 0;
   for (const line of lines) {
     for (const [i, sentence] of line.sentences.entries()) {
       const at = all.indexOf(sentence);
-      const { audio, seconds, mouth } = await speak(voiceId, sentence, all[at - 1], all[at + 1]);
+      const { audio, seconds, mouth } = await speak(voiceIdUsed, sentence, all[at - 1], all[at + 1]);
       const file = `${line.name}-${i + 1}.mp3`;
       await writeFile(join(AUDIO_DIR, file), audio);
       manifest.sentences[sentence] = { file: `/voix/accueil/${file}`, seconds: Math.round(seconds * 100) / 100, mouth };
@@ -173,5 +188,5 @@ if (mode === "voices") {
   console.log(`${n} sentences → public/voix/accueil/, manifest → src/app/immersion/_lib/voix-accueil.json`);
   await subscription();
 } else {
-  console.log("Usage: node scripts/voice-receptionist.mjs voices | sample <voice_id> [<public_owner_id>] | make <voice_id> [<public_owner_id>]");
+  console.log("Usage: node scripts/voice-receptionist.mjs voices | sample <voice_id> [<public_owner_id>] | make <voice_id> [<public_owner_id>] | make auto");
 }
