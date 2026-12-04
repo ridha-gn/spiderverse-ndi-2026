@@ -41,6 +41,7 @@ import { CYBER_ROOM, cyberSolved } from "../_lib/cyber";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
+import { recordedVoice, type RecordedVoice } from "../_lib/recorded-voice";
 import type { MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
 import { Aide } from "./Aide";
@@ -77,6 +78,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const api = useRef<MuseumApi | null>(null);
   /** The museum's voice: descriptions of the exhibits, welcome of each room. Only one thing is said at a time. */
   const narrator = useRef<Narrator | null>(null);
+  const hostVoice = useRef<RecordedVoice | null>(null);
   /** The rooms whose welcome has been said during this visit: it is not said twice by itself. */
   const welcomed = useRef(new Set<string>());
   /** The visitor's choice (« Réglages »), read when a door is crossed. */
@@ -259,6 +261,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       setBadge("presented");
     } else if (event === "read") {
       setBadge("read");
+      // The badge is good: she nods as she says so.
+      api.current?.hostGesture("nod");
       const open = () => {
         api.current?.openHall();
         api.current?.hostGesture("present");
@@ -358,7 +362,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (!container.current) return;
     setPhase("loading");
     // Created on the visitor's click: browsers only let a page speak after one.
-    narrator.current ??= createNarrator({ voice: browserVoice(), silent: silentVoice() }, (state) => {
+    // The receptionist's lines are her own recorded voice; everything else is said by the device's voice.
+    hostVoice.current ??= recordedVoice(browserVoice());
+    narrator.current ??= createNarrator({ voice: hostVoice.current, silent: silentVoice() }, (state) => {
       setVoice(state);
       // The room's atmosphere steps back while the voice is heard.
       api.current?.setNarrating(state.status === "speaking" && state.voiced);
@@ -442,7 +448,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             if (ate) say(next.eaten === 1 ? `${snackLine(1)} ${DECOR.snacks.text}` : snackLine(next.eaten));
           },
         },
-        { touch: isTouch, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, debug, balcony, start },
+        {
+          touch: isTouch,
+          reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          debug,
+          balcony,
+          start,
+          lips: () => hostVoice.current?.mouth() ?? null,
+        },
       );
       const stored = loadSettings();
       setSettings(stored);
