@@ -60,7 +60,7 @@ export function CoffeeTimer({
         </svg>
       </div>
       <p className="flex-1 text-sm text-mist">
-        {stoppedAfterMs != null ? "Chrono arrêté." : cold ? "Le café est froid… mais continuez !" : "Le café refroidit…"}
+        {stoppedAfterMs != null ? "Chrono arrêté." : cold ? "Le café est froid… mais continuez !" : "Le café refroidit…"}
       </p>
       <p className="font-display text-3xl font-extrabold tabular-nums text-crema" aria-label={`Temps écoulé : ${mmss(elapsed)}`}>
         {mmss(elapsed)}

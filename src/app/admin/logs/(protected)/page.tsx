@@ -74,7 +74,7 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
       {/* The question, then its answer in one sentence. */}
       <section aria-labelledby="page-title">
         <h1 id="page-title" className="text-base text-mist">
-          {inScenario ? "Que s’est-il passé hier ?" : "Que s’est-il passé ?"}
+          {inScenario ? "Que s’est-il passé hier ?" : "Que s’est-il passé ?"}
         </h1>
         <p className="mt-2 max-w-4xl font-display text-3xl font-extrabold leading-[1.08] tracking-tight text-silk sm:text-4xl lg:text-[2.75rem]">
           {verdictHeadline(worst)}
@@ -262,14 +262,15 @@ function IncidentTable({ incidents, highlight }: { incidents: IncidentRow[]; hig
               <td className="px-4 py-3 align-top max-sm:order-3 max-sm:p-0 max-sm:pt-1.5">
                 <LevelBadge level={i.level} />
               </td>
-              <td className="min-w-0 px-4 py-3 align-top max-sm:order-1 max-sm:p-0">
+              {/* w-full + max-w-0: the column takes the room left and truncates, instead of widening the table. */}
+              <td className="min-w-0 px-4 py-3 align-top max-sm:order-1 max-sm:p-0 sm:w-full sm:max-w-0">
                 <Link
                   href={`/admin/logs/${i.fingerprint}`}
-                  className="block font-semibold text-silk after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-glow"
+                  className="block font-semibold text-silk [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-glow"
                 >
                   {i.component}
                 </Link>
-                <span className="block max-w-[42ch] truncate text-sm text-mist">{i.message}</span>
+                <span className="block truncate text-sm text-mist">{i.message}</span>
               </td>
               <td className="px-4 py-3 text-right align-top tabular-nums max-sm:order-4 max-sm:p-0 max-sm:pt-1.5">
                 <span className="font-display text-xl font-extrabold text-silk max-sm:text-base">{i.count}</span>

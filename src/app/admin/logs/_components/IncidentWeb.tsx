@@ -121,7 +121,7 @@ export function IncidentWeb({ incidents, highlight }: { incidents: IncidentRow[]
             {fit(incident.component, room, 8.4)}
           </tspan>
           <tspan x={tx} dy="16" fill={TOILE.mist} fontSize="12" className="tabular-nums">
-            {`${incident.count} × · ${formatTime(incident.firstSeen)}`}
+            {`${incident.count} × · ${formatTime(incident.firstSeen)}`}
           </tspan>
         </text>
       ))}
