@@ -37,13 +37,20 @@ shows a green light, « ACCESS GRANTED » and its lesson, and the next one unloc
 
 ## The room
 
-A security operations room about 14 m × 10 m in 3D (`src/app/immersion/_three/security-room.ts`,
-three.js lazy-loaded): the CCTV wall showing the rotunda, whose artworks fade as the meter drops; status
-lights on every equipment; a wall clock synced with the game's time (from 02:14:00); a whiteboard with the
-incident ticket `INC-20461203-0214`; cables on the floor; a red alarm light under 20 %. Drag (or the arrow
-keys) to look around, click an equipment to open it. A text-only mode describes the same room in words;
-the equipment buttons under the 3D view and the keys 1–5 open everything without a mouse. The walkable 3D
-museum's room (`galerie-archives`) has the same five objects and opens the same views.
+A security operations room of 20 m × 14 m in 3D, **one room for both places**: built by
+`src/app/immersion/_three/soc-room.ts` from the plan in `soc-layout.ts` (three.js lazy-loaded), hosted on the
+game's page by `security-room.ts` and behind the balcony door of the 3D museum by `gallery-rooms.ts`. The
+player **walks** in it (arrows, ZQSD or WASD; the mouse, captured on a click, or a drag to look; on a phone a
+joystick) and **uses every object** under the crosshair, within 3 m (E, Entrée, a click, or « Utiliser »).
+The five equipments open the game's views; the decoration opens a card with a line of the story or a security
+tip, never an answer (`src/app/cyber-escape/_lib/decor.ts`): the CCTV wall showing the rotunda (its artworks
+fade as the meter drops), the whiteboard with the incident ticket `INC-20461203-0214`, the wall clock synced
+with the game (from 02:14:00), the archive shelves, the coffee corner, the UPS, the network switch, the cables
+on the floor, three posters (passwords, phishing, updates) and, in the museum, the sign back to the balcony.
+Status lights on every equipment, the next one blinking; a red alarm light under 20 %. A text-only mode
+describes the same room in words; the equipment buttons under the 3D view and the keys 1–5 open everything
+without walking. `?debug=1` exposes `window.__cyberRoom` (`state()`, `place(x, z, yaw, pitch)`) for tests and
+demo recordings.
 
 Fake systems, one naming plan: domain `archives.musee.interne`, network 10.20.46.0/24 (soc-01 .10,
 fw-zt-01 .1, sw-core-01 .2, ups-01 .5, srv-memoire-01 .21, srv-backup-01 .22), public address
@@ -52,10 +59,15 @@ Verdier (`c.verdier`). The firewall's console nods to Zero Trust and to AMAN Tec
 
 ## Mechanics
 
-- **Oblivion Meter:** 100 % → 0 % in 40 minutes, −3 % per wrong answer. Below 50 % texts blur, below 20 %
+- **Oblivion Meter:** 100 % → 0 % in 40 minutes, −1 % per wrong answer. Below 50 % texts blur, below 20 %
   glitches and the alarm, at 0 % the night is lost and starts again. No-timer mode freezes it.
-- **Hints:** three per challenge, costing 50, 100, 150 points, sent only when asked for.
-- **Score:** seconds left + 300 per challenge without a hint − hints. Computed by the server.
+- **Hints:** three per challenge, **free**, from the vaguest to a full walkthrough without the values, sent
+  only when asked for.
+- **Objective and evidence:** one plain sentence says what to do now (« Objectif »), in the header and in
+  every equipment's view; « Preuves trouvées » lists the values the player has earned, as the server sends
+  them (never before they are earned; none on the judges' shortcut).
+- **Score:** seconds left + 300 per challenge solved (900 for the three). Computed by the server; only a
+  finished run has one.
 - **Sound** (Web Audio, synthesised, nothing to download or credit): fan hum, keys, alarm, success, with a
   mute switch. **Notebook** for the player's notes. Preferences are kept in `localStorage` for comfort only.
 - **Judges' shortcut:** `/mission?parcours=jury` offers to open the three challenges without a timer or a

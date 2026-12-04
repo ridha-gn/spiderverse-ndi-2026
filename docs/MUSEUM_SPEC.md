@@ -544,10 +544,9 @@ section), later each game made playable inside its room (e.g. the brick wall as 
    podium stairs' steps, handrails and walking heights.
 4. **Three doors on the balcony**, between the room doors below, each with a name plate: « Cyber Escape Challenge »
    (the Cyber Escape mission, « Alerte aux Archives »), « La Table du Temps » (casino, now « Casino des Souvenirs — 2046 », §14.3), « Le Mur de l'Oubli » (Casse-site).
-5. **Three small rooms behind them**, decor and light only for now: « Cyber Escape Challenge », the security room of the
-   Archives, dim with a red alarm and « 02 h 14 », and the objects of the mission's six locks (PC and its drawer,
-   loose brick and USB key, server racks, laptop, exit door with its badge reader); the Table with green felt, a lamp and chips (since replaced by the casino, §14.3); the Mur with brick walls and a cracked wall. Each has
-   a console « Jouer » that opens the game's page; coming back (`/immersion?depuis=galerie`) puts the visitor on
+5. **Three rooms behind them**: « Cyber Escape Challenge », the security room of the Archives, 20 m × 14 m and
+   walkable, every object usable (§14.2); the Table with green felt, a lamp and chips (since replaced by the casino, §14.3); the Mur with brick walls and a cracked wall. The Table and the
+   Mur have a console « Jouer » that opens the game's page (the security room's own SOC-01 desk plays that part); coming back (`/immersion?depuis=galerie`) puts the visitor on
    the balcony, not at reception. No room is ever empty: a judge reaches every game from the 3D museum.
 6. **The portal's miniature museum** shows the gallery too.
 7. **Tests** for the new walking areas (balcony, stairs, rooms, no falling through the railing), and a walk by hand.
@@ -583,31 +582,33 @@ from their choices: a modern museum screen, display cases for bricks, and all fo
 
 ### 14.2 Cyber Escape Challenge, played in its room
 
-The balcony's room « Cyber Escape Challenge » is the security room of the Archives, and the whole Cyber
-Escape mission (`docs/CYBER_ESCAPE_SPEC.md`) is played on its objects, without leaving the 3D visit:
+The balcony's room « Cyber Escape Challenge » is the security room of the Archives, **20 m × 14 m** (the other
+rooms of the gallery stay 7.2 m × 8 m), the same room as on the game's page (`soc-room.ts`), and the whole
+Cyber Escape mission (`docs/CYBER_ESCAPE_SPEC.md`) is played on its objects, without leaving the 3D visit:
 
-| Object | Lock | Seen on the object |
-|---|---|---|
-| Le poste de garde (the console) | 1 · Le portail oublié | the PC's screen: the pretend browser |
-| Le tiroir du bureau | 2 · Le message intercepté | the printed message and the cipher wheel |
-| La brique descellée (USB key behind it) | 3 · Le fichier suspect | the key's file, in its three views |
-| La baie des serveurs | 4 · La fuite | the firewall's network log |
-| L'ordinateur portable | 5 · Le vérificateur | the program |
-| Le lecteur de badge (exit door) | 6 · Le lecteur de badge | the reader's memory |
+| Object | What it opens |
+|---|---|
+| Le poste SOC-01 (middle of the room) | Web security: the administration portal |
+| Le mur de briques (north-west) | The brick with the USB key |
+| La station d'analyse (west) | Digital forensics: the terminal |
+| La baie serveurs et le pare-feu (east) | Network security: the firewall |
+| La porte de sortie (north-east) | The keypad and its shutdown code |
 
-- E (or a tap) on an object: the camera comes close to it, from the front, and the lock opens beside it
-  (below it on a phone, where the camera steps back so the whole object stays visible). « Reculer », Échap
-  or E steps back. Hints and « Ce qu'il faut retenir » are in the same panel.
-- The puzzles, their checks on the server and the saved progress (`cyber-escape-v1`) are the game's own:
-  a lock opened in the room is open on `/cyber-escape/mission`, and the other way round.
-- The room follows the progress: a lamp by each object (red shut, blue for the next one, green open), the
-  drawer pulled out, the brick on the floor and the key gone, the racks' lights green, the door open on a
-  white light once the six locks are. A locked object says which one to open first.
+- Every other object can be used too: the CCTV wall, the whiteboard, the clock, the shelves, the coffee
+  corner, the UPS, the switch, the cables, three posters, and the sign by the doorway, whose card offers
+  « Retourner au balcon » (engine API `leave()`). Walking through the doorway still leaves at once.
+- E (or a tap) on an object: the camera comes close to it and its panel opens beside it. « Reculer », Échap
+  or E steps back. The objective, the evidence found and the free hints are in the same panel.
+- The puzzles, their checks on the server and the saved progress are the game's own: a step done in the
+  room is done on `/salles/cyber-escape`, and the other way round.
+- The room follows the progress: a status light by each equipment (red locked, amber and blinking for the
+  next one, green done), the brick pulled out and the key on the forensic dock, the firewall band green,
+  the door open.
 - On arrival: the 02 h 14 alert and the object to start with (or where the mission stands). The top bar
   shows the **Jauge de l'Oubli** (100 % → 0 %, atmosphere only).
 - The open exit door: the incident report, then « Mission accomplie ».
 - `/immersion?salle=cyber-escape` starts the visit inside the room (from the Cyber Escape page). A plaque
-  by the door still leads to the game's own page.
+  on the south wall, left of the doorway, still leads to the game's own page.
 
 ### 14.3 Casino des Souvenirs — 2046, played in its room
 
