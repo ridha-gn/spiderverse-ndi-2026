@@ -161,8 +161,8 @@ function between(seed: number, [low, high]: readonly [number, number]): [number,
 function pickActivity(seed: number, previous: Activity): [Activity, number, number] {
   const choices = ACTIVITIES.filter((a) => a.name !== previous || a.name === "work" || a.name === "watch");
   const total = choices.reduce((sum, a) => sum + a.weight, 0);
-  let [value, next] = random(seed);
-  value *= total;
+  const [draw, next] = random(seed);
+  let value = draw * total;
   let chosen = choices[0];
   for (const a of choices) {
     chosen = a;

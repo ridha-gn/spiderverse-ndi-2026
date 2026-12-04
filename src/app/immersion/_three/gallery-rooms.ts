@@ -2,6 +2,7 @@
 // decor and light, and a console whose « Jouer » opens the game's own page.
 //   - Cyber Escape Challenge: the security room of the Archives, 20 m by 14 m, the same one as on the
 //     game's page (soc-room.ts): walk in it and use every object, the five equipments and the decoration;
+//     a guard works there (guard.ts), and leaves the SOC-01 desk free whenever the visitor comes to use it;
 //   - Casino des Souvenirs — 2046: neon, spotlights, the « Roue des Connaissances » and Nova, the AI croupier
 //     (casino-room.ts), with the stations of its games: poker, dice, roulette, jackpot and the collection case;
 //   - Le Mur de l'Oubli: a hall of 16 m by 20 m, 9 m high, with the brick wall and its 10 m screen at the far end,
@@ -21,10 +22,11 @@ import { buildMurHall } from "./mur-hall";
 import { CONSOLE, HALL } from "./mur-hall-plan";
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { buildSocRoom, type SocRoom } from "./soc-room";
+import { buildGuard, type Guard } from "./guard";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
 import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
-import type { Area, Look, Target } from "./world";
+import type { Area, Collider, Look, Target } from "./world";
 
 const HIGH = 3.6;
 const DOOR_W = GALLERY.doorW;
@@ -61,11 +63,13 @@ type Decor = {
   floor: THREE.Material;
   ceiling: THREE.Material;
   ambient: [number, number, number];
-  colliders: { x0: number; x1: number; z0: number; z1: number }[];
+  colliders: Collider[];
   /** `look` says where the visitor stands and what they examine (the casino's Nova walks around them). */
   tick?: (time: number, dt: number, look?: Look) => void;
   /** The security room of the Cyber Escape mission, played on its objects. */
   cyber?: SocRoom;
+  /** Its guard, at work at SOC-01 or at the coffee corner (guard.ts). */
+  guard?: Guard;
   /** The casino, played at its wheel and with Nova. */
   casino?: CasinoRoom;
   /** The archive cabinets of the brick room. */
@@ -83,16 +87,24 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
   // brick wall with the USB key, the forensic station, the racks and their firewall, the exit door, and the
   // decoration around them. SOC-01 is the room's own console; the plaque hangs by the door, on the south wall.
   const cyber = buildSocRoom(group, { reduced: reducedMotion, museum: true });
+  // Someone works there: the guard, seated at SOC-01 until he goes for a coffee (and whenever the visitor needs
+  // the desk). Only here: the game's own page keeps its room empty.
+  const guard = buildGuard(reducedMotion);
+  group.add(guard.group);
   return {
     walls: std(0x1d2230, 0.85),
     floor: std(0x1b1f26, 0.6, 0.15),
     ceiling: std(0x101219, 1),
     ambient: [0x7f9fc8, 0x1a1d24, highQuality ? 0.9 : 1.3],
-    colliders: cyber.colliders,
+    colliders: [...cyber.colliders, guard.collider],
     console: null,
     plaque: { x: -1.9, z: -0.04, turn: Math.PI },
     cyber,
-    tick: cyber.tick,
+    guard,
+    tick: (time, dt, look) => {
+      cyber.tick(time, dt);
+      if (look) guard.tick(time, dt, look);
+    },
   };
 }
 
@@ -308,6 +320,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     interactables,
     arcade,
     cyber: decor.cyber,
+    guard: decor.guard,
     casino: decor.casino,
     archives: decor.archives,
     stations: [],

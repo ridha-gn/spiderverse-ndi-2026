@@ -41,6 +41,7 @@ import {
 import { buildReception, type Reception } from "./reception";
 import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
 import type { Gesture } from "./receptionist";
+import type { Guard } from "./guard";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -281,6 +282,11 @@ export type MuseumApi = {
   aim(x: number, y: number, z: number): void;
   /** Test helper: the hand's settings and parts, to adjust its pose by eye. */
   hand(): ReturnType<Viewmodel["debug"]>;
+  /**
+   * Test helper: what the guard of the security room is doing and where he is (null until the room has been
+   * entered). `"break"` sends him for his coffee now, instead of after 40 to 90 seconds of work.
+   */
+  guard(action?: "break"): ReturnType<Guard["probe"]> | null;
 };
 
 const EYE = 1.65;
@@ -412,6 +418,8 @@ export function createMuseum(
     setRestored(built, savedIds, false);
     built.quest?.setSteps(questSteps, false);
     built.cyber?.setProgress(cyberSolved);
+    // The guard's sips are heard from his mug.
+    built.guard?.onSip((at) => sound.cue("sip", at));
     built.casino?.show(casinoView);
     scene.add(built.group);
     rooms.set(slug, built);
@@ -1800,6 +1808,11 @@ export function createMuseum(
       pitch = 0;
     },
     hand: () => hand.debug(),
+    guard(action) {
+      const guard = [...rooms.values()].find((room) => room.guard)?.guard;
+      if (action === "break") guard?.takeBreak();
+      return guard?.probe() ?? null;
+    },
     visit(slug) {
       const room = roomArea(slug);
       if (!room) return false;
