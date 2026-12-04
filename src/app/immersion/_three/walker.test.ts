@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WALK } from "./motion";
-import { stepWalker, type Walker } from "./walker";
+import { clickAction, stepWalker, type Walker } from "./walker";
 
 const BOUNDS = { x0: -10, x1: 10, z0: -14, z1: 0 };
 const still = { forward: 0, strafe: 0, turn: 0, look: 0 };
@@ -45,5 +45,18 @@ describe("walking in the security room", () => {
     w = stepWalker(w, { ...still, turn: 1, look: 5 }, 1, [], BOUNDS);
     expect(w.yaw).not.toBe(0);
     expect(w.pitch).toBeCloseTo(0.6, 5);
+  });
+});
+
+describe("a click or a tap in the room, mouse not captured", () => {
+  it("with a mouse that can be captured, captures it and uses nothing (the object just used stays closed)", () => {
+    expect(clickAction({ pointer: "mouse", canLock: true })).toBe("capture");
+  });
+  it("with a mouse that cannot be captured, uses what is under the centre of the view", () => {
+    expect(clickAction({ pointer: "mouse", canLock: false })).toBe("use-centre");
+  });
+  it("with a finger or a pen, uses what was tapped", () => {
+    expect(clickAction({ pointer: "touch", canLock: true })).toBe("use-pointer");
+    expect(clickAction({ pointer: "pen", canLock: false })).toBe("use-pointer");
   });
 });

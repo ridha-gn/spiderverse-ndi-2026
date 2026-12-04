@@ -264,10 +264,18 @@ describe("plainer clues and step-by-step hints", () => {
     expect(act.terminal(mounted, T0, P, EVIDENCE, "exiftool /mnt/usb/photo.png").output).toContain("écrit à l'envers"); // PNG text is Latin-1: a straight apostrophe
   });
 
+  // « brique », up to six other characters, then the brick's number as a whole number.
+  const namesBrick = (n: number) => new RegExp(String.raw`brique\D{0,6}${n}\b`);
+
+  it("the brick check catches a hint that would name the brick", () => {
+    expect(`Cassez la brique n° ${P.brick} du mur.`).toMatch(namesBrick(P.brick));
+    expect(`Cassez la brique n° ${P.brick}0 du mur.`).not.toMatch(namesBrick(P.brick));
+  });
+
   it("no hint contains an answer value", () => {
     const all = Object.values(hintTexts()).flat().join("\n");
     for (const value of [P.curatorPassword, P.zipPassword, P.eraserIp, P.sessionKey, P.shutdownCode]) expect(all).not.toContain(value);
-    expect(all).not.toMatch(new RegExp(`brique\D{0,6}${P.brick}\b`));
+    expect(all).not.toMatch(namesBrick(P.brick));
   });
 
   it("the last forensics hint explains -P", () => {

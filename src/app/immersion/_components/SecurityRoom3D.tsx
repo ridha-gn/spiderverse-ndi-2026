@@ -87,6 +87,13 @@ export function SecurityRoom3D({ meter, elapsed, stage, reduced, paused, onOpen,
 
   useEffect(() => room.current?.setPaused(paused || decor !== null), [paused, decor, ready]);
 
+  // When an equipment's view closes, the keys go back to the room: walking on needs no click.
+  const wasPaused = useRef(paused);
+  useEffect(() => {
+    if (wasPaused.current && !paused) canvas.current?.focus();
+    wasPaused.current = paused;
+  }, [paused]);
+
   const closeDecor = useCallback(() => {
     setDecor(null);
     canvas.current?.focus();

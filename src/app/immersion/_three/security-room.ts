@@ -8,10 +8,11 @@
 // Loaded lazily (three.js stays in src/app/immersion/); everything is drawn, no file to download.
 
 import * as THREE from "three";
+import { clientLogger } from "@/lib/logger/client";
 import type { CyberLock } from "../_lib/cyber";
 import { SOC_BOUNDS } from "./soc-layout";
 import { buildSocRoom, type SecurityRoomState } from "./soc-room";
-import { PITCH_LIMIT, stepWalker, type Walker } from "./walker";
+import { PITCH_LIMIT, clickAction, stepWalker, type Walker } from "./walker";
 
 export type { SecurityRoomState };
 
@@ -109,20 +110,31 @@ export function createSecurityRoom(canvas: HTMLCanvasElement, options: Options):
     const wasDrag = drag?.moved;
     drag = null;
     if (wasDrag) return;
-    // A click or a tap: what is under it, within reach, is used; on a computer the first click captures the mouse.
-    const rect = canvas.getBoundingClientRect();
-    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
-    const lock = lockAt(pointer);
-    if (lock) pick(lock);
-    else if (finePointer && event.pointerType === "mouse" && canvas.requestPointerLock) {
-      try {
-        const request = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-        request?.catch?.(() => undefined);
-      } catch {
-        // Pointer lock refused (an iframe, an old browser): dragging still looks around.
-      }
+    // A click captures the mouse (or, where it cannot be, uses the centre of the view); a tap uses what it touched.
+    const action = clickAction({ pointer: event.pointerType, canLock: finePointer && lockable && Boolean(canvas.requestPointerLock) });
+    if (action === "capture") capture();
+    else if (action === "use-centre") pick(aimed);
+    else {
+      const rect = canvas.getBoundingClientRect();
+      pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      pick(lockAt(pointer));
     }
   };
+  // Pointer lock refused (an iframe, an old browser, a test browser): dragging still looks around, a click uses the centre.
+  let lockable = true;
+  const refuse = (error?: unknown) => {
+    lockable = false;
+    clientLogger.warn("Cyber Escape · Salle 3D", "capture de la souris refusée", { error: String(error ?? "pointerlockerror") });
+  };
+  const capture = () => {
+    try {
+      const request = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      request?.catch?.(refuse);
+    } catch (error) {
+      refuse(error);
+    }
+  };
+  const onLockError = () => refuse();
   const onCancel = () => {
     drag = null;
   };
@@ -150,6 +162,7 @@ export function createSecurityRoom(canvas: HTMLCanvasElement, options: Options):
   canvas.addEventListener("keyup", onKeyUp);
   canvas.addEventListener("blur", onBlur);
   document.addEventListener("pointerlockchange", onLockChange);
+  document.addEventListener("pointerlockerror", onLockError);
   canvas.style.cursor = "crosshair";
   canvas.style.touchAction = "pan-y";
 
@@ -236,6 +249,7 @@ export function createSecurityRoom(canvas: HTMLCanvasElement, options: Options):
       canvas.removeEventListener("keyup", onKeyUp);
       canvas.removeEventListener("blur", onBlur);
       document.removeEventListener("pointerlockchange", onLockChange);
+      document.removeEventListener("pointerlockerror", onLockError);
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();

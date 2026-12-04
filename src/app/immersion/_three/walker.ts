@@ -48,3 +48,14 @@ export function stepWalker(w: Walker, input: WalkInput, dt: number, colliders: r
   z = clamp(z, bounds.z0 + radius, bounds.z1 - radius);
   return { x, z, yaw, pitch };
 }
+
+/**
+ * What a click or a tap does while the mouse is not captured. A mouse that can be captured is captured
+ * first, and nothing is used: the object just closed sits under the cursor, at the centre, and a click to
+ * go on walking must not open it again. A mouse that cannot be captured uses the centre of the view, like E.
+ * A finger or a pen uses what it touched.
+ */
+export function clickAction(input: { pointer: string; canLock: boolean }): "capture" | "use-centre" | "use-pointer" {
+  if (input.pointer !== "mouse") return "use-pointer";
+  return input.canLock ? "capture" : "use-centre";
+}

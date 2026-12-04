@@ -183,7 +183,7 @@ export function EscapeRoom({ museum }: { museum: number }) {
 
   return (
     <div className={rootClass}>
-      <header className="sticky top-0 z-30 border-b border-[#1c3a44] bg-[#05080d]/95 backdrop-blur">
+      <header className="relative z-30 border-b border-[#1c3a44] bg-[#05080d]/95 backdrop-blur sm:sticky sm:top-0">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2">
           <h1 className="font-bold">
             <span className="text-[#2dd4bf]">{CHALLENGE}</span> <span className="hidden text-[#9cc4bc] sm:inline">· {MISSION}</span>
