@@ -127,9 +127,9 @@ describe("a whole night, in order", () => {
     s = act.login(o.state, now, P, " C.Verdier ", P.curatorPassword).state;
     expect(s.stage.web).toBe(true);
 
-    // The wall: a wrong brick costs nothing.
+    // The archive lockers: a wrong locker costs nothing, and opens (no status: the route marks it `empty`).
     o = act.brick(s, now, P, P.brick === 2 ? 3 : 2);
-    expect([o.ok, o.state.wrong]).toEqual([false, 1]);
+    expect([o.ok, o.state.wrong, o.status]).toEqual([false, 1, undefined]);
     s = act.brick(s, now, P, P.brick).state;
     expect(s.stage.gate).toBe(true);
 
@@ -264,12 +264,13 @@ describe("plainer clues and step-by-step hints", () => {
     expect(act.terminal(mounted, T0, P, EVIDENCE, "exiftool /mnt/usb/photo.png").output).toContain("écrit à l'envers"); // PNG text is Latin-1: a straight apostrophe
   });
 
-  // « brique », up to six other characters, then the brick's number as a whole number.
-  const namesBrick = (n: number) => new RegExp(String.raw`brique\D{0,6}${n}\b`);
+  // « casier » (or the wall's old « brique »), up to six other characters, then the locker's number as a whole number.
+  const namesBrick = (n: number) => new RegExp(String.raw`(?:casier|brique)\D{0,6}${n}\b`);
 
-  it("the brick check catches a hint that would name the brick", () => {
+  it("the locker check catches a hint that would name the locker", () => {
+    expect(`Ouvrez le casier n° ${P.brick} des archives.`).toMatch(namesBrick(P.brick));
     expect(`Cassez la brique n° ${P.brick} du mur.`).toMatch(namesBrick(P.brick));
-    expect(`Cassez la brique n° ${P.brick}0 du mur.`).not.toMatch(namesBrick(P.brick));
+    expect(`Ouvrez le casier n° ${P.brick}0 des archives.`).not.toMatch(namesBrick(P.brick));
   });
 
   it("no hint contains an answer value", () => {

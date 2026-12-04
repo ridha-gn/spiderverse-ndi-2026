@@ -19,7 +19,7 @@ export const CHALLENGE_IDS = ["web", "forensics", "network"] as const;
 export type ChallengeId = (typeof CHALLENGE_IDS)[number];
 export const isChallengeId = (value: unknown): value is ChallengeId => CHALLENGE_IDS.includes(value as ChallengeId);
 
-/** What can be opened in the room: the three equipments, the brick wall (the forensics' access step) and the exit door. */
+/** What can be opened in the room: the three equipments, the archive lockers (the forensics' access step) and the exit door. */
 export const EQUIPMENT_IDS = ["web", "wall", "forensics", "network", "door"] as const;
 export type EquipmentId = (typeof EQUIPMENT_IDS)[number];
 export const isEquipmentId = (value: unknown): value is EquipmentId => EQUIPMENT_IDS.includes(value as EquipmentId);
@@ -91,7 +91,7 @@ export const CHALLENGES: readonly Challenge[] = [
     equipment: "Station d’analyse forensic-01",
     host: HOSTS.forensic.name,
     title: `La clé ${EVIDENCE_LABEL}`,
-    brief: `L’Effaceur a laissé une clé USB derrière une brique du mur. Analysez-la sur la station isolée, sans jamais la modifier, et retrouvez la clé de session de L’Effaceur.`,
+    brief: `La conservatrice a caché la clé USB laissée par L’Effaceur dans un casier des archives. Analysez-la sur la station isolée, sans jamais la modifier, et retrouvez la clé de session de L’Effaceur.`,
     lesson: `Une preuve s’analyse en lecture seule, sur une machine isolée, sans rien y écrire. Un fichier peut en transporter un autre (des données collées après la fin d’une image) et ses métadonnées parlent${NB}: on les vérifie avant de faire confiance à un fichier, et on les retire avant d’en publier un.`,
   },
   {
@@ -111,7 +111,7 @@ export const challengeOf = (id: ChallengeId): Challenge => CHALLENGES.find((c) =
 /** The equipments of the room, as their labels read. */
 export const EQUIPMENT: Record<EquipmentId, { name: string; short: string; verb: string; challenge: ChallengeId | null }> = {
   web: { name: "Poste de supervision SOC-01", short: "SOC-01", verb: "Allumer", challenge: "web" },
-  wall: { name: "Le mur de l’Oubli", short: "Mur de briques", verb: "Desceller une brique", challenge: null },
+  wall: { name: "Les casiers des archives", short: "Casiers d’archives", verb: "Ouvrir un casier", challenge: null },
   forensics: { name: "Station d’analyse forensic-01", short: "Station d’analyse", verb: "Analyser", challenge: "forensics" },
   network: { name: "Baie serveurs et pare-feu", short: "Baie serveurs", verb: "Inspecter", challenge: "network" },
   door: { name: "Porte de sortie", short: "Sortie", verb: "Entrer le code", challenge: null },
@@ -230,7 +230,7 @@ export function nextStep(stage: Stage): EquipmentId {
   return "door";
 }
 
-/** The « Objectif » line: one plain sentence for the step in progress (the brick named once it is known). */
+/** The « Objectif » line: one plain sentence for the step in progress (the locker named once it is known). */
 export function objective(stage: Stage, evidence: readonly Evidence[]): string {
   if (stage.exit) return "Mission accomplie\u00a0: le onzième souvenir est sauvé.";
   switch (nextStep(stage)) {
@@ -238,7 +238,7 @@ export function objective(stage: Stage, evidence: readonly Evidence[]): string {
       return "Trouvez le mot de passe de la conservatrice sur le portail des Archives (poste SOC-01).";
     case "wall": {
       const brick = evidence.find((e) => e.id === "brick");
-      return brick ? `Cassez la brique n°\u00a0${brick.value} du mur pour récupérer la clé USB.` : "Cassez la brique indiquée par le panneau d’administration.";
+      return brick ? `Ouvrez le casier n°\u00a0${brick.value} des archives pour récupérer la clé USB.` : "Ouvrez le casier indiqué par le panneau d’administration.";
     }
     case "forensics":
       return "Analysez la clé USB dans le terminal de la station forensic-01.";

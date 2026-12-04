@@ -1,6 +1,6 @@
 // The judges' solution guide to the Cyber Escape game, as data. The challenges' titles, categories and
 // lessons are read from the game itself (src/app/cyber-escape/_lib/game.ts), so guide and game cannot
-// drift apart. The steps lead to each answer without writing it: the values (passwords, brick, address,
+// drift apart. The steps lead to each answer without writing it: the values (passwords, locker, address,
 // session key, shutdown code) are derived on the server from a secret key the public repository does not
 // hold, and the team prints them with `npm run escape:solutions`.
 
@@ -31,9 +31,9 @@ export const WALKTHROUGH: Record<ChallengeId, Walkthrough> = {
       `Au poste SOC-01, appuyez sur le bouton d’alimentation. Le navigateur s’ouvre sur le portail des Archives. Cliquez «${NB}Code source${NB}» (ou Ctrl+U)${NB}: un commentaire de l’en-tête parle des robots.`,
       `Ouvrez /escape/robots.txt${NB}: il interdit deux dossiers aux robots, dont le dossier de sauvegarde de la conservatrice.`,
       `Ouvrez /escape/sauvegarde-conservateur/${NB}: le dossier liste ses fichiers. notes.txt contient l’identifiant et le mot de passe de la conservatrice.`,
-      `Connectez-vous sur /escape/archives-admin avec eux. Le panneau d’administration affiche un message épinglé${NB}: le numéro de la brique qui cache la clé de preuve.`,
+      `Connectez-vous sur /escape/archives-admin avec eux. Le panneau d’administration affiche un message épinglé${NB}: le numéro du casier qui cache la clé de preuve.`,
     ],
-    then: `Au mur de l’Oubli, cassez cette brique avec la balle (le casse-briques du musée), ou nommez-la dans «${NB}Sans jouer${NB}: desceller une brique par son numéro${NB}». Derrière${NB}: la clé USB «${NB}Evidence #0417${NB}». Ce passage n’est pas un défi et ne coûte rien.`,
+    then: `Au mur nord, ouvrez ce casier parmi les 24 casiers d’archives (d’un clic ou au clavier)${NB}; les autres gardent des fiches des archives. Dedans${NB}: la clé USB «${NB}Evidence #0417${NB}». Ce passage n’est pas un défi et ne coûte rien.`,
   },
   forensics: {
     stages: "Une archive ZIP collée après la fin d’une image PNG, et un indice laissé dans les métadonnées de l’image.",

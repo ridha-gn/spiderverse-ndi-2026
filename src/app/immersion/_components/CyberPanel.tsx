@@ -10,7 +10,7 @@ import { useEffect, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/ui/Icon";
 import { displayFont } from "@/lib/fonts";
-import { BrickGate } from "../../cyber-escape/_components/BrickGate";
+import { LockerGate } from "../../cyber-escape/_components/LockerGate";
 import { ExitDoor } from "../../cyber-escape/_components/ExitDoor";
 import { ForensicStation } from "../../cyber-escape/_components/ForensicStation";
 import { ServerRack } from "../../cyber-escape/_components/ServerRack";
@@ -168,7 +168,7 @@ export function CyberPanel({ lock, souvenirs, onLeave, onLeaveRoom, ref }: Props
         createPortal(
           <div className={styles.root}>
             {id === "web" && <Workstation view={view} state={state} onClose={close} reduced={false} />}
-            {id === "wall" && <BrickGate view={view} state={state} onClose={close} onKey={close} reduced={false} />}
+            {id === "wall" && <LockerGate view={view} state={state} onClose={close} onKey={close} reduced={false} />}
             {id === "forensics" && <ForensicStation view={view} state={state} onClose={close} onWall={close} />}
             {id === "network" && <ServerRack view={view} state={state} onClose={close} />}
             {id === "door" && <ExitDoor view={view} state={state} onClose={close} />}

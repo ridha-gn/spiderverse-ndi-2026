@@ -11,7 +11,7 @@ const NB = " ";
 
 const PLACE: Record<EquipmentId, string> = {
   web: "Sur le bureau central, face au mur d’écrans, le poste SOC-01\u00a0: deux moniteurs, un clavier, et le bouton d’alimentation qui clignote en veille.",
-  wall: "Le mur nord, un pan du vieux musée en briques numérotées de 1 à 24. L’une d’elles sonne creux.",
+  wall: "Le mur nord, un pan du vieux musée garni de 24 casiers d’archives numérotés. L’un d’eux garde la clé de preuve.",
   forensics: "Dans le coin ouest, la station d’analyse forensic-01\u00a0: un ordinateur portable isolé du réseau, posé sur un dock USB.",
   network: "Contre le mur est, la baie B2 de 42 unités\u00a0: panneau de brassage, commutateur aux voyants qui clignotent, pare-feu fw-zt-01, serveurs, onduleur.",
   door: "Au sud, la porte blindée de la salle, verrouillée, et son clavier à six chiffres.",

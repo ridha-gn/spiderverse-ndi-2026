@@ -24,7 +24,7 @@ import {
 } from "../_lib/game";
 import { juryShortcut, liveElapsed, liveMeter, refresh, restartGame, setPrefs, startGame, stopTimer, useEscape, usePrefs } from "../_lib/client";
 import { ambience, play, setMuted } from "../_lib/sound";
-import { BrickGate } from "./BrickGate";
+import { LockerGate } from "./LockerGate";
 import { Failure, Victory } from "./Endings";
 import { ExitDoor } from "./ExitDoor";
 import { ForensicStation } from "./ForensicStation";
@@ -272,7 +272,7 @@ export function EscapeRoom({ museum }: { museum: number }) {
       {notebook && <Notebook text={prefs.notebook} onClose={() => setNotebook(false)} />}
 
       {open === "web" && <Workstation view={view} state={state} onClose={close} reduced={reduced} />}
-      {open === "wall" && <BrickGate view={view} state={state} onClose={close} onKey={() => setOpen("forensics")} reduced={reduced} />}
+      {open === "wall" && <LockerGate view={view} state={state} onClose={close} onKey={() => setOpen("forensics")} reduced={reduced} />}
       {open === "forensics" && <ForensicStation view={view} state={state} onClose={close} onWall={() => setOpen("wall")} />}
       {open === "network" && <ServerRack view={view} state={state} onClose={close} />}
       {open === "door" && <ExitDoor view={view} state={state} onClose={close} />}

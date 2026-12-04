@@ -87,13 +87,13 @@ export function login(state: State, now: number, p: Puzzle, user: string, passwo
   return { state: { ...state, stage: { ...state.stage, web: true } }, ok: true };
 }
 
-/** The wall: is the USB key behind this brick? Not a challenge, so a wrong brick costs nothing. */
+/** The archive lockers: is the USB key in locker n? Not a challenge, so a wrong locker costs nothing. */
 export function brick(state: State, now: number, p: Puzzle, n: number): Outcome {
   const why = blocked(state, now);
   if (why) return refuse(state, why);
-  if (!state.stage.web) return refuse(state, `Le mur est scellé tant que le portail des Archives n’est pas ouvert.`);
+  if (!state.stage.web) return refuse(state, `Les casiers restent fermés tant que le portail des Archives n’est pas ouvert.`);
   if (state.stage.gate) return { state, ok: true };
-  if (n !== p.brick) return { state, ok: false, message: `Rien derrière la brique n°${NB}${n}.` };
+  if (n !== p.brick) return { state, ok: false, message: `Pas de clé dans le casier n°${NB}${n}.` };
   return { state: { ...state, stage: { ...state.stage, gate: true } }, ok: true };
 }
 

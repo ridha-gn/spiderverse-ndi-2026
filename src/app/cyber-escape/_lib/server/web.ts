@@ -112,7 +112,7 @@ export function adminPage(p: Puzzle): string {
 <div class="card">
 <h2>Message épinglé</h2>
 <p><em>${CURATOR.name}, 2046-12-02 à 23:47</em></p>
-<p>Si quelque chose arrive cette nuit\u00a0: j’ai caché la clé USB de preuve derrière la <strong>brique n° ${p.brick}</strong> du mur de l’Oubli, dans la salle de sécurité. Analysez-la sur la station ${HOSTS.forensic.name}, jamais sur un poste relié au réseau.</p>
+<p>Si quelque chose arrive cette nuit\u00a0: j’ai caché la clé USB de preuve dans le <strong>casier n° ${p.brick}</strong> des archives, sur le mur nord de la salle de sécurité. Analysez-la sur la station ${HOSTS.forensic.name}, jamais sur un poste relié au réseau.</p>
 </div>
 <div class="card">
 <h2>Comptes</h2>

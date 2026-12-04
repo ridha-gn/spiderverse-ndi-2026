@@ -3,7 +3,7 @@
 // (soc-layout.test.ts); soc-room.ts builds the meshes from it, for the museum and for the game's page.
 //
 // The room is entered from z = 0 (its doorway in the middle of the south wall) and runs to z = -14;
-// x runs from -10 (west) to 10 (east). North wall: the brick wall, the CCTV wall and the exit door.
+// x runs from -10 (west) to 10 (east). North wall: the archive lockers, the CCTV wall and the exit door.
 // Middle: the SOC-01 desk. West: the archive shelves, the forensic station, the whiteboard. East: the
 // racks with the firewall, the UPS, the switch, the coffee corner. South wall: three posters.
 
@@ -16,6 +16,9 @@ export const SOC_BOUNDS: Box = { x0: -SOC.w / 2, x1: SOC.w / 2, z0: -SOC.d, z1: 
 
 /** Where the player arrives on the game's page: by the doorway, facing SOC-01. */
 export const SOC_SPAWN = { x: 0, z: -1.6, yaw: 0 } as const;
+
+/** The steel cabinet of the 24 archive lockers on the north wall (centre x = -6.5): its size and how high it stands. */
+export const LOCKER_UNIT = { w: 2.8, h: 2.2, d: 0.42, frame: 0.04, bottom: 0.1 } as const;
 
 /** Directions the camera looks at an object from (0 = from +z, π/2 = from +x, -π/2 = from -x, π = from -z). */
 const FROM = { south: 0, east: Math.PI / 2, west: -Math.PI / 2, north: Math.PI } as const;
@@ -70,7 +73,7 @@ export const SOC_COLLIDERS: Box[] = [
   { x0: 8.6, x1: 10, z0: -9.6, z1: -6.9 }, // racks
   { x0: 8.9, x1: 10, z0: -6.1, z1: -5.1 }, // UPS
   { x0: 8.8, x1: 10, z0: -3, z1: -1 }, // coffee corner
-  { x0: -8.4, x1: -4.6, z0: -14, z1: -13.7 }, // brick wall
+  { x0: -8.4, x1: -4.6, z0: -14, z1: -13.45 }, // archive lockers
   { x0: -3.2, x1: 3.2, z0: -14, z1: -13.8 }, // CCTV wall
   { x0: 5.4, x1: 8.2, z0: -14, z1: -13.75 }, // exit door and keypad
 ];
