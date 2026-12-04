@@ -15,6 +15,13 @@ under five minutes.
 | `src/app/api/logs/` | Receives the browser's errors; `demo/` triggers a harmless real error |
 | `src/app/admin/logs/` | Dashboard (behind its login), incident pages, timed jury scenario |
 
+## Design
+
+The dashboard has its own dark « toile » look: colour tokens live in `src/app/admin/logs/_lib/theme.ts`
+and are declared as CSS variables in the `.theme-toile` block of `src/app/globals.css` (a test checks
+that both lists match and that every text colour reaches 4.5:1). The design is written up in
+`docs/superpowers/specs/2026-12-04-logs-redesign-design.md`.
+
 ## Link with the museum
 
 The museum is the site being watched. Each part of it logs under its own name (`Musée · Salle`,

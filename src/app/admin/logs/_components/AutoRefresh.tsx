@@ -18,7 +18,7 @@ export function AutoRefresh({ seconds = 5 }: { seconds?: number }) {
 
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-mist">
-      <span aria-hidden="true" className={`size-2 rounded-full ${paused ? "bg-mist" : "bg-mint"}`} />
+      <span aria-hidden="true" className={`size-2 rounded-full ${paused ? "bg-mist" : "bg-success"}`} />
       {paused ? "Mise à jour automatique en pause" : `Mise à jour automatique toutes les ${seconds} s`}
       <button
         type="button"

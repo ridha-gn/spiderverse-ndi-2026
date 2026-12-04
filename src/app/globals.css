@@ -39,6 +39,9 @@
   --color-glow: #a5b4fc;
   --color-bug: #f97066;
   --color-mint: #9fe1cb;
+  /* New names for the logs theme (their values are set in .theme-logs). */
+  --color-silk: #dce1ff;
+  --color-crema: #e7c29a;
 
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-display: var(--font-bricolage), var(--font-inter), system-ui, sans-serif;
@@ -77,6 +80,21 @@ html {
 .theme-toile {
   color-scheme: dark;
 }
+/* « La Toile » palette for the logs pages only; Cyber Escape and the 3D visit also use .theme-toile and keep
+   their colours. */
+.theme-logs {
+  /* (mirrored and contrast-checked in src/app/admin/logs/_lib/theme.ts). */
+  --color-night: #11152a;
+  --color-panel: #171c36;
+  --color-raised: #1f2546;
+  --color-thread: #2b3258;
+  --color-silk: #dce1ff;
+  --color-mist: #a7add3;
+  --color-bug: #ff7a6e;
+  --color-warning: #f2b84b;
+  --color-glow: #9db0ff;
+  --color-crema: #e7c29a;
+}
 .theme-toile :focus-visible {
   outline-color: var(--color-glow);
 }
@@ -86,6 +104,21 @@ html {
 .web-dot:focus-visible .web-core {
   stroke: var(--color-glow);
   stroke-width: 4;
+}
+/* The web's rings draw themselves once when the board opens (the board's one orchestrated motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .web-ring {
+    stroke-dasharray: 1;
+    animation: web-draw 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+}
+@keyframes web-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 .web-ripple {
   transform-box: fill-box;

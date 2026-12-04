@@ -36,8 +36,8 @@ export function TriggerErrorButton({ variant = "primary" }: { variant?: "primary
 
   const style =
     variant === "light"
-      ? "bg-white text-primary-700 hover:bg-primary-50"
-      : "bg-primary text-white hover:bg-primary-700";
+      ? "border-silk/70 text-silk hover:bg-silk/10"
+      : "border-bug/70 text-silk hover:bg-bug/10";
 
   return (
     <div className="flex flex-col gap-2">
@@ -46,12 +46,12 @@ export function TriggerErrorButton({ variant = "primary" }: { variant?: "primary
         onClick={trigger}
         disabled={state === "sending"}
         data-track="Déclencher une erreur"
-        className={`rounded-xl px-4 py-2.5 font-semibold disabled:opacity-60 ${style}`}
+        className={`inline-flex min-h-11 items-center justify-center rounded-[6px] border px-4 font-semibold transition-colors disabled:opacity-60 ${style}`}
       >
-        <Icon name="eclair" className="mr-1.5" />
+        <Icon name="eclair" className="mr-1.5 text-bug" />
         {state === "sending" ? "Déclenchement…" : "Déclencher une erreur"}
       </button>
-      <p role="status" className="text-sm text-mint empty:hidden">
+      <p role="status" className="text-sm text-silk empty:hidden">
         {state === "done" && "Erreur déclenchée ! Elle apparaît en haut du tableau des incidents."}
         {state === "failed" && "Trop d’essais d’affilée : réessayez dans une minute."}
       </p>

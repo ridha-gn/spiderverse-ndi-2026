@@ -4,6 +4,8 @@ import type { LogLevel } from "@/db/schema";
 import { diagnose } from "@/lib/logger/diagnose";
 import { LOG_LEVELS } from "@/lib/logger/shared";
 import { AutoRefresh } from "../_components/AutoRefresh";
+import { FilterDisclosure } from "../_components/FilterDisclosure";
+import { HourStrip } from "../_components/HourStrip";
 import { IncidentWeb } from "../_components/IncidentWeb";
 import { LevelBadge } from "../_components/LevelBadge";
 import { TriggerErrorButton } from "../_components/TriggerErrorButton";
@@ -11,6 +13,7 @@ import { LEVEL_LABEL, formatAgo, formatDateTime, formatTime } from "../_lib/form
 import {
   PERIODS,
   getKpis,
+  hourlyCounts,
   listComponents,
   listIncidents,
   type Filters,
@@ -18,6 +21,7 @@ import {
   type Period,
 } from "../_lib/queries";
 import { getScope } from "../_lib/scope";
+import { LEVEL_COLOR } from "../_lib/theme";
 import { verdictHeadline, worstIncident } from "../_lib/verdict";
 
 export const metadata: Metadata = { title: "Incidents — Logs" };
@@ -38,17 +42,28 @@ function readFilters(params: Record<string, string | string[] | undefined>, inSc
   };
 }
 
-const field = "mt-1 min-h-11 w-full rounded-lg border border-thread bg-night-deep px-3 py-2 text-white placeholder:text-mist";
+const PERIOD_CAPTION: Record<Period, string> = {
+  "24h": "sur les dernières 24 h",
+  hier: "hier",
+  "7j": "sur 7 jours",
+  "30j": "sur 30 jours",
+  tout: "depuis le début",
+};
+
+const field =
+  "mt-1 min-h-11 w-full rounded-[6px] border border-thread bg-night px-3 py-2 text-silk placeholder:text-mist focus:border-glow";
 
 export default async function LogsDashboardPage({ searchParams }: { searchParams: SearchParams }) {
   const scope = await getScope();
   const inScenario = Boolean(scope.scenarioId);
   const filters = readFilters(await searchParams, inScenario);
+  const filtering = Boolean(filters.q || filters.component || filters.level);
 
-  const [kpis, incidents, components] = await Promise.all([
+  const [kpis, incidents, components, hours] = await Promise.all([
     getKpis(scope),
     listIncidents(scope, filters),
     listComponents(scope),
+    hourlyCounts(scope, filters),
   ]);
 
   const worst = worstIncident(incidents);
@@ -58,21 +73,23 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
     <main id="contenu" className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">
       {/* The question, then its answer in one sentence. */}
       <section aria-labelledby="page-title">
-        <h1 id="page-title" className="text-base font-medium text-mist">
+        <h1 id="page-title" className="text-base text-mist">
           {inScenario ? "Que s’est-il passé hier ?" : "Que s’est-il passé ?"}
         </h1>
-        <p className="mt-2 max-w-4xl font-display text-3xl font-extrabold leading-[1.1] tracking-tight sm:text-4xl lg:text-5xl">
+        <p className="mt-2 max-w-4xl font-display text-3xl font-extrabold leading-[1.08] tracking-tight text-silk sm:text-4xl lg:text-[2.75rem]">
           {verdictHeadline(worst)}
         </p>
         {worst && diagnosis && (
-          <div className="mt-4 max-w-3xl space-y-1 text-lavender">
-            <p>Cause probable&nbsp;: {diagnosis.cause}</p>
-            <p>
-              Action suggérée&nbsp;: <strong className="font-semibold text-white">{diagnosis.action}</strong>
+          <div className="mt-4 grid max-w-3xl gap-1 border-l-2 pl-4" style={{ borderColor: LEVEL_COLOR[worst.level] }}>
+            <p className="text-mist">
+              Cause probable&nbsp;: <span className="text-silk">{diagnosis.cause}</span>
+            </p>
+            <p className="text-mist">
+              Action suggérée&nbsp;: <strong className="font-semibold text-silk">{diagnosis.action}</strong>
             </p>
             <Link
               href={`/admin/logs/${worst.fingerprint}`}
-              className="inline-flex min-h-11 items-center font-semibold text-glow underline underline-offset-4"
+              className="inline-flex min-h-11 w-fit items-center font-semibold text-glow underline underline-offset-4"
             >
               Ouvrir le diagnostic
             </Link>
@@ -81,40 +98,48 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
       </section>
 
       {!inScenario && (
-        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
           <TriggerErrorButton />
           <AutoRefresh />
         </div>
       )}
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[3fr_2fr]">
-        <section aria-labelledby="web-heading" className="rounded-2xl border border-thread bg-panel p-4 sm:p-6">
-          <h2 id="web-heading" className="font-display text-lg font-extrabold">
-            La toile
-          </h2>
+      <div className="mt-8 grid overflow-hidden rounded-[12px] border border-thread bg-panel lg:grid-cols-[1fr_17rem]">
+        <section aria-labelledby="web-heading" className="p-4 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <h2 id="web-heading" className="font-display text-lg font-extrabold text-silk">
+              La toile
+            </h2>
+            <p className="flex gap-4 text-sm text-mist" aria-hidden="true">
+              {LOG_LEVELS.map((level) => (
+                <span key={level} className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: LEVEL_COLOR[level] }} />
+                  {LEVEL_LABEL[level]}
+                </span>
+              ))}
+            </p>
+          </div>
           <p className="text-sm text-mist">
             Chaque point est un incident&nbsp;: sa place donne l’heure, sa taille le nombre d’occurrences.
           </p>
-          <IncidentWeb incidents={incidents} highlight={worst?.fingerprint} />
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-mist" aria-hidden="true">
-            <span><span className="text-bug">●</span> Erreur</span>
-            <span><span className="text-warning">●</span> Alerte</span>
-            <span><span className="text-glow">●</span> Info</span>
-          </p>
+          <div className="mx-auto max-w-[30rem]">
+            <IncidentWeb incidents={incidents} highlight={worst?.fingerprint} />
+            <HourStrip buckets={hours} caption={inScenario && filters.period === "tout" ? "sur la partie" : PERIOD_CAPTION[filters.period]} />
+          </div>
         </section>
 
-        <section aria-label="Chiffres clés" className="rounded-2xl border border-thread bg-panel">
-          <dl className="divide-y divide-thread">
-            <Stat label={inScenario ? "Erreurs (partie)" : "Erreurs (24 h)"} value={String(kpis.errors)} />
-            <Stat label="Incidents groupés" value={String(kpis.incidents)} />
-            <Stat label="Composant le plus touché" value={kpis.topComponent ?? "—"} small />
+        <section aria-label="Chiffres clés" className="border-t border-thread lg:border-l lg:border-t-0">
+          <dl className="grid grid-cols-2 lg:grid-cols-1 [&>div]:border-thread [&>div:nth-child(n+3)]:border-t [&>div:nth-child(odd)]:border-r lg:[&>div:nth-child(odd)]:border-r-0 lg:[&>div:nth-child(n+2)]:border-t">
+            <Figure label={inScenario ? "Erreurs (partie)" : "Erreurs (24 h)"} value={String(kpis.errors)} />
+            <Figure label="Incidents groupés" value={String(kpis.incidents)} />
+            <Figure label="Composant le plus touché" value={kpis.topComponent ?? "—"} small />
             <div className="px-5 py-4">
               <dt className="text-sm text-mist">Statut actuel</dt>
-              <dd className={`mt-1 font-display text-2xl font-extrabold ${kpis.errorsOngoing ? "text-warning" : "text-mint"}`}>
-                <span aria-hidden="true">● </span>
+              <dd className={`mt-1 flex items-center gap-2 font-display text-xl font-extrabold ${kpis.errorsOngoing ? "text-warning" : "text-silk"}`}>
+                <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${kpis.errorsOngoing ? "bg-warning" : "bg-success"}`} />
                 {kpis.errorsOngoing ? "Erreurs en cours" : "Stable"}
               </dd>
-              <dd className="text-sm text-mist">
+              <dd className="mt-0.5 text-sm text-mist">
                 {kpis.lastErrorAt ? `Dernière erreur ${formatAgo(kpis.lastErrorAt)}` : "Aucune erreur enregistrée"}
               </dd>
             </div>
@@ -122,47 +147,49 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
         </section>
       </div>
 
-      <form method="get" className="mt-8 grid gap-3 rounded-2xl border border-thread bg-panel p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
-        <div>
-          <label htmlFor="q" className="block text-sm font-medium text-lavender">
-            Rechercher
-          </label>
-          <input id="q" name="q" type="search" defaultValue={filters.q} placeholder="« vide », « 404 », composant, page…" className={field} />
-        </div>
-        <Select id="composant" label="Composant" value={filters.component} options={components.map((c) => ({ value: c, label: c }))} empty="Tous" />
-        <Select id="niveau" label="Niveau" value={filters.level} options={LOG_LEVELS.map((l) => ({ value: l, label: LEVEL_LABEL[l] }))} empty="Tous" />
-        <Select id="periode" label="Période" value={filters.period} options={PERIODS} />
-        <div className="flex items-end gap-2">
-          <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:bg-primary-700">
-            Filtrer
-          </button>
-          <Link href="/admin/logs" className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-glow underline underline-offset-4">
-            Effacer
-          </Link>
-        </div>
-      </form>
+      <FilterDisclosure active={filtering}>
+        <form method="get" className="mt-3 grid gap-3 sm:mt-0 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+          <div className="sm:col-span-2 lg:col-span-1">
+            <label htmlFor="q" className="block text-sm text-mist">
+              Rechercher
+            </label>
+            <input id="q" name="q" type="search" defaultValue={filters.q} placeholder="« vide », « 404 », composant, page…" className={field} />
+          </div>
+          <Select id="composant" label="Composant" value={filters.component} options={components.map((c) => ({ value: c, label: c }))} empty="Tous" />
+          <Select id="niveau" label="Niveau" value={filters.level} options={LOG_LEVELS.map((l) => ({ value: l, label: LEVEL_LABEL[l] }))} empty="Tous" />
+          <Select id="periode" label="Période" value={filters.period} options={PERIODS} />
+          <div className="flex items-end gap-2">
+            <button type="submit" className="min-h-11 rounded-[6px] bg-glow px-4 font-semibold text-night transition-colors hover:bg-silk">
+              Filtrer
+            </button>
+            <Link href="/admin/logs" className="inline-flex min-h-11 items-center px-2 text-mist underline underline-offset-4 hover:text-silk">
+              Effacer
+            </Link>
+          </div>
+        </form>
+      </FilterDisclosure>
 
-      <section aria-labelledby="incidents-title" className="mt-6">
-        <h2 id="incidents-title" className="font-display text-lg font-extrabold">
-          Incidents <span className="font-sans text-base font-normal text-mist">({incidents.length})</span>
+      <section aria-labelledby="incidents-title" className="mt-8">
+        <h2 id="incidents-title" className="font-display text-lg font-extrabold text-silk">
+          Incidents <span className="font-sans text-base font-normal tabular-nums text-mist">({incidents.length})</span>
         </h2>
         {incidents.length === 0 ? (
-          <p className="mt-3 rounded-2xl border border-dashed border-thread p-8 text-center text-mist">
+          <p className="mt-3 rounded-[12px] border border-dashed border-thread p-8 text-center text-mist">
             Aucun incident pour ces filtres. Bonne nouvelle&nbsp;!
           </p>
         ) : (
-          <IncidentList incidents={incidents} highlight={worst?.fingerprint} />
+          <IncidentTable incidents={incidents} highlight={worst?.fingerprint} />
         )}
       </section>
     </main>
   );
 }
 
-function Stat({ label, value, small }: { label: string; value: string; small?: boolean }) {
+function Figure({ label, value, small }: { label: string; value: string; small?: boolean }) {
   return (
     <div className="px-5 py-4">
       <dt className="text-sm text-mist">{label}</dt>
-      <dd className={`mt-1 break-words font-display font-extrabold ${small ? "text-xl" : "text-4xl"}`}>{value}</dd>
+      <dd className={`mt-1 break-words font-display font-extrabold tabular-nums text-silk ${small ? "text-xl" : "text-4xl"}`}>{value}</dd>
     </div>
   );
 }
@@ -182,7 +209,7 @@ function Select({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium text-lavender">
+      <label htmlFor={id} className="block text-sm text-mist">
         {label}
       </label>
       <select id={id} name={id} defaultValue={value ?? ""} className={field}>
@@ -203,39 +230,60 @@ function period(i: IncidentRow) {
   return start === end ? start : `${start} → ${end}`;
 }
 
-/** One row per incident, the most recent first; the verdict's incident is marked. */
-function IncidentList({ incidents, highlight }: { incidents: IncidentRow[]; highlight?: string }) {
+/**
+ * One row per incident, the most recent first. A real table on a wide screen; on a phone each row reads as
+ * two lines. The whole row opens the diagnosis; the verdict's incident has a bar in its level colour.
+ */
+function IncidentTable({ incidents, highlight }: { incidents: IncidentRow[]; highlight?: string }) {
+  const head = "px-4 py-2.5 text-left text-sm font-normal text-mist";
   return (
-    <ul className="mt-3 divide-y divide-thread overflow-hidden rounded-2xl border border-thread bg-panel">
-      {incidents.map((i) => (
-        <li key={i.fingerprint}>
-          <Link
-            href={`/admin/logs/${i.fingerprint}`}
-            className={`grid gap-x-4 gap-y-1 px-4 py-4 hover:bg-raised sm:grid-cols-[8.5rem_6rem_1fr_auto] sm:items-center sm:px-5 ${
-              i.fingerprint === highlight ? "bg-[#2a1f36]" : ""
-            }`}
-          >
-            <span className="text-sm tabular-nums text-lavender">
-              {period(i)}
-              <span className="block text-xs text-mist">{formatDateTime(i.firstSeen).split(",")[0]}</span>
-            </span>
-            <span>
-              <LevelBadge level={i.level} />
-            </span>
-            <span className="min-w-0">
-              <span className="block font-semibold text-white">{i.component}</span>
-              <span className="block truncate text-sm text-mist">{i.message}</span>
-            </span>
-            <span className="text-right tabular-nums sm:min-w-16">
-              <span className="font-display text-2xl font-extrabold">{i.count}</span>
-              <span className="text-sm text-mist">&nbsp;×</span>
-              <span className="block text-xs text-mist">
-                {i.sessions} session{i.sessions > 1 ? "s" : ""}
-              </span>
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <div className="mt-3 overflow-hidden rounded-[12px] border border-thread bg-panel">
+      <table className="w-full border-collapse">
+        <thead className="max-sm:sr-only">
+          <tr className="border-b border-thread">
+            <th scope="col" className={head}>Heure</th>
+            <th scope="col" className={head}>Niveau</th>
+            <th scope="col" className={head}>Composant</th>
+            <th scope="col" className={`${head} text-right`}>Occurrences</th>
+            <th scope="col" className={`${head} text-right`}>Sessions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {incidents.map((i) => (
+            <tr
+              key={i.fingerprint}
+              className="relative border-b border-thread transition-colors last:border-b-0 hover:bg-raised max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:px-4 max-sm:py-3"
+              style={i.fingerprint === highlight ? { boxShadow: `inset 3px 0 0 ${LEVEL_COLOR[i.level]}` } : undefined}
+            >
+              <td className="px-4 py-3 align-top text-sm tabular-nums text-silk max-sm:order-2 max-sm:p-0 max-sm:text-right">
+                {period(i)}
+                <span className="block text-xs text-mist">{formatDateTime(i.firstSeen).split(",")[0]}</span>
+              </td>
+              <td className="px-4 py-3 align-top max-sm:order-3 max-sm:p-0 max-sm:pt-1.5">
+                <LevelBadge level={i.level} />
+              </td>
+              {/* w-full + max-w-0: the column takes the room left and truncates, instead of widening the table. */}
+              <td className="min-w-0 px-4 py-3 align-top max-sm:order-1 max-sm:p-0 sm:w-full sm:max-w-0">
+                <Link
+                  href={`/admin/logs/${i.fingerprint}`}
+                  className="block font-semibold text-silk [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-glow"
+                >
+                  {i.component}
+                </Link>
+                <span className="block truncate text-sm text-mist">{i.message}</span>
+              </td>
+              <td className="px-4 py-3 text-right align-top tabular-nums max-sm:order-4 max-sm:p-0 max-sm:pt-1.5">
+                <span className="font-display text-xl font-extrabold text-silk max-sm:text-base">{i.count}</span>
+                <span className="text-sm text-mist">&nbsp;×</span>
+                <span className="text-sm text-mist sm:hidden">
+                  {" "}sur {i.sessions}&nbsp;session{i.sessions > 1 ? "s" : ""}
+                </span>
+              </td>
+              <td className="px-4 py-3 text-right align-top text-sm tabular-nums text-mist max-sm:hidden">{i.sessions}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

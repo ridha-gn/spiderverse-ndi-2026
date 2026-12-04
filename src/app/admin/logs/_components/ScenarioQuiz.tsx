@@ -37,7 +37,7 @@ export function ScenarioQuiz({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[2fr_3fr]">
-      <section aria-label="L’histoire" className="rounded-2xl border border-thread bg-panel p-6 text-white">
+      <section aria-label="L’histoire" className="self-start border-l-2 border-crema/70 pl-5">
         {story}
         <CoffeeTimer startedAt={startedAt} coffeeSeconds={coffeeSeconds} stoppedAfterMs={solvedMs} />
       </section>
@@ -45,7 +45,7 @@ export function ScenarioQuiz({
       {/* onSubmit instead of action={…}: a form action makes React reset the
           form, which blanks the radio chips even though the answers are kept. */}
       <form
-        className="space-y-4"
+        className="divide-y divide-thread rounded-[12px] border border-thread bg-panel"
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
@@ -55,15 +55,15 @@ export function ScenarioQuiz({
         {questions.map((q, index) => {
           const ok = state.results?.[q.name];
           return (
-            <fieldset key={q.name} className="rounded-2xl border border-thread bg-panel p-4">
-              <legend className="float-left w-full font-semibold">
+            <fieldset key={q.name} className="p-4 sm:p-5">
+              <legend className="float-left w-full font-semibold text-silk">
                 {index + 1}. {q.title}
               </legend>
               <div className="clear-both flex flex-wrap gap-2 pt-3">
                 {q.options.map((o) => (
                   <label
                     key={o.value}
-                    className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-thread bg-night-deep px-3 py-2 text-white hover:border-glow has-[:checked]:border-glow has-[:checked]:bg-primary has-[:checked]:font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-glow"
+                    className="inline-flex min-h-11 cursor-pointer items-center rounded-[6px] border border-thread bg-night px-3 py-2 text-silk transition-colors hover:border-glow has-[:checked]:border-glow has-[:checked]:bg-glow has-[:checked]:font-semibold has-[:checked]:text-night has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-glow"
                   >
                     {/* Controlled: React resets uncontrolled inputs after a form action. */}
                     <input
@@ -80,7 +80,7 @@ export function ScenarioQuiz({
                 ))}
               </div>
               {ok === true && (
-                <p className="mt-2 text-sm font-semibold text-mint">
+                <p className="mt-2 text-sm font-semibold text-success">
                   <Icon name="valide" className="mr-1" />
                   Exact
                 </p>
@@ -96,26 +96,26 @@ export function ScenarioQuiz({
         })}
 
         {state.error && (
-          <p role="alert" className="rounded-lg bg-[#3a1f2a] px-4 py-3 text-bug">
+          <p role="alert" className="px-4 py-3 text-bug sm:px-5">
             {state.error}
           </p>
         )}
 
-        <div role="status">
+        <div role="status" className="p-4 sm:p-5">
           {solvedMs != null ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-mint/40 bg-[#0f3d36] px-5 py-4 text-mint">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-success">
               <p className="font-display text-xl font-extrabold">
                 <Icon name="bravo" className="mr-2" />
                 {hot ? "Le café est encore chaud !" : "Diagnostic juste… le café a refroidi !"}
               </p>
-              <p className="font-bold">Diagnostic en {duration(solvedMs)}</p>
+              <p className="font-semibold tabular-nums text-silk">Diagnostic en {duration(solvedMs)}</p>
             </div>
           ) : (
             <button
               type="submit"
               disabled={pending}
               data-track="Vérifier mes réponses"
-              className="w-full rounded-xl bg-primary px-5 py-3 font-semibold text-white hover:bg-primary-700 disabled:opacity-60 sm:w-auto"
+              className="min-h-11 w-full rounded-[6px] bg-glow px-5 font-semibold text-night transition-colors hover:bg-silk disabled:opacity-60 sm:w-auto"
             >
               {pending ? "Vérification…" : "Vérifier mes réponses"}
             </button>

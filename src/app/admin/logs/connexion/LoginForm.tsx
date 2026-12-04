@@ -10,7 +10,7 @@ export function LoginForm() {
   return (
     <form action={formAction} className="mt-6 space-y-4" noValidate>
       <div>
-        <label htmlFor="username" className="block text-sm font-medium text-lavender">
+        <label htmlFor="username" className="block text-sm text-mist">
           Identifiant
         </label>
         <input
@@ -19,11 +19,11 @@ export function LoginForm() {
           autoComplete="username"
           defaultValue="jury"
           required
-          className="mt-1 min-h-11 w-full rounded-lg border border-thread bg-night-deep px-3 py-2.5 text-base text-white"
+          className="mt-1 min-h-11 w-full rounded-[6px] border border-thread bg-panel px-3 py-2.5 text-base text-silk focus:border-glow"
         />
       </div>
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-lavender">
+        <label htmlFor="password" className="block text-sm text-mist">
           Mot de passe
         </label>
         <input
@@ -33,11 +33,11 @@ export function LoginForm() {
           autoComplete="current-password"
           required
           aria-describedby={state.error ? "login-error" : undefined}
-          className="mt-1 min-h-11 w-full rounded-lg border border-thread bg-night-deep px-3 py-2.5 text-base text-white"
+          className="mt-1 min-h-11 w-full rounded-[6px] border border-thread bg-panel px-3 py-2.5 text-base text-silk focus:border-glow"
         />
       </div>
       {state.error && (
-        <p id="login-error" role="alert" className="rounded-lg bg-[#3a1f2a] px-3 py-2 text-sm text-bug">
+        <p id="login-error" role="alert" className="border-l-2 border-bug pl-3 text-sm text-bug">
           {state.error}
         </p>
       )}
@@ -45,7 +45,7 @@ export function LoginForm() {
         type="submit"
         disabled={pending}
         data-track="Se connecter (admin logs)"
-        className="w-full rounded-xl bg-primary px-4 py-3 font-semibold text-white hover:bg-primary-700 disabled:opacity-60"
+        className="min-h-11 w-full rounded-[6px] bg-glow px-4 font-semibold text-night transition-colors hover:bg-silk disabled:opacity-60"
       >
         {pending ? "Connexion…" : "Se connecter"}
       </button>

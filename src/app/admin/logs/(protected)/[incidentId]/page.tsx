@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { Breadcrumb, LogEvent } from "@/db/schema";
+import type { Breadcrumb } from "@/db/schema";
 import { diagnose, type Diagnosis } from "@/lib/logger/diagnose";
 import { CopyButton } from "../../_components/CopyButton";
 import { LevelBadge } from "../../_components/LevelBadge";
 import { LEVEL_LABEL, formatDateTime, formatTime, formatTimeSec } from "../../_lib/format";
 import { getIncident, getPrecedingSignals, type IncidentDetail } from "../../_lib/queries";
 import { getScope } from "../../_lib/scope";
+import { LEVEL_COLOR } from "../../_lib/theme";
+import { timelineBuckets, timelineNote } from "../../_lib/timeline";
 
 export const metadata: Metadata = { title: "Diagnostic — Logs" };
 export const dynamic = "force-dynamic";
@@ -37,33 +39,33 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
           <LevelBadge level={incident.level} />
           <span className="text-sm text-mist">Premier signalement&nbsp;: {formatDateTime(incident.firstSeen)}</span>
         </div>
-        <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{incident.component}</h1>
-        <p className="mt-1 text-lg text-lavender">{incident.message}</p>
+        <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-silk sm:text-4xl">{incident.component}</h1>
+        <p className="mt-1 max-w-[70ch] text-lg text-mist">{incident.message}</p>
       </header>
 
-      <dl className="mt-6 grid grid-cols-2 overflow-hidden rounded-2xl border border-thread bg-panel lg:grid-cols-4">
+      <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-3 border-y border-thread py-4">
         <Fact label="Première occurrence" value={formatDateTime(incident.firstSeen)} />
         <Fact label="Dernière occurrence" value={formatDateTime(incident.lastSeen)} />
         <Fact label="Occurrences" value={String(incident.count)} />
         <Fact label="Sessions touchées" value={String(incident.sessions)} />
       </dl>
 
-      <section aria-labelledby="diag-title" className="mt-6 rounded-2xl border-2 border-glow/50 bg-[#22265a] p-5">
-        <h2 id="diag-title" className="font-display text-xl font-extrabold">Diagnostic</h2>
+      <section aria-labelledby="diag-title" className="mt-6 rounded-[12px] border border-glow/60 bg-panel p-5 sm:p-6">
+        <h2 id="diag-title" className="font-display text-xl font-extrabold text-silk">Diagnostic</h2>
         <dl className="mt-3 space-y-3">
           <div>
             <dt className="text-sm font-semibold text-glow">Cause probable</dt>
-            <dd className="mt-0.5">{diagnosis.cause}</dd>
+            <dd className="mt-0.5 text-silk">{diagnosis.cause}</dd>
           </div>
           <div>
             <dt className="text-sm font-semibold text-glow">Action suggérée</dt>
-            <dd className="mt-0.5 font-semibold">{diagnosis.action}</dd>
+            <dd className="mt-0.5 font-semibold text-silk">{diagnosis.action}</dd>
           </div>
           <div>
             <dt className="text-sm font-semibold text-glow">Où</dt>
-            <dd className="mt-0.5">
+            <dd className="mt-0.5 text-silk">
               Composant <strong>{incident.component}</strong>
-              {incident.routes.length > 0 && <> · {incident.routes.join(", ")}</>}
+              {incident.routes.length > 0 && <>, sur {incident.routes.join(", ")}</>}
             </dd>
           </div>
         </dl>
@@ -71,12 +73,12 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
 
       {signals.length > 0 && (
         <section aria-labelledby="signals-title" className="mt-6">
-          <h2 id="signals-title" className="font-display text-lg font-extrabold">Signaux juste avant</h2>
+          <h2 id="signals-title" className="font-display text-lg font-extrabold text-silk">Signaux juste avant</h2>
           <p className="text-sm text-mist">Autres incidents apparus dans les 10 minutes précédentes&nbsp;: souvent la vraie origine.</p>
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-3 divide-y divide-thread overflow-hidden rounded-[12px] border border-thread bg-panel">
             {signals.map((s) => (
-              <li key={s.fingerprint} className="flex flex-wrap items-center gap-2 rounded-lg border border-thread bg-panel px-4 py-3">
-                <span className="text-sm tabular-nums text-lavender">{formatTime(s.firstSeen)}</span>
+              <li key={s.fingerprint} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                <span className="text-sm tabular-nums text-silk">{formatTime(s.firstSeen)}</span>
                 <LevelBadge level={s.level} />
                 <Link href={`/admin/logs/${s.fingerprint}`} className="font-medium text-glow underline underline-offset-4">
                   {s.component}
@@ -91,21 +93,23 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="path-title" className="rounded-2xl border border-thread bg-panel p-5">
-          <h2 id="path-title" className="font-display text-lg font-extrabold">Ce que faisait l’utilisateur</h2>
+        <section aria-labelledby="path-title" className="rounded-[12px] border border-thread bg-panel p-5">
+          <h2 id="path-title" className="font-display text-lg font-extrabold text-silk">Ce que faisait l’utilisateur</h2>
           {crumbs.length ? (
-            <ol className="mt-3 space-y-2">
+            <ol className="relative mt-4 space-y-3 before:absolute before:bottom-2 before:left-[5rem] before:top-2 before:w-px before:bg-thread">
               {crumbs.map((c, index) => (
-                <li key={`${c.at}-${index}`} className="flex gap-3 text-sm">
+                <li key={`${c.at}-${index}`} className="relative flex gap-8 text-sm">
                   <span className="w-16 shrink-0 tabular-nums text-mist">{formatTimeSec(new Date(c.at))}</span>
-                  <span>
+                  <span aria-hidden="true" className="absolute left-[4.75rem] top-1.5 h-2 w-2 rounded-full border border-glow bg-panel" />
+                  <span className="text-silk">
                     {c.type === "page" ? "Page " : c.type === "click" ? "Clic sur " : ""}
                     <strong>{c.type === "click" ? `« ${c.label} »` : c.label}</strong>
                   </span>
                 </li>
               ))}
-              <li className="flex gap-3 text-sm font-bold text-bug">
+              <li className="relative flex gap-8 text-sm font-bold text-bug">
                 <span className="w-16 shrink-0 tabular-nums">{latest ? formatTimeSec(latest.timestamp) : ""}</span>
+                <span aria-hidden="true" className="absolute left-[4.75rem] top-1.5 h-2 w-2 rounded-full bg-bug" />
                 <span>Plantage</span>
               </li>
             </ol>
@@ -116,26 +120,29 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
           )}
         </section>
 
-        <section aria-labelledby="timeline-title" className="rounded-2xl border border-thread bg-panel p-5">
-          <h2 id="timeline-title" className="font-display text-lg font-extrabold">Chronologie</h2>
-          <Timeline events={incident.events} />
+        <section aria-labelledby="timeline-title" className="rounded-[12px] border border-thread bg-panel p-5">
+          <h2 id="timeline-title" className="font-display text-lg font-extrabold text-silk">Chronologie</h2>
+          <Timeline times={incident.events.map((e) => e.timestamp)} color={LEVEL_COLOR[incident.level]} />
+          {timelineNote(incident.count, incident.events.length) && (
+            <p className="mt-2 text-sm text-mist">{timelineNote(incident.count, incident.events.length)}</p>
+          )}
         </section>
       </div>
 
-      <section aria-labelledby="dev-title" className="mt-6 rounded-2xl border border-thread bg-panel p-5">
-        <h2 id="dev-title" className="font-display text-lg font-extrabold">Transmettre à l’équipe dev</h2>
+      <section aria-labelledby="dev-title" className="mt-6 rounded-[12px] border border-thread bg-panel p-5">
+        <h2 id="dev-title" className="font-display text-lg font-extrabold text-silk">Transmettre à l’équipe dev</h2>
         <p className="mb-3 mt-1 text-sm text-mist">Un résumé prêt à coller dans un message ou un ticket.</p>
         <CopyButton text={markdown} label="Copier pour l’équipe dev" />
         <details className="mt-3">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-glow">Voir le résumé</summary>
-          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-night-deep p-3 font-mono text-xs text-lavender">{markdown}</pre>
+          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-[6px] bg-night p-3 font-mono text-xs text-silk">{markdown}</pre>
         </details>
       </section>
 
       {latest && (
-        <details className="mt-6 rounded-2xl border border-thread bg-panel p-5">
-          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Détails techniques (dernière occurrence)</summary>
-          <pre className="mt-3 overflow-x-auto rounded-lg bg-night-deep p-4 font-mono text-xs text-lavender">
+        <details className="mt-6 rounded-[12px] border border-thread bg-panel p-5">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-silk">Détails techniques (dernière occurrence)</summary>
+          <pre className="mt-3 overflow-x-auto rounded-[6px] bg-night p-4 font-mono text-xs text-silk">
             {JSON.stringify(
               {
                 id: latest.id,
@@ -160,38 +167,38 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border-b border-r border-thread p-4">
+    <div>
       <dt className="text-sm text-mist">{label}</dt>
-      <dd className="mt-1 font-display text-xl font-extrabold">{value}</dd>
+      <dd className="mt-0.5 font-semibold tabular-nums text-silk">{value}</dd>
     </div>
   );
 }
 
-/** Occurrences grouped per minute (or per hour when spread over > 3 h). */
-function Timeline({ events }: { events: LogEvent[] }) {
-  if (!events.length) return null;
-  const span = events[0].timestamp.getTime() - events[events.length - 1].timestamp.getTime();
-  const perHour = span > 3 * 3_600_000;
-  const buckets = new Map<string, number>();
-  for (const e of [...events].reverse()) {
-    const label = perHour ? `${formatDateTime(e.timestamp).slice(0, -3)}h` : formatTime(e.timestamp);
-    buckets.set(label, (buckets.get(label) ?? 0) + 1);
-  }
-  const rows = [...buckets.entries()].slice(-20);
-  const max = Math.max(...rows.map(([, n]) => n));
+/** Occurrences as columns, per minute (or per hour when spread over > 3 h); the list is read by screen readers. */
+function Timeline({ times, color }: { times: Date[]; color: string }) {
+  const buckets = timelineBuckets(times);
+  if (!buckets.length) return null;
+  const max = Math.max(...buckets.map((b) => b.n));
   return (
-    <ol className="mt-3 space-y-1.5">
-      {rows.map(([label, n]) => (
-        <li key={label} className="flex items-center gap-3 text-sm">
-          <span className="w-28 shrink-0 tabular-nums text-mist">{label}</span>
-          <span aria-hidden="true" className="h-3 rounded bg-bug" style={{ width: `${Math.max(6, (n / max) * 100)}%` }} />
-          <span className="shrink-0">
-            {n}&nbsp;<span className="sr-only">occurrence{n > 1 ? "s" : ""}</span>
-            <span aria-hidden="true">×</span>
-          </span>
-        </li>
-      ))}
-    </ol>
+    <div className="mt-4">
+      <ol className="flex h-32 items-end gap-1.5 border-b border-thread">
+        {buckets.map((b) => (
+          <li key={b.label} className="flex h-full min-w-0 max-w-6 flex-1 flex-col justify-end" title={`${b.label} : ${b.n}`}>
+            <span className="sr-only">
+              {b.label}&nbsp;: {b.n}&nbsp;occurrence{b.n > 1 ? "s" : ""}
+            </span>
+            <span aria-hidden="true" className="block rounded-t-[2px]" style={{ height: `${Math.max(4, (b.n / max) * 100)}%`, backgroundColor: color }} />
+          </li>
+        ))}
+      </ol>
+      <p aria-hidden="true" className="mt-1.5 flex justify-between gap-4 text-xs tabular-nums text-mist">
+        <span>{buckets[0].label}</span>
+        <span>
+          max {max}&nbsp;×
+        </span>
+        <span>{buckets[buckets.length - 1].label}</span>
+      </p>
+    </div>
   );
 }
 
