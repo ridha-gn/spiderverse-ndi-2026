@@ -12,6 +12,7 @@
 
 import { clientLogger } from "@/lib/logger/client";
 import { AMBIENCES, MACHINES, VOICES, surfaceOf, type Layer, type Surface } from "./soundscape";
+import { stepsPerBar, type Song } from "./mur-song";
 
 export type AudioSettings = { muted: boolean; master: number; ambience: number; effects: number };
 /** The short sounds of the interface and of the building. */
@@ -191,11 +192,116 @@ function wobble(audio: AudioContext, target: AudioParam, hz: number, depth: numb
   return oscillator;
 }
 
+/** A small bell: a pure note, its octave and a faint third partial, struck at `at` and ringing away. */
+function bell(g: Graph, out: AudioNode, hz: number, at: number, seconds: number, level: number) {
+  for (const [ratio, share] of [
+    [1, 1],
+    [2, 0.22],
+    [3.01, 0.06],
+  ] as const) {
+    const oscillator = g.audio.createOscillator();
+    oscillator.frequency.value = hz * ratio;
+    const gain = g.audio.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(level * share, at + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds / ratio);
+    oscillator.connect(gain).connect(out);
+    oscillator.start(at);
+    oscillator.stop(at + seconds / ratio + 0.05);
+  }
+}
+
+/** A soft held chord: two slightly detuned voices per note, fading in and out over `seconds`. */
+function pad(g: Graph, out: AudioNode, notes: number[], at: number, seconds: number, level: number) {
+  const gain = g.audio.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(level, at + Math.min(0.9, seconds / 3));
+  gain.gain.setValueAtTime(level, at + seconds * 0.8);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds + 1.2);
+  gain.connect(out);
+  const voices = [...notes.flatMap((hz) => [hz * 0.9977, hz * 1.0023]), notes[0] / 2];
+  for (const hz of voices) {
+    const oscillator = g.audio.createOscillator();
+    oscillator.type = hz === notes[0] / 2 ? "sine" : "triangle";
+    oscillator.frequency.value = hz;
+    const share = g.audio.createGain();
+    share.gain.value = hz === notes[0] / 2 ? 0.5 : 0.5 / voices.length;
+    oscillator.connect(share).connect(gain);
+    oscillator.start(at);
+    oscillator.stop(at + seconds + 1.3);
+  }
+}
+
+/**
+ * Plays a song in a loop into `out`: the notes are scheduled a little ahead on the audio clock, so they keep time.
+ * Each bell goes to the dry mix, to an echo that answers it (a delay fed back on itself, darker each time), and
+ * to the hall's long ring (a convolver). Returns the function that stops it.
+ */
+function playSong(g: Graph, song: Song, level: number, out: AudioNode): () => void {
+  const bus = g.audio.createGain();
+  bus.gain.value = level;
+  bus.connect(out);
+  const voice = g.audio.createGain();
+  voice.connect(bus);
+  const delay = g.audio.createDelay(4);
+  delay.delayTime.value = song.echo[0];
+  const darker = g.audio.createBiquadFilter();
+  darker.type = "lowpass";
+  darker.frequency.value = 2400;
+  const back = g.audio.createGain();
+  back.gain.value = song.echo[1];
+  voice.connect(delay).connect(darker).connect(back).connect(delay);
+  const answer = g.audio.createGain();
+  answer.gain.value = 0.7;
+  darker.connect(answer).connect(bus);
+  const hall = g.audio.createConvolver();
+  hall.buffer = impulse(g.audio, song.space);
+  const send = g.audio.createGain();
+  send.gain.value = 0.55;
+  voice.connect(send).connect(hall).connect(bus);
+  const padOut = g.audio.createGain();
+  padOut.gain.value = 0.5;
+  padOut.connect(bus);
+  padOut.connect(send);
+
+  const perBar = stepsPerBar(song);
+  let index = 0;
+  let next = g.audio.currentTime + 0.15;
+  let alive = true;
+  let timer = 0;
+  const schedule = () => {
+    if (!alive) return;
+    const now = g.audio.currentTime;
+    if (g.audio.state === "running") {
+      // Back from a long pause (a hidden tab): start again from the next step rather than catch up.
+      if (next < now - 0.3) next = now + 0.05;
+      while (next < now + 0.4) {
+        const step = index % song.lead.length;
+        if (step % perBar === 0) pad(g, padOut, song.chords[step / perBar], next, perBar * song.step, 0.5);
+        const hz = song.lead[step];
+        if (hz > 0) bell(g, voice, hz, next, song.ring, 1);
+        index += 1;
+        next += song.step;
+      }
+    }
+    timer = window.setTimeout(schedule, 120);
+  };
+  schedule();
+  return () => {
+    alive = false;
+    window.clearTimeout(timer);
+    const now = g.audio.currentTime;
+    bus.gain.setTargetAtTime(0, now, 0.3);
+    window.setTimeout(() => bus.disconnect(), 3000);
+  };
+}
+
 /** Plays a recipe of layers into `out` until the returned function is called. */
 function play(g: Graph, layers: Layer[], out: AudioNode): () => void {
   let alive = true;
   const sources: AudioScheduledSourceNode[] = [];
   const timers = new Set<number>();
+  const songs: (() => void)[] = [];
   /** Calls `fire` again and again, a random time apart; skips a turn while the sound is paused. */
   const sometimes = (every: [number, number], fire: () => void) => {
     const next = () => {
@@ -259,6 +365,8 @@ function play(g: Graph, layers: Layer[], out: AudioNode): () => void {
           ping(g, out, hz, layer.decay, layer.level, { glide: layer.glide, swell: layer.swell, delay: k * 0.13 });
         }
       });
+    } else if (layer.kind === "song") {
+      songs.push(playSong(g, layer.song, layer.level, out));
     } else {
       sometimes(layer.every, () => {
         for (let k = 0; k < (layer.burst ?? 1); k += 1) burst(g, out, "bandpass", layer.tone * (0.9 + Math.random() * 0.2), 3, 0.02, layer.level, k * 0.07);
@@ -269,6 +377,7 @@ function play(g: Graph, layers: Layer[], out: AudioNode): () => void {
   return () => {
     alive = false;
     for (const id of timers) window.clearTimeout(id);
+    for (const stop of songs) stop();
     for (const source of sources) {
       try {
         source.stop();
