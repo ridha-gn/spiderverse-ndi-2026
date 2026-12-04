@@ -67,6 +67,7 @@ describe("audience: what is counted", () => {
     expect(pageOf("/salles/espace?x=1#a")).toBe("/salles/espace");
     expect(pageOf("/Table/Roulette/")).toBe("/table/roulette");
     expect(pageOf("/statistiques")).toBe("/statistiques");
+    expect(pageOf("/interface")).toBe("/interface");
   });
 
   it("refuses the team's tools, unknown pages and free text", () => {
@@ -78,6 +79,7 @@ describe("audience: what is counted", () => {
   it("names the site from the Host header, never from the visitor", () => {
     expect(siteOf("spiderverse-ndi.xyz")).toBe("musee");
     expect(siteOf("cyber-escape.spiderverse-ndi.xyz")).toBe("cyber-escape");
+    expect(siteOf("interface.spiderverse-ndi.xyz")).toBe("interface");
     expect(siteOf("localhost:3000")).toBe("musee");
     expect(siteOf(null)).toBe("musee");
   });
