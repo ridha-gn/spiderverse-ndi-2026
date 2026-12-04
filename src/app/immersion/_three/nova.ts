@@ -59,7 +59,8 @@ function holoMaterial(time: { value: number }, base: number, rim: number, opacit
 
 export type Nova = {
   group: THREE.Group;
-  tick(time: number, dt: number): void;
+  /** `moving`: 0 standing, 1 walking at full pace (a step's bob and a slight lean). */
+  tick(time: number, dt: number, moving?: number): void;
 };
 
 /** Nova standing at the origin, facing +z, about 1.8 m tall. */
@@ -275,10 +276,11 @@ export function buildNova(reducedMotion: boolean, highQuality: boolean): Nova {
 
   return {
     group,
-    tick(t, dt) {
+    tick(t, dt, moving = 0) {
       time.value = t;
       if (reducedMotion) return;
-      body.position.y = Math.sin(t * 1.1) * 0.012;
+      body.position.y = Math.sin(t * 1.1) * 0.012 + moving * Math.abs(Math.sin(t * 5.2)) * 0.025;
+      body.rotation.x = moving * 0.06;
       floating.forEach(({ thing, y }, i) => {
         thing.position.y = y + Math.sin(t * 1.6 + i * 2) * 0.02;
         thing.rotation.y = t * (0.8 + i * 0.3);

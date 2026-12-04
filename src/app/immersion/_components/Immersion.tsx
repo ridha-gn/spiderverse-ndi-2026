@@ -27,7 +27,7 @@ import { novaLine } from "../../(app)/table/_lib/ai/nova";
 import { RARITY_LABEL } from "../../(app)/table/_lib/data/cards";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
 import { legendaryCount } from "../../(app)/table/_lib/games/collection";
-import { CASINO_ROOM, isCasinoObject, type CasinoView } from "../_lib/casino";
+import { CASINO_ROOM, isCasinoObject, novaView, type CasinoView } from "../_lib/casino";
 import { refresh as refreshCyber, useEscape } from "../../cyber-escape/_lib/client";
 import { EQUIPMENT, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
 import { CYBER_ROOM, cyberSolved } from "../_lib/cyber";
@@ -116,6 +116,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     owned: casinoNow ? Object.keys(casinoNow.collection).length : 0,
     legendary: casinoNow ? legendaryCount(casinoNow.collection) : 0,
     dieFound: casinoNow?.eggs.die ?? false,
+    // Nova's bubble in the room, and the station it points to: the same line as in its panel.
+    nova: casinoNow ? novaView(novaLine({ ...casinoNow, owned: Object.keys(casinoNow.collection).length }, (slug) => tableRooms.find((r) => r.slug === slug)?.name ?? slug)) : { text: "", game: null },
   };
   const roomViewRef = useRef(roomView);
   useEffect(() => {

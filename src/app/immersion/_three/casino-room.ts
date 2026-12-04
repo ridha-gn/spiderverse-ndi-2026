@@ -13,7 +13,9 @@ import { copies } from "./kit";
 import { signTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import { buildNova } from "./nova";
-import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, wheelTexture } from "./textures";
+import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, novaBubbleTexture, wheelTexture } from "./textures";
+import type { Look } from "./world";
+import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
 import type { Target } from "./world";
 import { casinoLayout } from "../_lib/casino-layout";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
@@ -27,7 +29,8 @@ export type CasinoRoom = {
   show(view: CasinoView): void;
   /** The station the visitor stands near, lit up; null for none. */
   highlight(id: CasinoObject | null): void;
-  tick(time: number, dt: number): void;
+  /** `look`: where the visitor stands and what they examine; Nova walks around them. */
+  tick(time: number, dt: number, look?: Look): void;
 };
 
 const NB = " ";
@@ -226,8 +229,33 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   group.add(nova);
   interactables.push(proxy(nova, [0.9, 2.1, 0.9], [0, 1.05, 0], target("nova")));
   subject("nova", [novaAt.x, 1.2, novaAt.z], 3, -0.6, 0.08, 4.2);
-  /** Where a card dealt starts from: Nova's open hand. */
-  const novaHand = new THREE.Vector3(novaAt.x - 0.45, 1.35, novaAt.z + 0.3);
+  /** Nova's camera subject: it follows Nova around the room (nova-walk.ts). */
+  const novaSubject = subjects[subjects.length - 1];
+  /** Where a card dealt starts from: Nova's open hand, wherever Nova stands. */
+  const novaHand = new THREE.Vector3();
+  let walker = newWalker(L.posts);
+  // Its bubble: a short form of what it says now (the same line as in its panel).
+  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+  bubble.scale.set(1.9, 0.71, 1);
+  bubble.visible = false;
+  group.add(bubble);
+  let bubbleText = "";
+  // The beacon over the station Nova recommends: a soft column of light on its ring.
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.7, 3.2, 32, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }),
+  );
+  beacon.visible = false;
+  group.add(beacon);
+  const STATION_AT: Partial<Record<CasinoObject, { x: number; z: number }>> = {
+    roue: stage,
+    poker: L.poker,
+    des: L.dice,
+    roulette: L.roulette,
+    jackpot: L.jackpot,
+    collection: { x: L.caseAt.x - 0.55, z: L.caseAt.z },
+  };
+  let recommended: { x: number; z: number } | null = null;
 
   // ---- The stations: one per game, each on a ring of light under its floating screen ---------------------
   type Station = { id: CasinoObject; ring: THREE.Mesh; screen: THREE.Mesh | null; base: number };
@@ -501,6 +529,18 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       const owned = Math.min(view.owned, SLOTS);
       const gold = Math.min(view.legendary, owned);
       slots.forEach((slot, i) => (slot.material = i < gold ? slotGold : i < owned ? slotOn : slotOff));
+      // Nova's bubble and the station it recommends.
+      const said = shortLine(view.nova.text);
+      if (said !== bubbleText) {
+        bubbleText = said;
+        bubble.material.map?.dispose();
+        bubble.material.map = said ? novaBubbleTexture(said) : null;
+        bubble.material.needsUpdate = true;
+      }
+      bubble.visible = said !== "";
+      recommended = view.nova.game ? (STATION_AT[view.nova.game] ?? null) : null;
+      beacon.visible = recommended !== null;
+      if (recommended) beacon.position.set(recommended.x, 1.6, recommended.z);
       // Found: the die is gone, and its target too (the targets are raycast even when hidden: it is moved away).
       goldenDie.visible = !view.dieFound;
       dieProxy.position.y = view.dieFound ? -50 : 0.3;
@@ -551,7 +591,24 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
         flight = card.revealed || reducedMotion ? 1 : 0;
       }
     },
-    tick(time, dt) {
+    tick(time, dt, look) {
+      // Nova walks its round, stops for the visitor, stays while they talk to it (nova-walk.ts).
+      const before = { x: walker.x, z: walker.z };
+      walker = stepNova(walker, {
+        dt,
+        posts: L.posts,
+        visitor: look ? { x: look.x, z: look.z } : null,
+        talking: look?.inspectId === "casino:nova",
+        reduced: reducedMotion,
+        face: recommended,
+      });
+      nova.position.set(walker.x, 0, walker.z);
+      nova.rotation.y = walker.yaw;
+      novaSubject.centre.set(walker.x, 1.2, walker.z);
+      novaSubject.facing = walker.yaw;
+      novaHand.set(walker.x + Math.cos(walker.yaw) * -0.45 + Math.sin(walker.yaw) * 0.3, 1.35, walker.z - Math.sin(walker.yaw) * -0.45 + Math.cos(walker.yaw) * 0.3);
+      bubble.position.set(walker.x, 2.55, walker.z);
+      const moving = dt > 0 ? Math.min(1, Math.hypot(walker.x - before.x, walker.z - before.z) / (dt * 0.6)) : 0;
       if (spin) {
         const t = (performance.now() - spin.start) / spin.ms;
         setTurn(spin.from + (spin.to - spin.from) * spinEase(t));
@@ -561,7 +618,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       const chase = spin && !reducedMotion ? Math.floor(time * 18) : -1;
       bulbs.forEach((b, i) => (b.material = chase >= 0 ? ((i + chase) % 3 === 0 ? bulbOn : bulbOff) : i % 2 === 0 ? bulbOn : bulbOff));
       flipNow = ease(flipNow, flipGoal, dt);
-      novaFigure.tick(time, dt);
+      novaFigure.tick(time, dt, moving);
       flip.rotation.y = flipNow;
       // The station near the visitor: its ring and its screen light up.
       for (const s of stationRings) {
@@ -594,6 +651,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       (dieGlint.material as THREE.SpriteMaterial).opacity = 0.25 + 0.2 * Math.sin(time * 1.7);
       for (const st of stations) if (st.screen) st.screen.position.y = st.base + Math.sin(time * 0.8 + st.base * 7) * 0.03;
       (traces.material as THREE.LineBasicMaterial).color.setHSL(0.73 + 0.03 * Math.sin(time * 0.6), 0.9, 0.62);
+      (beacon.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.07 * Math.sin(time * 2.2);
       for (const beam of beams) (beam.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.02 * Math.sin(time * 0.9 + beam.position.x);
     },
   };

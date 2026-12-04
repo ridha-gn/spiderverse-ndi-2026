@@ -18,7 +18,7 @@ import { buildSocRoom, type SocRoom } from "./soc-room";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
 import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
-import type { Area, Target } from "./world";
+import type { Area, Look, Target } from "./world";
 
 const W = 7.2;
 const D = 8;
@@ -58,7 +58,8 @@ type Decor = {
   ceiling: THREE.Material;
   ambient: [number, number, number];
   colliders: { x0: number; x1: number; z0: number; z1: number }[];
-  tick?: (time: number, dt: number) => void;
+  /** `look` says where the visitor stands and what they examine (the casino's Nova walks around them). */
+  tick?: (time: number, dt: number, look?: Look) => void;
   /** The security room of the Cyber Escape mission, played on its objects. */
   cyber?: SocRoom;
   /** The casino, played at its wheel and with Nova. */
@@ -295,8 +296,8 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     },
     trigger: (p) => (p.z > -0.35 && Math.abs(p.x) < DOOR_W / 2 ? exit : null),
     spawn: () => ({ x: 0, z: -1.4, yaw: 0 }),
-    tick(time, dt) {
-      decor.tick?.(time, dt);
+    tick(time, dt, look) {
+      decor.tick?.(time, dt, look);
       arcade?.tick(time, dt);
     },
   };

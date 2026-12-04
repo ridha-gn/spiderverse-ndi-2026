@@ -4,6 +4,8 @@
 // (src/app/(app)/table), played against the same server with the same chips and collection; the wheel's maths
 // live with them (games/wheel.ts).
 
+import type { NovaLine } from "../../(app)/table/_lib/ai/nova";
+
 export { WHEEL, SPIN_MS, sectorAt, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type WheelSector } from "../../(app)/table/_lib/games/wheel";
 
 /** The room's name, on its door on the balcony and at the top of the screen (gallery-plan.ts). */
@@ -22,9 +24,11 @@ export type CasinoView = {
   legendary: number;
   /** The golden die was found: it is no longer on its column. */
   dieFound: boolean;
+  /** What Nova says now (its bubble in the room), and the station it points the visitor to. */
+  nova: { text: string; game: CasinoObject | null };
 };
 
-export const emptyView: CasinoView = { stop: null, card: null, owned: 0, legendary: 0, dieFound: false };
+export const emptyView: CasinoView = { stop: null, card: null, owned: 0, legendary: 0, dieFound: false, nova: { text: "", game: null } };
 
 /** The things to press E on, by id (`casino:roue`, `casino:poker`…). */
 export const CASINO_OBJECTS = {
@@ -40,3 +44,8 @@ export const CASINO_OBJECTS = {
 export type CasinoObject = keyof typeof CASINO_OBJECTS;
 
 export const isCasinoObject = (value: string): value is CasinoObject => value in CASINO_OBJECTS;
+
+/** Nova's line, as the room shows it: the game it recommends, or the wheel when it advises a kind of card. */
+export function novaView(line: NovaLine): CasinoView["nova"] {
+  return { text: line.text, game: line.game ?? (line.mood === "conseil" ? "roue" : null) };
+}

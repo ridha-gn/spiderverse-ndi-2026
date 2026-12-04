@@ -1644,3 +1644,32 @@ export function casinoScreenTexture(title: string, line: string, note = "", colo
   }
   return finish(element);
 }
+
+/** Nova's speech bubble in the casino room: a rounded hologram panel with a short line, its tail pointing down. */
+export function novaBubbleTexture(text: string) {
+  const { element, g } = canvas(1024, 384);
+  const r = 48;
+  g.beginPath();
+  g.moveTo(r + 12, 12);
+  g.arcTo(1012, 12, 1012, 300, r);
+  g.arcTo(1012, 300, 12, 300, r);
+  g.lineTo(560, 300);
+  g.lineTo(512, 370);
+  g.lineTo(464, 300);
+  g.arcTo(12, 300, 12, 12, r);
+  g.arcTo(12, 12, 1012, 12, r);
+  g.closePath();
+  g.fillStyle = "rgba(6,24,38,0.88)";
+  g.fill();
+  g.strokeStyle = "#67e8f9";
+  g.lineWidth = 8;
+  g.stroke();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#ffffff";
+  g.font = `600 50px ${fontFamily()}`;
+  const lines = wrap(g, text, 920).slice(0, 3);
+  const top = 156 - ((lines.length - 1) * 64) / 2;
+  lines.forEach((line, i) => g.fillText(line, 512, top + i * 64));
+  return finish(element);
+}
