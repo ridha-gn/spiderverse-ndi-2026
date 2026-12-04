@@ -13,6 +13,7 @@ import { copies } from "./kit";
 import { signTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import { buildNova } from "./nova";
+import { buildCasinoDecor } from "./casino-decor";
 import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, novaBubbleTexture, wheelTexture } from "./textures";
 import type { Look } from "./world";
 import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
@@ -508,6 +509,9 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     beams.push(beam);
   }
 
+  // The Tunisian touches: zellige, the door of Sidi Bou Said, copper lanterns, holographic dust (casino-decor.ts).
+  const decor = buildCasinoDecor(group, L, { w, d, high, reduced: reducedMotion, hq: highQuality });
+
   // ---- What the page shows, and the motion ----------------------------------------------------------------
   let turn = 0;
   let spin: { from: number; to: number; start: number; ms: number } | null = null;
@@ -632,6 +636,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       bulbs.forEach((b, i) => (b.material = chase >= 0 ? ((i + chase) % 3 === 0 ? bulbOn : bulbOff) : i % 2 === 0 ? bulbOn : bulbOff));
       flipNow = ease(flipNow, flipGoal, dt);
       novaFigure.tick(time, dt, moving);
+      decor.tick(time, dt);
       flip.rotation.y = flipNow;
       // The station near the visitor: its ring and its screen light up.
       for (const s of stationRings) {
