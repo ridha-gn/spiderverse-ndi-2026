@@ -20,6 +20,8 @@ import {
   receptionExit,
 } from "./reception-plan";
 import { buildReceptionist, type Receptionist } from "./receptionist";
+import { buildAccessDesk } from "./access-desk";
+import { accessReader, type AccessBadgeId, type AccessState } from "./access-badges";
 import { gradientTexture, marbleTexture, portalTexture, signTexture } from "./textures";
 import { themeOf } from "./themes";
 import type { Area, RoomInfo, Target } from "./world";
@@ -39,6 +41,16 @@ export type Reception = Area & {
   confirm(): void;
   /** Who stands behind the desk. */
   host: Receptionist;
+  /** The access badges beside the reader can be pointed at (not while the visitor's own badge is in hand). */
+  setBadges(on: boolean): void;
+  /** Each frame: where the access sequence is, which badge is pointed at, and its colour (the reader and the screen take it). */
+  access(state: AccessState, hover: AccessBadgeId | null, colour: string | null): void;
+  /** The receptionist's screen, which the camera flies to: the middle of its glass, the way it faces, its size. */
+  screen: { centre: THREE.Vector3; normal: THREE.Vector3; width: number; height: number };
+  /** The wide shot of the hall, on the way to the screen: where the camera stands and what it looks at. */
+  wide: { from: THREE.Vector3; at: THREE.Vector3 };
+  /** How much the screen is lit in the access badge's colour (0 to 1): it starts up as the camera arrives. */
+  setScreen(level: number): void;
 };
 
 const W = RECEPTION.width;
@@ -267,6 +279,14 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
   screen.rotation.y = 0.18;
   const glowOfScreen = sheet(desk, 0.48, 0.28, lit(0x2a3f7a), screenAt.x + 0.017, screenAt.y + 0.34, screenAt.z, Math.PI / 2 + 0.18);
   glowOfScreen.position.x += 0.002;
+  const screenColour = (glowOfScreen.material as THREE.MeshBasicMaterial).color;
+  const screenBase = screenColour.clone();
+  const screenInfo = {
+    centre: glowOfScreen.position.clone(),
+    normal: V(Math.sin(glowOfScreen.rotation.y), 0, Math.cos(glowOfScreen.rotation.y)),
+    width: 0.48,
+    height: 0.28,
+  };
   for (let i = 0; i < 3; i += 1) box(desk, 0.15, 0.012 + i * 0.004, 0.21, mat([0xe9e4d8, 0xcfd6f0, 0xe2cfa0][i], 0.8), DESK.x0 + 0.32 + i * 0.012, DESK.height + 0.008 + i * 0.012, -1.55 + i * 0.03).rotation.y = 0.2 - i * 0.14;
   lathe(desk, [[0.05, 0], [0.05, 0.012], [0.042, 0.03], [0.02, 0.045], [0, 0.048]], brass, DESK.x0 + 0.3, DESK.height, 1.6, 20);
   ball(desk, 0.008, brass, DESK.x0 + 0.3, DESK.height + 0.054, 1.6, 10);
@@ -290,6 +310,12 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
   okRing.visible = false;
   const readerLight = put(group, new THREE.PointLight(0x6fc6ff, 0, 2.6, 2), scannerCentre.x - 0.12, scannerCentre.y + 0.22, scannerCentre.z);
   hoop(head, 0.092, 0.006, brass, 0, 0.013, 0).castShadow = false;
+
+  // Beside the reader, the access badges of two challenges (access-desk.ts).
+  head.updateWorldMatrix(true, false);
+  const padNormal = V(0, 1, 0).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+  const accessDesk = buildAccessDesk(head.localToWorld(V(0, 0.017, 0)), padNormal, reducedMotion);
+  group.add(accessDesk.group);
 
   // Three pendant lamps over the counter.
   const shade = mat(0x1b1d2a, 0.5, 0.6, { side: THREE.DoubleSide });
@@ -391,6 +417,8 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
   /** Seconds since the reader started reading; negative when it is not. */
   let scanning = -1;
   let recognised = false;
+  let badges = true;
+  let access: { state: AccessState; hover: AccessBadgeId | null; colour: THREE.Color | null } | null = null;
 
   const area: Reception = {
     id: RECEPTION.id,
@@ -399,6 +427,19 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     colliders: RECEPTION_COLLIDERS,
     interactables: [exitProxy],
     host,
+    setBadges(on) {
+      badges = on;
+    },
+    access(state, hover, colour) {
+      access = { state, hover, colour: colour ? new THREE.Color(colour) : null };
+    },
+    screen: screenInfo,
+    // From behind the visitor's usual place, higher than their eyes: the counter, the receptionist and the screen.
+    wide: { from: V(-0.6, 3.2, 3.5), at: V(3.1, 1.15, -0.25) },
+    setScreen(level) {
+      screenColour.copy(screenBase);
+      if (access?.colour && level > 0) screenColour.lerp(access.colour, Math.min(1, level));
+    },
     setReader(on) {
       reader = on;
     },
@@ -432,6 +473,7 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
       area.interactables.length = 0;
       if (!locked) area.interactables.push(exitProxy);
       if (reader) area.interactables.push(readerProxy);
+      if (badges) area.interactables.push(...accessDesk.proxies);
       host.tick(time, dt, visitor.set(look.x, 1.62, look.z));
       signal.color.set(locked ? 0xffb347 : 0x7dffb4);
       // The reader: a slow breath while it waits (stronger once the badge is in the visitor's hand),
@@ -452,6 +494,20 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
       okRing.visible = recognised;
       readerLight.color.set(recognised ? 0x4dff9a : 0x6fc6ff);
       readerLight.intensity = recognised ? 1.1 : reading ? 2.2 : 0;
+      // An access badge on the reader: the same sweep, then a steady light, in the badge's colour.
+      if (access) {
+        accessDesk.tick(dt, access.state, access.hover);
+        const shows = accessReader(access.state);
+        if (shows && access.colour) {
+          padGlow.emissive.copy(access.colour);
+          padGlow.color.copy(access.colour);
+          padGlow.emissiveIntensity = shows === "sweep" ? 1.5 + (reducedMotion ? 0 : 0.6 * Math.sin(time * 24)) : 1.4;
+          sweep.visible = shows === "sweep" && !reducedMotion;
+          sweep.position.x = Math.sin(time * 7) * 0.062;
+          readerLight.color.copy(access.colour);
+          readerLight.intensity = shows === "sweep" ? 2.2 : 1.3;
+        }
+      }
     },
   };
   return area;

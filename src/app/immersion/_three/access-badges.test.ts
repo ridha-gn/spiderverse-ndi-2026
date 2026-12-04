@@ -8,7 +8,9 @@ import {
   accessBusy,
   accessCard,
   accessReader,
+  accessFade,
   accessScan,
+  accessScreenLight,
   accessShot,
   accessSkip,
   accessStep,
@@ -198,6 +200,28 @@ describe("where the camera is", () => {
     expect(curve(a, c, b, 1)).toEqual(b);
     const middle = curve(a, c, b, 0.5);
     expect(middle.x).toBeGreaterThan((a.x + b.x) / 2);
+  });
+});
+
+describe("the receptionist's screen", () => {
+  it("starts up in the badge's colour as the camera arrives, stays on, and goes out on the way back", () => {
+    const scan = accessScan(idleAccess(false), "logs");
+    expect(accessScreenLight(run(scan, ACCESS_TIMES.scan + ACCESS_TIMES.granted + ACCESS_TIMES.wide + 0.5))).toBe(0);
+    const booting = run(scan, ACCESS_TIMES.scan + ACCESS_TIMES.granted + ACCESS_TIMES.wide + ACCESS_TIMES.screen + ACCESS_TIMES.boot / 2);
+    expect(booting.phase).toBe("boot");
+    expect(accessScreenLight(booting)).toBeGreaterThan(0.3);
+    expect(accessScreenLight(booting)).toBeLessThan(0.7);
+    const open = run(scan, 8);
+    expect(accessScreenLight(open)).toBe(1);
+    expect(accessScreenLight(run(accessBack(open), ACCESS_TIMES.unzoom + 0.1))).toBe(0);
+  });
+
+  it("with reduced motion, the fade is darkest when the view is cut, and clear at both ends", () => {
+    const scan = accessScan(idleAccess(true), "logs");
+    expect(accessFade(scan)).toBe(0);
+    expect(accessFade(accessStep(scan, ACCESS_TIMES.fade / 2))).toBeCloseTo(1);
+    expect(accessFade(run(scan, 2))).toBe(0);
+    expect(accessFade(accessScan(idleAccess(false), "logs"))).toBe(0);
   });
 });
 

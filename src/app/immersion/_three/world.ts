@@ -52,6 +52,7 @@ import { surfaceOf } from "./soundscape";
 import { FLOOR_GAIN, floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture, surfaceTexture } from "./textures";
 import { themeOf, type Theme } from "./themes";
 import type { CasinoObject } from "../_lib/casino";
+import type { AccessBadgeId } from "./access-badges";
 
 export { PLAYER_RADIUS };
 
@@ -81,6 +82,8 @@ export type Target =
   | { kind: "portal"; name: string }
   /** At the reception desk: the badge in the visitor's pocket, then the reader on the counter. */
   | { kind: "desk"; id: "pocket" | "reader"; verb: string; label?: string }
+  /** An access badge on the reception counter: scanned, it leads to its challenge (access-badges.ts). */
+  | { kind: "access"; id: AccessBadgeId; name: string }
   /** An object of the secret quest: a paper to pick up, the microscope, the locked case. */
   | { kind: "quest"; id: QuestSpot; verb: string; label?: string }
   /** The console of a room of the « Galerie haute »: « Jouer » opens the game's own page (`href`). */

@@ -18,6 +18,7 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_three/reception-plan.ts`, `reception.ts` | The reception hall where every visit starts: desk, badge reader, glass doors to the rotunda (plan, then scenery) |
 | `_three/receptionist.ts` | The receptionist behind the desk: a loaded character (Rocketbox, MIT), its gestures, the head that follows the visitor, the mouth that moves with the voice |
 | `_three/badge.ts` | The visitor's badge and lanyard (a prop: nothing personal on it): held in the hand, then worn on the chest |
+| `_three/access-badges.ts`, `access-desk.ts`, `_components/AccessScreen.tsx` | The two access badges on the reception counter, one per challenge: « Un café, deux sucres, trois erreurs dans les logs » (opens `https://un-cafe-deux-sucres.spiderverse-ndi.xyz`) and « Conforme by design » (opens `/statistiques`). Pointed at, a card lifts and glows in its colour (« Scanner pour entrer – nom »); scanned (E, a click or « Scanner »), it goes to the reader, access is granted, the camera pulls back to a wide shot and flies to the receptionist's screen, which starts up and shows the challenge (about 5.6 s; a fade with reduced motion). « Passer l’animation » throughout, « Retour à l’accueil » plays it back (Escape too). Our security headers forbid showing any page of the site inside another, so the screen opens the challenge in a new tab. The visitor's own badge is untouched |
 | `_lib/returning.ts` | One flag in the browser: has the welcome been done before? Offers « Passer l’accueil » |
 | `_three/plan.ts`, `motion.ts` | Sizes, walls and movement as plain tested functions |
 | `_three/objects.ts`, `assets.ts`, `models/` | The 35 objects: made in code, some replaced by a real free model |
@@ -72,6 +73,9 @@ it is heard or only shown), `stop()`, `canSpeak()`. `state().host` says what the
 is (`step`, what the hand carries, whether it is worn, how far the doors are open). The doors of the
 hall stay shut until the badge is worn: in a test, play the sequence (`interact()` when `nearby` is
 `desk:pocket`, then `desk:reader`) or call `__musee3d.skipReception()`.
+The access badges: `scanBadge("logs" | "conforme")` (false when refused: during an animation, or while the
+visitor's own badge is in hand), `accessSkip()`, `accessBack()`, and `state().access` (`phase`, `badge`,
+`away`: how far the camera has left the visitor's eyes). Drive the sequence with `step(frames)`.
 
 Mouse capture, full screen, real sound, the voice (which one the device offers, how it sounds, whether
 it starts on a phone) and frame rate must be checked by hand on a real computer and a real phone: a

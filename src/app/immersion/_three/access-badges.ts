@@ -177,6 +177,24 @@ export function accessFade(s: AccessState): number {
   return 1 - Math.abs(2 * progress(s) - 1);
 }
 
+/** How much the receptionist's screen is lit in the badge's colour (0 to 1): it starts up as the camera arrives, and goes out as it leaves. */
+export function accessScreenLight(s: AccessState): number {
+  switch (s.phase) {
+    case "boot":
+      return progress(s);
+    case "open":
+      return 1;
+    case "unzoom":
+      return 1 - progress(s);
+    case "fade-in":
+      return progress(s) < 0.5 ? 0 : 1;
+    case "fade-out":
+      return progress(s) < 0.5 ? 1 : 0;
+    default:
+      return 0;
+  }
+}
+
 /** How far the card `id` has gone from its holder to the reader (0 to 1). The other card stays where it is. */
 export function accessCard(s: AccessState, id: AccessBadgeId): number {
   if (s.badge !== id) return 0;

@@ -17,6 +17,8 @@ import { playSound, type MurSound } from "../../(app)/mur/_lib/sound";
 import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
 import { ArcadePanel } from "./ArcadePanel";
+import { AccessScreen } from "./AccessScreen";
+import type { AccessBadgeId, AccessPhase } from "../_three/access-badges";
 import { CyberPanel } from "./CyberPanel";
 import { CasinoPanel } from "./CasinoPanel";
 import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
@@ -136,6 +138,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     api.current?.setCasino(JSON.parse(casinoView));
   }, [casinoView]);
   const [nearby, setNearby] = useState<Target | null>(null);
+  /** An access badge of the reception desk has been scanned: where its way to the challenge (and back) is. */
+  const [access, setAccess] = useState<{ phase: AccessPhase; badge: AccessBadgeId | null }>({ phase: "idle", badge: null });
   const [openId, setOpenId] = useState<string | null>(null);
   /** The portal is open: the miniature museum is shown, with the plan beside it. */
   const [mapOpen, setMapOpen] = useState(false);
@@ -362,6 +366,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         {
           onArea: enterArea,
           onNearby: setNearby,
+          onAccess: (phase, badge) => setAccess({ phase, badge }),
           onInspect: (id) => {
             setOpenId(id);
             // A description left on pause has no button once its card is closed: it ends there.
@@ -566,12 +571,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const turning = Boolean(open) || (Boolean(prop) && !telling);
   /** A paper or the journal is on screen. */
   const reading = Boolean(doc) || journal;
+  /** An access badge's sequence is playing, or its challenge's screen is shown: the view is not the visitor's. */
+  const accessing = access.phase !== "idle";
   const picked = mapRoom ? rooms.find((r) => r.slug === mapRoom) : undefined;
   const count = (slug: string, kind: Exhibit["kind"]) => exhibits.filter((e) => e.room === slug && e.kind === kind).length;
   const savedIn = (slug: string) => exhibits.filter((e) => e.room === slug && e.kind === "futur" && saved.includes(e.id)).length;
   const plural = (n: number, one: string, many: string) => `${n}\u00a0${n > 1 ? many : one}`;
 
-  const prompt: { verb: string; label?: string } | null = !nearby
+  const prompt: { verb: string; label?: string; joiner?: string } | null = !nearby
     ? null
     : nearby.kind === "exhibit"
       ? { verb: "Examiner", label: nearby.title }
@@ -591,6 +598,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   ? { verb: coffeePrompt(coffee).verb, label: nearby.name }
                 : nearby.kind === "verrou" || nearby.kind === "casino"
                   ? { verb: nearby.verb, label: nearby.name }
+                : nearby.kind === "access"
+                  ? { verb: "Scanner pour entrer", label: nearby.name, joiner: " – " }
               : nearby.open
               ? { verb: "Entrer", label: nearby.name }
               : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
@@ -882,12 +891,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
 
       {phase === "running" && (
         <>
-          {(locked || touch) && !busy && !reading && (
+          {(locked || touch) && !busy && !reading && !accessing && (
             <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/90 ring-2 ring-black/40" />
           )}
 
           {/* One click on the scene captures the mouse: say so in the middle of the view, where the click goes. */}
-          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && !arcade && (
+          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && !arcade && !accessing && (
             <p className="pointer-events-none absolute left-1/2 top-[40%] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-black/70 px-6 py-4 text-center">
               <span className="block font-display text-xl font-extrabold">Cliquez pour explorer</span>
               <span className="mt-1 block text-sm text-lavender">
@@ -913,7 +922,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   {!touch && nearby?.kind !== "door" && <kbd className="mr-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-sm">E</kbd>}
                   {!touch && nearby?.kind === "door" && nearby.open && <span className="mr-2 text-sm text-lavender">Avancez ou</span>}
                   <strong className="font-semibold">{prompt.verb}</strong>
-                  {prompt.label && <span className="text-lavender"> · {prompt.label}</span>}
+                  {prompt.label && <span className="text-lavender">{prompt.joiner ?? " · "}{prompt.label}</span>}
                 </p>
               )}
               {badge === "held" && nearby?.kind !== "desk" && !busy && !reading && (
@@ -1079,13 +1088,15 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   className="absolute bottom-[5.25rem] right-[6.75rem] min-h-12 rounded-full bg-primary px-5 text-lg max-sm:px-4 font-semibold shadow-lg"
                 >
                   {/* Short words here, so the button stays clear of the joystick; the hint above says it in full. */}
-                  {nearby.kind === "portal" ? "Explorer" : nearby.kind === "desk" ? (nearby.id === "pocket" ? "Prendre" : "Présenter") : nearby.kind === "arcade" ? "Jouer" : prompt.verb}
+                  {nearby.kind === "portal" ? "Explorer" : nearby.kind === "desk" ? (nearby.id === "pocket" ? "Prendre" : "Présenter") : nearby.kind === "arcade" ? "Jouer" : nearby.kind === "access" ? "Scanner" : prompt.verb}
                 </button>
               )}
             </>
           )}
         </>
       )}
+
+      <AccessScreen phase={access.phase} badge={access.badge} onSkip={() => api.current?.accessSkip()} onBack={() => api.current?.accessBack()} />
 
       {open && (
         <aside
