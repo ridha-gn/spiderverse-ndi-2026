@@ -40,7 +40,7 @@ const WATCHED = ["Musée · Entrée", "Musée · Plan", "Musée · Salle", "Mus�
 
 export default function LogsChallengePage() {
   return (
-    <main id="contenu" className={`theme-toile ${displayFont.variable} min-h-dvh bg-night text-silk`}>
+    <main id="contenu" className={`theme-toile theme-logs ${displayFont.variable} min-h-dvh bg-night text-silk`}>
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-8 sm:py-16">
         <header className="grid items-center gap-10 lg:grid-cols-[1fr_19rem]">
           <div>

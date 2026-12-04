@@ -39,7 +39,7 @@
   --color-glow: #a5b4fc;
   --color-bug: #f97066;
   --color-mint: #9fe1cb;
-  /* New names for the logs theme (their values are set in .theme-toile). */
+  /* New names for the logs theme (their values are set in .theme-logs). */
   --color-silk: #dce1ff;
   --color-crema: #e7c29a;
 
@@ -79,7 +79,11 @@ html {
    "caught" on the web with a ripple when the dashboard loads. */
 .theme-toile {
   color-scheme: dark;
-  /* « La Toile » palette, logs pages only (mirrored and contrast-checked in src/app/admin/logs/_lib/theme.ts). */
+}
+/* « La Toile » palette for the logs pages only; Cyber Escape and the 3D visit also use .theme-toile and keep
+   their colours. */
+.theme-logs {
+  /* (mirrored and contrast-checked in src/app/admin/logs/_lib/theme.ts). */
   --color-night: #11152a;
   --color-panel: #171c36;
   --color-raised: #1f2546;

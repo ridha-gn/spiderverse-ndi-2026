@@ -1,6 +1,6 @@
 import type { LogLevel } from "@/db/schema";
 
-// « La Toile »: the logs' palette. The same values are set as CSS variables inside `.theme-toile` in
+// « La Toile »: the logs' palette. The same values are set as CSS variables inside `.theme-logs` in
 // src/app/globals.css (only there: the global values serve the museum and the other challenges);
 // theme.test.ts keeps both in step and checks every text colour reads at 4.5:1 or more.
 export const TOILE = {

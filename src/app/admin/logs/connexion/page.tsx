@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Connexion — Logs", robots: { index
 export default async function LoginPage() {
   if (await isAdmin()) redirect("/admin/logs");
   return (
-    <main id="contenu" className={`theme-toile ${displayFont.variable} flex min-h-dvh items-center justify-center bg-night px-4 py-12 text-silk`}>
+    <main id="contenu" className={`theme-toile theme-logs ${displayFont.variable} flex min-h-dvh items-center justify-center bg-night px-4 py-12 text-silk`}>
       <div className="w-full max-w-sm rounded-[12px] border border-thread p-6 sm:p-8">
         <Logo size={40} className="mb-4" />
         <p className="text-sm text-mist">
