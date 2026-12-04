@@ -13,7 +13,7 @@ import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
 import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
 import { saveSouvenir, useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import { currentPrefs, updatePrefs } from "../../(app)/mur/_lib/prefs";
-import { playSound, type MurSound } from "../../(app)/mur/_lib/sound";
+import { playSound, soundOn, type MurSound } from "../../(app)/mur/_lib/sound";
 import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
 import { ArcadePanel } from "./ArcadePanel";
@@ -98,6 +98,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   }, []);
   /** The casino, shared with its own pages (same server game): the room shows the wheel's stop, the card dealt, the case. */
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  // The brick wall's sounds read it from the engine's callbacks, which keep their first closure.
+  const visitMuted = useRef(settings.muted);
+  useEffect(() => {
+    visitMuted.current = settings.muted;
+  }, [settings.muted]);
   // Its sound effects stay silent while the visit is muted, and follow the visit's master volume.
   const casino = useCasino(tableCards, { allowed: !settings.muted, master: settings.master });
   const casinoRef = useRef(casino);
@@ -288,15 +293,20 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       setArcadeNote(null);
       return;
     }
-    const sound = (name: MurSound) => currentPrefs().sound && playSound(name);
+    const sound = (name: MurSound) => soundOn(currentPrefs(), visitMuted.current) && playSound(name);
     const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
     for (const e of happened) {
       if (e.type === "touche") sound("touche");
       else if (e.type === "raquette") sound("raquette");
+      else if (e.type === "bord") sound("bord");
       else if (e.type === "casse") {
         sound("casse");
         const found = exhibits.find((x) => x.id === e.id);
-        if (found) setArcadeNote(`Retrouvé : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
+        // The screen shows the memory's photo; screen readers hear what it shows.
+        if (found) {
+          sound("photo");
+          setArcadeNote(`Photo : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
+        }
       } else if (e.type === "rangee") {
         // Every case of the room is open: its souvenirs are saved, as on the /mur page.
         sound("rangee");
@@ -324,7 +334,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         sound("perdue");
         if (e.lives > 0) setArcadeNote(`Balle perdue. Il vous reste ${plural(e.lives, "balle")}.`);
       } else if (e.type === "perdu" || e.type === "gagne") {
-        if (e.type === "gagne") sound("gagne");
+        sound(e.type === "gagne" ? "gagne" : "fin");
         updatePrefs((p) => (state.score > p.best ? { ...p, best: state.score } : p));
         setArcadeNote(
           e.type === "gagne"
@@ -358,7 +368,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       const { createMuseum } = await import("../_three/engine");
       const museum = createMuseum(
         container.current,
-        { rooms, exhibits: exhibits.map(({ id, room, kind, year, title }) => ({ id, room, kind, year, title })) },
+        { rooms, exhibits: exhibits.map(({ id, room, kind, year, title, icon }) => ({ id, room, kind, year, title, icon })) },
         {
           onArea: enterArea,
           onNearby: setNearby,
@@ -896,7 +906,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             </p>
           )}
 
-          {arcade && <ArcadePanel state={arcade} note={arcadeNote} touch={touch} api={api.current} />}
+          {arcade && <ArcadePanel state={arcade} note={arcadeNote} touch={touch} api={api.current} visitMuted={settings.muted} />}
 
           {/* Messages, the hint of what E does, and under them the narrator's subtitle. Beside a card on a
               computer, above it on a phone; on a touch screen, clear of the buttons under the thumbs. */}

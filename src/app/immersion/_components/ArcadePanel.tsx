@@ -4,6 +4,7 @@
 // the room and the combo are on the screen itself; here are the buttons a phone needs (a computer has
 // keys), the keys' reminder, and for screen readers the game in words.
 
+import { toggleSound, updatePrefs, useMurPrefs } from "../../(app)/mur/_lib/prefs";
 import type { MuseumApi } from "../_three/engine";
 import type { ArcadeState } from "../_three/mur-3d";
 
@@ -12,6 +13,8 @@ type Props = {
   note: string | null;
   touch: boolean;
   api: MuseumApi | null;
+  /** The visit's own « couper le son »: the wall is silent too. */
+  visitMuted: boolean;
 };
 
 const KEY = "rounded bg-white/15 px-1.5 py-0.5 font-sans text-white";
@@ -27,8 +30,9 @@ function mainAction(state: ArcadeState): string | null {
   return null;
 }
 
-export function ArcadePanel({ state, note, touch, api }: Props) {
+export function ArcadePanel({ state, note, touch, api, visitMuted }: Props) {
   const main = touch ? mainAction(state) : null;
+  const { sound } = useMurPrefs();
   const playing = state.screen === "jeu" || state.screen === "compte";
 
   return (
@@ -66,6 +70,16 @@ export function ArcadePanel({ state, note, touch, api }: Props) {
         <button type="button" onClick={() => api?.arcade("stop")} data-track="3D : quitter le mur" className={BUTTON}>
           Quitter le mur
         </button>
+        {/* The wall's sound: the same setting as on the /mur page. */}
+        <button
+          type="button"
+          onClick={() => updatePrefs(toggleSound)}
+          data-track={sound ? "3D : mur, couper le son" : "3D : mur, activer le son"}
+          className={BUTTON}
+        >
+          {sound ? "Couper le son du mur" : "Activer le son du mur"}
+        </button>
+        {visitMuted && sound && <p className="rounded-lg bg-black/60 px-3 py-1.5 text-xs text-lavender">Son de la visite coupé&nbsp;: le mur se tait aussi.</p>}
         {!touch && (
           <p className="rounded-lg bg-black/60 px-3 py-1.5 text-xs text-lavender max-sm:hidden">
             <kbd className={KEY}>← →</kbd> ou la souris&nbsp;: raquette · <kbd className={KEY}>Espace</kbd>&nbsp;: lancer, continuer ·{" "}
