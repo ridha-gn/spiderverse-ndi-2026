@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LEAD, TEAM, memberName } from "@/app/conforme/_lib/legal";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import type { ReactNode } from "react";
@@ -302,7 +303,12 @@ export default function JuryHubPage() {
             </p>
           </Card>
           <Card id="equipe" kicker="Équipe" title="« Spiderverse » · « École »">
-            <p className="text-ink-muted">«&nbsp;noms, rôles&nbsp;» — chef de projet, front, back / logs, design, contenu.</p>
+            <p className="text-ink-muted">{TEAM.length}&nbsp;membres, chef d’équipe&nbsp;: {memberName(LEAD)}.</p>
+            <ul role="list" className="mt-3 grid list-none gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+              {TEAM.map((member) => (
+                <li key={memberName(member)}>{memberName(member)}</li>
+              ))}
+            </ul>
           </Card>
         </section>
       </main>
