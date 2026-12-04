@@ -8,6 +8,7 @@
 // The plan (sizes, furniture, where one may walk) is in reception-plan.ts.
 
 import * as THREE from "three";
+import { hangFlags } from "./flags";
 import { TAU, V, ball, box, cyl, glass, hoop, lathe, mat, put, tube } from "./kit";
 import {
   RECEPTION,
@@ -236,6 +237,8 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
   });
   // To the right of the doors, a brass plate for the dates the museum covers.
   put(group, lettering("2006 – 2046", "réussites réelles · souvenirs du futur imaginés", 3.6), 4.25, 2.5, -HALF_D + 0.04);
+  // Above the list of the rooms and the plate of the dates: the flags of Tunisia and France (flags.ts).
+  hangFlags(group, reducedMotion);
 
   // ---- The desk ---------------------------------------------------------------------
   const desk = put(group, new THREE.Group());
