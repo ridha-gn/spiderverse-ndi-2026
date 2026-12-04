@@ -49,6 +49,9 @@ function read(): MurPrefs {
   return cache.prefs;
 }
 
+/** « Couper le son » / « Activer le son »: the wall's sound setting, the other way round. */
+export const toggleSound = (prefs: MurPrefs): MurPrefs => ({ ...prefs, sound: !prefs.sound });
+
 /** Changes the settings as stored now (read again first, so an older copy never overwrites them). */
 export function updatePrefs(change: (prefs: MurPrefs) => MurPrefs): void {
   const before = read();
