@@ -30,6 +30,8 @@ export type SocRoom = {
   setProgress(solved: readonly string[]): void;
   /** The object under the player's aim, highlighted (its plate). */
   setAim(lock: CyberLock | null): void;
+  /** The coffee machine on the game's page (room-life.ts): the cup fills while it brews, steams when ready. */
+  setCoffee(phase: "idle" | "brewing" | "ready", filled: number): void;
   tick(time: number, dt: number): void;
 };
 
@@ -530,7 +532,22 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   // The coffee corner, south-east.
   box(group, 1.0, 0.95, 2.0, mat(0x2a2f38, 0.5, 0.3), 9.45, 0.475, -2);
   box(group, 0.4, 0.45, 0.35, mat(0x0f1115, 0.4, 0.6), 9.6, 1.18, -2.5);
-  box(group, 0.12, 0.04, 0.02, lit(0xff6b3d), 9.39, 1.3, -2.5);
+  const coffeeLed = lit(0xff6b3d);
+  box(group, 0.12, 0.04, 0.02, coffeeLed, 9.39, 1.3, -2.5);
+  // The cup under the spout, and its coffee rising as it brews (hidden until a cup is made).
+  const brewCup = new THREE.Group();
+  brewCup.position.set(9.36, 0.95, -2.5);
+  cyl(brewCup, 0.045, 0.04, 0.1, mat(0xf4f1ea, 0.5), 0, 0.05, 0, 12);
+  const brewLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 1, 12), mat(0x3b2416, 0.3));
+  brewCup.add(brewLiquid);
+  const steam = Array.from({ length: 3 }, () => {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xe8eef2, transparent: true, opacity: 0, depthWrite: false }));
+    brewCup.add(puff);
+    return puff;
+  });
+  brewCup.visible = false;
+  group.add(brewCup);
+  let coffee: { phase: "idle" | "brewing" | "ready"; filled: number } = { phase: "idle", filled: 0 };
   for (const dz of [-1.7, -1.5]) cyl(group, 0.045, 0.04, 0.1, mat(0xf4f1ea, 0.5), 9.3, 1.0, dz, 12);
   box(group, 0.07, 0.005, 0.07, lit(0xfde047), 9.3, 1.055, -1.5);
 
@@ -642,6 +659,14 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
         stage: { web: done("web"), gate: done("wall"), forensics: done("forensics"), network: done("network"), exit: done("door") },
       });
     },
+    setCoffee(phase, filled) {
+      coffee = { phase, filled: Math.max(0, Math.min(1, filled)) };
+      brewCup.visible = phase !== "idle";
+      const level = 0.02 + 0.07 * coffee.filled;
+      brewLiquid.scale.y = level;
+      brewLiquid.position.y = 0.012 + level / 2;
+      coffeeLed.color.setHex(phase === "ready" ? 0x3ee08f : 0xff6b3d);
+    },
     setAim(lock) {
       const id = lock && !decorOf(lock) ? (lock as EquipmentId) : null;
       if (id === aimed) return;
@@ -663,6 +688,15 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
         alarm.intensity = alarmOn ? (reduced ? 6 : 4 + 6 * Math.max(0, Math.sin(time * 6))) : 0;
         beaconBody.color.setHex(alarmOn ? 0xff2a2a : 0x551111);
       }
+      // The coffee: the light blinks while it brews, steam rises from the cup once there is coffee in it.
+      if (coffee.phase === "brewing") coffeeLed.color.setHex(Math.floor(time * 3) % 2 ? 0xfbbf24 : 0x5a4310);
+      steam.forEach((puff, i) => {
+        const on = coffee.phase !== "idle" && coffee.filled > 0.3 && !reduced;
+        const t = (time * 0.5 + i / 3) % 1;
+        puff.position.set(Math.sin(time * 2 + i) * 0.015, 0.12 + t * 0.28, 0);
+        (puff.material as THREE.MeshBasicMaterial).opacity = on ? 0.35 * (1 - t) : 0;
+        puff.scale.setScalar(0.6 + t);
+      });
       if (!reduced) {
         const phase = Math.floor(time * 4);
         blinking.forEach((led, i) => (led.visible = (phase + i * 7) % 5 !== 0));

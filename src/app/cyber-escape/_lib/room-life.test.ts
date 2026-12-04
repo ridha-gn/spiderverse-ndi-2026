@@ -9,7 +9,7 @@ import {
   newCoffee,
   speedFactor,
   tickCoffee,
-  useCoffee,
+  pressCoffee,
   RACKS,
 } from "./room-life";
 
@@ -39,14 +39,14 @@ describe("humMix", () => {
 
 describe("coffee", () => {
   it("brews, then can be drunk, then the machine is free again", () => {
-    let c = useCoffee(newCoffee());
+    let c = pressCoffee(newCoffee());
     expect(c.phase).toBe("brewing");
     c = tickCoffee(c, BREW_SECONDS / 2);
     expect(c.phase).toBe("brewing");
-    expect(useCoffee(c)).toEqual(c); // pressing E while it brews changes nothing
+    expect(pressCoffee(c)).toEqual(c); // pressing E while it brews changes nothing
     c = tickCoffee(c, BREW_SECONDS);
     expect(c.phase).toBe("ready");
-    c = useCoffee(c);
+    c = pressCoffee(c);
     expect(c.phase).toBe("idle");
     expect(c.cups).toBe(1);
     expect(c.energy).toBe(ENERGY_PER_CUP);
@@ -54,13 +54,13 @@ describe("coffee", () => {
 
   it("never fills the energy past the top, whatever the number of cups", () => {
     let c = newCoffee();
-    for (let i = 0; i < 6; i += 1) c = useCoffee(tickCoffee(useCoffee(c), BREW_SECONDS));
+    for (let i = 0; i < 6; i += 1) c = pressCoffee(tickCoffee(pressCoffee(c), BREW_SECONDS));
     expect(c.energy).toBe(ENERGY_MAX);
     expect(c.cups).toBe(6);
   });
 
   it("wears off in about a minute, and never below zero", () => {
-    const drunk = useCoffee(tickCoffee(useCoffee(newCoffee()), BREW_SECONDS));
+    const drunk = pressCoffee(tickCoffee(pressCoffee(newCoffee()), BREW_SECONDS));
     expect(tickCoffee(drunk, 10).energy).toBeGreaterThan(0);
     expect(tickCoffee(drunk, 10).energy).toBeLessThan(drunk.energy);
     expect(tickCoffee(drunk, 600).energy).toBe(0);
@@ -75,8 +75,8 @@ describe("coffee", () => {
 
   it("says what E will do", () => {
     expect(coffeePrompt(newCoffee()).verb).toBe("Préparer un café");
-    expect(coffeePrompt(useCoffee(newCoffee())).verb).toMatch(/^Café en cours/);
-    expect(coffeePrompt(tickCoffee(useCoffee(newCoffee()), BREW_SECONDS)).verb).toBe("Boire le café");
+    expect(coffeePrompt(pressCoffee(newCoffee())).verb).toMatch(/^Café en cours/);
+    expect(coffeePrompt(tickCoffee(pressCoffee(newCoffee()), BREW_SECONDS)).verb).toBe("Boire le café");
   });
 
   it("has a line for every cup, the third one shaky", () => {

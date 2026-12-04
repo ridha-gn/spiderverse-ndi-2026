@@ -36,7 +36,7 @@ export type Coffee = { phase: "idle" | "brewing" | "ready"; brewLeft: number; en
 export const newCoffee = (): Coffee => ({ phase: "idle", brewLeft: 0, energy: 0, cups: 0 });
 
 /** E at the machine: starts a cup, or drinks the one that is ready. Nothing happens while it brews. */
-export function useCoffee(c: Coffee): Coffee {
+export function pressCoffee(c: Coffee): Coffee {
   if (c.phase === "idle") return { ...c, phase: "brewing", brewLeft: BREW_SECONDS };
   if (c.phase === "ready") return { ...c, phase: "idle", energy: Math.min(ENERGY_MAX, c.energy + ENERGY_PER_CUP), cups: c.cups + 1 };
   return c;
