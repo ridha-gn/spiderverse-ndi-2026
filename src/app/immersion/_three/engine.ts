@@ -23,7 +23,8 @@ import { currentPrefs } from "../../(app)/mur/_lib/prefs";
 import { FIELD } from "../../(app)/mur/_lib/wall";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
-import { PASSAGE_SOUND } from "./soundscape";
+import { PASSAGE_SOUND, SOC_RACKS_VOICE } from "./soundscape";
+import { BREW_SECONDS, newCoffee, pressCoffee, speedFactor, tickCoffee, type Coffee } from "../../cyber-escape/_lib/room-life";
 import { buildReception, type Reception } from "./reception";
 import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
 import type { Gesture } from "./receptionist";
@@ -83,6 +84,8 @@ export type MuseumEvents = {
   /** The browser refuses to capture the mouse: the visitor must hold the button and drag to look around. */
   onLockRefused(): void;
   onFade(dark: boolean): void;
+  /** The coffee machine of the security room changed (a cup started, is ready, was drunk) or the energy moved by a point. */
+  onCoffee?(coffee: Coffee, drank: boolean): void;
 };
 
 export type QuestEvent =
@@ -148,6 +151,8 @@ export type MuseumState = {
   hand: { ready: boolean; wanted: LightMode; raised: number };
   /** The secret quest: what is done, whether a paper is being read, whether the visitor is watching the armoured door open. */
   quest: { steps: string[]; reading: boolean; watching: boolean };
+  /** The coffee of the security room: the machine, the visitor's energy (0–100) and the cups drunk. */
+  coffee: { phase: Coffee["phase"]; energy: number; cups: number };
   /** The brick wall of the « Galerie haute », when the visitor is playing it. */
   arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
 };
@@ -391,6 +396,27 @@ export function createMuseum(
   let lockRefused = false;
   let skipMouse = false;
   let voiceTime = 0;
+  // The coffee machine of the security room (room-life.ts): E brews a cup, E again drinks it, and the energy it
+  // gives makes the visitor walk faster for about a minute, wherever they go.
+  let coffee: Coffee = newCoffee();
+  let shownEnergy = 0;
+  const showCoffee = (drank = false) => {
+    shownEnergy = Math.round(coffee.energy);
+    const filled = coffee.phase === "brewing" ? 1 - coffee.brewLeft / BREW_SECONDS : coffee.phase === "ready" ? 1 : 0;
+    for (const room of rooms.values()) room.cyber?.setCoffee(coffee.phase, filled);
+    events.onCoffee?.(coffee, drank);
+  };
+  const brewOrDrink = () => {
+    const before = coffee;
+    coffee = pressCoffee(coffee);
+    if (coffee === before) return;
+    const drank = coffee.cups > before.cups;
+    sound.cue(drank ? "sip" : "brew", area.cyber?.coffeeAt);
+    showCoffee(drank);
+  };
+  /** The fastest the coffee lets anyone go, in metres per second: quick, but still a museum. */
+  const TOP_PACE = 7.5;
+  const paceFor = (running: boolean) => Math.min(TOP_PACE, (running ? SPRINT : WALK) * speedFactor(coffee.energy));
 
   // ---- Examination state ---------------------------------------------------
   let inspectOn = false;
@@ -660,6 +686,9 @@ export function createMuseum(
     } else if (target.kind === "play") {
       sound.cue("door");
       events.onPlay(target);
+    } else if (target.kind === "verrou" && target.lock === "decor-coffee") {
+      // The coffee machine is used where it stands: no close-up, no panel.
+      brewOrDrink();
     } else if (target.kind === "verrou") {
       // An object of the security room: the camera comes close to it and the page opens its lock.
       const found = area.cyber?.subjects.find((s) => s.id === `verrou:${target.lock}`);
@@ -1222,7 +1251,7 @@ export function createMuseum(
       const moving = forward !== 0 || strafe !== 0;
       const running = moving && (held("ShiftLeft", "ShiftRight") || sprintButton);
       // Speed changes gradually: you lean into a run and settle back into a walk.
-      pace += ((running ? SPRINT : WALK) - pace) * (1 - Math.exp(-dt * 4.5));
+      pace += (paceFor(running) - pace) * (1 - Math.exp(-dt * 4.5));
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
       const fromX = position.x;
@@ -1234,7 +1263,7 @@ export function createMuseum(
         if (slide.on) {
           stopSlide(slide);
           sound.slide(0);
-          pace = running ? SPRINT : WALK;
+          pace = paceFor(running);
         }
         sound.jump();
       }
@@ -1279,7 +1308,7 @@ export function createMuseum(
           } else {
             velocity.set(slide.x * slide.speed, 0, slide.z * slide.speed);
           }
-          pace = running ? SPRINT : WALK;
+          pace = paceFor(running);
         }
       } else {
         stepSlide(slide, dt, 1); // counts down the pause before the next slide
@@ -1353,6 +1382,13 @@ export function createMuseum(
     }
     dust.update(dt);
 
+    // The coffee brews and the energy wears off, whatever the visitor is doing.
+    const cup = coffee;
+    coffee = tickCoffee(coffee, dt);
+    if (coffee.phase !== cup.phase) sound.cue("brewed", area.cyber?.coffeeAt);
+    if (coffee.phase !== cup.phase || Math.round(coffee.energy) !== shownEnergy) showCoffee();
+    else if (coffee.phase === "brewing") for (const room of rooms.values()) room.cyber?.setCoffee("brewing", 1 - coffee.brewLeft / BREW_SECONDS);
+
     // The display case the visitor is close to has a quiet voice of its own; it is clearer
     // during an examination, and fainter for a souvenir that has not been saved yet.
     voiceTime += dt;
@@ -1370,7 +1406,11 @@ export function createMuseum(
         }
       }
       const presence = subject ? 1 : closest?.futur && !closest.restored ? 0.3 : 0.6;
-      sound.voice(closest?.id ?? null, closest?.centre ?? null, presence);
+      // Without a display case near, the room's machines speak: in the security room, the server racks, heard
+      // from where they stand (loud beside them, low across the room).
+      const racks = !closest ? area.cyber?.racks : undefined;
+      if (racks) sound.voice(SOC_RACKS_VOICE, racks, 1);
+      else sound.voice(closest?.id ?? null, closest?.centre ?? null, presence);
     }
 
     if (area === hall && !greeted && hostGreets(position.x, position.z)) {
@@ -1709,7 +1749,7 @@ export function createMuseum(
         locked,
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",
         speed: round(Math.hypot(velocity.x, velocity.z)),
-        sprinting: pace > (WALK + SPRINT) / 2,
+        sprinting: pace > ((WALK + SPRINT) / 2) * speedFactor(coffee.energy),
         sliding: slide.on,
         surface: surfaceOf(heard),
         dust: dust.count(),
@@ -1723,6 +1763,7 @@ export function createMuseum(
         badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0) },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
+        coffee: { phase: coffee.phase, energy: round(coffee.energy), cups: coffee.cups },
       };
     },
     dispose() {

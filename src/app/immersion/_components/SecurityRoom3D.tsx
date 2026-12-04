@@ -10,7 +10,8 @@ import { EQUIPMENT_IDS, equipmentState, type EquipmentId, type Stage } from "@/a
 import { DecorCard } from "@/app/cyber-escape/_components/DecorCard";
 import type { DecorId } from "@/app/cyber-escape/_lib/decor";
 import { DECOR } from "@/app/cyber-escape/_lib/decor";
-import { coffeeLine, coffeePrompt, newCoffee, speedFactor, type Coffee } from "@/app/cyber-escape/_lib/room-life";
+import { coffeeLine, coffeePrompt, newCoffee, type Coffee } from "@/app/cyber-escape/_lib/room-life";
+import { EnergyMeter } from "./EnergyMeter";
 import { clientLogger } from "@/lib/logger/client";
 import { decorOf, lockLabel, type CyberLock } from "../_lib/cyber";
 import type { SecurityRoom } from "../_three/security-room";
@@ -115,8 +116,6 @@ export function SecurityRoom3D({ meter, elapsed, stage, reduced, paused, onOpen,
   }, []);
 
   const label = aimed === "decor-coffee" ? coffeePrompt(coffee) : aimed ? lockLabel(aimed) : null;
-  const energy = Math.round(coffee.energy);
-  const pace = speedFactor(coffee.energy).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
   return (
     <div className="relative">
@@ -142,25 +141,7 @@ export function SecurityRoom3D({ meter, elapsed, stage, reduced, paused, onOpen,
           {NB}: {label.name}
         </p>
       )}
-      {ready && coffee.cups > 0 && (
-        <div className="pointer-events-none absolute left-3 top-3 w-44 rounded-lg bg-[#05080d]/85 px-3 py-2 text-xs text-[#e6fffb]">
-          <p className="flex justify-between font-bold">
-            <span id="energie-label">Énergie</span>
-            <span className="tabular-nums">{energy > 0 ? `vitesse ×${NB}${pace}` : "à plat"}</span>
-          </p>
-          <div
-            role="meter"
-            aria-labelledby="energie-label"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={energy}
-            aria-valuetext={`${energy}${NB}%`}
-            className="mt-1 h-2 overflow-hidden rounded-full bg-[#1c2a30]"
-          >
-            <div className="h-full rounded-full bg-[#e7c29a]" style={{ width: `${energy}%` }} />
-          </div>
-        </div>
-      )}
+      {ready && coffee.cups > 0 && <EnergyMeter energy={coffee.energy} className="absolute left-3 top-3" />}
       <p aria-live="polite" className={coffeeSaid ? "pointer-events-none absolute left-1/2 top-16 w-[min(32rem,90%)] -translate-x-1/2 rounded-lg bg-[#05080d]/90 px-4 py-2 text-sm text-[#e6fffb]" : "sr-only"}>
         {coffeeSaid ?? ""}
       </p>

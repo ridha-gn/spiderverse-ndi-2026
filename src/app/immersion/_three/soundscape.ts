@@ -126,6 +126,19 @@ export const AMBIENCES: Record<string, Ambience> = {
       { kind: "tones", notes: [523.3, 659.3, 784], every: [6, 14], level: 0.028, decay: 1.2 },
     ],
   },
+  // The security room of the Cyber Escape (« Galerie haute »): air conditioning, the low hum of the building's
+  // electricity, a keyboard somewhere, and now and then a console's beep. The racks have their own voice (MACHINES).
+  "galerie-archives": {
+    surface: "metal",
+    echo: 0.25,
+    key: 220,
+    layers: [
+      { kind: "air", band: "low", hz: 300, level: 0.16, sway: [0.05, 0.2] },
+      { kind: "hum", hz: 50, level: 0.02 },
+      { kind: "ticks", every: [3, 8], level: 0.012, tone: 2200, burst: 5 },
+      { kind: "tones", notes: [1760, 2093], every: [9, 18], level: 0.012, decay: 0.09 },
+    ],
+  },
   // The hidden passage: still, cold air, a very low hum of the building above, a drop of water now and then,
   // a little grit trickling somewhere, and far away the building settling. Mysterious, never frightening.
   souterrain: {
@@ -152,6 +165,24 @@ export const AMBIENCES: Record<string, Ambience> = {
       { kind: "tones", notes: [1318.5, 1975.5], every: [6, 14], level: 0.02, decay: 1.6 },
     ],
   },
+};
+
+/** The voice of the server racks of the Cyber Escape security room (MACHINES), placed where they stand. */
+export const SOC_RACKS_VOICE = "soc:racks";
+
+/**
+ * Machines that make a sound of their own, heard from where they stand: louder as the visitor comes close,
+ * low from across the room (the engine places them like a display case's voice). Keyed by a name of their own,
+ * never an exhibit's id.
+ */
+export const MACHINES: Record<string, Layer[]> = {
+  // The racks of the security room: the fans blowing, the mains hum, a faint whine, the disks ticking.
+  [SOC_RACKS_VOICE]: [
+    { kind: "air", band: "band", hz: 420, q: 0.7, level: 0.3, sway: [0.15, 0.15] },
+    { kind: "air", band: "high", hz: 3200, level: 0.035 },
+    { kind: "hum", hz: 100, level: 0.07 },
+    { kind: "ticks", every: [0.25, 1.4], level: 0.03, tone: 3000, burst: 3 },
+  ],
 };
 
 /** The sound that seems to come from each display case, heard when the visitor is close. Keyed by exhibit id. */

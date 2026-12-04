@@ -71,15 +71,24 @@ The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a sho
 - `photo.png` and its ZIP are built at build time (`npm run build` → `prebuild` → `.escape/`, git-ignored);
   without that folder the server builds them in memory.
 
-## The room's life (game page)
+## The room's life (game page and 3D museum)
 
-- **Server hum**: loud by the racks, low across the room, heard from their side (`_lib/room-life.ts` `humMix`,
-  applied in `_lib/sound.ts` `placeHum` as the player walks).
-- **Coffee machine**: E brews a cup (3 s), E again drinks it. The « Énergie » bar fills (45 per cup, 100 at most)
-  and the player walks up to 1.8 times faster; it wears off in about a minute. Rules in `room-life.ts`.
-- **CCTV wall**: nine recorded views of our own 3D museum (`public/cyber-escape/cctv/`), panned slowly and looping,
-  not live; they wash out as the meter falls. In the museum's copy of the room, the wall shows the same pictures;
-  the hum and the coffee machine are on the game's page only.
+- **Server hum**: loud by the racks, low across the room, heard from their side.
+  - On the game's page: `_lib/room-life.ts` `humMix`, applied in `_lib/sound.ts` `placeHum` as the player walks.
+    The hum mixes fan rumble, fan blow around 500 Hz (audible on laptop speakers) and a 100 Hz buzz.
+  - In the museum: the room has its own machine-room atmosphere (`immersion/_three/soundscape.ts`,
+    `AMBIENCES["galerie-archives"]`), and the racks are a sound placed where they stand (`MACHINES`,
+    played by the engine like a display case's voice). The visit's volume and mute apply.
+- **Coffee machine**: E brews a cup (3 s), E again drinks it, in both places. The « Énergie » bar fills
+  (45 per cup, 100 at most) and the player walks up to 1.8 times faster; it wears off in about a minute.
+  - Rules: `room-life.ts`. The bar: `immersion/_components/EnergyMeter.tsx`.
+  - In the museum the engine keeps the cup and the energy (`engine.ts`, `onCoffee`), and the boost follows the
+    visitor out of the room.
+- **CCTV wall**: nine recorded views of our own 3D museum (`public/cyber-escape/cctv/`), looping, not live; they
+  wash out as the meter falls. Each screen is its own plane:
+  - its picture pans by sliding the texture, with nothing redrawn, so the motion stays smooth;
+  - it dissolves into the next room instead of cutting (`cctvShot`, `cctvPan`);
+  - names, clock and scan lines are a layer in front, redrawn once a second.
 
 ## Where the code lives
 

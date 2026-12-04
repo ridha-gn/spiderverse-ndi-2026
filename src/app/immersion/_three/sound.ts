@@ -11,7 +11,7 @@
 // quietly when the browser has no audio, or has not been allowed to play yet.
 
 import { clientLogger } from "@/lib/logger/client";
-import { AMBIENCES, VOICES, surfaceOf, type Layer, type Surface } from "./soundscape";
+import { AMBIENCES, MACHINES, VOICES, surfaceOf, type Layer, type Surface } from "./soundscape";
 
 export type AudioSettings = { muted: boolean; master: number; ambience: number; effects: number };
 /** The short sounds of the interface and of the building. */
@@ -39,7 +39,11 @@ export type Cue =
   | "granted"
   | "vault"
   // The archives: the last memory coming back (ten seconds, in step with what the chamber shows).
-  | "memory";
+  | "memory"
+  // The coffee machine of the security room: the cup brewing, the cup ready, a sip.
+  | "brew"
+  | "brewed"
+  | "sip";
 type Point = { x: number; y: number; z: number };
 
 /** What the engine is playing right now. Used by the tests, which cannot listen. */
@@ -612,7 +616,7 @@ export function createSound(alwaysOn = false): Sound {
       }
       if (!id || !at) return;
       if (!voice) {
-        const layers = VOICES[id];
+        const layers = VOICES[id] ?? MACHINES[id];
         if (!layers) return;
         const gain = g.audio.createGain();
         gain.gain.value = 0;
@@ -724,6 +728,20 @@ export function createSound(alwaysOn = false): Sound {
         ping(g, out, 52, 0.5, 0.18, { glide: 0.5, delay: 3.4 });
         burst(g, out, "bandpass", 260, 1, 0.14, 0.1, 3.4);
         [146.8, 220, 329.6].forEach((hz, index) => ping(g, out, hz, 3.2, 0.025, { delay: 2.3 + index * 0.25 }));
+      } else if (name === "brew") {
+        // The machine: the pump's low growl, then the coffee gurgling into the cup for three seconds.
+        ping(g, out, 70, 2.9, 0.05, { glide: 0.9 });
+        burst(g, out, "lowpass", 260, 0.7, 2.9, 0.05, 0.1);
+        for (let i = 0; i < 14; i += 1) ping(g, out, 160 + ((i * 53) % 140), 0.12, 0.05, { delay: 0.4 + i * 0.18, glide: 0.6 });
+      } else if (name === "brewed") {
+        // Ready: two bright notes.
+        ping(g, out, 988, 0.25, 0.04);
+        ping(g, out, 1319, 0.4, 0.04, { delay: 0.14 });
+      } else if (name === "sip") {
+        // A sip, then a second.
+        ping(g, out, 420, 0.16, 0.03, { glide: 0.62 });
+        ping(g, out, 380, 0.14, 0.025, { delay: 0.22, glide: 0.63 });
+        burst(g, out, "bandpass", 900, 1.2, 0.12, 0.02, 0.02);
       } else if (name === "memory") {
         // The core wakes: a low swell, and its rings gathering speed.
         ping(g, out, 55, 3, 0.1, { swell: true });

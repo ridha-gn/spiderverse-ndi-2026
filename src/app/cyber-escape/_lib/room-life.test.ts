@@ -6,6 +6,9 @@ import {
   CCTV_FEEDS,
   CCTV_SWITCH_SECONDS,
   cctvFeed,
+  cctvShot,
+  CCTV_FADE_SECONDS,
+  cctvPan,
   ENERGY_MAX,
   ENERGY_PER_CUP,
   coffeeLine,
@@ -103,6 +106,35 @@ describe("the CCTV wall", () => {
   it("switches each screen to another room every few seconds", () => {
     expect(cctvFeed(0, 0).file).not.toBe(cctvFeed(0, CCTV_SWITCH_SECONDS).file);
     expect(cctvFeed(0, 0).file).toBe(cctvFeed(0, CCTV_SWITCH_SECONDS - 0.1).file);
+  });
+
+  it("cross-fades each screen to its next room instead of cutting", () => {
+    const S = CCTV_SWITCH_SECONDS;
+    // Mid-way through a shot: only the current room, no blend.
+    expect(cctvShot(2, S / 2)).toEqual({ feed: cctvFeed(2, S / 2), next: cctvFeed(2, S), mix: 0 });
+    // During the last CCTV_FADE_SECONDS the next room comes in, smoothly and in order.
+    const start = S - CCTV_FADE_SECONDS;
+    let previous = 0;
+    for (let t = start; t < S; t += 0.05) {
+      const shot = cctvShot(2, t);
+      expect(shot.feed.file).toBe(cctvFeed(2, 0).file);
+      expect(shot.next.file).toBe(cctvFeed(2, S).file);
+      expect(shot.mix).toBeGreaterThanOrEqual(previous);
+      expect(shot.mix - previous).toBeLessThan(0.2);
+      previous = shot.mix;
+    }
+    // And right after the switch, the new room alone: no jump back.
+    expect(cctvShot(2, S + 0.01).mix).toBe(0);
+    expect(cctvShot(2, S + 0.01).feed.file).toBe(cctvFeed(2, S).file);
+  });
+
+  it("pans each camera slowly and smoothly, and not at all with reduced motion", () => {
+    for (let t = 0; t < 120; t += 1 / 60) {
+      const step = Math.abs(cctvPan(4, t + 1 / 60, false) - cctvPan(4, t, false));
+      expect(step).toBeLessThan(0.002);
+      expect(Math.abs(cctvPan(4, t, false))).toBeLessThanOrEqual(1);
+    }
+    expect(cctvPan(4, 37, true)).toBe(0);
   });
 
   it("names every feed, and its picture is in public/", () => {

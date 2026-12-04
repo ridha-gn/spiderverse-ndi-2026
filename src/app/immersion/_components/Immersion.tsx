@@ -30,6 +30,9 @@ import { legendaryCount } from "../../(app)/table/_lib/games/collection";
 import { CASINO_ROOM, isCasinoObject, type CasinoView } from "../_lib/casino";
 import { refresh as refreshCyber, useEscape } from "../../cyber-escape/_lib/client";
 import { EQUIPMENT, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
+import { DECOR } from "../../cyber-escape/_lib/decor";
+import { coffeeLine, coffeePrompt, newCoffee, type Coffee } from "../../cyber-escape/_lib/room-life";
+import { EnergyMeter } from "./EnergyMeter";
 import { CYBER_ROOM, cyberSolved } from "../_lib/cyber";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
@@ -136,6 +139,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [locked, setLocked] = useState(false);
   const [dark, setDark] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** The coffee machine of the security room: its cup, and the energy it has given the visitor. */
+  const [coffee, setCoffee] = useState<Coffee>(newCoffee);
   const [running, setRunning] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -400,6 +405,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             say("Ce navigateur ne capture pas la souris : maintenez le clic et faites glisser pour regarder.");
           },
           onFade: setDark,
+          onCoffee: (next, drank) => {
+            setCoffee(next);
+            // After a cup, a line; the first one also says what the post-it on the cups says (the corner's tip).
+            if (drank) say(next.cups === 1 ? `${coffeeLine(1)} ${DECOR.coffee.text}` : coffeeLine(next.cups));
+          },
         },
         { touch: isTouch, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, debug, balcony, start },
       );
@@ -571,6 +581,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 : { verb: "Jouer", label: nearby.game }
               : nearby.kind === "arcade"
                 ? { verb: "Jouer ici", label: nearby.name }
+                : nearby.kind === "verrou" && nearby.lock === "decor-coffee"
+                  ? { verb: coffeePrompt(coffee).verb, label: nearby.name }
                 : nearby.kind === "verrou" || nearby.kind === "casino"
                   ? { verb: nearby.verb, label: nearby.name }
               : nearby.open
@@ -887,6 +899,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               touch ? "bottom-52" : "bottom-12"
             } ${busy ? "max-sm:bottom-[57dvh]" : ""} ${beside ? "sm:right-[28rem]" : ""}`}
           >
+            {coffee.cups > 0 && (coffee.energy > 0 || areaName === CYBER_ROOM) && <EnergyMeter energy={coffee.energy} />}
             <div role="status" className="flex flex-col items-center gap-2">
               {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
               {prompt && !busy && !reading && !arcade && (
