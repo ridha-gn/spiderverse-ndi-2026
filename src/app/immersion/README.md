@@ -39,6 +39,7 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_three/arcade-game.ts`, `mur-screen.ts`, `mur-3d.ts`, `_components/ArcadePanel.tsx` | « Le Mur de l'Oubli » on the museum screen of its room (§14.1): the game flow on the `/mur` rules (welcome, one level per room, combos, results), the picture with its display cases, the screen in the room, the buttons over the view |
 | `_three/mur-archives-plan.ts`, `mur-archives.ts`, `_lib/archive-drawer.ts`, `_components/ArchivePanel.tsx` | The archives of the Mur de l'Oubli's room: along its side walls, one oak cabinet per room of the museum. « Ouvrir le tiroir » pulls its drawer out and shows that room's file cards in date order (real successes with their source; a souvenir du futur stays blank until it is saved). The game on the far wall is unchanged |
 | `_three/soc-layout.ts`, `soc-room.ts`, `walker.ts`, `security-room.ts`, `_lib/cyber.ts`, `_components/CyberPanel.tsx`, `SecurityRoom3D.tsx` | « Cyber Escape Challenge », the security room (§14.2): one 20 m × 14 m room for the museum and the game's page, every object usable (five equipments, the decoration), each opening its view or card beside it with the game's own puzzles and server checks; the room shows the progress (lamps, drawer, brick, open door) and the Jauge de l'Oubli; the open exit door leads to the incident report and « Mission accomplie ». `/immersion?salle=cyber-escape` starts inside the room |
+| `_three/guard-plan.ts`, `guard.ts` | The guard of the security room (museum only): a loaded character (Rocketbox, MIT, `public/models/cyber/guard.glb`) who works seated at SOC-01 (monitors, CCTV wall, a look around, a yawn) for 40–90 s, then walks to the coffee corner and drinks for 10–15 s. He leaves SOC-01 free when the visitor comes within 2.5 m of it or uses it, comes back 4 s after they leave, waits when they stand in his way and cannot be walked through; no walking with reduced motion. The routine is plain numbers, tested (`guard-plan.test.ts`) |
 | `_three/casino-room.ts`, `_three/nova.ts`, `_lib/casino.ts`, `_components/CasinoPanel.tsx` | « Casino des Souvenirs — 2046 » (§14.3): neon, spotlights, columns, floating screens, the « Roue des Connaissances » and Nova the AI guide as a hologram, a station per game (poker, dice, roulette, jackpot, collection case) lit on approach, and a golden die. Each panel is the casino's own game (`src/app/(app)/table`), played against the same server with the same chips and collection. `/immersion?salle=casino` starts inside the room |
 
 ## Link with the museum
@@ -69,7 +70,9 @@ souvenirs and the quest together.
 
 `/immersion?debug=1` exposes `window.__musee3d` (no mouse capture needed): `state()`, `step(frames)`,
 `moveTo(x, z, yaw)`, `aim(x, y, z)`, `visit(slug)`, `show(exhibitId)`, `interact()`, `endInspect()`,
-`setMove(x, y)`, `setSprint(on)`, `toggleLight()` (F), `toggleUv()` (V), `audio().log`, `audio().ducked`.
+`setMove(x, y)`, `setSprint(on)`, `toggleLight()` (F), `toggleUv()` (V), `audio().log`, `audio().ducked`,
+`guard()` (the security room's guard: `phase`, `activity`, `clip`, `x`, `z`, `paused`, `solid`, `mug`, his head's
+turn; null until the room has been entered) and `guard("break")` (sends him for his coffee now).
 `state().light` says which light is on (`mode`: `off`, `white`, `uv`) and how bright each beam is. The visit starts in the hall (`state().area` is `"accueil"`);
 `visit("accueil")` goes back there. Details in `docs/MUSEUM_SPEC.md` §13.
 The same address exposes `window.__museeVoix`, the narrator: `state()` (what is being said, and whether

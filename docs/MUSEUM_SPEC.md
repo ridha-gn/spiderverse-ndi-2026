@@ -637,6 +637,19 @@ Cyber Escape mission (`docs/CYBER_ESCAPE_SPEC.md`) is played on its objects, wit
 - On arrival: the 02 h 14 alert and the object to start with (or where the mission stands). The top bar
   shows the **Jauge de l'Oubli** (100 % → 0 %, atmosphere only).
 - The open exit door: the incident report, then « Mission accomplie ».
+- **A guard works in the room** (museum only, not on the game's page): a security guard of the Microsoft
+  Rocketbox library (MIT; `public/models/cyber/guard.glb`, 2.2 MB, made by `scripts/convert-guard.py`, credited
+  in `CREDITS.md`). His routine (`_three/guard-plan.ts`, tested): seated at SOC-01 for 40 to 90 s, his eyes on
+  the monitors or the CCTV wall, now and then a look around, a thoughtful pause or a yawn; then he gets up,
+  walks around the desk's east end to the north end of the coffee counter, drinks for 10 to 15 s (a « sip »
+  heard from his mug) and walks back to sit. **SOC-01 stays free for the visitor**: when they come within
+  2.5 m of the desk or use it (close-up and panel), he gets up and goes for a coffee, or stays there; he comes
+  back 4 s after they have left the desk (and turns round if they come back meanwhile). He waits when the
+  visitor stands in his way, cannot be walked through while he stands (a circle of 0.3 m), and glances at a
+  visitor who comes near. With reduced motion he never walks: seated (breathing, head only) while the desk is
+  free, standing at the coffee corner while it is wanted. A visitor who saves data, or a missing file, has
+  the room without him. `__musee3d.guard()` says what he does and where; `guard("break")` sends him for his
+  coffee at once.
 - `/immersion?salle=cyber-escape` starts the visit inside the room (from the Cyber Escape page). A plaque
   on the south wall, left of the doorway, still leads to the game's own page.
 

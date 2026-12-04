@@ -52,6 +52,11 @@ describes the same room in words; the equipment buttons under the 3D view and th
 without walking. `?debug=1` exposes `window.__cyberRoom` (`state()`, `place(x, z, yaw, pitch)`) for tests and
 demo recordings.
 
+In the museum only, a security guard works in the room (`_three/guard.ts`, routine in `guard-plan.ts`): seated
+at SOC-01, then a coffee at the corner. SOC-01 being a station of the mission, he gets up and leaves it free as
+soon as the player comes within 2.5 m of it or uses it, and comes back once they have left it
+(`docs/MUSEUM_SPEC.md` §14.2). The game's page keeps its room empty.
+
 Fake systems, one naming plan: domain `archives.musee.interne`, network 10.20.46.0/24 (soc-01 .10,
 fw-zt-01 .1, sw-core-01 .2, ups-01 .5, srv-memoire-01 .21, srv-backup-01 .22), public address
 198.51.100.46, outside addresses only from the documentation ranges (RFC 5737), the curator Camille
