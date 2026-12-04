@@ -56,7 +56,8 @@ Do not build features for any other challenge unless a human adds it to this tab
 - Domain: `spiderverse-ndi.xyz` (app and national subject; `www.` redirects to it). **Every challenge has
   its own subdomain**, named after the challenge, all served by this app (`src/lib/subdomains.ts` + `src/proxy.ts`):
   `curl-moi-ca.` (curl-moi ça) · `un-cafe-deux-sucres.` (logs dashboard) · `cyber-escape.` (Cyber Escape) ·
-  `jury.` (Jury Hub).
+  `all-in.` (casino) · `casse-site.` (Le Mur de l’Oubli) · `conforme.` (Conforme by design, its audience
+  statistics) · `jury.` (Jury Hub).
   A new challenge = a new entry in `src/lib/subdomains.ts`, `vercel domains add`, and a CNAME at Porkbun (DNS is
   at Porkbun, not Vercel: a human adds the record). Its `pages` give the challenge's own pages short addresses
   on its subdomain (`cyber-escape.…/mission`).

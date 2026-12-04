@@ -75,6 +75,33 @@ describe("one subdomain per challenge", () => {
     expect(route("jury.spiderverse-ndi.xyz", "/", CURL)).toBe("/terminal/jury");
   });
 
+  it("serves the casino at all-in., each game at a short address", () => {
+    const casino = "all-in.spiderverse-ndi.xyz";
+    expect(route(casino, "/", BROWSER)).toBe("/table");
+    for (const game of ["poker", "des", "roulette", "jackpot", "collection", "progression"]) {
+      expect(route(casino, `/${game}`, BROWSER)).toBe(`/table/${game}`);
+      expect(route(casino, `/table/${game}`, BROWSER)).toBe(`redirect /${game}`);
+    }
+    expect(route(casino, "/table", BROWSER)).toBe("redirect /");
+    expect(route(casino, "/salles", BROWSER)).toBe("next");
+    // The main domain keeps the long addresses.
+    expect(route("spiderverse-ndi.xyz", "/table/poker", BROWSER)).toBe("next");
+    expect(route("spiderverse-ndi.xyz", "/poker", BROWSER)).toBe("next");
+  });
+
+  it("serves Le Mur de l’Oubli at casse-site.", () => {
+    expect(route("casse-site.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/mur");
+    expect(route("casse-site.spiderverse-ndi.xyz", "/mur", BROWSER)).toBe("next");
+    expect(route("casse-site.spiderverse-ndi.xyz", "/salles", BROWSER)).toBe("next");
+  });
+
+  it("serves the audience statistics at conforme., the legal pages at their usual addresses", () => {
+    expect(route("conforme.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/statistiques");
+    expect(route("conforme.spiderverse-ndi.xyz", "/statistiques", BROWSER)).toBe("next");
+    expect(route("conforme.spiderverse-ndi.xyz", "/mentions-legales", BROWSER)).toBe("next");
+    expect(route("conforme.spiderverse-ndi.xyz", "/confidentialite", BROWSER)).toBe("next");
+  });
+
   it("only knows its own subdomains", () => {
     expect(subdomainOf("www.spiderverse-ndi.xyz")).toBeNull();
     expect(subdomainOf("constructor.spiderverse-ndi.xyz")).toBeNull();

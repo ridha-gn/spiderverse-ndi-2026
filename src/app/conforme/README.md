@@ -5,7 +5,8 @@ French and EU law from its design — GDPR, trackers (loi Informatique et Libert
 (LCEN, art. 1-1) — with share buttons and an audience measurement that really works. Spec:
 `docs/CONFORME_SPEC.md`.
 
-No room in the museum: the challenge is the whole site.
+No room in the museum: the challenge is the whole site. Its subdomain, https://conforme.spiderverse-ndi.xyz, opens
+on the audience statistics.
 
 ## What a visitor sees
 
