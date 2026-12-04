@@ -254,6 +254,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     roulette: L.roulette,
     jackpot: L.jackpot,
     collection: { x: L.caseAt.x - 0.55, z: L.caseAt.z },
+    progression: { x: L.board.x + 0.65, z: L.board.z },
   };
   let recommended: { x: number; z: number } | null = null;
 
@@ -419,6 +420,18 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   interactables.push(proxy(group, [0.7, 2.0, 2.0], [caseAt.x - 0.05, 1.0, caseAt.z], target("collection")));
   subject("collection", [caseAt.x, 1.35, caseAt.z], 1.9, -Math.PI / 2, 0.05, 2.6);
   station("collection", caseAt.x - 0.55, caseAt.z, 0.4, 0xa5b4fc, null);
+
+  // The progress board, a hologram on the left wall near the entrance (the dashboard, Dashboard.tsx).
+  const board = L.board;
+  interactables.push(proxy(group, [0.5, 1.3, 1.6], [board.x + 0.25, 1.9, board.z], target("progression")));
+  subject("progression", [board.x, 1.9, board.z], 2.2, Math.PI / 2, 0.02, 3);
+  station("progression", board.x + 0.65, board.z, 0.4, 0x67e8f9, {
+    title: "Tableau de progression",
+    line: "Votre niveau, vos cartes, vos succès",
+    y: 1.9,
+    turn: board.turn,
+    offset: [-0.6, 0],
+  });
 
   // Columns ringed with gold and a strip of light, two at the entrance and two halfway down the room.
   const columnMat = std(0x241a38, 0.4, 0.4);

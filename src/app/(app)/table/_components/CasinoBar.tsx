@@ -22,6 +22,7 @@ export const GAMES = [
   { href: "/table/roulette", label: "Roulette Souvenir" },
   { href: "/table/jackpot", label: "Jackpot Souvenir" },
   { href: "/table/collection", label: "Vitrine de collection" },
+  { href: "/table/progression", label: "Votre progression" },
 ] as const;
 
 export function CasinoNav() {

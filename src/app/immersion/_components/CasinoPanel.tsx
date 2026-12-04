@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react
 import { displayFont } from "@/lib/fonts";
 import { CasinoNav, HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Collection } from "../../(app)/table/_components/Collection";
+import { Dashboard } from "../../(app)/table/_components/Dashboard";
 import { Dice, DieFace } from "../../(app)/table/_components/Dice";
 import { Jackpot } from "../../(app)/table/_components/Jackpot";
 import { Jeton } from "../../(app)/table/_components/Jeton";
@@ -81,6 +82,7 @@ export function CasinoPanel({ casino, what, cards, rooms, onLeave, ref }: Props)
         {what === "jackpot" && <Jackpot casino={casino} rooms={rooms} />}
         {what === "collection" && <Collection casino={casino} cards={cards} rooms={rooms} />}
         {what === "de-dore" && <GoldenDieFound casino={casino} />}
+        {what === "progression" && <Dashboard casino={casino} cards={cards} rooms={rooms} />}
         {what === "nova" && view && (
           <div className="space-y-5">
             <NovaSays view={view} roomName={roomName} links={false} />

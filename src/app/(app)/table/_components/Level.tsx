@@ -3,7 +3,7 @@
 import type { Memory } from "../_lib/ai/croupier";
 import { levelLabel, levelOf } from "../_lib/ai/levels";
 
-const NB = " ";
+const NB = " ";
 
 export function LevelLine({ memory, className = "" }: { memory: Memory; className?: string }) {
   const level = levelOf(memory);

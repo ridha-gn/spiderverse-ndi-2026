@@ -6,6 +6,7 @@
 import type { TableCard, TableRoom } from "../_lib/data/deck";
 import { CasinoBar } from "./CasinoBar";
 import { Collection } from "./Collection";
+import { Dashboard } from "./Dashboard";
 import { Dice, GoldenDie } from "./Dice";
 import { Jackpot } from "./Jackpot";
 import { Flair, HowItWorks, Learned, ModeSwitch, NovaSays } from "./Nova";
@@ -14,7 +15,7 @@ import { Roulette } from "./Roulette";
 import { TableGame } from "./TableGame";
 import { useCasino } from "./useCasino";
 
-export type GameId = "table" | "poker" | "des" | "roulette" | "jackpot" | "collection";
+export type GameId = "table" | "poker" | "des" | "roulette" | "jackpot" | "collection" | "progression";
 
 const TITLE: Record<GameId, string> = {
   table: "La Roue des Connaissances et la Table du Temps",
@@ -23,6 +24,7 @@ const TITLE: Record<GameId, string> = {
   roulette: "La Roulette Souvenir",
   jackpot: "Le Jackpot Souvenir",
   collection: "La vitrine de collection",
+  progression: "Votre progression",
 };
 
 export function CasinoPage({ game, cards, rooms }: { game: GameId; cards: TableCard[]; rooms: TableRoom[] }) {
@@ -48,6 +50,7 @@ export function CasinoPage({ game, cards, rooms }: { game: GameId; cards: TableC
             {game === "roulette" && <Roulette casino={casino} cards={cards} rooms={rooms} name="page" />}
             {game === "jackpot" && <Jackpot casino={casino} rooms={rooms} />}
             {game === "collection" && <Collection casino={casino} cards={cards} rooms={rooms} />}
+            {game === "progression" && <Dashboard casino={casino} cards={cards} rooms={rooms} />}
           </div>
         </section>
 

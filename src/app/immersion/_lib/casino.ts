@@ -39,6 +39,7 @@ export const CASINO_OBJECTS = {
   roulette: { name: "La Roulette Souvenir", verb: "Jouer" },
   jackpot: { name: "Le Jackpot Souvenir", verb: "Jouer" },
   collection: { name: "La vitrine de collection", verb: "Regarder" },
+  progression: { name: "Tableau de progression", verb: "Consulter" },
   "de-dore": { name: "Un dé doré, oublié là", verb: "Ramasser" },
 } as const;
 export type CasinoObject = keyof typeof CASINO_OBJECTS;
