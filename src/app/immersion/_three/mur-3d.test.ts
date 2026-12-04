@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { FIELD } from "../../(app)/mur/_lib/wall";
-import { SCREEN, fieldFov, toFieldX, toWallX, toWallY } from "./mur-3d";
+import { SCREEN, STAND, fieldFov, toFieldX, toWallX, toWallY } from "./mur-3d";
+import { HALL } from "./mur-hall-plan";
 
-/** The Mur room in the « Galerie haute » (gallery-rooms.ts): 7.2 m wide, 4.6 m high, the player 4.6 m from the screen. */
-const ROOM_W = 7.2;
-const ROOM_HIGH = 4.6;
-const STAND = 4.6;
+/** The Mur hall in the « Galerie haute » (mur-hall-plan.ts): 16 m wide, 9 m high, the player 7.7 m from the screen. */
+const ROOM_W = HALL.w;
+const ROOM_HIGH = HALL.high;
 
 /** Does a point (metres on the wall) fall inside the view, the eye level with the screen's centre? */
 function seen(x: number, y: number, fov: number, aspect: number): boolean {
@@ -33,7 +33,8 @@ describe("Le Mur de l’Oubli on the museum screen of its room", () => {
     expect(SCREEN.w + 0.14).toBeLessThan(ROOM_W - 1);
     expect(SCREEN.w / SCREEN.h).toBeCloseTo(16 / 9);
     expect(SCREEN.base).toBeGreaterThan(0.1);
-    expect(Math.abs(SCREEN.base + SCREEN.h / 2 - 1.65)).toBeLessThan(0.3); // about level with the eyes
+    // From where the game is played, the eyes (1.65 m) look up at the screen's centre by less than 15°.
+    expect(Math.atan((SCREEN.base + SCREEN.h / 2 - 1.65) / STAND)).toBeLessThan((15 * Math.PI) / 180);
     expect(SCREEN.base + SCREEN.h + 0.07).toBeLessThan(ROOM_HIGH);
   });
 

@@ -24,8 +24,10 @@ import { glowTexture } from "./textures";
 
 export type { ArcadeEvent, ArcadeState, Exhibit, Level };
 
-/** The screen in metres: 16:9, its lower edge `base` above the floor, its centre close to eye level (1.65 m) so it faces the player squarely. */
-export const SCREEN = { w: 6, h: 3.375, base: 0.2 } as const;
+/** The screen in metres: 16:9, 10 m wide on the far wall of its hall, its lower edge `base` above the floor. */
+export const SCREEN = { w: 10, h: 5.625, base: 0.3 } as const;
+/** How far from the screen the player stands to play: the whole screen in view, looking up a little. */
+export const STAND = 7.7;
 /** Metres per pixel of the picture. */
 const PX = SCREEN.w / CANVAS.w;
 
@@ -150,7 +152,7 @@ export function buildArcade(
   );
   halo.position.set(0, centreY, planeZ - 0.035);
   group.add(halo);
-  const floorGeometry = new THREE.PlaneGeometry(SCREEN.w, 2.4);
+  const floorGeometry = new THREE.PlaneGeometry(SCREEN.w, 4);
   // Mirrored: the bottom of the picture lies against the wall; the reflection fades away from it.
   const uv = floorGeometry.getAttribute("uv");
   const fade: number[] = [];
@@ -173,10 +175,10 @@ export function buildArcade(
     }),
   );
   reflection.rotation.x = -Math.PI / 2;
-  reflection.position.set(0, 0.006, planeZ + 1.25);
+  reflection.position.set(0, 0.006, planeZ + 2.05);
   group.add(reflection);
-  const light = new THREE.PointLight(0x9aa8ff, 3, 9, 1.8);
-  light.position.set(0, centreY, planeZ + 1.6);
+  const light = new THREE.PointLight(0x9aa8ff, 3, 15, 1.6);
+  light.position.set(0, centreY, planeZ + 2.6);
   group.add(light);
 
   let flash = 0;
@@ -190,7 +192,7 @@ export function buildArcade(
   return {
     group,
     planeZ,
-    standZ: planeZ + 4.6,
+    standZ: planeZ + STAND,
     centre,
     start(slow) {
       wake(game, slow);
@@ -216,7 +218,7 @@ export function buildArcade(
       // The room takes the screen's light: brighter while it is awake, a little flash on every case opened.
       flash *= Math.exp(-dt * 5);
       const awake = game.screen === "veille" ? 0.55 : 1;
-      light.intensity = (options.highQuality ? 7 : 5) * awake + (options.reducedMotion ? 0 : flash * 6);
+      light.intensity = (options.highQuality ? 14 : 10) * awake + (options.reducedMotion ? 0 : flash * 6);
       (halo.material as THREE.MeshBasicMaterial).opacity = 0.28 * awake + 0.08 * Math.sin(time * 0.8) + (options.reducedMotion ? 0 : flash * 0.2);
     },
     game: () => game,

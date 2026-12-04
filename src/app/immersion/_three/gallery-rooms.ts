@@ -4,8 +4,10 @@
 //     game's page (soc-room.ts): walk in it and use every object, the five equipments and the decoration;
 //   - Casino des Souvenirs — 2046: neon, spotlights, the « Roue des Connaissances » and Nova, the AI croupier
 //     (casino-room.ts), with the stations of its games: poker, dice, roulette, jackpot and the collection case;
-//   - Le Mur de l'Oubli: the brick wall of the brick-breaker at the far end, and along the side walls the
-//     museum's archives, one cabinet per room, whose drawers hold that room's file cards (mur-archives.ts).
+//   - Le Mur de l'Oubli: a hall of 16 m by 20 m, 9 m high, with the brick wall and its 10 m screen at the far end,
+//     along the side walls the museum's archives, one cabinet per room, whose drawers hold that room's file
+//     cards (mur-archives.ts), and around the walk a moon under the stars, a path of years, the museum pieces,
+//     the memories' photos and the record board (mur-hall.ts).
 // Each room is entered from z = 0 and runs towards -z, like the exhibition rooms.
 
 import * as THREE from "three";
@@ -15,6 +17,8 @@ import { GALLERY_TINTS } from "./gallery";
 import { PLAYER_RADIUS } from "./plan";
 import { SCREEN, buildArcade, type Arcade, type Exhibit, type Level } from "./mur-3d";
 import { buildMurArchives, type MurArchives } from "./mur-archives";
+import { buildMurHall } from "./mur-hall";
+import { CONSOLE, HALL } from "./mur-hall-plan";
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { buildSocRoom, type SocRoom } from "./soc-room";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
@@ -22,8 +26,6 @@ import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
 import type { Area, Look, Target } from "./world";
 
-const W = 7.2;
-const D = 8;
 const HIGH = 3.6;
 const DOOR_W = GALLERY.doorW;
 const DOOR_H = 2.7;
@@ -110,8 +112,9 @@ function casino(group: THREE.Group, w: number, d: number, highQuality: boolean, 
   };
 }
 
-function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, levels: readonly Level[], reducedMotion: boolean): Decor {
-  const high = 4.6; // taller than the other rooms: the museum screen on the far wall is 6 m by 3.4 m
+function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, content: WallContent): Decor {
+  const { levels, reducedMotion } = content;
+  const { w: W, d: D, high } = HALL; // a hall: the museum screen on the far wall is 10 m by 5.6 m
   const masonry = masonryTexture();
   masonry.repeat.set(4, 2);
   const brick = std(0xd0714a, 0.85, 0, { map: masonry });
@@ -137,8 +140,8 @@ function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, levels: 
   const back = new THREE.Mesh(new THREE.PlaneGeometry(W, high), new THREE.MeshBasicMaterial({ color: 0x120a06 }));
   back.position.set(0, high / 2, -D - 0.1);
   group.add(back);
-  const lamp = new THREE.PointLight(0xffd2a8, highQuality ? 18 : 12, 10, 1.6);
-  lamp.position.set(0, 3.6, -D + 2.2);
+  const lamp = new THREE.PointLight(0xffd2a8, highQuality ? 30 : 22, 14, 1.4);
+  lamp.position.set(0, 7.4, -D + 3);
   group.add(lamp);
   // Along the side walls, the archives: one cabinet per room of the game, on dark oak panelling.
   const archives = buildMurArchives(
@@ -147,17 +150,23 @@ function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, levels: 
     highQuality,
   );
   group.add(archives.group);
+  // Around the walk: the moon under the stars, the path of years, the museum pieces, the photos, the records.
+  const hall = buildMurHall({ exhibits: content.exhibits, arcade, reducedMotion, highQuality });
+  group.add(hall.group);
   return {
     high,
     walls: std(0x2e2119, 0.72),
     far: new THREE.MeshBasicMaterial({ visible: false }),
     floor: std(0x2b2422, 0.8),
-    ceiling: std(0x17120f, 1),
-    ambient: [0xb08a78, 0x0c0806, highQuality ? 0.34 : 0.62],
-    colliders: archives.colliders,
-    console: { x: W / 2 - 1.1, z: -2.4, turn: -0.5 },
+    ceiling: hall.ceiling,
+    ambient: [0xb08a78, 0x0c0806, highQuality ? 0.4 : 0.7],
+    colliders: [...archives.colliders, ...hall.colliders],
+    console: CONSOLE,
     archives,
-    tick: (_time, dt) => archives.tick(dt),
+    tick: (time, dt, look) => {
+      archives.tick(dt);
+      hall.tick(time, dt, look);
+    },
   };
 }
 
@@ -184,7 +193,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
         })
       : undefined;
   const decor =
-    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, RW, RD, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!, content.levels, content.reducedMotion);
+    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, RW, RD, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!, content);
   const high = decor.high ?? HIGH;
 
   // The room itself: one box seen from inside (+x, -x, ceiling, floor, the doorway's wall, the far wall).

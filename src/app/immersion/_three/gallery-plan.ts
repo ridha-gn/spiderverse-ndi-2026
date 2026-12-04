@@ -60,9 +60,12 @@ export const GALLERY_ROOMS: readonly GalleryRoom[] = [
 
 export const galleryRoom = (slug: string | undefined) => GALLERY_ROOMS.find((room) => room.slug === slug);
 
-/** The floor of a room behind the balcony: 7.2 m by 8 m, except the security room, the same 20 m by 14 m as on its page. */
+/**
+ * The floor of a room behind the balcony: the security room is the same 20 m by 14 m as on its page, the casino a
+ * hall of 20 m by 24 m, and the brick wall's room a hall of 16 m by 20 m (the user asked for a much bigger room).
+ */
 export const roomSize = (slug: string) =>
-  slug === "galerie-archives" ? { w: SOC.w, d: SOC.d } : slug === "galerie-table" ? { w: CASINO_SIZE.w, d: CASINO_SIZE.d } : { w: 7.2, d: 8 };
+  slug === "galerie-archives" ? { w: SOC.w, d: SOC.d } : slug === "galerie-table" ? { w: CASINO_SIZE.w, d: CASINO_SIZE.d } : { w: 16, d: 20 };
 
 const TAU = Math.PI * 2;
 

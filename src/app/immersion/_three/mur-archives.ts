@@ -116,11 +116,11 @@ export function buildMurArchives(rooms: readonly { room: string; name: string }[
   for (const side of [1, -1] as const) {
     const x = side * -(room.w / 2 - 0.02);
     box(group, 0.04, 0.07, length, panel, x, 1.0, -room.d / 2 - 0.1);
-    box(group, 0.04, 0.1, length, panel, x, 3.5, -room.d / 2 - 0.1);
+    box(group, 0.04, 0.1, length, panel, x, 2.75, -room.d / 2 - 0.1);
     box(group, 0.04, 0.12, length, panel, x, 0.06, -room.d / 2 - 0.1);
     for (let z = -0.55; z > -room.d + 0.2; z -= 0.9) {
       if (side === 1 && z < PLAQUE_SPAN.near && z > PLAQUE_SPAN.far) continue;
-      box(group, 0.03, 3.45, 0.08, panel, x, 1.75, z);
+      box(group, 0.03, 2.7, 0.08, panel, x, 1.4, z);
     }
   }
 
