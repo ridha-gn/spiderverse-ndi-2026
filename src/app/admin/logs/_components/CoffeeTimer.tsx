@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Icon } from "@/components/ui/Icon";
 
 function mmss(totalSeconds: number) {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -36,32 +35,34 @@ export function CoffeeTimer({
   const warmth = Math.max(0, 1 - elapsed / coffeeSeconds);
   const cold = warmth === 0;
 
+  // The cup: its coffee level drops as it cools (from full to empty over coffeeSeconds).
+  const level = 6 + 30 * (1 - warmth);
+
   return (
     <div className="mt-8 flex items-center gap-4">
-      <Icon name="cafe" size={40} className={cold ? "text-white/40" : "text-warning"} />
-      <div className="flex-1">
-        <div
-          role="progressbar"
-          aria-label="Chaleur du café"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(warmth * 100)}
-          className="h-3 overflow-hidden rounded-full bg-white/15"
-        >
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-warning to-bug transition-[width] duration-1000"
-            style={{ width: `${warmth * 100}%` }}
-          />
-        </div>
-        <p className="mt-1 text-sm text-white/80">
-          {stoppedAfterMs != null
-            ? "Chrono arrêté."
-            : cold
-              ? "Le café est froid… mais continuez !"
-              : "Le café refroidit…"}
-        </p>
+      <div
+        role="progressbar"
+        aria-label="Chaleur du café"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(warmth * 100)}
+        className="shrink-0"
+      >
+        <svg viewBox="0 0 56 48" width="56" height="48" aria-hidden="true">
+          <defs>
+            <clipPath id="coffee-cup">
+              <path d="M6 6h34v24a12 12 0 0 1-12 12h-10A12 12 0 0 1 6 30z" />
+            </clipPath>
+          </defs>
+          <rect x="6" y={level} width="34" height={42 - level} clipPath="url(#coffee-cup)" fill="var(--color-crema)" opacity={cold ? 0.35 : 0.9} className="transition-[y,height] duration-1000" />
+          <path d="M6 6h34v24a12 12 0 0 1-12 12h-10A12 12 0 0 1 6 30z" fill="none" stroke="var(--color-silk)" strokeWidth="2" />
+          <path d="M40 12h4a6 6 0 0 1 0 12h-4" fill="none" stroke="var(--color-silk)" strokeWidth="2" />
+        </svg>
       </div>
-      <p className="font-mono text-3xl font-bold text-warning" aria-label={`Temps écoulé : ${mmss(elapsed)}`}>
+      <p className="flex-1 text-sm text-mist">
+        {stoppedAfterMs != null ? "Chrono arrêté." : cold ? "Le café est froid… mais continuez !" : "Le café refroidit…"}
+      </p>
+      <p className="font-display text-3xl font-extrabold tabular-nums text-crema" aria-label={`Temps écoulé : ${mmss(elapsed)}`}>
         {mmss(elapsed)}
       </p>
     </div>
