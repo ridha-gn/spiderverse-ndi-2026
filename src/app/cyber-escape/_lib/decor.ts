@@ -36,8 +36,8 @@ export const DECOR: Record<DecorId, Decor> = {
   cctv: {
     name: "Le mur de vidéosurveillance",
     verb: "Regarder",
-    title: "Neuf caméras sur la rotonde",
-    text: `Chaque écran filme la rotonde du musée. Quand la Jauge de l’Oubli baisse, les œuvres pâlissent une à une${NB}: c’est L’Effaceur au travail. Arrêtez-le avant qu’elles ne deviennent blanches.`,
+    title: "Neuf caméras sur le musée",
+    text: `Chaque écran passe en boucle les images d’une salle du musée${NB}: l’accueil, la rotonde, les cinq salles, le casino, le Mur de l’Oubli. Quand la Jauge de l’Oubli baisse, les images pâlissent une à une${NB}: c’est L’Effaceur au travail. Arrêtez-le avant qu’elles ne deviennent blanches.`,
   },
   whiteboard: {
     name: "Le tableau blanc",

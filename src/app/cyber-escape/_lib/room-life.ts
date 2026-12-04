@@ -71,3 +71,24 @@ const LINES = [
 
 /** The line shown after the n-th cup (1 = the first). */
 export const coffeeLine = (cups: number) => LINES[Math.min(LINES.length, Math.max(1, cups)) - 1];
+
+// ---- The CCTV wall: recorded views of the museum's other rooms, looping (not live) ----
+
+/** Pictures taken in our own 3D museum (public/cyber-escape/cctv/, credited in CREDITS.md). */
+export const CCTV_FEEDS = [
+  { file: "/cyber-escape/cctv/accueil.jpg", label: "ACCUEIL" },
+  { file: "/cyber-escape/cctv/rotonde.jpg", label: "ROTONDE" },
+  { file: "/cyber-escape/cctv/espace.jpg", label: "SALLE ESPACE" },
+  { file: "/cyber-escape/cctv/sante.jpg", label: "SALLE SANTÉ" },
+  { file: "/cyber-escape/cctv/planete.jpg", label: "SALLE PLANÈTE" },
+  { file: "/cyber-escape/cctv/numerique.jpg", label: "SALLE NUMÉRIQUE" },
+  { file: "/cyber-escape/cctv/societe.jpg", label: "SALLE SOCIÉTÉ" },
+  { file: "/cyber-escape/cctv/casino.jpg", label: "CASINO" },
+  { file: "/cyber-escape/cctv/mur.jpg", label: "MUR DE L’OUBLI" },
+] as const;
+
+export const CCTV_SWITCH_SECONDS = 12;
+
+/** What screen `tile` (0–8) shows at `time` seconds: all screens move on together, so they never show the same room. */
+export const cctvFeed = (tile: number, time: number) =>
+  CCTV_FEEDS[(tile + Math.floor(Math.max(0, time) / CCTV_SWITCH_SECONDS)) % CCTV_FEEDS.length];

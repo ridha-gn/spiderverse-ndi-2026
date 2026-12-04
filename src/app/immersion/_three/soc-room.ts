@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { EQUIPMENT, HOSTS, INCIDENT_ID, RULES, wallClock, type EquipmentId, type EquipmentState, type Stage } from "@/app/cyber-escape/_lib/game";
 import { DECOR } from "@/app/cyber-escape/_lib/decor";
+import { CCTV_FEEDS, cctvFeed } from "@/app/cyber-escape/_lib/room-life";
 import { CYBER_ORDER, cyberStates, decorOf, lockLabel, type CyberLock } from "../_lib/cyber";
 import { box, cyl, mat } from "./kit";
 import { masonryTexture } from "./textures";
@@ -276,14 +277,27 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   box(desk, 0.5, 0.6, 0.06, chair, 0, 0.82, 1.1);
   cyl(desk, 0.03, 0.03, 0.42, mat(0x7a808c, 0.3, 0.9), 0, 0.22, 0.85, 8);
 
-  // The CCTV wall: nine feeds of the rotunda, fading with the meter.
+  // The CCTV wall: nine cameras filming the museum's other rooms (recorded pictures, panned slowly and looping:
+  // not live), washing out as the meter falls. Until the pictures arrive, a drawing of the rotunda stands in.
   const cctv = paper(1024, 576);
   const cctvScreen = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 3.04), new THREE.MeshBasicMaterial({ map: cctv.texture, toneMapped: false }));
   cctvScreen.position.set(0, 1.95, N + 0.07);
   group.add(cctvScreen);
   box(group, 5.6, 3.22, 0.08, mat(0x0b0d11, 0.5, 0.5), 0, 1.95, N + 0.03);
   const ARTWORKS = ["#e85d4a", "#4f46e5", "#14b8a6", "#f59e0b", "#a855f7", "#22c55e", "#ec4899", "#38bdf8", "#eab308"];
-  const drawCctv = (meter: number, elapsed: number) => {
+  const feeds = new Map<string, HTMLImageElement>();
+  let feedsRequested = false;
+  const loadFeeds = () => {
+    if (feedsRequested) return;
+    feedsRequested = true;
+    for (const feed of CCTV_FEEDS) {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => feeds.set(feed.file, image);
+      image.src = feed.file;
+    }
+  };
+  const drawCctv = (meter: number, elapsed: number, time = 0) => {
     const g = cctv.g;
     const fade = Math.min(1, Math.max(0, 1 - meter / 100));
     const cw = 1024 / 3;
@@ -291,6 +305,46 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     for (let i = 0; i < 9; i += 1) {
       const x0 = (i % 3) * cw;
       const y0 = Math.floor(i / 3) * ch;
+      const feed = cctvFeed(i, time);
+      const picture = feeds.get(feed.file);
+      if (picture) {
+        // A slow pan across a slightly enlarged picture, like a camera on a motor.
+        const zoom = 1.18;
+        const sway = reduced ? 0 : Math.sin(time * 0.09 + i * 1.3);
+        g.save();
+        g.beginPath();
+        g.rect(x0, y0, cw, ch);
+        g.clip();
+        g.drawImage(picture, x0 - (cw * (zoom - 1)) / 2 + sway * cw * 0.07, y0 - (ch * (zoom - 1)) / 2, cw * zoom, ch * zoom);
+        g.fillStyle = "rgba(20,60,50,0.28)"; // the monitors' green cast
+        g.fillRect(x0, y0, cw, ch);
+        g.fillStyle = `rgba(235,240,240,${Math.min(0.85, fade * 0.9)})`; // L'Effaceur washes the rooms out
+        g.fillRect(x0, y0, cw, ch);
+        g.fillStyle = "rgba(0,0,0,0.16)";
+        for (let y = y0; y < y0 + ch; y += 3) g.fillRect(x0, y, cw, 1);
+        g.restore();
+        g.fillStyle = "rgba(0,0,0,0.55)";
+        g.fillRect(x0 + 6, y0 + 6, 236, 26);
+        g.fillStyle = meter <= RULES.glitchBelow && i % 4 === 0 ? "#ff6b5e" : "#d6fff6";
+        g.font = "bold 16px ui-monospace, monospace";
+        g.fillText(`CAM 0${i + 1} · ${feed.label}`, x0 + 12, y0 + 24);
+        if (reduced || Math.floor(time * 1.5) % 2 === 0) {
+          g.fillStyle = "#ff3b30";
+          g.beginPath();
+          g.arc(x0 + cw - 44, y0 + 19, 5, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = "#ffd5d2";
+          g.font = "bold 13px ui-monospace, monospace";
+          g.fillText("REC", x0 + cw - 35, y0 + 24);
+        }
+        g.fillStyle = "#d6fff6";
+        g.font = "14px ui-monospace, monospace";
+        g.fillText(wallClock(elapsed), x0 + cw - 84, y0 + ch - 12);
+        g.strokeStyle = "#05080b";
+        g.lineWidth = 6;
+        g.strokeRect(x0, y0, cw, ch);
+        continue;
+      }
       g.fillStyle = "#0d1418";
       g.fillRect(x0, y0, cw, ch);
       g.fillStyle = "#1c252b";
@@ -623,6 +677,7 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   let aimed: EquipmentId | null = null;
   let lastKey = "";
   let lastSecond = -1;
+  let lastCctvFrame = -1;
 
   const apply = (state: SecurityRoomState) => {
     latest = state;
@@ -676,13 +731,19 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
       if (id) plates.get(id)?.draw(states[id], true);
     },
     tick(time) {
+      loadFeeds();
       const s = latest;
+      // The cameras pan smoothly (8 frames a second is plenty for a security feed); once a second if motion is reduced.
+      const cctvFrame = reduced ? Math.floor(time) : Math.floor(time * 8);
+      if (cctvFrame !== lastCctvFrame) {
+        lastCctvFrame = cctvFrame;
+        drawCctv(s?.meter ?? 100, s?.elapsed ?? 0, time);
+      }
       if (s) {
         const second = Math.floor(s.elapsed);
         if (second !== lastSecond) {
           lastSecond = second;
           drawClock(s.elapsed);
-          drawCctv(s.meter, s.elapsed);
         }
         const alarmOn = s.meter <= RULES.glitchBelow;
         alarm.intensity = alarmOn ? (reduced ? 6 : 4 + 6 * Math.max(0, Math.sin(time * 6))) : 0;

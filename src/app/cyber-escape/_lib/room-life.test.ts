@@ -1,6 +1,11 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BREW_SECONDS,
+  CCTV_FEEDS,
+  CCTV_SWITCH_SECONDS,
+  cctvFeed,
   ENERGY_MAX,
   ENERGY_PER_CUP,
   coffeeLine,
@@ -84,5 +89,26 @@ describe("coffee", () => {
     for (let n = 1; n < 12; n += 1) expect(coffeeLine(n)).toMatch(/\S/);
     // French typography: a non-breaking space before : ; ! ?
     for (let n = 1; n < 12; n += 1) expect(coffeeLine(n)).not.toMatch(/ [:;!?]/);
+  });
+});
+
+describe("the CCTV wall", () => {
+  it("films nine different places of the museum at any moment", () => {
+    for (const t of [0, 5, 12, 47.5, 600]) {
+      const shown = Array.from({ length: 9 }, (_, tile) => cctvFeed(tile, t).file);
+      expect(new Set(shown).size).toBe(9);
+    }
+  });
+
+  it("switches each screen to another room every few seconds", () => {
+    expect(cctvFeed(0, 0).file).not.toBe(cctvFeed(0, CCTV_SWITCH_SECONDS).file);
+    expect(cctvFeed(0, 0).file).toBe(cctvFeed(0, CCTV_SWITCH_SECONDS - 0.1).file);
+  });
+
+  it("names every feed, and its picture is in public/", () => {
+    for (const feed of CCTV_FEEDS) {
+      expect(feed.label).toMatch(/\S/);
+      expect(existsSync(join(process.cwd(), "public", feed.file))).toBe(true);
+    }
   });
 });
