@@ -1,6 +1,7 @@
 import type { LogLevel } from "@/db/schema";
 import { formatTime, parisClock } from "../_lib/format";
 import type { IncidentRow } from "../_lib/queries";
+import { stackLabels } from "../_lib/labels";
 import { LEVEL_COLOR, TOILE } from "../_lib/theme";
 
 // « La Toile »: the incidents of the current view drawn on a spider web that
@@ -49,6 +50,17 @@ export function IncidentWeb({ incidents, highlight }: { incidents: IncidentRow[]
     placed.push(p);
     return { incident, ...p, size: 4 + 13 * Math.sqrt(incident.count / max), labelled: index < 2 };
   });
+
+  // Put each label on whichever side of its dot has more room, then keep two labels from overlapping.
+  const labels = dots
+    .filter((d) => d.labelled)
+    .map(({ incident, x, y, size }) => {
+      const roomRight = W - (x + size + 8) - 4;
+      const roomLeft = x - size - 8 - 4;
+      const right = roomRight >= roomLeft;
+      return { incident, y: y - 4, right, tx: right ? x + size + 8 : x - size - 8, room: right ? roomRight : roomLeft };
+    });
+  const labelY = stackLabels(labels);
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="group" aria-labelledby="web-title web-desc">
@@ -103,26 +115,16 @@ export function IncidentWeb({ incidents, highlight }: { incidents: IncidentRow[]
         </a>
       ))}
 
-      {dots
-        .filter((d) => d.labelled)
-        .map(({ incident, x, y, size }) => {
-          // Put the label on whichever side of the dot has more room.
-          const roomRight = W - (x + size + 8) - 4;
-          const roomLeft = x - size - 8 - 4;
-          const right = roomRight >= roomLeft;
-          const tx = right ? x + size + 8 : x - size - 8;
-          const room = right ? roomRight : roomLeft;
-          return (
-            <text key={`l-${incident.fingerprint}`} x={tx} y={y - 4} textAnchor={right ? "start" : "end"} aria-hidden="true">
-              <tspan fill={TOILE.silk} fontSize="14" fontWeight="600">
-                {fit(incident.component, room, 8.4)}
-              </tspan>
-              <tspan x={tx} dy="16" fill={TOILE.mist} fontSize="12" className="tabular-nums">
-                {`${incident.count} × · ${formatTime(incident.firstSeen)}`}
-              </tspan>
-            </text>
-          );
-        })}
+      {labels.map(({ incident, tx, right, room }, i) => (
+        <text key={`l-${incident.fingerprint}`} x={tx} y={labelY[i]} textAnchor={right ? "start" : "end"} aria-hidden="true">
+          <tspan fill={TOILE.silk} fontSize="14" fontWeight="600">
+            {fit(incident.component, room, 8.4)}
+          </tspan>
+          <tspan x={tx} dy="16" fill={TOILE.mist} fontSize="12" className="tabular-nums">
+            {`${incident.count} × · ${formatTime(incident.firstSeen)}`}
+          </tspan>
+        </text>
+      ))}
     </svg>
   );
 }
