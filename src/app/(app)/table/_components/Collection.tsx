@@ -10,6 +10,7 @@ import { RARITY_LABEL } from "../_lib/data/cards";
 import type { TableCard, TableRoom } from "../_lib/data/deck";
 import { legendaryCount, ownedCount } from "../_lib/games/collection";
 import { billetLine, titleOf } from "../_lib/games/progress";
+import { LevelLine } from "./Level";
 import { CardSheet, RarityBadge } from "./Cards";
 import styles from "./casino.module.css";
 import type { CasinoHook } from "./useCasino";
@@ -39,6 +40,7 @@ export function Collection({ casino, cards, rooms }: { casino: CasinoHook; cards
         <p className="rounded-2xl bg-raised p-4">
           <span className="block text-sm text-mist">Votre titre</span>
           <span className="font-display text-xl font-extrabold">{title}</span>
+          <LevelLine memory={view.memory} className="mt-1" />
           {next && (
             <span className="block text-sm text-mist">
               Prochain{NB}: {next.title}, à {next.at} cartes

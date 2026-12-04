@@ -19,6 +19,7 @@ import { TableGame } from "../../(app)/table/_components/TableGame";
 import type { CasinoHook } from "../../(app)/table/_components/useCasino";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
 import { billetLine, titleOf } from "../../(app)/table/_lib/games/progress";
+import { LevelLine } from "../../(app)/table/_components/Level";
 import { CASINO_OBJECTS, type CasinoObject } from "../_lib/casino";
 
 const NB = " ";
@@ -60,8 +61,11 @@ export function CasinoPanel({ casino, what, cards, rooms, onLeave, ref }: Props)
       </div>
       <h2 className="font-display text-2xl font-extrabold sm:text-3xl">{CASINO_OBJECTS[what].name}</h2>
       {view && (
-        <p className="mt-1 text-sm text-mist">
-          {titleOf(owned).title} · {billetLine(owned, cards.length)}
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-mist">
+          <span>
+            {titleOf(owned).title} · {billetLine(owned, cards.length)}
+          </span>
+          <LevelLine memory={view.memory} className="text-white" />
         </p>
       )}
       {status.error && (

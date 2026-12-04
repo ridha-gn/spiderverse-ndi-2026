@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { ACHIEVEMENTS, billetLine, titleOf } from "../_lib/games/progress";
+import { LevelLine } from "./Level";
 import { ownedCount } from "../_lib/games/collection";
 import { clearAnnouncements } from "../_lib/store/client";
 import { Jeton } from "./Jeton";
@@ -114,6 +115,10 @@ export function CasinoBar({ casino, total }: { casino: CasinoHook; total: number
         <p>
           <span className="block text-sm text-mist">Votre titre</span>
           <span className="font-bold">{title}</span>
+        </p>
+        <p>
+          <span className="block text-sm text-mist">Votre niveau</span>
+          <LevelLine memory={view.memory} />
         </p>
         <p className="font-semibold">{billetLine(owned, total)}</p>
         <label className="flex min-h-11 cursor-pointer items-center gap-2">
