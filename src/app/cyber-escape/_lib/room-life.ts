@@ -92,3 +92,22 @@ export const CCTV_SWITCH_SECONDS = 12;
 /** What screen `tile` (0–8) shows at `time` seconds: all screens move on together, so they never show the same room. */
 export const cctvFeed = (tile: number, time: number) =>
   CCTV_FEEDS[(tile + Math.floor(Math.max(0, time) / CCTV_SWITCH_SECONDS)) % CCTV_FEEDS.length];
+
+/** How long the cross-fade from one room to the next lasts, at the end of each shot. */
+export const CCTV_FADE_SECONDS = 1.2;
+
+/**
+ * What screen `tile` shows at `time`: its room, the next one, and how far the cross-fade between them has gone
+ * (0 = only `feed`, 1 = only `next`). A soft dissolve, never a cut: cuts on nine screens at once read as a glitch.
+ */
+export function cctvShot(tile: number, time: number): { feed: (typeof CCTV_FEEDS)[number]; next: (typeof CCTV_FEEDS)[number]; mix: number } {
+  const t = Math.max(0, time);
+  const into = t % CCTV_SWITCH_SECONDS;
+  const start = t - into;
+  const fade = (into - (CCTV_SWITCH_SECONDS - CCTV_FADE_SECONDS)) / CCTV_FADE_SECONDS;
+  const k = Math.min(1, Math.max(0, fade));
+  return { feed: cctvFeed(tile, start), next: cctvFeed(tile, start + CCTV_SWITCH_SECONDS), mix: k * k * (3 - 2 * k) };
+}
+
+/** Where a camera's slow pan has got to (-1 … 1), like a camera on a motor; still with reduced motion. */
+export const cctvPan = (tile: number, time: number, reduced: boolean) => (reduced ? 0 : Math.sin(time * 0.09 + tile * 1.3));

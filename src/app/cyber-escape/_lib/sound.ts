@@ -14,7 +14,7 @@ let muted = false;
 let hum: { gain: GainNode; pan: StereoPannerNode; stop: () => void } | null = null;
 // Where the hum is heard from (room-life.ts humMix): set by the 3D room as the player walks. Without the 3D
 // room (text mode), a middle level from both sides.
-const HUM_LEVEL = 0.16;
+const HUM_LEVEL = 0.32;
 let humAt = { gain: 0.56, pan: 0 };
 
 function audio(): AudioContext | null {
@@ -105,7 +105,10 @@ export function play(name: EscapeSound): void {
   }
 }
 
-/** The servers' fans: filtered noise and a low mains hum, very quiet, looping until stopped. */
+/**
+ * The servers: the rumble of their fans, the airy blow that laptop speakers can play, a 100 Hz electrical buzz,
+ * and a mains hum, looping until stopped. How loud and from which side follows the player (placeHum).
+ */
 function startHum(): void {
   if (hum || muted) return;
   const ctx = audio();
@@ -126,6 +129,26 @@ function startHum(): void {
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
   filter.frequency.value = 420;
+  // The fans' blow: the same noise, a band around 500 Hz, where small speakers still sound.
+  const blow = ctx.createBufferSource();
+  blow.buffer = buffer;
+  blow.loop = true;
+  blow.playbackRate.value = 3.1;
+  const band = ctx.createBiquadFilter();
+  band.type = "bandpass";
+  band.frequency.value = 520;
+  band.Q.value = 0.6;
+  const blowGain = ctx.createGain();
+  blowGain.gain.value = 0.9;
+  // The electrical buzz of the power supplies: a soft sawtooth at 100 Hz, its harshness filtered off.
+  const buzz = ctx.createOscillator();
+  buzz.type = "sawtooth";
+  buzz.frequency.value = 100;
+  const buzzFilter = ctx.createBiquadFilter();
+  buzzFilter.type = "lowpass";
+  buzzFilter.frequency.value = 380;
+  const buzzGain = ctx.createGain();
+  buzzGain.gain.value = 0.05;
   const mains = ctx.createOscillator();
   mains.frequency.value = 50;
   const mainsGain = ctx.createGain();
@@ -137,14 +160,20 @@ function startHum(): void {
   pan.pan.value = humAt.pan;
   noise.connect(filter).connect(gain);
   mains.connect(mainsGain).connect(gain);
+  blow.connect(band).connect(blowGain).connect(gain);
+  buzz.connect(buzzFilter).connect(buzzGain).connect(gain);
   gain.connect(pan).connect(ctx.destination);
   noise.start();
+  blow.start();
+  buzz.start();
   mains.start();
   hum = {
     gain,
     pan,
     stop: () => {
       noise.stop();
+      blow.stop();
+      buzz.stop();
       mains.stop();
       gain.disconnect();
       pan.disconnect();

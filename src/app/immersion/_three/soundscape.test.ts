@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, openRooms } from "@/content/museum";
-import { AMBIENCES, VOICES, surfaceOf } from "./soundscape";
+import { AMBIENCES, MACHINES, SOC_RACKS_VOICE, VOICES, surfaceOf } from "./soundscape";
 
 describe("museum soundscape", () => {
   it("gives the rotunda and every open room an atmosphere of its own", () => {
@@ -17,7 +17,7 @@ describe("museum soundscape", () => {
   });
 
   it("never asks for a silent or an over-loud layer", () => {
-    const layers = [...Object.values(AMBIENCES).flatMap((a) => a.layers), ...Object.values(VOICES).flat()];
+    const layers = [...Object.values(AMBIENCES).flatMap((a) => a.layers), ...Object.values(VOICES).flat(), ...Object.values(MACHINES).flat()];
     for (const layer of layers) {
       expect(layer.level).toBeGreaterThan(0);
       expect(layer.level).toBeLessThanOrEqual(1);
@@ -28,5 +28,19 @@ describe("museum soundscape", () => {
     expect(surfaceOf("rotonde")).toBe("marble");
     expect(surfaceOf("nowhere")).toBe("marble");
     expect(new Set(openRooms().map((room) => surfaceOf(room.slug))).size).toBeGreaterThan(1);
+  });
+
+  it("gives the security room of the Cyber Escape its own machine-room atmosphere", () => {
+    const room = AMBIENCES["galerie-archives"];
+    expect(room).toBeDefined();
+    expect(room.surface).toBe("metal");
+    expect(room.layers.length).toBeGreaterThan(1);
+  });
+
+  it("makes the server racks hum and blow, as a sound placed where they stand", () => {
+    const racks = MACHINES[SOC_RACKS_VOICE];
+    expect(racks.map((layer) => layer.kind)).toEqual(expect.arrayContaining(["hum", "air", "ticks"]));
+    // A machine is not an exhibit: it never takes the name of one.
+    expect(VOICES[SOC_RACKS_VOICE]).toBeUndefined();
   });
 });

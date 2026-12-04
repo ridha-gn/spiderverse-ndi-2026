@@ -8,7 +8,8 @@
 import * as THREE from "three";
 import { EQUIPMENT, HOSTS, INCIDENT_ID, RULES, wallClock, type EquipmentId, type EquipmentState, type Stage } from "@/app/cyber-escape/_lib/game";
 import { DECOR } from "@/app/cyber-escape/_lib/decor";
-import { CCTV_FEEDS, cctvFeed } from "@/app/cyber-escape/_lib/room-life";
+import { CCTV_FEEDS, RACKS, cctvPan, cctvShot } from "@/app/cyber-escape/_lib/room-life";
+import { clientLogger } from "@/lib/logger/client";
 import { CYBER_ORDER, cyberStates, decorOf, lockLabel, type CyberLock } from "../_lib/cyber";
 import { box, cyl, mat } from "./kit";
 import { masonryTexture } from "./textures";
@@ -33,6 +34,9 @@ export type SocRoom = {
   setAim(lock: CyberLock | null): void;
   /** The coffee machine on the game's page (room-life.ts): the cup fills while it brews, steams when ready. */
   setCoffee(phase: "idle" | "brewing" | "ready", filled: number): void;
+  /** Where the server racks hum from, and where the coffee machine stands (for placed sounds). */
+  racks: THREE.Vector3;
+  coffeeAt: THREE.Vector3;
   tick(time: number, dt: number): void;
 };
 
@@ -277,15 +281,20 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   box(desk, 0.5, 0.6, 0.06, chair, 0, 0.82, 1.1);
   cyl(desk, 0.03, 0.03, 0.42, mat(0x7a808c, 0.3, 0.9), 0, 0.22, 0.85, 8);
 
-  // The CCTV wall: nine cameras filming the museum's other rooms (recorded pictures, panned slowly and looping:
-  // not live), washing out as the meter falls. Until the pictures arrive, a drawing of the rotunda stands in.
-  const cctv = paper(1024, 576);
-  const cctvScreen = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 3.04), new THREE.MeshBasicMaterial({ map: cctv.texture, toneMapped: false }));
-  cctvScreen.position.set(0, 1.95, N + 0.07);
-  group.add(cctvScreen);
+  // The CCTV wall: nine cameras filming the museum's other rooms (recorded pictures, looping: not live). Each
+  // screen is its own plane: its picture pans by sliding the texture, without redrawing anything, so it stays
+  // smooth, and it dissolves into the next room instead of cutting (room-life.ts cctvShot). The names, the clock
+  // and the scan lines are a transparent layer in front, redrawn once a second; it also washes the rooms out as
+  // the meter falls.
   box(group, 5.6, 3.22, 0.08, mat(0x0b0d11, 0.5, 0.5), 0, 1.95, N + 0.03);
-  const ARTWORKS = ["#e85d4a", "#4f46e5", "#14b8a6", "#f59e0b", "#a855f7", "#22c55e", "#ec4899", "#38bdf8", "#eab308"];
-  const feeds = new Map<string, HTMLImageElement>();
+  const WALL_W = 5.4;
+  const WALL_H = 3.04;
+  const TILE_W = WALL_W / 3;
+  const TILE_H = WALL_H / 3;
+  const ZOOM = 1.18; // each camera frames a little less than its picture, so it has room to pan
+  const TINT = 0xb9d9cf; // the monitors' green cast
+  const DARK = 0x0d1418; // a screen whose picture has not arrived yet
+  const pictures = new Map<string, THREE.Texture>();
   let feedsRequested = false;
   const loadFeeds = () => {
     if (feedsRequested) return;
@@ -293,98 +302,116 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     for (const feed of CCTV_FEEDS) {
       const image = new Image();
       image.decoding = "async";
-      image.onload = () => feeds.set(feed.file, image);
+      image.onload = () => {
+        const texture = new THREE.Texture(image);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = 4;
+        texture.needsUpdate = true;
+        pictures.set(feed.file, texture);
+      };
+      image.onerror = () => clientLogger.warn("Cyber Escape · salle 3D", "Image de caméra indisponible : l’écran reste noir", { image: feed.file });
       image.src = feed.file;
     }
   };
-  const drawCctv = (meter: number, elapsed: number, time = 0) => {
-    const g = cctv.g;
+  type Screen = { back: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; front: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; views: Map<string, THREE.Texture> };
+  const screens: Screen[] = Array.from({ length: 9 }, (_, i) => {
+    const x = ((i % 3) - 1) * TILE_W;
+    const y = 1.95 + (1 - Math.floor(i / 3)) * TILE_H;
+    const geometry = new THREE.PlaneGeometry(TILE_W - 0.03, TILE_H - 0.03);
+    const back = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: DARK, toneMapped: false }));
+    back.position.set(x, y, N + 0.07);
+    const front = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: TINT, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    front.position.set(x, y, N + 0.074);
+    front.visible = false;
+    group.add(back, front);
+    return { back, front, views: new Map() };
+  });
+  // A screen's own framing of a picture: a copy of its texture (the image is shared, sent to the GPU once).
+  const viewOf = (screen: Screen, file: string) => {
+    let view = screen.views.get(file);
+    if (!view) {
+      const picture = pictures.get(file);
+      if (!picture) return null;
+      view = picture.clone();
+      view.repeat.set(1 / ZOOM, 1 / ZOOM);
+      screen.views.set(file, view);
+    }
+    return view;
+  };
+  const showOn = (material: THREE.MeshBasicMaterial, view: THREE.Texture | null) => {
+    if (material.map === view) return;
+    material.map = view;
+    material.color.setHex(view ? TINT : DARK);
+    material.needsUpdate = true;
+  };
+  const MARGIN = (1 - 1 / ZOOM) / 2;
+  const filmScreens = (time: number) => {
+    screens.forEach((screen, i) => {
+      const shot = cctvShot(i, time);
+      const now = viewOf(screen, shot.feed.file);
+      const next = shot.mix > 0 ? viewOf(screen, shot.next.file) : null;
+      showOn(screen.back.material, now);
+      screen.front.visible = next !== null;
+      if (next) {
+        showOn(screen.front.material, next);
+        screen.front.material.opacity = shot.mix;
+      }
+      const pan = MARGIN * 0.8 * cctvPan(i, time, reduced);
+      now?.offset.set(MARGIN + pan, MARGIN);
+      next?.offset.set(MARGIN + pan, MARGIN);
+    });
+  };
+  // The layer in front: names, clock, scan lines, the wash; and a REC light per screen that blinks by itself.
+  const overlay = paper(1024, 576);
+  const overlayPlane = new THREE.Mesh(new THREE.PlaneGeometry(WALL_W, WALL_H), new THREE.MeshBasicMaterial({ map: overlay.texture, transparent: true, depthWrite: false, toneMapped: false }));
+  overlayPlane.position.set(0, 1.95, N + 0.078);
+  group.add(overlayPlane);
+  const CW = 1024 / 3;
+  const CH = 576 / 3;
+  const toWall = (px: number, py: number) => [-WALL_W / 2 + (px * WALL_W) / 1024, 1.95 + WALL_H / 2 - (py * WALL_H) / 576] as const;
+  const recLights = screens.map((_, i) => {
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.016, 14), lit(0xff3b30));
+    const [x, y] = toWall((i % 3) * CW + CW - 44, Math.floor(i / 3) * CH + 19);
+    dot.position.set(x, y, N + 0.082);
+    group.add(dot);
+    return dot;
+  });
+  let overlayKey = "";
+  const drawOverlay = (meter: number, elapsed: number, time: number) => {
     const fade = Math.min(1, Math.max(0, 1 - meter / 100));
-    const cw = 1024 / 3;
-    const ch = 576 / 3;
-    for (let i = 0; i < 9; i += 1) {
-      const x0 = (i % 3) * cw;
-      const y0 = Math.floor(i / 3) * ch;
-      const feed = cctvFeed(i, time);
-      const picture = feeds.get(feed.file);
-      if (picture) {
-        // A slow pan across a slightly enlarged picture, like a camera on a motor.
-        const zoom = 1.18;
-        const sway = reduced ? 0 : Math.sin(time * 0.09 + i * 1.3);
-        g.save();
-        g.beginPath();
-        g.rect(x0, y0, cw, ch);
-        g.clip();
-        g.drawImage(picture, x0 - (cw * (zoom - 1)) / 2 + sway * cw * 0.07, y0 - (ch * (zoom - 1)) / 2, cw * zoom, ch * zoom);
-        g.fillStyle = "rgba(20,60,50,0.28)"; // the monitors' green cast
-        g.fillRect(x0, y0, cw, ch);
-        g.fillStyle = `rgba(235,240,240,${Math.min(0.85, fade * 0.9)})`; // L'Effaceur washes the rooms out
-        g.fillRect(x0, y0, cw, ch);
-        g.fillStyle = "rgba(0,0,0,0.16)";
-        for (let y = y0; y < y0 + ch; y += 3) g.fillRect(x0, y, cw, 1);
-        g.restore();
-        g.fillStyle = "rgba(0,0,0,0.55)";
-        g.fillRect(x0 + 6, y0 + 6, 236, 26);
-        g.fillStyle = meter <= RULES.glitchBelow && i % 4 === 0 ? "#ff6b5e" : "#d6fff6";
-        g.font = "bold 16px ui-monospace, monospace";
-        g.fillText(`CAM 0${i + 1} · ${feed.label}`, x0 + 12, y0 + 24);
-        if (reduced || Math.floor(time * 1.5) % 2 === 0) {
-          g.fillStyle = "#ff3b30";
-          g.beginPath();
-          g.arc(x0 + cw - 44, y0 + 19, 5, 0, Math.PI * 2);
-          g.fill();
-          g.fillStyle = "#ffd5d2";
-          g.font = "bold 13px ui-monospace, monospace";
-          g.fillText("REC", x0 + cw - 35, y0 + 24);
-        }
-        g.fillStyle = "#d6fff6";
-        g.font = "14px ui-monospace, monospace";
-        g.fillText(wallClock(elapsed), x0 + cw - 84, y0 + ch - 12);
-        g.strokeStyle = "#05080b";
-        g.lineWidth = 6;
-        g.strokeRect(x0, y0, cw, ch);
-        continue;
-      }
-      g.fillStyle = "#0d1418";
-      g.fillRect(x0, y0, cw, ch);
-      g.fillStyle = "#1c252b";
-      g.fillRect(x0, y0 + ch * 0.68, cw, ch * 0.32);
-      g.strokeStyle = "#2a3640";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(x0 + cw / 2, y0 + ch * 0.68, cw * 0.42, Math.PI, 0);
-      g.stroke();
-      for (let k = 0; k < 3; k += 1) {
-        const fx = x0 + cw * (0.2 + k * 0.24);
-        const fy = y0 + ch * 0.3;
-        const local = Math.min(1, Math.max(0, fade * 1.4 - ((i * 3 + k) % 9) * 0.05));
-        g.fillStyle = "#3a2d1c";
-        g.fillRect(fx - 4, fy - 4, cw * 0.16 + 8, ch * 0.28 + 8);
-        g.fillStyle = ARTWORKS[(i + k) % ARTWORKS.length];
-        g.fillRect(fx, fy, cw * 0.16, ch * 0.28);
-        g.fillStyle = `rgba(235,240,240,${local})`;
-        g.fillRect(fx, fy, cw * 0.16, ch * 0.28);
-      }
-      for (let n = 0; n < 60; n += 1) {
-        g.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`;
-        g.fillRect(x0 + Math.random() * cw, y0 + Math.random() * ch, 2, 2);
-      }
+    const alarm = meter <= RULES.glitchBelow;
+    const labels = screens.map((_, i) => {
+      const shot = cctvShot(i, time);
+      return (shot.mix < 0.5 ? shot.feed : shot.next).label;
+    });
+    const key = `${Math.floor(elapsed)}|${Math.round(fade * 40)}|${alarm}|${labels.join(",")}`;
+    if (key === overlayKey) return;
+    overlayKey = key;
+    const g = overlay.g;
+    g.clearRect(0, 0, 1024, 576);
+    labels.forEach((label, i) => {
+      const x0 = (i % 3) * CW;
+      const y0 = Math.floor(i / 3) * CH;
+      g.fillStyle = `rgba(235,240,240,${Math.min(0.85, fade * 0.9)})`; // L'Effaceur washes the rooms out
+      g.fillRect(x0, y0, CW, CH);
+      g.fillStyle = "rgba(0,0,0,0.14)";
+      for (let y = y0; y < y0 + CH; y += 4) g.fillRect(x0, y, CW, 2);
       g.fillStyle = "rgba(0,0,0,0.55)";
-      g.fillRect(x0 + 6, y0 + 6, 196, 26);
-      g.fillStyle = meter <= RULES.glitchBelow && i % 4 === 0 ? "#ff6b5e" : "#d6fff6";
+      g.fillRect(x0 + 6, y0 + 6, 236, 26);
+      g.fillStyle = alarm && i % 4 === 0 ? "#ff6b5e" : "#d6fff6";
       g.font = "bold 16px ui-monospace, monospace";
-      g.fillText(`CAM 0${i + 1} · ROTONDE`, x0 + 12, y0 + 24);
+      g.fillText(`CAM 0${i + 1} · ${label}`, x0 + 12, y0 + 24);
+      g.fillStyle = "#ffd5d2";
+      g.font = "bold 13px ui-monospace, monospace";
+      g.fillText("REC", x0 + CW - 35, y0 + 24);
+      g.fillStyle = "#d6fff6";
       g.font = "14px ui-monospace, monospace";
-      g.fillText(wallClock(elapsed), x0 + cw - 84, y0 + ch - 12);
+      g.fillText(wallClock(elapsed), x0 + CW - 84, y0 + CH - 12);
       g.strokeStyle = "#05080b";
       g.lineWidth = 6;
-      g.strokeRect(x0, y0, cw, ch);
-    }
-    if (meter <= RULES.glitchBelow) {
-      g.fillStyle = "rgba(255,40,40,0.12)";
-      g.fillRect(0, Math.random() * 576, 1024, 18);
-    }
-    cctv.texture.needsUpdate = true;
+      g.strokeRect(x0, y0, CW, CH);
+    });
+    overlay.texture.needsUpdate = true;
   };
 
   // The wall clock above the brick wall, synchronised with the game.
@@ -681,7 +708,6 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   let aimed: EquipmentId | null = null;
   let lastKey = "";
   let lastSecond = -1;
-  let lastCctvFrame = -1;
 
   const apply = (state: SecurityRoomState) => {
     latest = state;
@@ -698,7 +724,7 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     firewallBand?.color.setHex(state.stage.network ? 0x3ee08f : 0xfbbf24);
     leaf.position.x = state.stage.exit ? 6.5 - 1.1 : 6.5;
   };
-  drawCctv(100, 0);
+  drawOverlay(100, 0, 0);
   drawClock(0);
 
   return {
@@ -707,6 +733,8 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     subjects,
     spawn: SOC_SPAWN,
     setState: apply,
+    racks: new THREE.Vector3(RACKS.x, 1.2, RACKS.z),
+    coffeeAt: new THREE.Vector3(9.6, 1.18, -2.5),
     setProgress(solved) {
       const map = cyberStates(solved);
       const equipment = Object.fromEntries(CYBER_ORDER.map((id) => [id, map[id] === "open" ? "solved" : map[id] === "next" ? "open" : "locked"])) as Record<EquipmentId, EquipmentState>;
@@ -737,12 +765,12 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     tick(time) {
       loadFeeds();
       const s = latest;
-      // The cameras pan smoothly (8 frames a second is plenty for a security feed); once a second if motion is reduced.
-      const cctvFrame = reduced ? Math.floor(time) : Math.floor(time * 8);
-      if (cctvFrame !== lastCctvFrame) {
-        lastCctvFrame = cctvFrame;
-        drawCctv(s?.meter ?? 100, s?.elapsed ?? 0, time);
-      }
+      // The cameras: every frame, only textures slide and fade (nothing is redrawn); the layer in front changes
+      // once a second, or when a screen's room changes.
+      filmScreens(time);
+      drawOverlay(s?.meter ?? 100, s?.elapsed ?? 0, time);
+      const recOn = reduced || Math.floor(time * 1.5) % 2 === 0;
+      for (const dot of recLights) dot.visible = recOn;
       if (s) {
         const second = Math.floor(s.elapsed);
         if (second !== lastSecond) {
