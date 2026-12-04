@@ -5,7 +5,7 @@
 // results are committed: public/voix/accueil/*.mp3 and src/app/immersion/_lib/voix-accueil.json (which
 // file says which sentence, how long it lasts, and the shape of the mouth along it, for the lip-sync).
 //
-// The key is read from the environment only and never printed or written:
+// The key is read from the environment or from .env.elevenlabs (git-ignored), and never printed or written:
 //   PowerShell:  $env:ELEVENLABS_API_KEY = "…"   (in your own terminal)
 //
 //   node scripts/voice-receptionist.mjs voices
@@ -31,9 +31,19 @@ const MANIFEST = join(ROOT, "src", "app", "immersion", "_lib", "voix-accueil.jso
 // Calm and warm, a little expressive: a receptionist who is glad to see you, never a radio announcer.
 const SETTINGS = { stability: 0.45, similarity_boost: 0.8, style: 0.25, use_speaker_boost: true, speed: 0.95 };
 
-const key = process.env.ELEVENLABS_API_KEY?.trim();
+/** The key: from the environment, or from a line `ELEVENLABS_API_KEY=…` in `.env.elevenlabs` (git-ignored, like every .env file). */
+async function readKey() {
+  if (process.env.ELEVENLABS_API_KEY?.trim()) return process.env.ELEVENLABS_API_KEY.trim();
+  try {
+    const file = await readFile(join(ROOT, ".env.elevenlabs"), "utf8");
+    return file.match(/^\s*ELEVENLABS_API_KEY\s*=\s*"?([^"\r\n]+)"?/m)?.[1]?.trim();
+  } catch {
+    return undefined;
+  }
+}
+const key = await readKey();
 if (!key) {
-  console.error("ELEVENLABS_API_KEY is not set in this terminal. PowerShell: $env:ELEVENLABS_API_KEY = \"…\"");
+  console.error("No ElevenLabs key: set ELEVENLABS_API_KEY in this terminal, or put the line ELEVENLABS_API_KEY=… in .env.elevenlabs.");
   process.exit(1);
 }
 
