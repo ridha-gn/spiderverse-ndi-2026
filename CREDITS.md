@@ -79,4 +79,7 @@ concernée (`src/app/immersion/credits.ts`). Les fichiers que nous avons convert
 La NASA, l’ESA, l’ESO, les NIH, la Smithsonian Institution, Google DeepMind, l’EMBL-EBI et Microsoft ne soutiennent ni
 ne cautionnent ce projet ; aucun de leurs logos n’est utilisé.
 
+Les neuf images du mur de vidéosurveillance de la salle de sécurité (`public/cyber-escape/cctv/*.jpg`) sont des
+captures de notre propre visite 3D du musée, faites par l’équipe Spiderverse ; licence MIT comme le reste du projet.
+
 Aucun autre média pour l’instant. Chaque image, son ou vidéo ajouté doit être listé ici avec son auteur et sa licence.

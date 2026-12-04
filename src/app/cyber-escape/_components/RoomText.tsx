@@ -33,7 +33,7 @@ export function RoomText({ stage, meter, onOpen, full }: { stage: Stage; meter: 
       {full && (
         <div className={`${styles.fade} mt-3 space-y-2 text-[#cdeee8]`}>
           <p>
-            Une salle sans fenêtre, éclairée par les écrans. Au mur, neuf moniteurs de vidéosurveillance montrent la rotonde du musée{NB}: les œuvres y sont{" "}
+            Une salle sans fenêtre, éclairée par les écrans. Au mur, neuf moniteurs de vidéosurveillance passent en boucle les salles du musée{NB}: les images y sont{" "}
             {meter > 50 ? "encore nettes" : meter > 20 ? "à moitié effacées" : "presque blanches"}. Une horloge murale égrène la nuit.
           </p>
           <p>

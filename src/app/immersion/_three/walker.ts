@@ -21,8 +21,11 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 const within = (x: number, z: number, box: Box, radius: number) =>
   x > box.x0 - radius && x < box.x1 + radius && z > box.z0 - radius && z < box.z1 + radius;
 
-/** One step of `dt` seconds: turn, then move along x and then along z, each stopped by the boxes it would enter. */
-export function stepWalker(w: Walker, input: WalkInput, dt: number, colliders: readonly Box[], bounds: Box, radius = 0.3): Walker {
+/**
+ * One step of `dt` seconds: turn, then move along x and then along z, each stopped by the boxes it would enter.
+ * `speed` multiplies the walking pace (the coffee's energy on the game's page; 1 = an ordinary walk).
+ */
+export function stepWalker(w: Walker, input: WalkInput, dt: number, colliders: readonly Box[], bounds: Box, radius = 0.3, speed = 1): Walker {
   const yaw = w.yaw + input.turn * TURN * dt;
   const pitch = clamp(w.pitch + input.look * LOOK * dt, -PITCH_LIMIT, PITCH_LIMIT);
 
@@ -34,7 +37,7 @@ export function stepWalker(w: Walker, input: WalkInput, dt: number, colliders: r
     mx /= length;
     mz /= length;
   }
-  const step = WALK * dt;
+  const step = WALK * speed * dt;
 
   let x = w.x + mx * step;
   for (const box of colliders) {

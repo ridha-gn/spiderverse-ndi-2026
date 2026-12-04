@@ -14,6 +14,12 @@ describe("walking in the security room", () => {
     expect(w.z).toBeCloseTo(-2 - WALK, 2);
   });
 
+  it("walks faster with a speed factor (the coffee's energy)", () => {
+    let w = at(0, -2);
+    for (let i = 0; i < 60; i++) w = stepWalker(w, { ...still, forward: 1 }, 1 / 60, [], BOUNDS, 0.3, 1.5);
+    expect(w.z).toBeCloseTo(-2 - WALK * 1.5, 2);
+  });
+
   it("never leaves the room", () => {
     let w = at(0, -7, Math.PI / 4);
     for (let i = 0; i < 600; i++) w = stepWalker(w, { ...still, forward: 1, strafe: 1 }, 1 / 60, [], BOUNDS);

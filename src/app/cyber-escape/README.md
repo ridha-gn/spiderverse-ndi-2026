@@ -71,6 +71,16 @@ The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a sho
 - `photo.png` and its ZIP are built at build time (`npm run build` → `prebuild` → `.escape/`, git-ignored);
   without that folder the server builds them in memory.
 
+## The room's life (game page)
+
+- **Server hum**: loud by the racks, low across the room, heard from their side (`_lib/room-life.ts` `humMix`,
+  applied in `_lib/sound.ts` `placeHum` as the player walks).
+- **Coffee machine**: E brews a cup (3 s), E again drinks it. The « Énergie » bar fills (45 per cup, 100 at most)
+  and the player walks up to 1.8 times faster; it wears off in about a minute. Rules in `room-life.ts`.
+- **CCTV wall**: nine recorded views of our own 3D museum (`public/cyber-escape/cctv/`), panned slowly and looping,
+  not live; they wash out as the meter falls. In the museum's copy of the room, the wall shows the same pictures;
+  the hum and the coffee machine are on the game's page only.
+
 ## Where the code lives
 
 | Path | What it does |

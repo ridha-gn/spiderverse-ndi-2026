@@ -9,6 +9,8 @@
 
 import * as THREE from "three";
 import { clientLogger } from "@/lib/logger/client";
+import { BREW_SECONDS, humMix, newCoffee, speedFactor, tickCoffee, pressCoffee, type Coffee } from "@/app/cyber-escape/_lib/room-life";
+import { placeHum, play } from "@/app/cyber-escape/_lib/sound";
 import type { CyberLock } from "../_lib/cyber";
 import { SOC_BOUNDS } from "./soc-layout";
 import { buildSocRoom, type SecurityRoomState } from "./soc-room";
@@ -27,7 +29,15 @@ export type SecurityRoom = {
   dispose(): void;
 };
 
-type Options = { reduced: boolean; onPick: (lock: CyberLock) => void; onAim: (lock: CyberLock | null) => void };
+type Options = {
+  reduced: boolean;
+  onPick: (lock: CyberLock) => void;
+  onAim: (lock: CyberLock | null) => void;
+  /** The coffee machine changed (a cup started, is ready, was drunk) or the energy moved by a point. */
+  onCoffee?: (coffee: Coffee, drank: boolean) => void;
+};
+
+const COFFEE: CyberLock = "decor-coffee";
 
 const EYE = 1.65;
 const REACH = 3;
@@ -47,6 +57,22 @@ export function createSecurityRoom(canvas: HTMLCanvasElement, options: Options):
   scene.add(group);
   const room = buildSocRoom(group, { reduced: options.reduced, museum: false });
   let walker: Walker = { x: room.spawn.x, z: room.spawn.z, yaw: room.spawn.yaw, pitch: -0.05 };
+  // The coffee machine is used right here, in the room: E brews, E again drinks (room-life.ts).
+  let coffee: Coffee = newCoffee();
+  let shownEnergy = 0;
+  const showCoffee = (drank = false) => {
+    shownEnergy = Math.round(coffee.energy);
+    room.setCoffee(coffee.phase, coffee.phase === "brewing" ? 1 - coffee.brewLeft / BREW_SECONDS : coffee.phase === "ready" ? 1 : 0);
+    options.onCoffee?.(coffee, drank);
+  };
+  const brewOrDrink = () => {
+    const before = coffee;
+    coffee = pressCoffee(coffee);
+    if (coffee === before) return;
+    const drank = coffee.cups > before.cups;
+    play(drank ? "sip" : "brew");
+    showCoffee(drank);
+  };
 
   // ---- Input ----
   const pressed = new Set<string>();
@@ -81,6 +107,10 @@ export function createSecurityRoom(canvas: HTMLCanvasElement, options: Options):
   };
   const pick = (lock: CyberLock | null) => {
     if (!lock || paused) return;
+    if (lock === COFFEE) {
+      brewOrDrink();
+      return;
+    }
     pressed.clear();
     release();
     options.onPick(lock);
@@ -186,7 +216,13 @@ export function createSecurityRoom(canvas: HTMLCanvasElement, options: Options):
     if (paused) return;
     const keys = keyInput();
     const input = { forward: keys.forward + stick.forward, strafe: keys.strafe + stick.strafe, turn: keys.turn, look: 0 };
-    if (input.forward || input.strafe || input.turn) walker = stepWalker(walker, input, dt, room.colliders, SOC_BOUNDS);
+    const before = coffee;
+    coffee = tickCoffee(coffee, dt);
+    if (coffee.phase !== before.phase) play("ready");
+    if (coffee.phase !== before.phase || Math.round(coffee.energy) !== shownEnergy) showCoffee();
+    else if (coffee.phase === "brewing") room.setCoffee("brewing", 1 - coffee.brewLeft / BREW_SECONDS);
+    if (input.forward || input.strafe || input.turn) walker = stepWalker(walker, input, dt, room.colliders, SOC_BOUNDS, 0.3, speedFactor(coffee.energy));
+    placeHum(humMix(walker));
     camera.position.set(walker.x, EYE, walker.z);
     target.set(walker.x - Math.sin(walker.yaw) * Math.cos(walker.pitch), EYE + Math.sin(walker.pitch), walker.z - Math.cos(walker.yaw) * Math.cos(walker.pitch));
     camera.lookAt(target);
@@ -212,7 +248,7 @@ export function createSecurityRoom(canvas: HTMLCanvasElement, options: Options):
   const debug = new URLSearchParams(window.location.search).has("debug");
   if (debug) {
     (window as unknown as { __cyberRoom?: unknown }).__cyberRoom = {
-      state: () => ({ ...walker, aimed, locked, paused }),
+      state: () => ({ ...walker, aimed, locked, paused, coffee }),
       place: (x: number, z: number, yaw: number, pitch = 0) => {
         walker = { x, z, yaw, pitch: clampPitch(pitch) };
       },

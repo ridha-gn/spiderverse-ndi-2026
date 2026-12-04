@@ -6,12 +6,16 @@
 
 import { clientLogger } from "@/lib/logger/client";
 
-export type EscapeSound = "key" | "success" | "error" | "boot" | "alarm" | "door" | "plug";
+export type EscapeSound = "key" | "success" | "error" | "boot" | "alarm" | "door" | "plug" | "brew" | "ready" | "sip";
 
 let context: AudioContext | null = null;
 let unavailable = false;
 let muted = false;
-let hum: { gain: GainNode; stop: () => void } | null = null;
+let hum: { gain: GainNode; pan: StereoPannerNode; stop: () => void } | null = null;
+// Where the hum is heard from (room-life.ts humMix): set by the 3D room as the player walks. Without the 3D
+// room (text mode), a middle level from both sides.
+const HUM_LEVEL = 0.16;
+let humAt = { gain: 0.56, pan: 0 };
 
 function audio(): AudioContext | null {
   if (unavailable) return null;
@@ -85,6 +89,19 @@ export function play(name: EscapeSound): void {
       tone(ctx, 880, t, 0.08, "sine", 0.08);
       tone(ctx, 1320, t + 0.1, 0.12, "sine", 0.08);
       break;
+    case "brew":
+      // The machine: a low pump, then gurgles for the three seconds the cup takes.
+      tone(ctx, 70, t, 2.9, "sawtooth", 0.025, 62);
+      for (let i = 0; i < 14; i += 1) tone(ctx, 160 + ((i * 53) % 140), t + 0.4 + i * 0.18, 0.12, "sine", 0.05, 90);
+      break;
+    case "ready":
+      tone(ctx, 988, t, 0.25, "sine", 0.07);
+      tone(ctx, 1319, t + 0.14, 0.4, "sine", 0.07);
+      break;
+    case "sip":
+      tone(ctx, 420, t, 0.16, "sine", 0.04, 260);
+      tone(ctx, 380, t + 0.22, 0.14, "sine", 0.035, 240);
+      break;
   }
 }
 
@@ -115,18 +132,22 @@ function startHum(): void {
   mainsGain.gain.value = 0.015;
   const gain = ctx.createGain();
   gain.gain.value = 0;
-  gain.gain.linearRampToValueAtTime(0.09, ctx.currentTime + 1.5);
+  gain.gain.linearRampToValueAtTime(HUM_LEVEL * humAt.gain, ctx.currentTime + 1.5);
+  const pan = ctx.createStereoPanner();
+  pan.pan.value = humAt.pan;
   noise.connect(filter).connect(gain);
   mains.connect(mainsGain).connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(pan).connect(ctx.destination);
   noise.start();
   mains.start();
   hum = {
     gain,
+    pan,
     stop: () => {
       noise.stop();
       mains.stop();
       gain.disconnect();
+      pan.disconnect();
     },
   };
 }
@@ -134,6 +155,17 @@ function startHum(): void {
 function stopHum(): void {
   hum?.stop();
   hum = null;
+}
+
+/** Where the player hears the servers from (room-life.ts humMix): louder by the racks, from their side. */
+export function placeHum(mix: { gain: number; pan: number }): void {
+  if (Math.abs(mix.gain - humAt.gain) < 0.01 && Math.abs(mix.pan - humAt.pan) < 0.02) return;
+  humAt = mix;
+  if (!hum || !context) return;
+  const now = context.currentTime;
+  hum.gain.gain.cancelScheduledValues(now);
+  hum.gain.gain.setTargetAtTime(HUM_LEVEL * mix.gain, now, 0.12);
+  hum.pan.pan.setTargetAtTime(mix.pan, now, 0.12);
 }
 
 /** Sound on or off; the ambience follows. */

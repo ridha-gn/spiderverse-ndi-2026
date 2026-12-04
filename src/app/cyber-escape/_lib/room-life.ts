@@ -1,0 +1,94 @@
+// What makes the security room feel alive on the game's page, as plain numbers (room-life.test.ts):
+// - the servers' hum, loud by the racks and low across the room, coming from their side;
+// - the coffee machine: E brews a cup, E again drinks it, and the energy it gives makes the player walk faster
+//   for about a minute. As many cups as you like; the energy never goes past the top.
+
+const NB = " ";
+
+/** Where the racks stand in the room (soc-layout.ts: east wall, x 8.6–10, z -9.6 to -6.9). */
+export const RACKS = { x: 9.3, z: -8.25 } as const;
+
+const QUIETEST = 0.05;
+const FALLOFF = 2.5; // metres: how fast the hum fades with distance
+
+/** How loud the hum is (0–1) and where it comes from (-1 left … 1 right) for a player at x, z looking along yaw. */
+export function humMix(listener: { x: number; z: number; yaw: number }, source: { x: number; z: number } = RACKS): { gain: number; pan: number } {
+  const dx = source.x - listener.x;
+  const dz = source.z - listener.z;
+  const distance = Math.hypot(dx, dz);
+  const gain = QUIETEST + (1 - QUIETEST) / (1 + Math.max(0, distance - 1) / FALLOFF);
+  if (distance < 0.01) return { gain, pan: 0 };
+  // Yaw 0 looks towards -z, and the player's right is then (cos yaw, -sin yaw) (walker.ts).
+  const pan = (dx * Math.cos(listener.yaw) - dz * Math.sin(listener.yaw)) / distance;
+  return { gain, pan: Math.max(-1, Math.min(1, pan)) };
+}
+
+// ---- The coffee machine ----
+
+export const BREW_SECONDS = 3;
+export const ENERGY_MAX = 100;
+export const ENERGY_PER_CUP = 45;
+const DECAY_PER_SECOND = ENERGY_MAX / 75; // a full bar lasts 75 s, one cup a little over half a minute
+const TOP_SPEED = 1.8;
+
+export type Coffee = { phase: "idle" | "brewing" | "ready"; brewLeft: number; energy: number; cups: number };
+
+export const newCoffee = (): Coffee => ({ phase: "idle", brewLeft: 0, energy: 0, cups: 0 });
+
+/** E at the machine: starts a cup, or drinks the one that is ready. Nothing happens while it brews. */
+export function pressCoffee(c: Coffee): Coffee {
+  if (c.phase === "idle") return { ...c, phase: "brewing", brewLeft: BREW_SECONDS };
+  if (c.phase === "ready") return { ...c, phase: "idle", energy: Math.min(ENERGY_MAX, c.energy + ENERGY_PER_CUP), cups: c.cups + 1 };
+  return c;
+}
+
+/** Time passing: the cup brews, the energy wears off. */
+export function tickCoffee(c: Coffee, dt: number): Coffee {
+  const energy = Math.max(0, c.energy - DECAY_PER_SECOND * dt);
+  if (c.phase !== "brewing") return energy === c.energy ? c : { ...c, energy };
+  const brewLeft = c.brewLeft - dt;
+  return brewLeft <= 0 ? { ...c, phase: "ready", brewLeft: 0, energy } : { ...c, brewLeft, energy };
+}
+
+/** Walking speed multiplier: 1 without coffee, up to 1.8 with a full bar. */
+export const speedFactor = (energy: number) => 1 + (TOP_SPEED - 1) * Math.min(1, Math.max(0, energy) / ENERGY_MAX);
+
+/** What E does at the machine, for the prompt « E — <verb> ». */
+export function coffeePrompt(c: Coffee): { name: string; verb: string } {
+  const name = "La machine à café";
+  if (c.phase === "brewing") return { name, verb: "Café en cours…" };
+  if (c.phase === "ready") return { name, verb: "Boire le café" };
+  return { name, verb: "Préparer un café" };
+}
+
+const LINES = [
+  `Un café, deux sucres. Vous voilà bien réveillé${NB}: vous marchez plus vite.`,
+  `Deuxième café${NB}: les idées s’éclaircissent, les jambes suivent.`,
+  `Troisième café… vos mains tremblent un peu.`,
+  `Quatrième café. Vous entendez presque les ventilateurs réfléchir.`,
+  `Encore un${NB}? Le serveur, lui, tourne à l’eau fraîche.`,
+];
+
+/** The line shown after the n-th cup (1 = the first). */
+export const coffeeLine = (cups: number) => LINES[Math.min(LINES.length, Math.max(1, cups)) - 1];
+
+// ---- The CCTV wall: recorded views of the museum's other rooms, looping (not live) ----
+
+/** Pictures taken in our own 3D museum (public/cyber-escape/cctv/, credited in CREDITS.md). */
+export const CCTV_FEEDS = [
+  { file: "/cyber-escape/cctv/accueil.jpg", label: "ACCUEIL" },
+  { file: "/cyber-escape/cctv/rotonde.jpg", label: "ROTONDE" },
+  { file: "/cyber-escape/cctv/espace.jpg", label: "SALLE ESPACE" },
+  { file: "/cyber-escape/cctv/sante.jpg", label: "SALLE SANTÉ" },
+  { file: "/cyber-escape/cctv/planete.jpg", label: "SALLE PLANÈTE" },
+  { file: "/cyber-escape/cctv/numerique.jpg", label: "SALLE NUMÉRIQUE" },
+  { file: "/cyber-escape/cctv/societe.jpg", label: "SALLE SOCIÉTÉ" },
+  { file: "/cyber-escape/cctv/casino.jpg", label: "CASINO" },
+  { file: "/cyber-escape/cctv/mur.jpg", label: "MUR DE L’OUBLI" },
+] as const;
+
+export const CCTV_SWITCH_SECONDS = 12;
+
+/** What screen `tile` (0–8) shows at `time` seconds: all screens move on together, so they never show the same room. */
+export const cctvFeed = (tile: number, time: number) =>
+  CCTV_FEEDS[(tile + Math.floor(Math.max(0, time) / CCTV_SWITCH_SECONDS)) % CCTV_FEEDS.length];
