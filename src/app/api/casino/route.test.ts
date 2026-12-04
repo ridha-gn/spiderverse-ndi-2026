@@ -27,7 +27,9 @@ describe("API /casino", () => {
     const { status, reply } = await call({ token: null, action: { type: "hello" } });
     expect(status).toBe(200);
     expect(reply.view?.chips).toBe(10);
-    expect(reply.view?.sound).toBe(false);
+    // Effects and quiet music are on by default since the user's choice of 4 December.
+    expect(reply.view?.sound).toBe(true);
+    expect(reply.view?.music).toBe(true);
     expect(reply.token).toMatch(/^c2\./);
     expect(reply.token).not.toContain("chips");
     expect(Buffer.from(reply.token!.slice(3), "base64url").toString("latin1")).not.toContain("chips");

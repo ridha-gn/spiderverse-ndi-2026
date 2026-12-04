@@ -34,9 +34,9 @@ export type Table = {
   memory: Memory;
   history: Play[];
   mode: Mode;
-  /** The sound effects: off until the visitor turns them on. */
+  /** The sound effects: on (quietly) until the visitor turns them off. */
   sound: boolean;
-  /** The music: off until the visitor turns it on. */
+  /** The music: on, quiet, from the visitor's first click, until they turn it off (the user's choice, 4 December). */
   music: boolean;
   /** Volumes, 0 to 100. */
   musicVolume: number;
@@ -61,7 +61,7 @@ export type Table = {
 
 export const SPENT_MAX = 40;
 /** The volumes a visitor starts with, out of 100. */
-export const MUSIC_VOLUME = 40;
+export const MUSIC_VOLUME = 25;
 export const SFX_VOLUME = 80;
 
 /** A volume from 0 to 100, whole; `fallback` for anything that is not a number. */
@@ -77,8 +77,8 @@ export const initialTable = (): Table => ({
   memory: {},
   history: [],
   mode: "ia",
-  sound: false,
-  music: false,
+  sound: true,
+  music: true,
   musicVolume: MUSIC_VOLUME,
   sfxVolume: SFX_VOLUME,
   eggs: { code: false, die: false },
@@ -223,7 +223,8 @@ export function parseTable(raw: unknown, deck: readonly Card[]): Table {
     history: Array.isArray(t.history) ? t.history.map((p) => parsePlay(p, known)).filter((p): p is Play => p !== null).slice(-HISTORY_MAX) : [],
     mode: isMode(t.mode) ? t.mode : "ia",
     sound: t.sound === true,
-    music: t.music === true,
+    // A save from before the music existed gets the new default (on); a visitor who turned it off keeps it off.
+    music: typeof t.music === "boolean" ? t.music : true,
     musicVolume: volume(t.musicVolume, MUSIC_VOLUME),
     sfxVolume: volume(t.sfxVolume, SFX_VOLUME),
     eggs: { code: eggs.code === true, die: eggs.die === true },
@@ -259,8 +260,6 @@ export function fromLegacy(raw: unknown, deck: readonly Card[]): Table {
       memory: t.memory,
       history: t.history,
       mode: t.mode,
-      // The first version played sounds by default: they now start off, as for every visitor.
-      sound: false,
       eggs: { code: t.egg === true, die: false },
       guideSeen: t.guideSeen === true,
       collection: Object.fromEntries(strings(t.collection, 500).filter((id) => known.has(id)).map((id) => [id, { copies: 1, legendary: false }])),

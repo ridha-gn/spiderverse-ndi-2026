@@ -3,10 +3,13 @@
 // The casino's music, generated in the browser with the Web Audio API: no audio file to load, license or credit.
 // 70 % science fiction, 30 % Tunisia: a slow pad of detuned synthesizers, a soft darbuka (« doum » and « tek »,
 // the maqsum rhythm), and every fourth bar a short phrase in a Hijaz scale on D, the colour of much Tunisian
-// music. It plays only once the visitor turns it on (casino settings, store/state.ts), fades in and out, and
-// falls silent while the tab is hidden. `bar` is plain data, so the tests can check every note.
+// music. A reverb (a convolver fed with a decaying impulse made in code) gives it the echo of a real hall. It is
+// on by default, quiet (casino settings, store/state.ts), starts at the visitor's first click or key (browsers
+// allow no sound before), fades in and out, and falls silent while the tab is hidden. `bar` and `impulse` are
+// plain data, so the tests can check them.
 
 import { clientLogger } from "@/lib/logger/client";
+import { seeded } from "./rng";
 
 export const MUSIC_BPM = 90;
 /** Hijaz on D, in semitones from D: D, E♭, F♯, G, A, B♭, C. */
@@ -45,14 +48,34 @@ export function bar(n: number): Bar {
   };
 }
 
+/** A hall's echo, as the impulse a convolver needs: for each ear, `seconds` of noise dying away (to -60 dB),
+ * from a seed (no recording). */
+export function impulse(rate: number, seconds: number, seed: number): [Float32Array, Float32Array] {
+  const length = Math.round(rate * seconds);
+  const ear = (rng: () => number) => {
+    const data = new Float32Array(length);
+    for (let i = 0; i < length; i += 1) data[i] = (rng() * 2 - 1) * Math.exp((-6.9 * i) / length);
+    return data;
+  };
+  return [ear(seeded(seed)), ear(seeded(seed + 1))];
+}
+
+/** How much of the echo is heard, against the dry music. */
+const WET = 0.35;
+const ECHO_SECONDS = 3;
+
 const STEP = 60 / MUSIC_BPM / 2; // an eighth note, in seconds
 const BAR = STEP * 8;
 
 type Player = { start(volume: number): void; setVolume(volume: number): void; stop(): void };
 
 /** A music player: one AudioContext, the loop scheduled a bar ahead. Volumes are 0 to 100. */
+/** True before the visitor's first click or key on the page: browsers refuse sound until then. */
+const beforeGesture = () => typeof navigator !== "undefined" && navigator.userActivation !== undefined && !navigator.userActivation.hasBeenActive;
+
 export function createMusic(): Player {
   let ctx: AudioContext | null = null;
+  let waiting: (() => void) | null = null;
   let out: GainNode | null = null;
   let timer: number | null = null;
   let next = 0;
@@ -145,15 +168,44 @@ export function createMusic(): Player {
   };
   const onGesture = () => void ctx?.resume().catch(failed("resume"));
 
-  return {
+  const stopWaiting = () => {
+    if (!waiting) return;
+    window.removeEventListener("pointerdown", waiting);
+    window.removeEventListener("keydown", waiting);
+    waiting = null;
+  };
+
+  const player: Player = {
     start(volume) {
       level = volume;
+      // Before any click, an AudioContext would only be refused (with a warning): wait for the first one.
+      if (!ctx && beforeGesture()) {
+        if (!waiting) {
+          waiting = () => {
+            stopWaiting();
+            player.start(level);
+          };
+          window.addEventListener("pointerdown", waiting);
+          window.addEventListener("keydown", waiting);
+        }
+        return;
+      }
       try {
         if (!ctx) {
           ctx = new AudioContext();
           out = ctx.createGain();
           out.gain.value = 0.0001;
           out.connect(ctx.destination);
+          // The hall's echo, mixed under the dry sound.
+          const [left, right] = impulse(ctx.sampleRate, ECHO_SECONDS, 46);
+          const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
+          buffer.getChannelData(0).set(left);
+          buffer.getChannelData(1).set(right);
+          const echo = ctx.createConvolver();
+          echo.buffer = buffer;
+          const wet = ctx.createGain();
+          wet.gain.value = WET;
+          out.connect(echo).connect(wet).connect(ctx.destination);
           next = ctx.currentTime + 0.1;
           document.addEventListener("visibilitychange", onVisible);
           // Browsers start audio only after a click or a key: a saved « music on » waits for the visitor's first one.
@@ -174,6 +226,7 @@ export function createMusic(): Player {
       if (ctx && out) out.gain.setTargetAtTime(Math.max(0.0001, gainFor(level)), ctx.currentTime, 0.1);
     },
     stop() {
+      stopWaiting();
       if (timer !== null) window.clearInterval(timer);
       timer = null;
       const closing = ctx;
@@ -187,6 +240,7 @@ export function createMusic(): Player {
       window.setTimeout(() => void closing.close().catch((error: unknown) => clientLogger.exception("Casino · musique", error, { step: "stop" })), 700);
     },
   };
+  return player;
 }
 
 // One player for the whole casino: its pages and the 3D room hand it over without a gap.

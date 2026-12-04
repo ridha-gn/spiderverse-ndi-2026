@@ -17,8 +17,9 @@ For the challenge « All in sur l’expérience utilisateur » (CGI). What the f
 - Achievements, titles, the ticket's line, two easter eggs, the themed 404.
 - Five learning levels, with a deal that follows them, and a progress dashboard (`/table/progression`, and a
   board in the 3D room).
-- Music and sound effects made in code, each with its own switch and volume, both off by default.
-- A bigger 3D room laid out by rule, Nova walking it and recommending a station, Tunisian touches (zellige, a
+- Music with a hall's echo and a sound for every game, made in code, each with its own switch and volume; both
+  on by default and quiet, from the visitor's first click.
+- A 3D hall of 20 × 24 m, 10 m high, laid out by rule, with a colonnade, Nova walking it and recommending a station, Tunisian touches (zellige, a
   Sidi Bou Said door, copper lanterns), cards with depth.
 - Tests (Vitest): rules, bandit, odds and normalisation, poker, dice, roulette, jackpot, house credit, double
   claim and retry, corrupted save, forged tokens, rate limit.
@@ -111,5 +112,5 @@ deployment: open `/table`, spin, bet, and check that the chips change; open `/im
    same collection. Mention the golden die hidden at the foot of a column. Nova walks its round and stops to
    face you; the board on the left wall opens « Votre progression » (level, next challenge, mastery per kind).
 8. **2:45 — Trust.** « Le serveur tire et compte » : one sentence on sealed tokens and double claims refused;
-   music and effects off by default (turn on « Musique » to hear the Hijaz loop), keyboard keys, reduced motion
+   quiet music and effects from the first click (each can be turned off), keyboard keys, reduced motion
    respected, works at 360 px.

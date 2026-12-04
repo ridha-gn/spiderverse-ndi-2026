@@ -8,10 +8,11 @@ server deals, draws, counts and pays; the browser only says what the visitor cho
 multi-armed bandit), learns where the visitor hesitates and deals more of it. The same game, with the same
 chips and collection, is played on these pages and in the 3D room.
 
-The upgrade of 4 December (design: `docs/superpowers/specs/2026-12-04-casino-upgrade-design.md`) added five
-learning levels and a deal that follows them, a progress dashboard, music and sound effects each with its own
-switch and volume, a bigger 3D room laid out by rule, Nova walking its room, Tunisian touches (zellige, a Sidi
-Bou Said door, copper lanterns) and cards with depth.
+The upgrade of 4 December (design: `docs/superpowers/specs/2026-12-04-casino-upgrade-design.md`, with its
+addendum) added five learning levels and a deal that follows them, a progress dashboard, music with a hall's
+echo and a sound for every game (each with its own switch and volume, on by default and quiet), a 3D hall of
+20 × 24 m laid out by rule, Nova walking its room, Tunisian touches (zellige, a Sidi Bou Said door, copper
+lanterns, a colonnade) and cards with depth.
 
 ## Pages
 
@@ -32,7 +33,7 @@ Bou Said door, copper lanterns) and cards with depth.
 | `layout.tsx`, `page.tsx`, `*/page.tsx` | The casino's header (slogan, « Jetons virtuels : aucun argent réel. », the 3D link) and one page per game |
 | `_components/CasinoPage.tsx` | A game on its page: the bar, the game, Nova beside it |
 | `_components/CasinoBar.tsx` | Chips, title, level, the ticket's line, music and effects, « Comment jouer », achievements, the games' menu |
-| `_components/AudioControls.tsx`, `useCasinoMusic.ts`, `_lib/music.ts` | « Musique » and « Effets sonores », each with its volume (saved in the sealed state); the music, generated with Web Audio: a synthesizer pad, a darbuka in maqsum and a Hijaz phrase on D, off by default, silent while the tab is hidden |
+| `_components/AudioControls.tsx`, `useCasinoMusic.ts`, `_lib/music.ts` | « Musique » and « Effets sonores », each with its volume (saved in the sealed state); the music, generated with Web Audio: a synthesizer pad, a darbuka in maqsum and a Hijaz phrase on D, with a hall's echo (a convolver reverb); on by default and quiet from the visitor's first click, silent while the tab is hidden |
 | `_components/Level.tsx`, `_lib/ai/levels.ts` | Five levels (Débutant, Curieux, Explorateur, Expert, Maître du temps) from the kinds of card mastered |
 | `_components/Dashboard.tsx`, `_lib/games/dashboard.ts` | The progress dashboard (`/table/progression`, and the board in the 3D room) |
 | `_components/TableGame.tsx`, `Wheel.tsx`, `spin.ts`, `Bet.tsx` | The wheel and the table; the spin shared with the 3D room |
@@ -47,7 +48,7 @@ Bou Said door, copper lanterns) and cards with depth.
 | `_lib/store/client.ts` | The browser side: the sealed token and the last view (`localStorage`, key `musee-casino-v2`), moves sent one at a time |
 | `_lib/server/token.ts`, `_lib/server/handle.ts` | Sealing the state (AES-256-GCM), replay and double-claim protection |
 | `src/app/api/casino/route.ts` | `POST /api/casino`, rate-limited, logged |
-| `_lib/sound.ts`, `_lib/rng.ts` | Synthesised sounds; a seeded random generator for exact tests |
+| `_lib/sound.ts`, `_lib/rng.ts` | Synthesised sounds as tested recipes, one per game (`GAME_SOUND`: the wheel's ticks, the shuffle, the dice, the ball, the reels, the glass) plus the outcomes; a seeded random generator for exact tests |
 | `*.test.ts`, `src/app/api/casino/route.test.ts` | Rules, bandit, odds and normalisation, jackpot, house credit, double claim, corrupted save, forged tokens |
 | `_components/RandomRoom.tsx` | « Une salle au hasard » (used by the site's 404) |
 

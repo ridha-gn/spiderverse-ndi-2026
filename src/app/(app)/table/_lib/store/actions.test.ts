@@ -116,7 +116,8 @@ describe("the casino's actions, on the server", () => {
     expect(imported.chips).toBeLessThanOrEqual(40);
     expect(Object.keys(imported.collection)).toEqual([deck[0].id]);
     expect(imported.memory["espace:reel"]).toEqual({ right: 2, wrong: 1 });
-    expect(imported.sound).toBe(false);
+    // Effects are now on by default for every visitor (the user's choice of 4 December), the old save included.
+    expect(imported.sound).toBe(true);
     expect(act(initialTable(), { type: "import", legacy }, ctx(1, false)).error?.status).toBe(400);
     expect(fromLegacy("garbage", deck).chips).toBe(START_CHIPS);
   });
@@ -160,16 +161,27 @@ describe("what the browser sees", () => {
 });
 
 describe("the casino's music and sound effects settings", () => {
-  it("load an older save with the music off and the volumes at 40 and 80, the effects switch as it was", () => {
-    const old = { ...initialTable(), sound: true } as Record<string, unknown>;
-    delete old.music;
-    delete old.musicVolume;
-    delete old.sfxVolume;
-    const table = parseTable(JSON.parse(JSON.stringify(old)), deck);
-    expect(table.music).toBe(false);
-    expect(table.musicVolume).toBe(40);
-    expect(table.sfxVolume).toBe(80);
-    expect(table.sound).toBe(true);
+  it("start a new visitor with quiet music and the effects on (the user's choice of 4 December)", () => {
+    const table = initialTable();
+    expect([table.music, table.musicVolume, table.sound, table.sfxVolume]).toEqual([true, 25, true, 80]);
+  });
+
+  it("load an older save with quiet music on, the effects volume at 80, and the effects switch as it was", () => {
+    for (const sound of [true, false]) {
+      const old = { ...initialTable(), sound } as Record<string, unknown>;
+      delete old.music;
+      delete old.musicVolume;
+      delete old.sfxVolume;
+      const table = parseTable(JSON.parse(JSON.stringify(old)), deck);
+      expect(table.music).toBe(true);
+      expect(table.musicVolume).toBe(25);
+      expect(table.sfxVolume).toBe(80);
+      expect(table.sound).toBe(sound);
+    }
+  });
+
+  it("keep the music off for a visitor who turned it off", () => {
+    expect(parseTable(JSON.parse(JSON.stringify({ ...initialTable(), music: false })), deck).music).toBe(false);
   });
 
   it("keep the volumes between 0 and 100 when a save says otherwise", () => {
@@ -185,7 +197,7 @@ describe("the casino's music and sound effects settings", () => {
     expect(parseAction({ type: "audio", musicVolume: "fort" })).toBeNull();
     expect(parseAction({ type: "audio" })).toBeNull();
     const table = run(initialTable(), { type: "audio", music: true }, { type: "audio", musicVolume: 70 }, { type: "audio", sfxVolume: 20 });
-    expect([table.music, table.musicVolume, table.sfxVolume, table.sound]).toEqual([true, 70, 20, false]);
+    expect([table.music, table.musicVolume, table.sfxVolume, table.sound]).toEqual([true, 70, 20, true]);
     expect(viewOf(table, deck).musicVolume).toBe(70);
   });
 });

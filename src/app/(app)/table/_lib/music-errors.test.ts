@@ -18,7 +18,8 @@ class FailingContext {
   createOscillator = () => node();
   createBiquadFilter = () => node();
   createBufferSource = () => node();
-  createBuffer = () => ({ getChannelData: () => new Float32Array(8) });
+  createConvolver = () => node();
+  createBuffer = (_channels: number, length: number) => ({ getChannelData: () => new Float32Array(length) });
   resume = () => Promise.reject(new Error("resume refused"));
   suspend = () => Promise.reject(new Error("suspend refused"));
   close = () => Promise.resolve();

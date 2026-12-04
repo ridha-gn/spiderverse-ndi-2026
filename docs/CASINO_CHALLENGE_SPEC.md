@@ -133,10 +133,13 @@ never a balance or a result.
 - Card-dealing animation, a halo on a new card, rarity foils; cards with a thickness, a zellige back in a copper
   frame, a slower flip and their period on the face (« Fait réel · 2006–2026 », « Souvenir du futur — imaginé ·
   2027–2046 »).
-- Sound, all synthesised in code: « Effets sonores » (a sound for a new card, Nova's greeting…) and « Musique »
-  (a slow loop: a synthesizer pad, a darbuka in the maqsum rhythm, a short Hijaz phrase every fourth bar), each
-  with its own switch and volume, saved with the game. Both **off by default**; the music starts only after a
-  click, stops when the tab is hidden, and stays silent in the 3D visit when its sound is muted.
+- Sound, all synthesised in code: « Effets sonores », one per game (the wheel ticks as it slows, the poker deck
+  is shuffled, the dice rattle, the roulette ball rolls and clatters, the jackpot reels whirr and clunk, the
+  collection's glass rings) plus the outcomes; and « Musique » (a slow loop: a synthesizer pad, a darbuka in the
+  maqsum rhythm, a short Hijaz phrase every fourth bar) through a hall's echo (a convolver reverb made in code).
+  Each has its own switch and volume, saved with the game. Both are **on by default and quiet** (music 25 %), since
+  the user's addendum of 4 December; they start at the visitor's first click or key, stop when the tab is hidden,
+  and stay silent in the 3D visit when its sound is muted.
 - Themed 404 for the whole site: « Rien ne va plus », with « Une salle au hasard » — `src/app/not-found.tsx`.
 
 ## In the 3D visit
@@ -147,14 +150,15 @@ a floating screen. Coming near a station lights its ring and its screen; « E : 
 panel. Columns ringed with light, a welcome screen at the entrance, « Comment jouer » on the first visit. If the
 device cannot show 3D, the page offers the casino in its simple mode (`/table`).
 
-Since the upgrade of 4 December the room is 9.7 × 10.8 m and 5.6 m high (about 35 % bigger on each side), its
+Since the upgrade of 4 December the room is a hall of 20 × 24 m, 10 m high (the user asked for a huge space), its
 objects placed as shares of its size (`src/app/immersion/_lib/casino-layout.ts`) with a free aisle from the
 door to the stage. Nova walks a round of six posts at a calm pace, pausing at each and turning to the station it
 recommends, which a beacon marks; it stops and turns to a visitor within 3 m, stays put while its panel is open,
 and stands still with reduced motion. A bubble over it shows the first sentence of its line. The look stays
 about 70 % science fiction and 30 % Tunisian: a ring of zellige round the stage and a band along the walls, a
-chechia-red band at the stage's foot, a blue Sidi Bou Said door, three copper lanterns over the aisle,
-holographic dust in the spotlights. The progress board hangs on the left wall.
+chechia-red band at the stage's foot, a blue Sidi Bou Said door, two rows of copper lanterns over the aisle,
+holographic dust in the spotlights, and a colonnade along both long walls. The progress board hangs on the left
+wall.
 
 ## Rules kept
 

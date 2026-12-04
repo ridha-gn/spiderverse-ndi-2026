@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { AudioControls, AudioControlsView } from "../_components/AudioControls";
 import type { CasinoHook } from "../_components/useCasino";
 import { effectVolume } from "./sound";
-import { HIJAZ, MUSIC_BPM, ROOT_HZ, bar } from "./music";
+import { HIJAZ, MUSIC_BPM, ROOT_HZ, bar, impulse } from "./music";
 
 const inScale = (hz: number) => {
   const semis = Math.round(12 * Math.log2(hz / ROOT_HZ));
@@ -37,6 +37,24 @@ describe("the casino's music", () => {
     expect(bar(7).phrase).not.toBeNull();
     expect(bar(1).phrase).toBeNull();
     expect(bar(4).phrase).toBeNull();
+  });
+});
+
+describe("the music's echo", () => {
+  const energy = (a: Float32Array, from: number, to: number) => a.slice(from, to).reduce((sum, x) => sum + x * x, 0);
+
+  it("is a room's reverb: two channels that die away over about three seconds", () => {
+    const [left, right] = impulse(8000, 3, 7);
+    expect(left.length).toBe(24000);
+    expect(right.length).toBe(24000);
+    const tenth = 2400;
+    expect(energy(left, 24000 - tenth, 24000)).toBeLessThan(energy(left, 0, tenth) * 0.05);
+    expect(energy(right, 24000 - tenth, 24000)).toBeLessThan(energy(right, 0, tenth) * 0.05);
+    expect(Array.from(left.slice(0, 50))).not.toEqual(Array.from(right.slice(0, 50)));
+  });
+
+  it("is the same every time (made in code from a seed, no recording)", () => {
+    expect(Array.from(impulse(8000, 1, 3)[0])).toEqual(Array.from(impulse(8000, 1, 3)[0]));
   });
 });
 
