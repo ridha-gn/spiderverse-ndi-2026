@@ -28,6 +28,7 @@ function summary(hours: HourBucket[]): string {
 export function HourStrip({ buckets, caption }: { buckets: HourBucket[]; caption: string }) {
   const id = useId();
   const max = Math.max(1, ...buckets.map(hourTotal));
+  const empty = !busiestHour(buckets);
   const scale = (BASE - 8) / max;
 
   return (
@@ -59,7 +60,8 @@ export function HourStrip({ buckets, caption }: { buckets: HourBucket[]; caption
       <figcaption id={`${id}-cap`} className="mt-1 text-sm text-mist">
         Occurrences par heure de la journée, {caption}
       </figcaption>
-      <p id={`${id}-sum`} className="sr-only">
+      {/* An empty period is said where everyone can see it, so the bare baseline does not read as a broken chart. */}
+      <p id={`${id}-sum`} className={empty ? "mt-1 text-sm text-mist" : "sr-only"}>
         {summary(buckets)}
       </p>
       <table className="sr-only">
