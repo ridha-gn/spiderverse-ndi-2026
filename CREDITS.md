@@ -33,6 +33,16 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
 
 - Illustrations des œuvres du musée (comète, fusée, télescope…) — dessinées en code par l’équipe
   (`src/app/(app)/_components/ExhibitIcon.tsx`), licence MIT.
+- Le Mur de l’Oubli (`/mur` et l’écran de la visite 3D) : la balle en forme de lune, les années de sa traînée, les
+  briques en objets de musée (fusée, satellite, globe, amphore, tableau, buste, parchemin, cristaux), le cadre des
+  photos et les sons — dessinés et synthétisés en code par l’équipe (`src/app/(app)/mur/_lib/art.ts`, `sound.ts`),
+  licence MIT. Aucun fichier audio.
+- Images des souvenirs du Mur de l’Oubli (`public/mur-photos/`) : les fichiers `.svg` sont les illustrations des
+  œuvres ci-dessus, posées sur un socle éclairé (licence MIT) ; les douze fichiers `.jpg` sont des captures de
+  notre propre visite 3D, faites par l’équipe, qui montrent les vitrines et leurs modèles 3D listés plus bas : chaque
+  capture garde la licence du modèle qu’elle montre (par exemple CC BY-SA 3.0 IGO pour la comète 67P, CC BY 4.0
+  pour la protéine Spike et AlphaFold, domaine public ou CC0 pour les autres) et le crédit de son auteur, dans le
+  tableau ci-dessous. La photo du trou noir est celle de l’EHT (`espace-04/m87-eht.jpg`, ci-dessous).
 - Icônes de l’interface (tasse de café, éclair, coche, croix, clé, étoile, chrono, lecture) — dessinées en code par
   l’équipe (`src/components/ui/Icon.tsx`), licence MIT. Elles remplacent les émojis.
 - Titre en grandes lettres et dessins des salles de la version terminal (fusée, cœur, planète, écran,
@@ -73,7 +83,7 @@ concernée (`src/app/immersion/credits.ts`). Les fichiers que nous avons convert
 | `societe-f1/vintage_microscope*` | Microscope (vitrine de la Salle Société et établi de la Salle Santé) | Luis José Fernández Rodríguez — [Poly Haven](https://polyhaven.com/a/vintage_microscope) | CC0 |
 | `societe-03/screwdriver*`, `pliers*` | Tournevis et pince | PierreB3D — [Poly Haven](https://polyhaven.com/a/screwdriver) | CC0 |
 | `espace-01/67p.glb` | Comète 67P (forme mesurée par Rosetta) | ESA/Rosetta/NAVCAM — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:67P-Churyumov-Gerasimenko.stl). Converti du format STL par l’équipe. | [CC BY-SA 3.0 IGO](https://creativecommons.org/licenses/by-sa/3.0/igo/) (le fichier converti reste sous cette licence) |
-| `espace-04/m87-eht.jpg` | Première image d’un trou noir, M87* | EHT Collaboration — [ESO, eso1907a](https://www.eso.org/public/images/eso1907a/). Recadrée et réduite par l’équipe. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `espace-04/m87-eht.jpg` | Première image d’un trou noir, M87* (aussi la photo de sa brique dans le Mur de l’Oubli) | EHT Collaboration — [ESO, eso1907a](https://www.eso.org/public/images/eso1907a/). Recadrée et réduite par l’équipe. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `numerique-05/af-p69905.glb` | Structure prédite de l’hémoglobine alpha (AF-P69905-F1) | [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk/entry/P69905), Google DeepMind et EMBL-EBI. Tracé de la chaîne réalisé par l’équipe à partir des coordonnées. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `sante-05/spike.glb` | Protéine Spike du SARS-CoV-2 (structure PDB 6VSB, Wrapp et al., 2020) | [NIH 3D, 3DPX-013050](https://3d.nih.gov/entries/3DPX-013050), déposé par cruzp2 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `sante-02/poliovirus.glb` | Capside du poliovirus (structure PDB 2PLV) | [NIH 3D, 3DPX-002406](https://3d.nih.gov/entries/3DPX-002406). Simplifiée par l’équipe. | Domaine public |
