@@ -15,6 +15,8 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_components/Quete.tsx` | The interface of the secret quest: documents, keypad, journal, the core's words |
 | `_three/engine.ts` | The engine: camera, movement, examination, travel between areas, the test hooks |
 | `_three/world.ts` | The rotunda and the rooms, built from the content |
+| `_three/themes.ts`, `room-decor-plan.ts`, `room-decor.ts`, `room-textures.ts` | What makes each room its own place: a spaceship (Espace), a clinic (Santé), a greenhouse (Planète), a data centre (Numérique), an agora (Société). The cases stay where `plan.ts` puts them |
+| `_three/flag-plan.ts`, `flags.ts` | The flags of Tunisia and France on the far wall of the reception hall, drawn in code to their official proportions |
 | `_three/reception-plan.ts`, `reception.ts` | The reception hall where every visit starts: desk, badge reader, glass doors to the rotunda (plan, then scenery) |
 | `_three/receptionist.ts` | The receptionist behind the desk: a loaded character (Rocketbox, MIT), its gestures, the head that follows the visitor, the mouth that moves with the voice |
 | `_three/badge.ts` | The visitor's badge and lanyard (a prop: nothing personal on it): held in the hand, then worn on the chest |
