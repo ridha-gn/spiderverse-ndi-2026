@@ -16,8 +16,9 @@ import { SCREEN, buildArcade, type Arcade, type Exhibit, type Level } from "./mu
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { buildSocRoom, type SocRoom } from "./soc-room";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
+import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
-import type { Area, Target } from "./world";
+import type { Area, Look, Target } from "./world";
 
 const W = 7.2;
 const D = 8;
@@ -57,7 +58,8 @@ type Decor = {
   ceiling: THREE.Material;
   ambient: [number, number, number];
   colliders: { x0: number; x1: number; z0: number; z1: number }[];
-  tick?: (time: number, dt: number) => void;
+  /** `look` says where the visitor stands and what they examine (the casino's Nova walks around them). */
+  tick?: (time: number, dt: number, look?: Look) => void;
   /** The security room of the Cyber Escape mission, played on its objects. */
   cyber?: SocRoom;
   /** The casino, played at its wheel and with Nova. */
@@ -88,15 +90,16 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
   };
 }
 
-function casino(group: THREE.Group, highQuality: boolean, reducedMotion: boolean): Decor {
+function casino(group: THREE.Group, w: number, d: number, highQuality: boolean, reducedMotion: boolean): Decor {
   // The wheel on its stage, the card, Nova, the games' stations and the lights (casino-room.ts); the console,
   // against the left wall between the poker table and the roulette, opens the casino's own pages.
-  const high = 4.6; // taller than the usual rooms: the sign stays in sight above the wheel
-  const room = buildCasinoRoom(group, W, D, high, reducedMotion, highQuality);
+  const high = CASINO_SIZE.high; // taller than the usual rooms: the sign stays in sight above the wheel
+  const room = buildCasinoRoom(group, w, d, high, reducedMotion, highQuality);
+  const { console: at } = casinoLayout(w, d);
   return {
     high,
     ...casinoShell(highQuality),
-    console: { x: -W / 2 + 0.45, z: -3.6, turn: Math.PI / 2 },
+    console: at,
     colliders: room.colliders,
     casino: room,
     tick: room.tick,
@@ -170,7 +173,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
         })
       : undefined;
   const decor =
-    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!);
+    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, RW, RD, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!);
   const high = decor.high ?? HIGH;
 
   // The room itself: one box seen from inside (+x, -x, ceiling, floor, the doorway's wall, the far wall).
@@ -293,8 +296,8 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     },
     trigger: (p) => (p.z > -0.35 && Math.abs(p.x) < DOOR_W / 2 ? exit : null),
     spawn: () => ({ x: 0, z: -1.4, yaw: 0 }),
-    tick(time, dt) {
-      decor.tick?.(time, dt);
+    tick(time, dt, look) {
+      decor.tick?.(time, dt, look);
       arcade?.tick(time, dt);
     },
   };

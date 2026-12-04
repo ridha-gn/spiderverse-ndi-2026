@@ -23,11 +23,12 @@ import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Jeton } from "../../(app)/table/_components/Jeton";
 import { useSpin } from "../../(app)/table/_components/spin";
 import { useCasino } from "../../(app)/table/_components/useCasino";
+import { useCasinoMusic } from "../../(app)/table/_components/useCasinoMusic";
 import { novaLine } from "../../(app)/table/_lib/ai/nova";
 import { RARITY_LABEL } from "../../(app)/table/_lib/data/cards";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
 import { legendaryCount } from "../../(app)/table/_lib/games/collection";
-import { CASINO_ROOM, isCasinoObject, type CasinoView } from "../_lib/casino";
+import { CASINO_ROOM, isCasinoObject, novaView, type CasinoView } from "../_lib/casino";
 import { refresh as refreshCyber, useEscape } from "../../cyber-escape/_lib/client";
 import { EQUIPMENT, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
 import { DECOR } from "../../cyber-escape/_lib/decor";
@@ -96,7 +97,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     void refreshCyber();
   }, []);
   /** The casino, shared with its own pages (same server game): the room shows the wheel's stop, the card dealt, the case. */
-  const casino = useCasino(tableCards);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  // Its sound effects stay silent while the visit is muted, and follow the visit's master volume.
+  const casino = useCasino(tableCards, { allowed: !settings.muted, master: settings.master });
   const casinoRef = useRef(casino);
   useEffect(() => {
     casinoRef.current = casino;
@@ -119,6 +122,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     owned: casinoNow ? Object.keys(casinoNow.collection).length : 0,
     legendary: casinoNow ? legendaryCount(casinoNow.collection) : 0,
     dieFound: casinoNow?.eggs.die ?? false,
+    // Nova's bubble in the room, and the station it points to: the same line as in its panel.
+    nova: casinoNow ? novaView(novaLine({ ...casinoNow, owned: Object.keys(casinoNow.collection).length }, (slug) => tableRooms.find((r) => r.slug === slug)?.name ?? slug)) : { text: "", game: null },
   };
   const roomViewRef = useRef(roomView);
   useEffect(() => {
@@ -142,8 +147,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** The coffee machine of the security room: its cup, and the energy it has given the visitor. */
   const [coffee, setCoffee] = useState<Coffee>(newCoffee);
   const [running, setRunning] = useState(false);
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The casino's music, in the casino room only, silent while the visit is muted (useCasinoMusic.ts).
+  useCasinoMusic(casinoNow, { allowed: areaName === CASINO_ROOM && !settings.muted, master: settings.master });
   /** « Aide et commandes », opened from the entrance screen or from « Réglages ». */
   const [help, setHelp] = useState(false);
   /** The flashlight (F, or « Lampe » on phones). */

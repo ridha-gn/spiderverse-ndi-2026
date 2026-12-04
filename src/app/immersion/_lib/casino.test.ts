@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openRooms } from "@/content/museum";
-import { WHEEL, sectorAt, sectorOf, spinDuration, spinEase, spinTarget, stopAngle } from "./casino";
+import { WHEEL, emptyView, novaView, sectorAt, sectorOf, spinDuration, spinEase, spinTarget, stopAngle } from "./casino";
 
 const TAU = Math.PI * 2;
 
@@ -31,5 +31,21 @@ describe("the Roue des Connaissances", () => {
     expect(spinEase(0.5)).toBeGreaterThan(0.5);
     expect(spinDuration(true)).toBe(0);
     expect(spinDuration(false)).toBeGreaterThan(1000);
+  });
+});
+
+describe("what Nova shows in the room", () => {
+  it("says nothing and points nowhere before the game is known", () => {
+    expect(emptyView.nova).toEqual({ text: "", game: null });
+  });
+
+  it("points at the station of the game it recommends", () => {
+    expect(novaView({ mood: "defi", text: "Un défi ?", game: "poker" })).toEqual({ text: "Un défi ?", game: "poker" });
+    expect(novaView({ mood: "defi", text: "Les dés.", game: "des" }).game).toBe("des");
+  });
+
+  it("points at the wheel when it advises a kind of card, and nowhere otherwise", () => {
+    expect(novaView({ mood: "conseil", text: "Les faits réels vous font hésiter." }).game).toBe("roue");
+    expect(novaView({ mood: "accueil", text: "Bienvenue." }).game).toBe(null);
   });
 });

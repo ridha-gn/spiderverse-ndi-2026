@@ -8,7 +8,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { displayFont } from "@/lib/fonts";
 import { CasinoNav, HowToPlay } from "../../(app)/table/_components/CasinoBar";
+import { AudioControls } from "../../(app)/table/_components/AudioControls";
 import { Collection } from "../../(app)/table/_components/Collection";
+import { Dashboard } from "../../(app)/table/_components/Dashboard";
 import { Dice, DieFace } from "../../(app)/table/_components/Dice";
 import { Jackpot } from "../../(app)/table/_components/Jackpot";
 import { Jeton } from "../../(app)/table/_components/Jeton";
@@ -19,6 +21,7 @@ import { TableGame } from "../../(app)/table/_components/TableGame";
 import type { CasinoHook } from "../../(app)/table/_components/useCasino";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
 import { billetLine, titleOf } from "../../(app)/table/_lib/games/progress";
+import { LevelLine } from "../../(app)/table/_components/Level";
 import { CASINO_OBJECTS, type CasinoObject } from "../_lib/casino";
 
 const NB = " ";
@@ -39,6 +42,14 @@ export function CasinoPanel({ casino, what, cards, rooms, onLeave, ref }: Props)
   const { view, status } = casino;
   const roomName = (slug: string) => rooms.find((r) => r.slug === slug)?.name ?? slug;
   const owned = view ? Object.keys(view.collection).length : 0;
+  // Nova greets the visitor who comes to talk to it (only with the effects on).
+  const { sound } = casino;
+  const greeted = useRef(false);
+  useEffect(() => {
+    if (what !== "nova" || greeted.current || !view) return;
+    greeted.current = true;
+    sound("nova");
+  }, [what, view, sound]);
 
   // The visit's own keys (move, flashlight…) stay out of the games' keys.
   function onKey(event: KeyboardEvent<HTMLElement>) {
@@ -60,8 +71,11 @@ export function CasinoPanel({ casino, what, cards, rooms, onLeave, ref }: Props)
       </div>
       <h2 className="font-display text-2xl font-extrabold sm:text-3xl">{CASINO_OBJECTS[what].name}</h2>
       {view && (
-        <p className="mt-1 text-sm text-mist">
-          {titleOf(owned).title} · {billetLine(owned, cards.length)}
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-mist">
+          <span>
+            {titleOf(owned).title} · {billetLine(owned, cards.length)}
+          </span>
+          <LevelLine memory={view.memory} className="text-white" />
         </p>
       )}
       {status.error && (
@@ -77,6 +91,7 @@ export function CasinoPanel({ casino, what, cards, rooms, onLeave, ref }: Props)
         {what === "jackpot" && <Jackpot casino={casino} rooms={rooms} />}
         {what === "collection" && <Collection casino={casino} cards={cards} rooms={rooms} />}
         {what === "de-dore" && <GoldenDieFound casino={casino} />}
+        {what === "progression" && <Dashboard casino={casino} cards={cards} rooms={rooms} />}
         {what === "nova" && view && (
           <div className="space-y-5">
             <NovaSays view={view} roomName={roomName} links={false} />
@@ -86,16 +101,7 @@ export function CasinoPanel({ casino, what, cards, rooms, onLeave, ref }: Props)
             <div className="rounded-2xl bg-surface p-4 text-ink">
               <NovaPanelBody casino={casino} rooms={rooms} />
             </div>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={view.sound}
-                disabled={casino.busy}
-                onChange={(e) => void casino.play({ type: "sound", on: e.target.checked })}
-                className="size-4 accent-warning"
-              />
-              Sons du casino
-            </label>
+            <AudioControls casino={casino} />
           </div>
         )}
       </div>

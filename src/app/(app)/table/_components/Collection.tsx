@@ -10,14 +10,16 @@ import { RARITY_LABEL } from "../_lib/data/cards";
 import type { TableCard, TableRoom } from "../_lib/data/deck";
 import { legendaryCount, ownedCount } from "../_lib/games/collection";
 import { billetLine, titleOf } from "../_lib/games/progress";
+import { LevelLine } from "./Level";
 import { CardSheet, RarityBadge } from "./Cards";
 import styles from "./casino.module.css";
 import type { CasinoHook } from "./useCasino";
+import { GAME_SOUND } from "../_lib/sound";
 
 const NB = " ";
 
 export function Collection({ casino, cards, rooms }: { casino: CasinoHook; cards: readonly TableCard[]; rooms: readonly TableRoom[] }) {
-  const { view, byId } = casino;
+  const { view, byId, sound } = casino;
   const [open, setOpen] = useState<string | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   if (!view) return <p className="text-mist">La vitrine s’éclaire…</p>;
@@ -30,6 +32,7 @@ export function Collection({ casino, cards, rooms }: { casino: CasinoHook; cards
 
   function show(id: string) {
     setOpen(id);
+    sound(GAME_SOUND.collection);
     window.setTimeout(() => sheet.current?.focus({ preventScroll: false }), 0);
   }
 
@@ -39,6 +42,7 @@ export function Collection({ casino, cards, rooms }: { casino: CasinoHook; cards
         <p className="rounded-2xl bg-raised p-4">
           <span className="block text-sm text-mist">Votre titre</span>
           <span className="font-display text-xl font-extrabold">{title}</span>
+          <LevelLine memory={view.memory} className="mt-1" />
           {next && (
             <span className="block text-sm text-mist">
               Prochain{NB}: {next.title}, à {next.at} cartes

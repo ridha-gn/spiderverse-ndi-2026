@@ -36,6 +36,11 @@ export function NatureBadge({ card }: { card: TableCard }) {
   return <span className="inline-flex items-center rounded-full bg-ink px-2.5 py-0.5 text-xs font-bold text-white">{NATURE_LABEL[card.nature]}</span>;
 }
 
+/** The period a card belongs to, on the band at the foot of its face. */
+export function classOf(card: { kind: "reel" | "futur" }): string {
+  return card.kind === "reel" ? "Fait réel · 2006–2026" : "Souvenir du futur — imaginé · 2027–2046";
+}
+
 /** On every imagined card: it is a scenario, not a fact. */
 export function FictionStamp() {
   return (
@@ -64,11 +69,12 @@ export function GameCard({ card, revealed, legendary = false, dealt = false, dis
   return (
     <div className={`mx-auto ${size} [perspective:900px] ${dealt ? styles.dealt : ""} ${discovered ? styles.discovery : ""}`}>
       <div
-        className={`relative h-full transition-transform duration-700 [transform-style:preserve-3d] motion-reduce:transition-none ${revealed ? "[transform:rotateY(180deg)]" : ""}`}
+        className={`relative h-full transition-transform duration-[800ms] ease-[cubic-bezier(.2,.7,.2,1)] [transform-style:preserve-3d] motion-reduce:transition-none ${revealed ? "[transform:rotateY(180deg)]" : ""}`}
       >
         <article
           aria-hidden={revealed}
-          className="absolute inset-0 flex flex-col rounded-2xl border-4 border-warning bg-white p-4 text-ink [backface-visibility:hidden]"
+          data-face="dos"
+          className={`absolute inset-0 flex flex-col rounded-2xl border-4 border-warning p-4 text-ink [backface-visibility:hidden] ${styles.back} ${styles.edge}`}
         >
           <p className="text-sm font-semibold text-ink-muted">{card.roomName}</p>
           <ExhibitIcon name={card.icon} className="mx-auto my-auto size-20 text-primary" />
@@ -77,7 +83,7 @@ export function GameCard({ card, revealed, legendary = false, dealt = false, dis
         </article>
         <article
           aria-hidden={!revealed}
-          className={`absolute inset-0 flex flex-col overflow-hidden rounded-2xl border-4 bg-white p-3 text-ink [backface-visibility:hidden] [transform:rotateY(180deg)] ${styles[rarity]}`}
+          className={`absolute inset-0 flex flex-col overflow-hidden rounded-2xl border-4 bg-white p-3 text-ink [backface-visibility:hidden] [transform:rotateY(180deg)] ${styles.edge} ${styles[rarity]}`}
         >
           {revealed && (
             <>
@@ -99,6 +105,9 @@ export function GameCard({ card, revealed, legendary = false, dealt = false, dis
               </h3>
               <p className={`mt-1 text-xs leading-snug text-ink-muted ${styles.line}`} style={delay(5)}>
                 {card.roomName} · {card.impact}
+              </p>
+              <p className={`-mx-3 -mb-3 mt-2 bg-ink px-2 py-1 text-center text-[11px] font-bold leading-tight text-white ${styles.line}`} style={delay(6)}>
+                {classOf(card)}
               </p>
             </>
           )}

@@ -120,6 +120,20 @@
   transition: height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* The back of a card: a frame of zellige (blue and white diamonds, Sidi Bou Said) around a white middle. */
+.back {
+  background:
+    linear-gradient(#fff, #fff) content-box,
+    repeating-conic-gradient(from 45deg, #1d4ed8 0 25%, #f8fafc 0 50%) 0 0 / 12px 12px padding-box;
+}
+
+/* Its thickness: a copper edge just under the card, and a soft shadow. */
+.edge {
+  box-shadow:
+    0 5px 0 -1px #b87333,
+    0 10px 18px rgba(0, 0, 0, 0.35);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dealt,
   .line,

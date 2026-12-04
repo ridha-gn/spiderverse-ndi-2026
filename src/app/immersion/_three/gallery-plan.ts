@@ -8,6 +8,7 @@
 // it. Where the visitor's feet are (`feet`, in metres) says which one they are on.
 
 import { CASINO_GAME, CASINO_ROOM } from "../_lib/casino";
+import { CASINO_SIZE } from "../_lib/casino-layout";
 import { CYBER_ROOM } from "../_lib/cyber";
 import { DOOR_H, PLAYER_RADIUS, PODIUM, R, podiumHeight } from "./plan";
 import { SOC } from "./soc-layout";
@@ -60,7 +61,8 @@ export const GALLERY_ROOMS: readonly GalleryRoom[] = [
 export const galleryRoom = (slug: string | undefined) => GALLERY_ROOMS.find((room) => room.slug === slug);
 
 /** The floor of a room behind the balcony: 7.2 m by 8 m, except the security room, the same 20 m by 14 m as on its page. */
-export const roomSize = (slug: string) => (slug === "galerie-archives" ? { w: SOC.w, d: SOC.d } : { w: 7.2, d: 8 });
+export const roomSize = (slug: string) =>
+  slug === "galerie-archives" ? { w: SOC.w, d: SOC.d } : slug === "galerie-table" ? { w: CASINO_SIZE.w, d: CASINO_SIZE.d } : { w: 7.2, d: 8 };
 
 const TAU = Math.PI * 2;
 

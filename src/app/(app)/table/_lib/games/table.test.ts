@@ -170,3 +170,56 @@ describe("the AI croupier (a multi-armed bandit, Thompson sampling)", () => {
     }
   });
 });
+
+describe("the deal follows the level and avoids repeats", () => {
+  type Ranked = Card & { rarity: "commune" | "rare" };
+  // One arm only (espace:reel), so the choice inside the arm is all that is tested.
+  const arm: Ranked[] = [
+    { id: "c1", room: "espace", kind: "reel", rarity: "commune" },
+    { id: "r1", room: "espace", kind: "reel", rarity: "rare" },
+  ];
+  const commune = (card: Card) => (card as Ranked).rarity === "commune";
+  const rare = (card: Card) => (card as Ranked).rarity === "rare";
+
+  it("still deals a card not yet collected first, whatever the level prefers", () => {
+    const rng = seeded(21);
+    for (let i = 0; i < 50; i += 1) {
+      expect(chooseCard(arm, {}, { rng, mode: "ia", exclude: [], collected: ["c1"], prefer: commune })!.card.id).toBe("r1");
+    }
+  });
+
+  it("deals the level's cards when both are new: common ones first, rare ones later", () => {
+    const rng = seeded(22);
+    for (let i = 0; i < 50; i += 1) {
+      expect(chooseCard(arm, {}, { rng, mode: "ia", exclude: [], collected: [], prefer: commune })!.card.id).toBe("c1");
+      expect(chooseCard(arm, {}, { rng, mode: "ia", exclude: [], collected: [], prefer: rare })!.card.id).toBe("r1");
+    }
+  });
+
+  it("avoids a card dealt recently when its kind has another", () => {
+    const rng = seeded(23);
+    for (let i = 0; i < 50; i += 1) {
+      expect(chooseCard(arm, {}, { rng, mode: "ia", exclude: [], collected: [], recent: ["c1"], prefer: commune })!.card.id).toBe("r1");
+    }
+  });
+
+  it("still deals when every card of the kind was dealt recently", () => {
+    const choice = chooseCard(arm, {}, { rng: seeded(24), mode: "ia", exclude: [], collected: [], recent: ["c1", "r1"] });
+    expect(choice).not.toBeNull();
+  });
+
+  it("ignores the level and the repeats in « hasard » mode", () => {
+    const rng = seeded(25);
+    const seen = new Set<string>();
+    for (let i = 0; i < 60; i += 1) seen.add(chooseCard(arm, {}, { rng, mode: "hasard", exclude: [], collected: [], recent: ["c1"], prefer: rare })!.card.id);
+    expect(seen).toEqual(new Set(["c1", "r1"]));
+  });
+
+  it("deals by the visitor's level at the table: common cards for a beginner", () => {
+    const deck: Ranked[] = [...arm];
+    const table = deal(initialTable(), deck, seeded(26), id());
+    expect(table.round.current!.card.id).toBe("c1");
+    const expert = { ...initialTable(), memory: Object.fromEntries(["a", "b", "c", "d", "e", "f"].map((r) => [`${r}:reel`, { right: 3, wrong: 0 }])) };
+    expect(deal(expert, deck, seeded(26), id()).round.current!.card.id).toBe("r1");
+  });
+});

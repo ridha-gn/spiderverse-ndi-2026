@@ -12,6 +12,7 @@ import { Bet } from "./Bet";
 import { CardSheet } from "./Cards";
 import { NovaFace } from "./Nova";
 import type { CasinoHook } from "./useCasino";
+import { GAME_SOUND } from "../_lib/sound";
 
 const NB = " ";
 
@@ -56,6 +57,7 @@ export function Poker({ casino, name }: { casino: CasinoHook; name: string }) {
     setMessage("");
     sound("jeton");
     await play({ type: "poker-deal" });
+    sound(GAME_SOUND.poker);
     window.setTimeout(() => believe.current?.focus({ preventScroll: true }), 0);
   }
 

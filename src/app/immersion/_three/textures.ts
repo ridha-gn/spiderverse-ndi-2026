@@ -2,6 +2,7 @@
 // licences to track. Everything written here is real text from the museum.
 
 import * as THREE from "three";
+import { ZELLIGE, starPoints } from "../_lib/zellige";
 import type { Surface } from "./soundscape";
 
 const fontFamily = () => getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
@@ -1545,6 +1546,25 @@ export function casinoCardTexture(card: { title: string; roomName: string; revea
   const band = !turned ? "#d9a93a" : turned.kind === "reel" ? "#0f766e" : "#4338ca";
   g.fillStyle = "#fbfaf7";
   g.fillRect(0, 0, 512, 768);
+  if (!turned) {
+    // Face down, a frame of zellige: blue and white diamonds, as on the casino's pages.
+    g.fillStyle = ZELLIGE.white;
+    g.fillRect(0, 0, 512, 768);
+    g.fillStyle = ZELLIGE.blue;
+    for (let y = 0; y < 768; y += 24) {
+      for (let x = 0; x < 512; x += 24) {
+        g.beginPath();
+        g.moveTo(x + 12, y);
+        g.lineTo(x + 24, y + 12);
+        g.lineTo(x + 12, y + 24);
+        g.lineTo(x, y + 12);
+        g.closePath();
+        g.fill();
+      }
+    }
+    g.fillStyle = "#fbfaf7";
+    g.fillRect(40, 40, 432, 688);
+  }
   g.lineWidth = 18;
   g.strokeStyle = band;
   if (turned?.kind === "futur") g.setLineDash([36, 20]);
@@ -1642,5 +1662,119 @@ export function casinoScreenTexture(title: string, line: string, note = "", colo
     g.font = `700 40px ${fontFamily()}`;
     g.fillText(note, 512, 440);
   }
+  return finish(element);
+}
+
+/** Nova's speech bubble in the casino room: a rounded hologram panel with a short line, its tail pointing down. */
+export function novaBubbleTexture(text: string) {
+  const { element, g } = canvas(1024, 384);
+  const r = 48;
+  g.beginPath();
+  g.moveTo(r + 12, 12);
+  g.arcTo(1012, 12, 1012, 300, r);
+  g.arcTo(1012, 300, 12, 300, r);
+  g.lineTo(560, 300);
+  g.lineTo(512, 370);
+  g.lineTo(464, 300);
+  g.arcTo(12, 300, 12, 12, r);
+  g.arcTo(12, 12, 1012, 12, r);
+  g.closePath();
+  g.fillStyle = "rgba(6,24,38,0.88)";
+  g.fill();
+  g.strokeStyle = "#67e8f9";
+  g.lineWidth = 8;
+  g.stroke();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#ffffff";
+  g.font = `600 50px ${fontFamily()}`;
+  const lines = wrap(g, text, 920).slice(0, 3);
+  const top = 156 - ((lines.length - 1) * 64) / 2;
+  lines.forEach((line, i) => g.fillText(line, 512, top + i * 64));
+  return finish(element);
+}
+
+/** One tile of zellige (zellige.ts), to repeat: an eight-pointed blue star with copper edges on white, and small blue squares between. */
+export function zelligeTexture() {
+  const { element, g } = canvas(256, 256);
+  g.fillStyle = ZELLIGE.white;
+  g.fillRect(0, 0, 256, 256);
+  const star = (cx: number, cy: number, outer: number, inner: number, fill: string) => {
+    g.beginPath();
+    starPoints(cx, cy, outer, inner).forEach(([x, y], i) => (i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
+    g.closePath();
+    g.fillStyle = fill;
+    g.fill();
+    g.strokeStyle = ZELLIGE.copper;
+    g.lineWidth = 5;
+    g.stroke();
+  };
+  star(128, 128, 104, 62, ZELLIGE.blue);
+  star(128, 128, 40, 24, ZELLIGE.white);
+  // The corners: a quarter of a diamond on each, so tiles join into small squares.
+  g.fillStyle = ZELLIGE.blue;
+  for (const [x, y] of [
+    [0, 0],
+    [256, 0],
+    [0, 256],
+    [256, 256],
+  ]) {
+    g.beginPath();
+    g.moveTo(x, y - 30);
+    g.lineTo(x + 30, y);
+    g.lineTo(x, y + 30);
+    g.lineTo(x - 30, y);
+    g.closePath();
+    g.fill();
+  }
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+/** A door of Sidi Bou Said: blue, arched, in a white frame, with black studs drawing an arch and a star. */
+export function sidiBouSaidDoorTexture() {
+  const { element, g } = canvas(512, 960);
+  const arch = (inset: number) => {
+    const r = 256 - inset;
+    g.beginPath();
+    g.moveTo(inset, 960);
+    g.lineTo(inset, 256);
+    g.arc(256, 256, r, Math.PI, 0);
+    g.lineTo(512 - inset, 960);
+    g.closePath();
+  };
+  arch(0);
+  g.fillStyle = "#f8fafc";
+  g.fill();
+  arch(44);
+  g.fillStyle = "#1e5fbf";
+  g.fill();
+  g.strokeStyle = "#0f3b7a";
+  g.lineWidth = 6;
+  g.stroke();
+  // The studs: along the arch, down both sides, and a star in the middle.
+  g.fillStyle = "#111827";
+  const stud = (x: number, y: number) => {
+    g.beginPath();
+    g.arc(x, y, 7, 0, Math.PI * 2);
+    g.fill();
+  };
+  for (let i = 0; i <= 14; i += 1) {
+    const a = Math.PI + (i / 14) * Math.PI;
+    stud(256 + Math.cos(a) * 170, 300 + Math.sin(a) * 170);
+  }
+  for (let y = 330; y <= 900; y += 38) {
+    stud(86, y);
+    stud(426, y);
+  }
+  starPoints(256, 560, 110, 62).forEach(([x, y]) => stud(x, y));
+  stud(256, 560);
+  // A copper knocker.
+  g.strokeStyle = ZELLIGE.copper;
+  g.lineWidth = 9;
+  g.beginPath();
+  g.arc(380, 640, 24, 0, Math.PI * 2);
+  g.stroke();
   return finish(element);
 }

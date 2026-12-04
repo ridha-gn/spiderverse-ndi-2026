@@ -13,8 +13,12 @@ import { copies } from "./kit";
 import { signTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import { buildNova } from "./nova";
-import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, wheelTexture } from "./textures";
+import { buildCasinoDecor } from "./casino-decor";
+import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, novaBubbleTexture, wheelTexture } from "./textures";
+import type { Look } from "./world";
+import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
 import type { Target } from "./world";
+import { casinoLayout } from "../_lib/casino-layout";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
 
 export type CasinoRoom = {
@@ -26,7 +30,8 @@ export type CasinoRoom = {
   show(view: CasinoView): void;
   /** The station the visitor stands near, lit up; null for none. */
   highlight(id: CasinoObject | null): void;
-  tick(time: number, dt: number): void;
+  /** `look`: where the visitor stands and what they examine; Nova walks around them. */
+  tick(time: number, dt: number, look?: Look): void;
 };
 
 const NB = " ";
@@ -71,6 +76,8 @@ export const casinoShell = (highQuality: boolean) => ({
 export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: number, reducedMotion: boolean, highQuality: boolean): CasinoRoom {
   const interactables: THREE.Object3D[] = [];
   const subjects: QuestSubject[] = [];
+  // Every object's place, as shares of the room's size (casino-layout.ts): a bigger room spreads them out.
+  const L = casinoLayout(w, d);
   const target = (id: CasinoObject): Target => ({ kind: "casino", id, ...CASINO_OBJECTS[id] });
   const subject = (id: CasinoObject, centre: [number, number, number], distance: number, facing: number, elevation: number, reach: number) =>
     subjects.push({
@@ -134,8 +141,10 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   }
 
   // ---- The sign on the far wall --------------------------------------------------------------------------
+  // Sized for the hall: in the 20 m room it is twice as big, so it still reads from the door.
+  const signScale = Math.min(2, w / 9.7);
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.5, 1.5),
+    new THREE.PlaneGeometry(4.5 * signScale, 1.5 * signScale),
     new THREE.MeshBasicMaterial({
       map: casinoSignTexture("LE CASINO DES SOUVENIRS — 2046", "Jouez, découvrez et explorez les souvenirs de demain.", `Jetons virtuels${NB}: aucun argent réel.`),
       transparent: true,
@@ -143,11 +152,11 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     }),
   );
   // High on the far wall, above the wheel as seen from the door.
-  sign.position.set(0.4, high - 0.8, -d + 0.03);
+  sign.position.set(0.4, Math.min(high - 0.8, 6.2), -d + 0.03);
   group.add(sign);
 
   // ---- The stage and the « Roue des Connaissances » ------------------------------------------------------
-  const stage = { x: 0, z: -5.6, r: 1.35 };
+  const stage = L.stage;
   mesh(group, new THREE.CylinderGeometry(stage.r, stage.r + 0.08, 0.22, 64), std(0x15101f, 0.3, 0.5), stage.x, 0.11, stage.z);
   const stageRing = new THREE.Mesh(new THREE.TorusGeometry(stage.r + 0.02, 0.018, 8, 96), glow(0xf5d27a));
   stageRing.rotation.x = Math.PI / 2;
@@ -202,20 +211,21 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   cardGroup.add(flip);
   const cardSize = [0.5, 0.75] as const;
   const back = new THREE.Mesh(new THREE.PlaneGeometry(...cardSize), new THREE.MeshBasicMaterial({ toneMapped: false }));
-  back.position.z = 0.004;
+  back.position.z = 0.007;
   flip.add(back);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(...cardSize), new THREE.MeshBasicMaterial({ toneMapped: false }));
   face.rotation.y = Math.PI;
-  face.position.z = -0.004;
+  face.position.z = -0.007;
   flip.add(face);
-  mesh(flip, new THREE.BoxGeometry(cardSize[0] + 0.03, cardSize[1] + 0.03, 0.006), std(0xd9a93a, 0.3, 0.8));
+  // The card's thickness: a gold edge between its two faces.
+  mesh(flip, new THREE.BoxGeometry(cardSize[0] + 0.03, cardSize[1] + 0.03, 0.012), std(0xd9a93a, 0.3, 0.8));
   const cardHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture("245,210,122"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 }));
   cardHalo.scale.set(1.3, 1.5, 1);
   cardHalo.position.z = -0.05;
   cardGroup.add(cardHalo);
 
   // ---- Nova, the AI croupier: a hologram in a three-piece suit, on a ring of light (nova.ts) -------------
-  const novaAt = new THREE.Vector3(2.05, 0, stage.z + 0.6);
+  const novaAt = new THREE.Vector3(L.posts[0].x, 0, L.posts[0].z);
   const novaFigure = buildNova(reducedMotion, highQuality);
   const nova = novaFigure.group;
   nova.position.copy(novaAt);
@@ -223,13 +233,39 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   group.add(nova);
   interactables.push(proxy(nova, [0.9, 2.1, 0.9], [0, 1.05, 0], target("nova")));
   subject("nova", [novaAt.x, 1.2, novaAt.z], 3, -0.6, 0.08, 4.2);
-  /** Where a card dealt starts from: Nova's open hand. */
-  const novaHand = new THREE.Vector3(novaAt.x - 0.45, 1.35, novaAt.z + 0.3);
+  /** Nova's camera subject: it follows Nova around the room (nova-walk.ts). */
+  const novaSubject = subjects[subjects.length - 1];
+  /** Where a card dealt starts from: Nova's open hand, wherever Nova stands. */
+  const novaHand = new THREE.Vector3();
+  let walker = newWalker(L.posts);
+  // Its bubble: a short form of what it says now (the same line as in its panel).
+  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+  bubble.scale.set(1.9, 0.71, 1);
+  bubble.visible = false;
+  group.add(bubble);
+  let bubbleText = "";
+  // The beacon over the station Nova recommends: a soft column of light on its ring.
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.7, 3.2, 32, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }),
+  );
+  beacon.visible = false;
+  group.add(beacon);
+  const STATION_AT: Partial<Record<CasinoObject, { x: number; z: number }>> = {
+    roue: stage,
+    poker: L.poker,
+    des: L.dice,
+    roulette: L.roulette,
+    jackpot: L.jackpot,
+    collection: { x: L.caseAt.x - 0.55, z: L.caseAt.z },
+    progression: { x: L.board.x + 0.65, z: L.board.z },
+  };
+  let recommended: { x: number; z: number } | null = null;
 
   // ---- The stations: one per game, each on a ring of light under its floating screen ---------------------
   type Station = { id: CasinoObject; ring: THREE.Mesh; screen: THREE.Mesh | null; base: number };
   const stations: Station[] = [];
-  const centreOfRoom = { x: 0, z: -3.4 };
+  const centreOfRoom = { x: 0, z: -0.32 * d };
   /** The angle (0 = from +z) from which the camera looks at something at x, z: from the middle of the room. */
   const towardCentre = (x: number, z: number) => Math.atan2(centreOfRoom.x - x, centreOfRoom.z - z);
   const felt = std(0x0f4a3a, 0.85, 0);
@@ -260,7 +296,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   }
 
   // The Poker des Souvenirs: a round table of green felt, chips and two cards face down.
-  const poker = { x: -2.0, z: -1.6 };
+  const poker = L.poker;
   mesh(group, new THREE.CylinderGeometry(0.62, 0.62, 0.06, 48), felt, poker.x, 0.86, poker.z);
   mesh(group, new THREE.TorusGeometry(0.62, 0.05, 10, 64), rimWood, poker.x, 0.89, poker.z).rotation.x = Math.PI / 2;
   mesh(group, new THREE.CylinderGeometry(0.1, 0.22, 0.83, 16), std(0x1a1225, 0.5, 0.4), poker.x, 0.42, poker.z);
@@ -282,7 +318,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   station("poker", poker.x, poker.z, 0.78, 0xf43f5e, { title: "Poker des Souvenirs", line: "Nova dit vrai, ou bluffe ?".replace(" ?", `${NB}?`), y: 2.35, turn: towardCentre(poker.x, poker.z) });
 
   // The Dés du Futur: a tray of felt and two big dice.
-  const dice = { x: 2.0, z: -1.6 };
+  const dice = L.dice;
   mesh(group, new THREE.BoxGeometry(1.0, 0.8, 0.7), std(0x1a1225, 0.5, 0.4), dice.x, 0.4, dice.z);
   mesh(group, new THREE.BoxGeometry(0.92, 0.04, 0.62), felt, dice.x, 0.82, dice.z);
   const pips: Record<number, [number, number][]> = { 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]] };
@@ -307,7 +343,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   station("des", dice.x, dice.z, 0.72, 0x22d3ee, { title: "Dés du Futur", line: "La théorie face au hasard observé", y: 2.35, turn: towardCentre(dice.x, dice.z) });
 
   // The Roulette Souvenir: a bowl on a pedestal, its wheel of violet and night turning slowly.
-  const roulette = { x: -2.7, z: -7.0 };
+  const roulette = L.roulette;
   mesh(group, new THREE.CylinderGeometry(0.22, 0.32, 0.82, 20), std(0x1a1225, 0.5, 0.4), roulette.x, 0.41, roulette.z);
   mesh(group, new THREE.CylinderGeometry(0.58, 0.5, 0.14, 48), rimWood, roulette.x, 0.88, roulette.z);
   const rouletteDisc = new THREE.Group();
@@ -329,7 +365,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   station("roulette", roulette.x, roulette.z, 0.68, 0x8b5cf6, { title: "Roulette Souvenir", line: "Choisissez une période", y: 2.3, turn: 0 });
 
   // The Jackpot Souvenir: a cabinet with three reels (Salle, Année, Impact) and its lever.
-  const jackpot = { x: 2.75, z: -7.1 };
+  const jackpot = L.jackpot;
   const cabinet = new THREE.Group();
   cabinet.position.set(jackpot.x, 0, jackpot.z);
   group.add(cabinet);
@@ -353,7 +389,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   station("jackpot", jackpot.x, jackpot.z, 0.62, 0xf5b400, { title: "Jackpot Souvenir", line: "1 chance sur 5 : l’édition légendaire".replace(" :", `${NB}:`), y: 2.4, turn: 0 });
 
   // The collection case, against the right wall: one small card per card of the casino, lit once won.
-  const caseAt = { x: w / 2 - 0.32, z: -3.4 };
+  const caseAt = L.caseAt;
   const vitrine = new THREE.Group();
   vitrine.position.set(caseAt.x, 0, caseAt.z);
   vitrine.rotation.y = -Math.PI / 2;
@@ -389,14 +425,21 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   subject("collection", [caseAt.x, 1.35, caseAt.z], 1.9, -Math.PI / 2, 0.05, 2.6);
   station("collection", caseAt.x - 0.55, caseAt.z, 0.4, 0xa5b4fc, null);
 
+  // The progress board, a hologram on the left wall near the entrance (the dashboard, Dashboard.tsx).
+  const board = L.board;
+  interactables.push(proxy(group, [0.5, 1.3, 1.6], [board.x + 0.25, 1.9, board.z], target("progression")));
+  subject("progression", [board.x, 1.9, board.z], 2.2, Math.PI / 2, 0.02, 3);
+  station("progression", board.x + 0.65, board.z, 0.4, 0x67e8f9, {
+    title: "Tableau de progression",
+    line: "Votre niveau, vos cartes, vos succès",
+    y: 1.9,
+    turn: board.turn,
+    offset: [-0.6, 0],
+  });
+
   // Columns ringed with gold and a strip of light, two at the entrance and two halfway down the room.
   const columnMat = std(0x241a38, 0.4, 0.4);
-  const columns: [number, number][] = [
-    [-w / 2 + 0.32, -0.5],
-    [w / 2 - 0.32, -0.5],
-    [-w / 2 + 0.32, -5.3],
-    [w / 2 - 0.32, -5.3],
-  ];
+  const columns: [number, number][] = L.columns.map((c) => [c.x, c.z]);
   for (const [cx, cz] of columns) {
     mesh(group, new THREE.CylinderGeometry(0.18, 0.18, high, 24), columnMat, cx, high / 2, cz);
     mesh(group, new THREE.CylinderGeometry(0.28, 0.3, 0.26, 24), columnMat, cx, 0.13, cz);
@@ -408,7 +451,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
 
   // The golden die, forgotten at the foot of the column on the left, halfway down: seven chips, once.
   const goldenDie = new THREE.Group();
-  goldenDie.position.set(-w / 2 + 0.62, 0.3, -5.15);
+  goldenDie.position.set(L.goldenDie.x, 0.3, L.goldenDie.z);
   goldenDie.rotation.set(0.2, 0.7, 0.1);
   group.add(goldenDie);
   mesh(goldenDie, new THREE.BoxGeometry(0.09, 0.09, 0.09), std(0xf5d27a, 0.2, 1, { emissive: 0x7a5200, emissiveIntensity: 0.5 }));
@@ -434,7 +477,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       toneMapped: false,
     }),
   );
-  welcome.position.set(0, 2.95, -1.6);
+  welcome.position.set(0, 3.2, L.welcomeZ);
   group.add(welcome);
 
   // ---- The spotlights: violet, cyan and gold, on the stage ----------------------------------------------
@@ -445,7 +488,9 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     [0xf5b400, 0, high - 0.05, stage.z + 2.2],
   ];
   for (const [color, x, y, z] of spots) {
-    const light = new THREE.SpotLight(color, highQuality ? 38 : 30, 9, 0.42, 0.6, 1.4);
+    // Hung from the ceiling, however high: the light reaches the stage with the same strength (decay 1.4).
+    const reach = (high / 5.6) ** 1.4;
+    const light = new THREE.SpotLight(color, (highQuality ? 38 : 30) * reach, high + 4, 0.42, 0.6, 1.4);
     light.position.set(x, y, z);
     light.target.position.set(0, 0.8, stage.z);
     if (highQuality && color === 0xf5b400) {
@@ -468,6 +513,9 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     group.add(beam);
     beams.push(beam);
   }
+
+  // The Tunisian touches: zellige, the door of Sidi Bou Said, copper lanterns, holographic dust (casino-decor.ts).
+  const decor = buildCasinoDecor(group, L, { w, d, high, reduced: reducedMotion, hq: highQuality });
 
   // ---- What the page shows, and the motion ----------------------------------------------------------------
   let turn = 0;
@@ -493,16 +541,8 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   return {
     interactables,
     subjects,
-    colliders: [
-      { x0: stage.x - stage.r, x1: stage.x + stage.r, z0: stage.z - stage.r, z1: stage.z + stage.r },
-      { x0: novaAt.x - 0.45, x1: novaAt.x + 0.45, z0: novaAt.z - 0.45, z1: novaAt.z + 0.45 },
-      { x0: poker.x - 0.65, x1: poker.x + 0.65, z0: poker.z - 0.65, z1: poker.z + 0.65 },
-      { x0: dice.x - 0.5, x1: dice.x + 0.5, z0: dice.z - 0.35, z1: dice.z + 0.35 },
-      { x0: roulette.x - 0.58, x1: roulette.x + 0.58, z0: roulette.z - 0.58, z1: roulette.z + 0.58 },
-      { x0: jackpot.x - 0.42, x1: jackpot.x + 0.42, z0: jackpot.z - 0.32, z1: jackpot.z + 0.32 },
-      { x0: caseAt.x - 0.3, x1: w / 2, z0: caseAt.z - 0.9, z1: caseAt.z + 0.9 },
-      ...columns.map(([cx, cz]) => ({ x0: cx - 0.3, x1: cx + 0.3, z0: cz - 0.3, z1: cz + 0.3 })),
-    ],
+    // The console is the room builder's (gallery-rooms.ts), with its own collider. Nova has none: it walks, and stops for the visitor.
+    colliders: L.footprints.filter((f) => f.id !== "console").map((f) => f.box),
     highlight(id) {
       lit = id;
     },
@@ -511,6 +551,18 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       const owned = Math.min(view.owned, SLOTS);
       const gold = Math.min(view.legendary, owned);
       slots.forEach((slot, i) => (slot.material = i < gold ? slotGold : i < owned ? slotOn : slotOff));
+      // Nova's bubble and the station it recommends.
+      const said = shortLine(view.nova.text);
+      if (said !== bubbleText) {
+        bubbleText = said;
+        bubble.material.map?.dispose();
+        bubble.material.map = said ? novaBubbleTexture(said) : null;
+        bubble.material.needsUpdate = true;
+      }
+      bubble.visible = said !== "";
+      recommended = view.nova.game ? (STATION_AT[view.nova.game] ?? null) : null;
+      beacon.visible = recommended !== null;
+      if (recommended) beacon.position.set(recommended.x, 1.6, recommended.z);
       // Found: the die is gone, and its target too (the targets are raycast even when hidden: it is moved away).
       goldenDie.visible = !view.dieFound;
       dieProxy.position.y = view.dieFound ? -50 : 0.3;
@@ -561,7 +613,25 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
         flight = card.revealed || reducedMotion ? 1 : 0;
       }
     },
-    tick(time, dt) {
+    tick(time, dt, look) {
+      // Nova walks its round, stops for the visitor, stays while they talk to it (nova-walk.ts).
+      const before = { x: walker.x, z: walker.z };
+      walker = stepNova(walker, {
+        dt,
+        posts: L.posts,
+        corridor: L.corridor,
+        visitor: look ? { x: look.x, z: look.z } : null,
+        talking: look?.inspectId === "casino:nova",
+        reduced: reducedMotion,
+        face: recommended,
+      });
+      nova.position.set(walker.x, 0, walker.z);
+      nova.rotation.y = walker.yaw;
+      novaSubject.centre.set(walker.x, 1.2, walker.z);
+      novaSubject.facing = walker.yaw;
+      novaHand.set(walker.x + Math.cos(walker.yaw) * -0.45 + Math.sin(walker.yaw) * 0.3, 1.35, walker.z - Math.sin(walker.yaw) * -0.45 + Math.cos(walker.yaw) * 0.3);
+      bubble.position.set(walker.x, 2.55, walker.z);
+      const moving = dt > 0 ? Math.min(1, Math.hypot(walker.x - before.x, walker.z - before.z) / (dt * 0.6)) : 0;
       if (spin) {
         const t = (performance.now() - spin.start) / spin.ms;
         setTurn(spin.from + (spin.to - spin.from) * spinEase(t));
@@ -571,7 +641,8 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       const chase = spin && !reducedMotion ? Math.floor(time * 18) : -1;
       bulbs.forEach((b, i) => (b.material = chase >= 0 ? ((i + chase) % 3 === 0 ? bulbOn : bulbOff) : i % 2 === 0 ? bulbOn : bulbOff));
       flipNow = ease(flipNow, flipGoal, dt);
-      novaFigure.tick(time, dt);
+      novaFigure.tick(time, dt, moving);
+      decor.tick(time, dt);
       flip.rotation.y = flipNow;
       // The station near the visitor: its ring and its screen light up.
       for (const s of stationRings) {
@@ -604,6 +675,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       (dieGlint.material as THREE.SpriteMaterial).opacity = 0.25 + 0.2 * Math.sin(time * 1.7);
       for (const st of stations) if (st.screen) st.screen.position.y = st.base + Math.sin(time * 0.8 + st.base * 7) * 0.03;
       (traces.material as THREE.LineBasicMaterial).color.setHSL(0.73 + 0.03 * Math.sin(time * 0.6), 0.9, 0.62);
+      (beacon.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.07 * Math.sin(time * 2.2);
       for (const beam of beams) (beam.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.02 * Math.sin(time * 0.9 + beam.position.x);
     },
   };

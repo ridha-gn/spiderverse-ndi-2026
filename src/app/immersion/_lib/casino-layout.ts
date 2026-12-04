@@ -1,0 +1,101 @@
+// Where everything stands in the casino room « Casino des Souvenirs — 2046 », without three.js: the room's size and
+// the place of each object, as shares of the room's width and depth, so that a bigger room spreads the same objects
+// further apart instead of leaving them huddled at the door. The room (_three/casino-room.ts) builds from it, Nova
+// walks between its posts (nova-walk.ts), and the tests check that nothing blocks the way or another object.
+//
+// The room is entered from z = 0 (its doorway) and runs to z = -d; x runs from -w/2 (left) to w/2 (right).
+
+export type Spot = { x: number; z: number };
+export type Footprint = { x0: number; x1: number; z0: number; z1: number };
+
+/** A hall of 20 by 24 m, 10 m high: the user asked for a huge space (the first room was 7.2 by 8 m). */
+export const CASINO_SIZE = { w: 20, d: 24, high: 10 } as const;
+
+/** Where the colonnade stands along each long wall, as shares of the depth: clear of the door, the board, the
+ * console and the case, which hang between its columns. */
+const COLONNADE = [0.07, 0.6, 0.77, 0.95] as const;
+
+export type CasinoLayout = {
+  /** The round stage of the « Roue des Connaissances ». */
+  stage: Spot & { r: number };
+  poker: Spot;
+  dice: Spot;
+  roulette: Spot;
+  jackpot: Spot;
+  /** The collection case, against the right wall. */
+  caseAt: Spot;
+  /** The console opening the casino's pages, against the left wall (built by gallery-rooms.ts). */
+  console: Spot & { turn: number };
+  /** The progress board, on the left wall near the entrance. */
+  board: Spot & { turn: number };
+  /** The Sidi Bou Said door, on the right wall (decoration). */
+  door: Spot & { turn: number };
+  lanterns: (Spot & { y: number })[];
+  columns: Spot[];
+  goldenDie: Spot;
+  /** Depth of the welcome screen floating over the way in. */
+  welcomeZ: number;
+  /** What stands on the floor, as boxes: `onWall` for what leans on a wall (the case, the columns, the console). */
+  footprints: { id: string; box: Footprint; onWall: boolean }[];
+  /** The way from the doorway to the stage, kept free. */
+  corridor: Footprint;
+  /** Where Nova stops on its round, in walking order: by the stage, the dice, the poker, the board, the roulette, the jackpot. */
+  posts: Spot[];
+};
+
+const box = (x: number, z: number, hx: number, hz: number): Footprint => ({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz });
+
+export function casinoLayout(w: number, d: number): CasinoLayout {
+  const stage = { x: 0, z: -0.68 * d, r: 1.4 };
+  const poker = { x: -0.25 * w, z: -0.2 * d };
+  const dice = { x: 0.25 * w, z: -0.2 * d };
+  const roulette = { x: -0.38 * w, z: -0.87 * d };
+  const jackpot = { x: 0.38 * w, z: -0.87 * d };
+  const caseAt = { x: w / 2 - 0.32, z: -0.43 * d };
+  const console = { x: -w / 2 + 0.45, z: -0.43 * d, turn: Math.PI / 2 };
+  const columns = COLONNADE.flatMap((share) => [
+    { x: -w / 2 + 0.32, z: -share * d },
+    { x: w / 2 - 0.32, z: -share * d },
+  ]);
+  /** The left column by the stage, where the golden die hides. */
+  const byStage = columns[2];
+  const footprints = [
+    { id: "stage", box: box(stage.x, stage.z, stage.r, stage.r), onWall: false },
+    { id: "poker", box: box(poker.x, poker.z, 0.65, 0.65), onWall: false },
+    { id: "dice", box: box(dice.x, dice.z, 0.5, 0.35), onWall: false },
+    { id: "roulette", box: box(roulette.x, roulette.z, 0.58, 0.58), onWall: false },
+    { id: "jackpot", box: box(jackpot.x, jackpot.z, 0.42, 0.32), onWall: false },
+    { id: "case", box: { x0: caseAt.x - 0.3, x1: w / 2, z0: caseAt.z - 0.9, z1: caseAt.z + 0.9 }, onWall: true },
+    { id: "console", box: { x0: -w / 2, x1: console.x + 0.35, z0: console.z - 0.75, z1: console.z + 0.75 }, onWall: true },
+    ...columns.map((c, i) => ({ id: `column-${i}`, box: box(c.x, c.z, 0.3, 0.3), onWall: true })),
+  ];
+  return {
+    stage,
+    poker,
+    dice,
+    roulette,
+    jackpot,
+    caseAt,
+    console,
+    board: { x: -w / 2 + 0.05, z: -0.25 * d, turn: Math.PI / 2 },
+    door: { x: w / 2 - 0.05, z: -0.22 * d, turn: -Math.PI / 2 },
+    // A row of lanterns each side of the aisle, from the welcome screen to the stage.
+    lanterns: [0.2, 0.32, 0.44].flatMap((share) => [
+      { x: -0.12 * w, z: -share * d, y: 5.2 },
+      { x: 0.12 * w, z: -share * d, y: 5.2 },
+    ]),
+    columns,
+    goldenDie: { x: byStage.x + 0.3, z: byStage.z + 0.15 },
+    welcomeZ: -0.2 * d,
+    footprints,
+    corridor: { x0: -0.7, x1: 0.7, z0: stage.z + stage.r, z1: -0.3 },
+    posts: [
+      { x: stage.r + 0.9, z: stage.z + 1.1 },
+      { x: 0.12 * w, z: -0.31 * d },
+      { x: -0.12 * w, z: -0.31 * d },
+      { x: -0.31 * w, z: -0.4 * d },
+      { x: -0.25 * w, z: -0.86 * d },
+      { x: 0.26 * w, z: -0.86 * d },
+    ],
+  };
+}
