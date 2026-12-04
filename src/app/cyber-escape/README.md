@@ -18,11 +18,11 @@ Everything is simulated: the game attacks nothing and adds no real weakness to t
 - **Objective** (one sentence for the step in progress) and **Preuves trouvées** (the values earned so far, from the server) in the header, every view and the museum's panel.
 - **Score** (computed by the server): seconds left (0 without the timer) + 300 per challenge solved.
 - **The room:** 20 m × 14 m, walkable, every object usable (the decoration says a line or a tip, `_lib/decor.ts`); the same room in the 3D museum.
-- Each challenge opens the next; the brick wall between the first two is a step, not a challenge, and costs nothing.
+- Each challenge opens the next; the archive lockers between the first two are a step, not a challenge, and costs nothing.
 
 ## Solutions
 
-The steps are below. The **values** (the curator's password, the brick, the ZIP password, The Eraser's
+The steps are below. The **values** (the curator's password, the locker, the ZIP password, The Eraser's
 address and session key, the shutdown code) are not written anywhere in this public repository: the server
 derives them from its secret key. Whoever holds the key prints them with:
 
@@ -34,10 +34,12 @@ npm run escape:solutions   # development values; with the production secret load
    Archives' portal (`/escape`). « Code source » (Ctrl+U) shows an HTML comment about the robots →
    `/escape/robots.txt` disallows `/escape/archives-admin/` and `/escape/sauvegarde-conservateur/` →
    the backup folder lists `notes.txt`, with the curator's login (`c.verdier`) and her weak, on-theme
-   password → log in at `/escape/archives-admin` → the admin panel's pinned message gives the brick number.
+   password → log in at `/escape/archives-admin` → the admin panel's pinned message gives the locker number.
    *Lesson: robots.txt is not protection; never expose credentials.*
-2. **The wall (not a challenge).** Break that brick in the brick-breaker (the museum's « Mur de l’Oubli »
-   engine), or name it in « desceller par numéro » → the USB key « Evidence #0417 ».
+2. **The archive lockers (not a challenge).** On the north wall, 24 numbered archive lockers (`_lib/lockers.ts`):
+   open that locker by hand (a click, a tap or the keyboard) → the USB key « Evidence #0417 ». Every other locker
+   holds a file card (a page of the night's story or a security habit) and costs nothing. The server check is the
+   same as before (`/api/cyber-escape/brick`).
 3. **Digital Forensics — forensic station.** Plug the key into the dock → a simulated terminal:
    `lsblk`, `mount -o ro /dev/sdb1 /mnt/usb`, `ls /mnt/usb`, `exiftool /mnt/usb/photo.png` (the description:
    the key is « what c.verdier types every morning, read in a mirror », her password reversed),
@@ -103,7 +105,7 @@ The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a sho
 | `src/app/cyber-escape/page.tsx` | The challenge's entry page; `mission/` the same room on the subdomain; `securite/` « Comment ce jeu est protégé » |
 | `_components/EscapeRoom.tsx` | Briefing, HUD (meter, wall clock, sound, text mode, no timer, notebook), effects, keyboard (1–5, M, T, C), endings |
 | `_components/Workstation.tsx`, `FakeBrowser.tsx` | Web Security on SOC-01 |
-| `_components/BrickGate.tsx` | The brick wall (reuses `src/app/(app)/mur/_lib/wall.ts`) |
+| `_components/LockerGate.tsx`, `_lib/lockers.ts` | The archive lockers of the north wall: 24 doors opened by hand, their file cards |
 | `_components/ForensicStation.tsx` | Digital Forensics: the dock and the terminal |
 | `_components/ServerRack.tsx` | Network Security: the 19" rack and the firewall console |
 | `_components/ExitDoor.tsx`, `Endings.tsx`, `RoomText.tsx`, `EquipmentShell.tsx` | The door, victory and failure, the text-only room, the equipment frame |

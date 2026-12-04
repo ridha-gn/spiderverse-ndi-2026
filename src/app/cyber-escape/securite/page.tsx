@@ -26,7 +26,7 @@ const MEASURES = [
   },
   {
     title: "Aucune réponse dans le code public",
-    text: `Notre code est public. Le mot de passe de la conservatrice, la brique, le mot de passe de l’archive, l’adresse de L’Effaceur, sa clé de session et le code d’arrêt sont calculés sur le serveur à partir d’une clé secrète (HMAC-SHA256) que le dépôt ne contient pas. Les comparaisons se font en temps constant.`,
+    text: `Notre code est public. Le mot de passe de la conservatrice, le casier, le mot de passe de l’archive, l’adresse de L’Effaceur, sa clé de session et le code d’arrêt sont calculés sur le serveur à partir d’une clé secrète (HMAC-SHA256) que le dépôt ne contient pas. Les comparaisons se font en temps constant.`,
   },
   {
     title: "Une partie signée, que le navigateur ne peut pas modifier",

@@ -13,7 +13,7 @@ const HINTS: Record<ChallengeId, readonly string[]> = {
     // 2. What to do.
     `Dans le code source, un commentaire parle des robots. Ouvrez /escape/robots.txt${NB}: il liste les dossiers interdits aux robots d’indexation. Ce qu’on cache aux robots, n’importe qui peut l’ouvrir.`,
     // 3. Every step, without the value.
-    `Étape par étape${NB}: 1. ouvrez /escape/sauvegarde-conservateur/${NB}; 2. cliquez notes.txt${NB}: l’identifiant (c.verdier) et le mot de passe de la conservatrice y sont écrits${NB}; 3. ouvrez /escape/archives-admin et connectez-vous avec eux${NB}; 4. lisez le message épinglé du panneau${NB}: il donne le numéro de la brique. Le mot de passe et le numéro s’ajoutent ensuite à «${NB}Preuves trouvées${NB}».`,
+    `Étape par étape${NB}: 1. ouvrez /escape/sauvegarde-conservateur/${NB}; 2. cliquez notes.txt${NB}: l’identifiant (c.verdier) et le mot de passe de la conservatrice y sont écrits${NB}; 3. ouvrez /escape/archives-admin et connectez-vous avec eux${NB}; 4. lisez le message épinglé du panneau${NB}: il donne le numéro du casier. Le mot de passe et le numéro s’ajoutent ensuite à «${NB}Preuves trouvées${NB}».`,
   ],
   forensics: [
     // 1. Where to look.

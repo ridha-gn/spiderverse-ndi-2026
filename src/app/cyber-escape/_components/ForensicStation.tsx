@@ -164,9 +164,9 @@ export function ForensicStation({ view, state, onClose, onWall }: { view: Escape
                   </button>
                 ) : (
                   <>
-                    <p>La clé de preuve est encore derrière une brique du mur de l’Oubli.</p>
+                    <p>La clé de preuve est encore dans un casier des archives.</p>
                     <button type="button" className={button} onClick={onWall}>
-                      Aller au mur de briques
+                      Aller aux casiers des archives
                     </button>
                   </>
                 )}

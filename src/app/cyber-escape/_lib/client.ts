@@ -30,6 +30,9 @@ export function useEscape(): Snapshot {
   return useSyncExternalStore(subscribe, () => snapshot, () => SERVER);
 }
 
+/** The last view the server sent, outside React (the 3D room reads which locker held the key). */
+export const escapeView = (): EscapeView => snapshot.view;
+
 /** The meter now, from the last view: it drains at the rate the server gave. */
 export function liveMeter(view: EscapeView, at: number, now: number): number {
   if (!view.started || view.drain === 0) return view.meter;

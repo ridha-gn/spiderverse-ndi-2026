@@ -2,7 +2,7 @@
 // the plan in soc-layout.ts. The same room stands behind the balcony's door in the museum (gallery-rooms.ts)
 // and on the game's page (security-room.ts). Every object can be used: the five equipments open the game's
 // views, the decoration says a line (src/app/cyber-escape/_lib/decor.ts). The room follows the mission:
-// status lights, the CCTV wall fading with the meter, the clock, the brick pulled out, the door open.
+// status lights, the CCTV wall fading with the meter, the clock, the archive lockers opened, the door open.
 // Loaded lazily with three.js; everything is drawn here, no file to download.
 
 import * as THREE from "three";
@@ -10,12 +10,14 @@ import { EQUIPMENT, HOSTS, INCIDENT_ID, RULES, wallClock, type EquipmentId, type
 import { DECOR } from "@/app/cyber-escape/_lib/decor";
 import { CCTV_FEEDS, RACKS, cctvPan, cctvShot } from "@/app/cyber-escape/_lib/room-life";
 import { clientLogger } from "@/lib/logger/client";
+import { LOCKERS, LOCKER_COLUMNS, LOCKER_ROWS, closeLockers, lockerCell, lockerVersion, openedLockers } from "@/app/cyber-escape/_lib/lockers";
+import { escapeView } from "@/app/cyber-escape/_lib/client";
 import { CYBER_ORDER, cyberStates, decorOf, lockLabel, type CyberLock } from "../_lib/cyber";
 import { ball, box, cyl, mat, part } from "./kit";
 import { masonryTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import type { Target } from "./world";
-import { SOC, SOC_COLLIDERS, SOC_SPAWN, socSpots } from "./soc-layout";
+import { LOCKER_UNIT, SOC, SOC_COLLIDERS, SOC_SPAWN, socSpots } from "./soc-layout";
 import type { Box } from "./walker";
 
 export type SecurityRoomState = { meter: number; elapsed: number; stage: Stage; states: Record<EquipmentId, EquipmentState> };
@@ -90,38 +92,30 @@ function plate(name: string) {
   return { sprite, draw };
 }
 
-/** The numbered brick wall: bricks 1 to 24 in three rows, inside a wider piece of old masonry. */
-function brickTexture() {
-  const { g, texture } = paper(1024, 768);
-  g.fillStyle = "#3b2418";
-  g.fillRect(0, 0, 1024, 768);
-  const rows = 9;
-  const high = 768 / rows;
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let row = 0; row < rows; row += 1) {
-    const offset = row % 2 ? 64 : 0;
-    for (let col = -1; col < 9; col += 1) {
-      const x = col * 128 + offset;
-      const shade = 120 + Math.round(rnd() * 40);
-      g.fillStyle = `rgb(${shade + 40},${Math.round(shade * 0.55)},${Math.round(shade * 0.35)})`;
-      g.fillRect(x + 4, row * high + 4, 120, high - 8);
-      g.fillStyle = "rgba(0,0,0,0.18)";
-      g.fillRect(x + 4, (row + 1) * high - 12, 120, 8);
-    }
+/** The numbers of the archive lockers, 1 to 24, on cream plates: one canvas, each plate shows its own cell. */
+function lockerNumbers() {
+  const { g, texture } = paper(512, 256);
+  for (let n = 1; n <= LOCKERS; n += 1) {
+    const x = ((n - 1) % 6) * 85;
+    const y = Math.floor((n - 1) / 6) * 64;
+    g.fillStyle = "#f6f1e3";
+    g.fillRect(x, y, 85, 64);
+    g.strokeStyle = "#8a7a5c";
+    g.lineWidth = 4;
+    g.strokeRect(x + 3, y + 3, 79, 58);
+    g.fillStyle = "#14172b";
+    g.font = "bold 40px ui-monospace, monospace";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(String(n), x + 42.5, y + 34);
   }
-  for (let r = 0; r < 3; r += 1) {
-    for (let c = 0; c < 8; c += 1) {
-      const row = r + 3;
-      const x = c * 128 + (row % 2 ? 64 : 0);
-      g.fillStyle = "rgba(255,244,230,0.9)";
-      g.font = "bold 40px ui-monospace, monospace";
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText(String(r * 8 + c + 1), Math.min(x + 64, 1024 - 40), row * high + high / 2);
-    }
-  }
-  return texture;
+  return (n: number) => {
+    const cell = texture.clone();
+    cell.repeat.set(85 / 512, 64 / 256);
+    cell.offset.set((((n - 1) % 6) * 85) / 512, 1 - (Math.floor((n - 1) / 6) + 1) * (64 / 256));
+    cell.needsUpdate = true;
+    return cell;
+  };
 }
 
 function floorTexture() {
@@ -415,7 +409,7 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     overlay.texture.needsUpdate = true;
   };
 
-  // The wall clock above the brick wall, synchronised with the game.
+  // The wall clock above the archive lockers, synchronised with the game.
   const clock = paper(320, 96);
   const clockFace = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.3), new THREE.MeshBasicMaterial({ map: clock.texture, toneMapped: false }));
   clockFace.position.set(-6.5, 3.1, N + 0.07);
@@ -436,25 +430,77 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     clock.texture.needsUpdate = true;
   };
 
-  // The brick wall, north-west: a piece of the old museum kept in the room, one brick hides the key.
+  // The archive lockers, north-west: a steel cabinet of 24 numbered lockers against a piece of the old museum's
+  // wall. The visitor opens them by hand (LockerGate); their doors stay open here, the key's once it is found.
   addPlate("wall", [-6.5, 2.75, -13.3]);
   const masonry = masonryTexture();
   masonry.repeat.set(3, 2);
   const oldWall = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.6), mat(0x8c6a58, 0.95, 0, { map: masonry }));
   oldWall.position.set(-6.5, 1.3, N + 0.03);
   group.add(oldWall);
-  const bricks = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.1, 0.12), [
-    mat(0x5a3020, 0.9),
-    mat(0x5a3020, 0.9),
-    mat(0x5a3020, 0.9),
-    mat(0x5a3020, 0.9),
-    mat(0xffffff, 0.92, 0, { map: brickTexture() }),
-    mat(0x5a3020, 0.9),
-  ]);
-  bricks.position.set(-6.5, 1.2, N + 0.1);
-  group.add(bricks);
-  const keyGap = box(group, 0.3, 0.2, 0.02, lit(0x0a0c10), -6.5, 0.9, N + 0.17);
-  keyGap.visible = false;
+  const lockers = new THREE.Group();
+  lockers.position.set(-6.5, LOCKER_UNIT.bottom, N + 0.04);
+  group.add(lockers);
+  const steelBody = mat(0x3d4551, 0.45, 0.7);
+  const steelDoor = mat(0x6b7584, 0.38, 0.75);
+  const hollow = mat(0x0d0f13, 0.9);
+  const handleMat = mat(0xc4c8d0, 0.3, 0.9);
+  const paperMat = mat(0xf3ecd8, 0.85);
+  const { w: UW, h: UH, d: UD, frame: UF } = LOCKER_UNIT;
+  box(lockers, UW, UH, 0.03, hollow, 0, UH / 2, 0.015);
+  for (const side of [-1, 1]) box(lockers, UF, UH, UD, steelBody, side * (UW / 2 - UF / 2), UH / 2, UD / 2);
+  box(lockers, UW, UF, UD, steelBody, 0, UF / 2, UD / 2);
+  box(lockers, UW + 0.04, UF, UD + 0.02, steelBody, 0, UH - UF / 2, UD / 2);
+  const cellW = (UW - UF * 2) / LOCKER_COLUMNS;
+  const cellH = (UH - UF * 2) / LOCKER_ROWS;
+  for (let c = 1; c < LOCKER_COLUMNS; c += 1) box(lockers, 0.012, UH - UF * 2, UD, steelBody, -UW / 2 + UF + c * cellW, UH / 2, UD / 2);
+  for (let r = 1; r < LOCKER_ROWS; r += 1) box(lockers, UW - UF * 2, 0.012, UD, steelBody, 0, UF + r * cellH, UD / 2);
+  const numberPlate = lockerNumbers();
+  const doors: { n: number; hinge: THREE.Group; open: number; card: THREE.Mesh }[] = [];
+  for (let n = 1; n <= LOCKERS; n += 1) {
+    const { row, column } = lockerCell(n);
+    const left = -UW / 2 + UF + column * cellW;
+    const middle = UH - UF - (row + 0.5) * cellH;
+    // Inside: a file card leaning on the back.
+    const card = box(lockers, cellW * 0.55, cellH * 0.45, 0.006, paperMat, left + cellW / 2, middle - cellH * 0.18, 0.08);
+    card.rotation.x = -0.15;
+    // The door turns on its left hinge, towards the room.
+    const hinge = new THREE.Group();
+    hinge.position.set(left + 0.006, middle, UD);
+    lockers.add(hinge);
+    const dw = cellW - 0.014;
+    box(hinge, dw, cellH - 0.014, 0.018, steelDoor, dw / 2, 0, 0.009);
+    for (let v = 0; v < 3; v += 1) box(hinge, dw * 0.6, 0.008, 0.004, hollow, dw / 2, cellH * 0.3 - v * 0.025, 0.02);
+    const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(dw * 0.62, dw * 0.47), new THREE.MeshBasicMaterial({ map: numberPlate(n), toneMapped: false }));
+    plateMesh.position.set(dw / 2, cellH * 0.08, 0.0195);
+    hinge.add(plateMesh);
+    box(hinge, 0.018, 0.09, 0.02, handleMat, dw - 0.04, -cellH * 0.12, 0.028);
+    doors.push({ n, hinge, open: 0, card });
+  }
+  let lockersSeen = "";
+  let lockerTime = -1;
+  const openLockers = (time: number) => {
+    // Which doors stand open: those opened by hand during this game, and the key's once it is found.
+    const stage = latest?.stage;
+    if (stage && !stage.web) closeLockers();
+    const keyAt = stage?.gate ? Number(escapeView().evidence.find((e) => e.id === "brick")?.value) || 0 : 0;
+    const wanted = `${lockerVersion()}|${keyAt}`;
+    const dt = lockerTime < 0 ? 1 : Math.min(time - lockerTime, 0.1);
+    lockerTime = time;
+    if (wanted === lockersSeen && doors.every((d) => d.open === 0 || d.open === 1)) return;
+    lockersSeen = wanted;
+    const open = new Set(openedLockers());
+    if (keyAt) open.add(keyAt);
+    const k = reduced ? 1 : 1 - Math.exp(-dt * 6);
+    for (const d of doors) {
+      const goal = open.has(d.n) ? 1 : 0;
+      d.open += (goal - d.open) * k;
+      if (Math.abs(goal - d.open) < 1e-3) d.open = goal;
+      d.hinge.rotation.y = -1.9 * d.open;
+      // The key's locker is empty: the key has gone to the forensic station.
+      d.card.visible = d.n !== keyAt;
+    }
+  };
   statusLed("wall", group, -4.95, 2.15, N + 0.12);
 
   // The exit door, north-east, and its six-digit keypad.
@@ -750,7 +796,6 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     drawSoc(states.web);
     drawTerm(states.forensics, state.stage.gate);
     usbKey.visible = state.stage.gate;
-    keyGap.visible = state.stage.gate;
     firewallBand?.color.setHex(state.stage.network ? 0x3ee08f : 0xfbbf24);
     leaf.position.x = state.stage.exit ? 6.5 - 1.1 : 6.5;
   };
@@ -795,6 +840,7 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     },
     tick(time) {
       loadFeeds();
+      openLockers(time);
       const s = latest;
       // The cameras: every frame, only textures slide and fade (nothing is redrawn); the layer in front changes
       // once a second, or when a screen's room changes.

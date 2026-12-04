@@ -75,7 +75,7 @@ export function score(state: State, now: number) {
 const EVIDENCE_LABELS: Record<EvidenceId, string> = {
   login: "Identifiant de la conservatrice",
   password: "Mot de passe de la conservatrice",
-  brick: "Brique qui cache la clé",
+  brick: "Casier qui cache la clé",
   usb: "Clé USB",
   ip: "Adresse de L’Effaceur",
   sessionKey: "Clé de session de L’Effaceur",
