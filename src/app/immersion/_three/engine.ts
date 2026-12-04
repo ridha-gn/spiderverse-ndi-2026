@@ -25,7 +25,19 @@ import type { IconName } from "@/content/museum";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
 import { PASSAGE_SOUND, SOC_RACKS_VOICE } from "./soundscape";
-import { BREW_SECONDS, newCoffee, pressCoffee, speedFactor, tickCoffee, type Coffee } from "../../cyber-escape/_lib/room-life";
+import {
+  BREW_SECONDS,
+  eatSnack,
+  newCoffee,
+  newSnacks,
+  pressCoffee,
+  slideReach,
+  speedFactor,
+  tickCoffee,
+  tickSnacks,
+  type Coffee,
+  type Snacks,
+} from "../../cyber-escape/_lib/room-life";
 import { buildReception, type Reception } from "./reception";
 import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
 import type { Gesture } from "./receptionist";
@@ -44,6 +56,23 @@ import {
   type Target,
 } from "./world";
 
+import {
+  accessBack,
+  accessBadge,
+  accessFade,
+  accessScan,
+  accessScreenLight,
+  accessShot,
+  accessSkip,
+  accessStep,
+  curve,
+  idleAccess,
+  type AccessBadgeId,
+  type AccessPhase,
+  type AccessPose,
+  type AccessState,
+} from "./access-badges";
+
 export type { Exhibit3D, RoomInfo, Target };
 
 export type MuseumContent = {
@@ -55,6 +84,8 @@ export type MuseumContent = {
 export type MuseumEvents = {
   onArea(name: string): void;
   onNearby(target: Target | null): void;
+  /** An access badge of the reception desk has been scanned: each step of the way to its challenge and back. */
+  onAccess(phase: AccessPhase, badge: AccessBadgeId | null): void;
   /** An exhibit is being examined (its id), or the examination has just ended (null). */
   onInspect(id: string | null): void;
   /** The portal has been opened (the miniature museum is shown) or closed. */
@@ -87,6 +118,8 @@ export type MuseumEvents = {
   onFade(dark: boolean): void;
   /** The coffee machine of the security room changed (a cup started, is ready, was drunk) or the energy moved by a point. */
   onCoffee?(coffee: Coffee, drank: boolean): void;
+  /** A snack of the security room was eaten (`ate`), or the health it gives moved by a point. */
+  onSnacks?(snacks: Snacks, ate: boolean): void;
 };
 
 export type QuestEvent =
@@ -154,8 +187,12 @@ export type MuseumState = {
   quest: { steps: string[]; reading: boolean; watching: boolean };
   /** The coffee of the security room: the machine, the visitor's energy (0–100) and the cups drunk. */
   coffee: { phase: Coffee["phase"]; energy: number; cups: number };
+  /** The snacks of the security room: the visitor's health (0–100), which makes slides longer, and how many were eaten. */
+  snacks: { health: number; eaten: number };
   /** The brick wall of the « Galerie haute », when the visitor is playing it. */
   arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
+  /** The access badges of the reception desk: the step of the sequence, the badge scanned, how far the camera has left the visitor's eyes. */
+  access: { phase: AccessPhase; badge: AccessBadgeId | null; away: number };
 };
 
 export type ReceptionEvent = "greet" | "taken" | "presented" | "read" | "worn" | "locked";
@@ -207,6 +244,12 @@ export type MuseumApi = {
   openHall(): void;
   /** A returning visitor skips the welcome: badge around the neck, doors unlocked. */
   skipReception(): void;
+  /** Scans an access badge of the reception desk (as the visitor pointing at it and pressing E): false when refused. */
+  scanBadge(id: string): boolean;
+  /** « Passer l’animation »: straight to the challenge, or straight back to the reception. */
+  accessSkip(): void;
+  /** « Retour à l’accueil », from the challenge's screen: the camera goes back the way it came. */
+  accessBack(): void;
   /** Mouse and finger sensitivity: 1 is the default, 0.5 half as fast, 2 twice as fast. */
   setSensitivity(value: number): void;
   /** Test helper: what the sound engine is playing. */
@@ -241,7 +284,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, access: 2.6, archive: 2.6 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -326,6 +369,14 @@ export function createMuseum(
   let offer = 0;
   let lockedToldAt = -60;
   const SCAN = 1.5;
+  /** The access badges beside the reader: where their sequence is, and how far the camera has left the visitor's eyes. */
+  let access: AccessState = idleAccess(options.reducedMotion);
+  let accessAway = 0;
+  // With reduced motion the camera does not fly: the view fades to black and back, under this veil.
+  const veil = document.createElement("div");
+  veil.style.cssText = "position:absolute;inset:0;background:#000;opacity:0;pointer-events:none";
+  veil.setAttribute("aria-hidden", "true");
+  container.appendChild(veil);
 
   /** The locks of the Cyber Escape mission already open, as the page last said. */
   let cyberSolved: readonly string[] = [];
@@ -355,7 +406,7 @@ export function createMuseum(
     } else {
       const info = content.rooms.find((r) => r.slug === slug);
       if (!info) return null;
-      built = buildRoom(info, content.exhibits.filter((e) => e.room === slug), highQuality);
+      built = buildRoom(info, content.exhibits.filter((e) => e.room === slug), highQuality, options.reducedMotion);
     }
     built.group.visible = false;
     setRestored(built, savedIds, false);
@@ -418,6 +469,19 @@ export function createMuseum(
   /** The fastest the coffee lets anyone go, in metres per second: quick, but still a museum. */
   const TOP_PACE = 7.5;
   const paceFor = (running: boolean) => Math.min(TOP_PACE, (running ? SPRINT : WALK) * speedFactor(coffee.energy));
+  // The snacks beside the machine (room-life.ts): each one fills the health bar to the top, and while it lasts
+  // a slide goes up to three times further, wherever the visitor goes.
+  let snacks: Snacks = newSnacks();
+  let shownHealth = 0;
+  const showSnacks = (ate = false) => {
+    shownHealth = Math.round(snacks.health);
+    events.onSnacks?.(snacks, ate);
+  };
+  const eat = () => {
+    snacks = eatSnack(snacks);
+    sound.cue("crunch", area.cyber?.snacksAt);
+    showSnacks(true);
+  };
 
   // ---- Examination state ---------------------------------------------------
   let inspectOn = false;
@@ -587,6 +651,7 @@ export function createMuseum(
     inspectOn = false;
     keys.clear();
     sound.cue("close");
+    area.archives?.open(null);
     if (mapOn) {
       mapOn = false;
       mapRoom = null;
@@ -667,8 +732,39 @@ export function createMuseum(
     travel(() => roomArea(slug), rotunda.id);
   }
 
+  /** The visitor's own badge is in their hand or on its way to their neck: the access badges wait. */
+  const handBusy = () => badgeStep === "held" || badgeStep === "scanning" || badgeStep === "read" || badgeStep === "wearing";
+
+  /** An access badge is scanned: the card goes to the reader, and the sequence towards its challenge starts. */
+  function startAccess(id: string): boolean {
+    if (!hall || area !== hall || handBusy() || travelling || inspectOn || blend > 0 || arcadeOn || reading || watch) return false;
+    const next = accessScan(access, id);
+    if (next === access) return false;
+    setAccess(next);
+    keys.clear();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    nearby = null;
+    events.onNearby(null);
+    canvas.style.cursor = "grab";
+    // The visitor's eyes follow the card to the reader.
+    if (access.phase === "scan") watch = { aim: hall.scannerCentre, left: 1.6 };
+    return true;
+  }
+
+  /** Every change of step: its sound, and the page is told (it shows the messages and the screen). */
+  function setAccess(next: AccessState) {
+    const before = access.phase;
+    access = next;
+    if (next.phase === before) return;
+    if (next.phase === "scan") sound.cue("reader", hall?.scannerCentre);
+    else if (next.phase === "granted") sound.cue("granted", hall?.scannerCentre);
+    else if (next.phase === "boot") sound.cue("select");
+    else if (next.phase === "unzoom" || next.phase === "fade-out") sound.cue("close");
+    events.onAccess(next.phase, next.badge);
+  }
+
   function activate(target: Target) {
-    if (travelling || inspectOn || blend > 0) return;
+    if (travelling || inspectOn || blend > 0 || access.phase !== "idle") return;
     if (target.kind === "door") {
       if (target.open) travel(() => roomArea(target.slug), rotunda.id);
       else {
@@ -690,6 +786,9 @@ export function createMuseum(
     } else if (target.kind === "verrou" && target.lock === "decor-coffee") {
       // The coffee machine is used where it stands: no close-up, no panel.
       brewOrDrink();
+    } else if (target.kind === "verrou" && target.lock === "decor-snacks") {
+      // The snacks too: one is eaten at once.
+      eat();
     } else if (target.kind === "verrou") {
       // An object of the security room: the camera comes close to it and the page opens its lock.
       const found = area.cyber?.subjects.find((s) => s.id === `verrou:${target.lock}`);
@@ -698,6 +797,16 @@ export function createMuseum(
       // The casino's wheel or Nova: the camera comes close and the page opens its panel beside it.
       const found = area.casino?.subjects.find((s) => s.id === `casino:${target.id}`);
       if (found) startInspect(found);
+    } else if (target.kind === "archive") {
+      // A cabinet of the brick room's archives: its drawer slides out, the camera leans over it and the page shows its cards.
+      const archives = area.archives;
+      const found = archives?.subjects.find((s) => s.id === `archive:${target.room}`);
+      if (!archives || !found) return;
+      archives.open(target.room);
+      sound.cue("paper", found.centre);
+      startInspect(found);
+    } else if (target.kind === "access") {
+      startAccess(target.id);
     } else if (target.kind === "desk") {
       if (!hall) return;
       if (target.id === "pocket" && badgeStep === "asked") {
@@ -803,7 +912,7 @@ export function createMuseum(
 
   // ---- Input ---------------------------------------------------------------
   function requestLock() {
-    if (options.touch || options.debug || inspectOn || lockRefused) return;
+    if (options.touch || options.debug || inspectOn || lockRefused || access.phase !== "idle") return;
     try {
       // Some browsers return a promise that rejects when the lock is refused.
       const result = canvas.requestPointerLock() as unknown;
@@ -889,7 +998,7 @@ export function createMuseum(
   }
   function trySlide() {
     if (inspectOn || blend > 0 || travelling || reading || !body.grounded) return;
-    if (startSlide(slide, velocity.x, velocity.z)) sound.slide(1);
+    if (startSlide(slide, velocity.x, velocity.z, slideReach(snacks.health))) sound.slide(1);
   }
 
   const pointers = new Map<number, { x: number; y: number }>();
@@ -1153,6 +1262,57 @@ export function createMuseum(
       if (handX || handY) hand.camera.setViewOffset(width, height, handX, handY, width, height);
       else if (hand.camera.view) hand.camera.clearViewOffset();
     }
+    placeForAccess();
+  }
+
+  // The camera of the access badges' sequence: from the visitor's eyes to the wide shot of the hall, then
+  // along a curve over the counter to the receptionist's screen, which it faces straight on, close enough to fill the view.
+  const shotFrom = new THREE.Vector3();
+  const shotTo = new THREE.Vector3();
+  const shotLook = new THREE.Vector3();
+  const quatFrom = new THREE.Quaternion();
+  const quatTo = new THREE.Quaternion();
+  function pose(name: AccessPose, at: THREE.Vector3, turn: THREE.Quaternion) {
+    if (name === "eye" || !hall) {
+      at.copy(walkPosition);
+      turn.copy(walkQuaternion);
+      return;
+    }
+    if (name === "wide") {
+      at.copy(hall.wide.from);
+      turn.setFromRotationMatrix(lookMatrix.lookAt(at, hall.wide.at, UP));
+      return;
+    }
+    const { centre, normal, width: w, height: h } = hall.screen;
+    const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    // Close enough for the glass to cover the whole view, whatever the shape of the window.
+    const distance = Math.min(h / 2 / tall, w / 2 / (tall * camera.aspect)) * 0.96;
+    at.copy(centre).addScaledVector(normal, distance);
+    turn.setFromRotationMatrix(lookMatrix.lookAt(at, centre, UP));
+  }
+  function placeForAccess() {
+    const shot = accessShot(access);
+    accessAway = shot.from === "eye" && shot.to === "eye" ? 0 : shot.from === "eye" ? shot.k : shot.to === "eye" ? 1 - shot.k : 1;
+    if (!hall || area !== hall || accessAway === 0) return;
+    pose(shot.from, shotFrom, quatFrom);
+    pose(shot.to, shotTo, quatTo);
+    const flying = (shot.from === "wide" && shot.to === "screen") || (shot.from === "screen" && shot.to === "wide");
+    if (!flying) {
+      camera.position.lerpVectors(shotFrom, shotTo, shot.k);
+      camera.quaternion.slerpQuaternions(quatFrom, quatTo, shot.k);
+      return;
+    }
+    // Towards the screen (or back from it): k is how close to the screen the camera is.
+    const k = shot.from === "screen" ? 1 - shot.k : shot.k;
+    const screenAt = shot.from === "screen" ? shotFrom : shotTo;
+    const { centre, normal } = hall.screen;
+    // The curve bends out in front of the screen and above it: the camera comes to the glass straight on,
+    // without crossing the receptionist or the screen itself.
+    const bend = shotLook.copy(centre).addScaledVector(normal, 1.3).addScaledVector(UP, 0.45);
+    const p = curve(hall.wide.from, bend, screenAt, k);
+    camera.position.set(p.x, p.y, p.z);
+    shotLook.copy(hall.wide.at).lerp(centre, Math.min(1, k * 1.4));
+    camera.quaternion.setFromRotationMatrix(lookMatrix.lookAt(camera.position, shotLook, UP));
   }
 
   /** The feet follow the floor (steps), rise and fall (jump), or drop when the floor ends; the view follows the feet. */
@@ -1245,7 +1405,7 @@ export function createMuseum(
       const up = Math.atan2(arcade.centre.y - (EYE + eyeLift), arcade.standZ - arcade.planeZ);
       pitch += (up - pitch) * ease;
     }
-    const exploring = !arcadeOn && !inspectOn && blend === 0 && !travelling && !reading && !watch;
+    const exploring = !arcadeOn && !inspectOn && blend === 0 && !travelling && !reading && !watch && access.phase === "idle";
     if (exploring) {
       const forward = (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0) + move.y;
       const strafe = (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x;
@@ -1389,6 +1549,9 @@ export function createMuseum(
     if (coffee.phase !== cup.phase) sound.cue("brewed", area.cyber?.coffeeAt);
     if (coffee.phase !== cup.phase || Math.round(coffee.energy) !== shownEnergy) showCoffee();
     else if (coffee.phase === "brewing") for (const room of rooms.values()) room.cyber?.setCoffee("brewing", 1 - coffee.brewLeft / BREW_SECONDS);
+    // And the snacks' health wears off too.
+    snacks = tickSnacks(snacks, dt);
+    if (Math.round(snacks.health) !== shownHealth) showSnacks();
 
     // The display case the visitor is close to has a quiet voice of its own; it is clearer
     // during an examination, and fainter for a souvenir that has not been saved yet.
@@ -1432,6 +1595,16 @@ export function createMuseum(
       hand.carry("torch");
       events.onReception("worn");
     }
+    // The access badges: the sequence moves on, and the hall shows it (cards, reader, screen).
+    if (access.phase !== "idle" && access.phase !== "open") setAccess(accessStep(access, dt));
+    if (hall) {
+      hall.setBadges(!handBusy());
+      const hover = exploring && nearby?.kind === "access" ? nearby.id : null;
+      hall.access(access, hover, accessBadge(access.badge ?? hover ?? "")?.colour ?? null);
+      const light = accessScreenLight(access);
+      hall.setScreen(options.reducedMotion || access.phase !== "boot" ? light : light * (0.8 + 0.2 * Math.sin(time * 38)));
+    }
+    veil.style.opacity = accessFade(access).toFixed(3);
     offer += ((badgeStep === "scanning" ? 1 : 0) - offer) * (options.reducedMotion ? 1 : 1 - Math.exp(-dt * 9));
     hand.flash(badgeStep === "scanning" ? 0x6fc6ff : 0x4dff9a, badgeStep === "scanning" ? 0.5 * offer : badgeStep === "read" ? 0.35 : 0);
     worn.tick(time, dt, { pitch, speed: Math.hypot(velocity.x, velocity.z), stride });
@@ -1467,7 +1640,7 @@ export function createMuseum(
     const holding = mapShown ? walking : 1;
     beamShown = mapShown ? walking : THREE.MathUtils.lerp(INSPECT_BEAM, 1, walking);
     hand.tick(time, dt, {
-      allowed: travelling ? 0 : holding * (1 - arcadeK),
+      allowed: travelling ? 0 : holding * (1 - arcadeK) * (1 - accessAway),
       yaw,
       pitch,
       speed: Math.hypot(velocity.x, velocity.z),
@@ -1497,6 +1670,8 @@ export function createMuseum(
   /** The museum first; then the hand over it, with a depth of its own so that it never sinks into a wall. */
   function draw() {
     renderer.render(scene, camera);
+    // The camera has left the visitor's eyes (the access badges' sequence): their hand stays with them.
+    if (accessAway > 0) return;
     if (!hand.visible() && !worn.visible()) return;
     renderer.autoClear = false;
     renderer.clearDepth();
@@ -1567,6 +1742,19 @@ export function createMuseum(
     openHall() {
       hall?.setLocked(false);
     },
+    scanBadge(id) {
+      sound.unlock();
+      return startAccess(id);
+    },
+    accessSkip() {
+      const next = accessSkip(access);
+      if (next === access) return;
+      if (next.phase === "open") watch = null;
+      setAccess(next);
+    },
+    accessBack() {
+      setAccess(accessBack(access));
+    },
     skipReception() {
       greeted = true;
       if (badgeStep !== "worn") {
@@ -1586,6 +1774,7 @@ export function createMuseum(
     requestLock,
     interact() {
       sound.unlock();
+      if (access.phase !== "idle") return;
       if (inspectOn) endInspect();
       else if (nearby) activate(nearby);
     },
@@ -1745,7 +1934,7 @@ export function createMuseum(
         airborne: !body.grounded,
         yaw: round(yaw),
         pitch: round(pitch),
-        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" ? nearby.id : nearby.kind === "verrou" ? nearby.lock : nearby.kind === "casino" ? nearby.id : nearby.name}`) : null,
+        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" || nearby.kind === "access" ? nearby.id : nearby.kind === "verrou" ? nearby.lock : nearby.kind === "casino" ? nearby.id : nearby.kind === "archive" ? nearby.room : nearby.name}`) : null,
         fps,
         locked,
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",
@@ -1761,10 +1950,12 @@ export function createMuseum(
         overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
         light: { on: torch.lit(), mode: torch.mode(), beam: round(torch.level() * beamShown), uv: round(torch.uvLevel() * beamShown) },
         host: hall?.host.probe() ?? null,
+        access: { phase: access.phase, badge: access.badge, away: round(accessAway) },
         badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0) },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
         coffee: { phase: coffee.phase, energy: round(coffee.energy), cups: coffee.cups },
+        snacks: { health: round(snacks.health), eaten: snacks.eaten },
       };
     },
     dispose() {

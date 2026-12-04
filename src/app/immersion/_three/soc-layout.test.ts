@@ -15,6 +15,7 @@ describe("the security room's plan", () => {
     const museum = socSpots(true).map((s) => s.lock).sort();
     expect(museum).toEqual([...EQUIPMENT_IDS, ...DECOR_IDS.map((id) => `decor-${id}`)].sort());
     expect(socSpots(false).map((s) => s.lock)).not.toContain("decor-balcony");
+    expect(socSpots(false).map((s) => s.lock)).not.toContain("decor-snacks");
     expect(new Set(museum).size).toBe(museum.length);
   });
 
@@ -44,5 +45,16 @@ describe("the security room's plan", () => {
 
   it("leaves the doorway free", () => {
     for (const box of SOC_COLLIDERS) expect(inside(0, -0.5, box)).toBe(false);
+  });
+
+  it("puts the snacks beside the coffee machine, on the same counter, without overlapping its aim", () => {
+    const spots = socSpots(true);
+    const coffee = spots.find((s) => s.lock === "decor-coffee")!;
+    const snacks = spots.find((s) => s.lock === "decor-snacks")!;
+    const counter = SOC_COLLIDERS.find((b) => inside(9.45, -2, b))!;
+    expect(inside(snacks.centre[0], snacks.centre[2], counter)).toBe(true);
+    const gap = Math.abs(snacks.centre[2] - coffee.centre[2]);
+    expect(gap).toBeGreaterThanOrEqual((snacks.size[2] + coffee.size[2]) / 2);
+    expect(Math.abs(snacks.centre[2] - coffee.centre[2])).toBeLessThan(1.6);
   });
 });

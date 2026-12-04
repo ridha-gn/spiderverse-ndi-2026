@@ -11,7 +11,7 @@ import { DECOR } from "@/app/cyber-escape/_lib/decor";
 import { CCTV_FEEDS, RACKS, cctvPan, cctvShot } from "@/app/cyber-escape/_lib/room-life";
 import { clientLogger } from "@/lib/logger/client";
 import { CYBER_ORDER, cyberStates, decorOf, lockLabel, type CyberLock } from "../_lib/cyber";
-import { box, cyl, mat } from "./kit";
+import { ball, box, cyl, mat, part } from "./kit";
 import { masonryTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import type { Target } from "./world";
@@ -34,9 +34,10 @@ export type SocRoom = {
   setAim(lock: CyberLock | null): void;
   /** The coffee machine on the game's page (room-life.ts): the cup fills while it brews, steams when ready. */
   setCoffee(phase: "idle" | "brewing" | "ready", filled: number): void;
-  /** Where the server racks hum from, and where the coffee machine stands (for placed sounds). */
+  /** Where the server racks hum from, and where the coffee machine and the snacks stand (for placed sounds). */
   racks: THREE.Vector3;
   coffeeAt: THREE.Vector3;
+  snacksAt: THREE.Vector3;
   tick(time: number, dt: number): void;
 };
 
@@ -633,8 +634,37 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   coffeeLamp.position.set(9.0, 2.2, -2.2);
   group.add(coffeeLamp);
   let coffee: { phase: "idle" | "brewing" | "ready"; filled: number } = { phase: "idle", filled: 0 };
-  for (const dz of [-1.7, -1.5]) cyl(group, 0.045, 0.04, 0.1, mat(0xf4f1ea, 0.5), 9.3, 1.0, dz, 12);
-  box(group, 0.07, 0.005, 0.07, lit(0xfde047), 9.3, 1.055, -1.5);
+  for (const dz of [-1.95, -1.8]) cyl(group, 0.045, 0.04, 0.1, mat(0xf4f1ea, 0.5), 9.3, 1.0, dz, 12);
+  box(group, 0.07, 0.005, 0.07, lit(0xfde047), 9.3, 1.055, -1.8);
+  // The night team's snacks, at the other end of the counter (museum only: they make the slide longer there).
+  if (museum) {
+    const basket = new THREE.Group();
+    basket.position.set(9.35, 0.95, -1.3);
+    const wicker = mat(0x8a5a2b, 0.85);
+    box(basket, 0.56, 0.02, 0.46, wicker, 0, 0.01, 0);
+    for (const side of [-1, 1]) {
+      box(basket, 0.56, 0.09, 0.02, wicker, 0, 0.055, side * 0.22);
+      box(basket, 0.02, 0.09, 0.46, wicker, side * 0.27, 0.055, 0);
+    }
+    // Two packets of crisps leaning on each other, cereal bars, a stack of biscuits, an apple and a banana.
+    const packet = (color: number, x: number, z: number, tilt: number) => {
+      const bag = box(basket, 0.14, 0.2, 0.05, mat(color, 0.35, 0.2), x, 0.12, z);
+      bag.rotation.set(tilt, 0.3, tilt * 0.6);
+      box(bag, 0.08, 0.05, 0.002, lit(0xfff4d6), 0, 0.02, 0.026);
+    };
+    packet(0xd62828, -0.15, -0.09, -0.25);
+    packet(0xf4b400, -0.09, 0.02, 0.22);
+    for (const [index, color] of [0x5b3a1e, 0x2f6b3a, 0x7a3e9d].entries()) {
+      const bar = box(basket, 0.12, 0.025, 0.04, mat(color, 0.4, 0.15), 0.12, 0.035 + index * 0.026, -0.12);
+      bar.rotation.y = 0.2 * index;
+    }
+    for (let i = 0; i < 4; i += 1) cyl(basket, 0.04, 0.04, 0.012, mat(0xc68642, 0.8), 0.13, 0.03 + i * 0.013, 0.07, 16);
+    const apple = ball(basket, 0.045, mat(0xc0262d, 0.35), -0.02, 0.065, 0.13, 16);
+    cyl(apple, 0.003, 0.003, 0.025, mat(0x4a3424, 0.9), 0, 0.05, 0, 6);
+    const banana = part(basket, new THREE.TorusGeometry(0.08, 0.018, 8, 16, Math.PI * 0.7), mat(0xf2d035, 0.5), 0.05, 0.035, 0.02);
+    banana.rotation.set(Math.PI / 2, 0, 0.4);
+    group.add(basket);
+  }
 
   // Cables on the floor: blue and yellow from SOC-01 to the racks, grey to the forensic station's lamp.
   const cable = (points: [number, number, number][], color: number) => {
@@ -735,6 +765,7 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     setState: apply,
     racks: new THREE.Vector3(RACKS.x, 1.2, RACKS.z),
     coffeeAt: new THREE.Vector3(9.6, 1.18, -2.5),
+    snacksAt: new THREE.Vector3(9.35, 1.05, -1.3),
     setProgress(solved) {
       const map = cyberStates(solved);
       const equipment = Object.fromEntries(CYBER_ORDER.map((id) => [id, map[id] === "open" ? "solved" : map[id] === "next" ? "open" : "locked"])) as Record<EquipmentId, EquipmentState>;

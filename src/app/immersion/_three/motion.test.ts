@@ -17,6 +17,33 @@ function run(slide: ReturnType<typeof newSlide>, progress = 1) {
   return { seconds, metres, outcome, speeds };
 }
 
+describe("a long slide (after a snack in the security room)", () => {
+  it("goes much further with a longer reach, and stays within the top speed", () => {
+    const normal = newSlide();
+    startSlide(normal, 0, -SPRINT);
+    const long = newSlide();
+    expect(startSlide(long, 0, -SPRINT, 3)).toBe(true);
+    expect(long.speed).toBe(normal.speed);
+    const a = run(normal);
+    const b = run(long);
+    expect(b.metres).toBeGreaterThan(a.metres * 2.5);
+    expect(b.seconds).toBeGreaterThan(a.seconds * 2);
+    expect(Math.max(...b.speeds)).toBeLessThanOrEqual(SLIDE.top);
+    expect(b.outcome).toBe("ended");
+  });
+
+  it("is still stopped by a wall, and a reach of 1 is the usual slide", () => {
+    const blocked = newSlide();
+    startSlide(blocked, 0, -SPRINT, 3);
+    expect(run(blocked, 0).outcome).toBe("blocked");
+    const plain = newSlide();
+    const usual = newSlide();
+    startSlide(plain, 0, -SPRINT);
+    startSlide(usual, 0, -SPRINT, 1);
+    expect(run(usual)).toEqual(run(plain));
+  });
+});
+
 describe("slide (only when running, and never for long)", () => {
   it("does not start from a walk or from standing still", () => {
     const slide = newSlide();

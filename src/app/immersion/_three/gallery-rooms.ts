@@ -4,7 +4,8 @@
 //     game's page (soc-room.ts): walk in it and use every object, the five equipments and the decoration;
 //   - Casino des Souvenirs — 2046: neon, spotlights, the « Roue des Connaissances » and Nova, the AI croupier
 //     (casino-room.ts), with the stations of its games: poker, dice, roulette, jackpot and the collection case;
-//   - Le Mur de l'Oubli: brick walls, one of them cracked open (the brick-breaker).
+//   - Le Mur de l'Oubli: the brick wall of the brick-breaker at the far end, and along the side walls the
+//     museum's archives, one cabinet per room, whose drawers hold that room's file cards (mur-archives.ts).
 // Each room is entered from z = 0 and runs towards -z, like the exhibition rooms.
 
 import * as THREE from "three";
@@ -13,6 +14,7 @@ import { GALLERY, roomSize, type GalleryRoom } from "./gallery-plan";
 import { GALLERY_TINTS } from "./gallery";
 import { PLAYER_RADIUS } from "./plan";
 import { SCREEN, buildArcade, type Arcade, type Exhibit, type Level } from "./mur-3d";
+import { buildMurArchives, type MurArchives } from "./mur-archives";
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { buildSocRoom, type SocRoom } from "./soc-room";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
@@ -64,6 +66,8 @@ type Decor = {
   cyber?: SocRoom;
   /** The casino, played at its wheel and with Nova. */
   casino?: CasinoRoom;
+  /** The archive cabinets of the brick room. */
+  archives?: MurArchives;
 };
 
 /** A pseudo-random number from an index: the same decor on every visit. */
@@ -106,7 +110,7 @@ function casino(group: THREE.Group, w: number, d: number, highQuality: boolean, 
   };
 }
 
-function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade): Decor {
+function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, levels: readonly Level[], reducedMotion: boolean): Decor {
   const high = 4.6; // taller than the other rooms: the museum screen on the far wall is 6 m by 3.4 m
   const masonry = masonryTexture();
   masonry.repeat.set(4, 2);
@@ -136,17 +140,24 @@ function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade): Decor {
   const lamp = new THREE.PointLight(0xffd2a8, highQuality ? 18 : 12, 10, 1.6);
   lamp.position.set(0, 3.6, -D + 2.2);
   group.add(lamp);
-  const wallMap = masonryTexture();
-  wallMap.repeat.set(5, 2);
+  // Along the side walls, the archives: one cabinet per room of the game, on dark oak panelling.
+  const archives = buildMurArchives(
+    levels.map((l) => ({ room: l.room, name: l.name })),
+    reducedMotion,
+    highQuality,
+  );
+  group.add(archives.group);
   return {
     high,
-    walls: std(0xc56a45, 0.88, 0, { map: wallMap }),
+    walls: std(0x2e2119, 0.72),
     far: new THREE.MeshBasicMaterial({ visible: false }),
     floor: std(0x2b2422, 0.8),
     ceiling: std(0x17120f, 1),
     ambient: [0xb08a78, 0x0c0806, highQuality ? 0.34 : 0.62],
-    colliders: [],
+    colliders: archives.colliders,
     console: { x: W / 2 - 1.1, z: -2.4, turn: -0.5 },
+    archives,
+    tick: (_time, dt) => archives.tick(dt),
   };
 }
 
@@ -173,7 +184,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
         })
       : undefined;
   const decor =
-    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, RW, RD, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!);
+    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, RW, RD, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!, content.levels, content.reducedMotion);
   const high = decor.high ?? HIGH;
 
   // The room itself: one box seen from inside (+x, -x, ceiling, floor, the doorway's wall, the far wall).
@@ -213,7 +224,12 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
 
   // The console: a dark desk with a tilted screen. « Jouer » opens the game (in the brick room: on the wall, here).
   const at = decor.console === null ? null : (decor.console ?? { x: 0, z: -RD + 1.1, turn: 0 });
-  const interactables: THREE.Object3D[] = [exitProxy, ...(decor.cyber?.interactables ?? []), ...(decor.casino?.interactables ?? [])];
+  const interactables: THREE.Object3D[] = [
+    exitProxy,
+    ...(decor.cyber?.interactables ?? []),
+    ...(decor.casino?.interactables ?? []),
+    ...(decor.archives?.interactables ?? []),
+  ];
   const play: Target = { kind: "play", slug: room.slug, name: room.name, game: room.game, href: room.href };
   if (at) {
     const desk = new THREE.Group();
@@ -284,6 +300,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     arcade,
     cyber: decor.cyber,
     casino: decor.casino,
+    archives: decor.archives,
     stations: [],
     ambient,
     ambientBase,

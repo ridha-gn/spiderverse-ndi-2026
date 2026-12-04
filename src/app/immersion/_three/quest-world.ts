@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { QUEST } from "../../(app)/_lib/quest";
 import { ball, box, copies, cyl, glass, glow, hoop, mat, part, put, rod, steel, V } from "./kit";
 import { schoolMicroscope } from "./models/societe";
-import { buildPassage, type Passage } from "./quest-passage";
+import { buildPassage, type PaintWall, type Passage } from "./quest-passage";
 import { themeOf } from "./themes";
 import { KEYPAD_KEYS, cardTexture, engravingTextures, keypadTexture, labelTexture, paperTexture } from "./textures";
 import type { Target } from "./world";
@@ -107,9 +107,9 @@ function item(id: QuestItem, object: THREE.Object3D, proxy: THREE.Mesh, reachabl
 // ---------------------------------------------------------------------------
 
 /** Where things stand in the room (the entrance is at z = 0, the room runs towards -z). */
-const PAPER = { x: -5.45, z: -11.62, turn: 0.9 };
-const VAULT = { x: 6.15, z: -18.3 };
-const BENCH = { x: 4.5, z: -3.1 };
+export const PAPER = { x: -5.45, z: -11.62, turn: 0.9 };
+export const VAULT = { x: 6.15, z: -18.3 };
+export const BENCH = { x: 4.5, z: -3.1 };
 
 type Vault = {
   group: THREE.Group;
@@ -353,7 +353,7 @@ function buildBench(highQuality: boolean): Bench {
 // ---------------------------------------------------------------------------
 
 /** The quest's objects for one room, or null for a room that has none. */
-export function buildQuestProps(slug: string, highQuality: boolean): QuestProps | null {
+export function buildQuestProps(slug: string, highQuality: boolean, paintWall?: PaintWall): QuestProps | null {
   if (slug !== "numerique" && slug !== "sante") return null;
   const group = new THREE.Group();
   const colliders: BoxCollider[] = [];
@@ -397,7 +397,7 @@ export function buildQuestProps(slug: string, highQuality: boolean): QuestProps 
     const normal = inRoom(bench.group, bench.plate.clone().add(V(0, 0, -1))).sub(position);
     plate = { position, normal };
 
-    way = buildPassage(themeOf(slug).wall, highQuality);
+    way = buildPassage(themeOf(slug).wall, highQuality, paintWall);
     group.add(way.group);
     interactables.push(...way.interactables);
   }

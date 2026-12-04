@@ -2,6 +2,8 @@
 // - the servers' hum, loud by the racks and low across the room, coming from their side;
 // - the coffee machine: E brews a cup, E again drinks it, and the energy it gives makes the player walk faster
 //   for about a minute. As many cups as you like; the energy never goes past the top.
+// - the snacks beside it (3D museum only): each one fills the health bar to the top, and while it lasts the
+//   slide (Ctrl or C while running) goes up to three times further. As many as you like.
 
 const NB = " ";
 
@@ -71,6 +73,40 @@ const LINES = [
 
 /** The line shown after the n-th cup (1 = the first). */
 export const coffeeLine = (cups: number) => LINES[Math.min(LINES.length, Math.max(1, cups)) - 1];
+
+// ---- The snacks, beside the coffee machine ----
+
+export const HEALTH_MAX = 100;
+const HEALTH_DECAY_PER_SECOND = HEALTH_MAX / 90; // a full bar lasts a minute and a half
+/** How much further a slide goes with a full bar. */
+export const REACH_MAX = 3;
+
+export type Snacks = { health: number; eaten: number };
+
+export const newSnacks = (): Snacks => ({ health: 0, eaten: 0 });
+
+/** E at the snacks: one is eaten, and the health bar is full again. */
+export const eatSnack = (s: Snacks): Snacks => ({ health: HEALTH_MAX, eaten: s.eaten + 1 });
+
+/** Time passing: the health wears off. */
+export function tickSnacks(s: Snacks, dt: number): Snacks {
+  if (s.health <= 0) return s;
+  return { ...s, health: Math.max(0, s.health - HEALTH_DECAY_PER_SECOND * dt) };
+}
+
+/** How far a slide reaches: 1 without a snack (the usual slide), up to REACH_MAX with a full bar. */
+export const slideReach = (health: number) => 1 + (REACH_MAX - 1) * Math.min(1, Math.max(0, health) / HEALTH_MAX);
+
+const SNACK_LINES = [
+  `Un biscuit, et la forme revient d’un coup${NB}: vos glissades vont beaucoup plus loin.`,
+  `Une barre de céréales. Prêt à glisser d’un bout à l’autre de la salle.`,
+  `Un fruit, pour changer. La forme est au maximum.`,
+  `Encore un en-cas${NB}? L’équipe de nuit n’en saura rien.`,
+  `Les miettes sur le clavier, c’est la seule trace que vous laisserez ici.`,
+];
+
+/** The line shown after the n-th snack (1 = the first). */
+export const snackLine = (eaten: number) => SNACK_LINES[Math.min(SNACK_LINES.length, Math.max(1, eaten)) - 1];
 
 // ---- The CCTV wall: recorded views of the museum's other rooms, looping (not live) ----
 

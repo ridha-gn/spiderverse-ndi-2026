@@ -43,7 +43,9 @@ export type Cue =
   // The coffee machine of the security room: the cup brewing, the cup ready, a sip.
   | "brew"
   | "brewed"
-  | "sip";
+  | "sip"
+  // The snacks beside it: a bite.
+  | "crunch";
 type Point = { x: number; y: number; z: number };
 
 /** What the engine is playing right now. Used by the tests, which cannot listen. */
@@ -742,6 +744,13 @@ export function createSound(alwaysOn = false): Sound {
         ping(g, out, 420, 0.16, 0.03, { glide: 0.62 });
         ping(g, out, 380, 0.14, 0.025, { delay: 0.22, glide: 0.63 });
         burst(g, out, "bandpass", 900, 1.2, 0.12, 0.02, 0.02);
+      } else if (name === "crunch") {
+        // A packet rustles, then two crisp bites.
+        burst(g, out, "highpass", 3200, 0.6, 0.18, 0.025);
+        for (const delay of [0.22, 0.5]) {
+          burst(g, out, "bandpass", 1800, 1.4, 0.07, 0.07, delay);
+          burst(g, out, "bandpass", 700, 1.1, 0.06, 0.05, delay + 0.03);
+        }
       } else if (name === "memory") {
         // The core wakes: a low swell, and its rings gathering speed.
         ping(g, out, 55, 3, 0.1, { swell: true });

@@ -15,9 +15,12 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_components/Quete.tsx` | The interface of the secret quest: documents, keypad, journal, the core's words |
 | `_three/engine.ts` | The engine: camera, movement, examination, travel between areas, the test hooks |
 | `_three/world.ts` | The rotunda and the rooms, built from the content |
+| `_three/themes.ts`, `room-decor-plan.ts`, `room-decor.ts`, `room-textures.ts` | What makes each room its own place: a spaceship (Espace), a clinic (Santé), a greenhouse (Planète), a data centre (Numérique), an agora (Société). The cases stay where `plan.ts` puts them |
+| `_three/flag-plan.ts`, `flags.ts` | The flags of Tunisia and France on the far wall of the reception hall, drawn in code to their official proportions |
 | `_three/reception-plan.ts`, `reception.ts` | The reception hall where every visit starts: desk, badge reader, glass doors to the rotunda (plan, then scenery) |
 | `_three/receptionist.ts` | The receptionist behind the desk: a loaded character (Rocketbox, MIT), its gestures, the head that follows the visitor, the mouth that moves with the voice |
 | `_three/badge.ts` | The visitor's badge and lanyard (a prop: nothing personal on it): held in the hand, then worn on the chest |
+| `_three/access-badges.ts`, `access-desk.ts`, `_components/AccessScreen.tsx` | The two access badges on the reception counter, one per challenge: « Un café, deux sucres, trois erreurs dans les logs » (opens `https://un-cafe-deux-sucres.spiderverse-ndi.xyz`) and « Conforme by design » (opens `/statistiques`). Pointed at, a card lifts and glows in its colour (« Scanner pour entrer – nom »); scanned (E, a click or « Scanner »), it goes to the reader, access is granted, the camera pulls back to a wide shot and flies to the receptionist's screen, which starts up and shows the challenge (about 5.6 s; a fade with reduced motion). « Passer l’animation » throughout, « Retour à l’accueil » plays it back (Escape too). Our security headers forbid showing any page of the site inside another, so the screen opens the challenge in a new tab. The visitor's own badge is untouched |
 | `_lib/returning.ts` | One flag in the browser: has the welcome been done before? Offers « Passer l’accueil » |
 | `_three/plan.ts`, `motion.ts` | Sizes, walls and movement as plain tested functions |
 | `_three/objects.ts`, `assets.ts`, `models/` | The 35 objects: made in code, some replaced by a real free model |
@@ -32,6 +35,7 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_three/archive-plan.ts`, `archives.ts` | « Les Archives Oubliées »: the chamber, the core, the restoration |
 | `_three/gallery-plan.ts`, `gallery.ts`, `gallery-rooms.ts` | « La Galerie haute » (`docs/MUSEUM_SPEC.md` §14): the balcony 4 m up, its two flights of stairs, the three doors to the games' rooms, and the rooms with their « Jouer » console. `/immersion?depuis=galerie` brings the visitor back onto the balcony |
 | `_three/arcade-game.ts`, `mur-screen.ts`, `mur-3d.ts`, `_components/ArcadePanel.tsx` | « Le Mur de l'Oubli » on the museum screen of its room (§14.1): the game flow on the `/mur` rules (welcome, one level per room, combos, results), the picture with its display cases, the screen in the room, the buttons over the view |
+| `_three/mur-archives-plan.ts`, `mur-archives.ts`, `_lib/archive-drawer.ts`, `_components/ArchivePanel.tsx` | The archives of the Mur de l'Oubli's room: along its side walls, one oak cabinet per room of the museum. « Ouvrir le tiroir » pulls its drawer out and shows that room's file cards in date order (real successes with their source; a souvenir du futur stays blank until it is saved). The game on the far wall is unchanged |
 | `_three/soc-layout.ts`, `soc-room.ts`, `walker.ts`, `security-room.ts`, `_lib/cyber.ts`, `_components/CyberPanel.tsx`, `SecurityRoom3D.tsx` | « Cyber Escape Challenge », the security room (§14.2): one 20 m × 14 m room for the museum and the game's page, every object usable (five equipments, the decoration), each opening its view or card beside it with the game's own puzzles and server checks; the room shows the progress (lamps, drawer, brick, open door) and the Jauge de l'Oubli; the open exit door leads to the incident report and « Mission accomplie ». `/immersion?salle=cyber-escape` starts inside the room |
 | `_three/casino-room.ts`, `_three/nova.ts`, `_lib/casino.ts`, `_components/CasinoPanel.tsx` | « Casino des Souvenirs — 2046 » (§14.3): neon, spotlights, columns, floating screens, the « Roue des Connaissances » and Nova the AI guide as a hologram, a station per game (poker, dice, roulette, jackpot, collection case) lit on approach, and a golden die. Each panel is the casino's own game (`src/app/(app)/table`), played against the same server with the same chips and collection. `/immersion?salle=casino` starts inside the room |
 
@@ -72,6 +76,9 @@ it is heard or only shown), `stop()`, `canSpeak()`. `state().host` says what the
 is (`step`, what the hand carries, whether it is worn, how far the doors are open). The doors of the
 hall stay shut until the badge is worn: in a test, play the sequence (`interact()` when `nearby` is
 `desk:pocket`, then `desk:reader`) or call `__musee3d.skipReception()`.
+The access badges: `scanBadge("logs" | "conforme")` (false when refused: during an animation, or while the
+visitor's own badge is in hand), `accessSkip()`, `accessBack()`, and `state().access` (`phase`, `badge`,
+`away`: how far the camera has left the visitor's eyes). Drive the sequence with `step(frames)`.
 
 Mouse capture, full screen, real sound, the voice (which one the device offers, how it sounds, whether
 it starts on a phone) and frame rate must be checked by hand on a real computer and a real phone: a

@@ -143,6 +143,97 @@ export function badgeTexture() {
   return texture;
 }
 
+/**
+ * An access badge of the reception desk (access-badges.ts), as a landscape card: a band in the
+ * challenge's colour with its icon, the challenge's name, and an ID number like a real access card.
+ */
+export function accessBadgeTexture(badge: { name: string; colour: string; icon: "cafe" | "bouclier"; number: string }) {
+  const { element, g } = canvas(768, 480);
+  g.fillStyle = "#f6f7fb";
+  g.fillRect(0, 0, 768, 480);
+  g.fillStyle = badge.colour;
+  g.fillRect(0, 0, 230, 480);
+  g.fillStyle = "#14172b";
+  g.fillRect(96, 22, 40, 14); // the slot of the clip
+  // The icon, white on the band.
+  g.strokeStyle = "#ffffff";
+  g.fillStyle = "#ffffff";
+  g.lineWidth = 14;
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  g.save();
+  g.translate(115, 200);
+  if (badge.icon === "cafe") {
+    // A cup on its saucer, with steam.
+    g.beginPath();
+    g.moveTo(-58, -30);
+    g.lineTo(-48, 40);
+    g.quadraticCurveTo(-44, 58, -24, 58);
+    g.lineTo(24, 58);
+    g.quadraticCurveTo(44, 58, 48, 40);
+    g.lineTo(58, -30);
+    g.closePath();
+    g.fill();
+    g.beginPath();
+    g.arc(66, 8, 22, -Math.PI / 2, Math.PI / 2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-80, 80);
+    g.lineTo(80, 80);
+    g.stroke();
+    for (const x of [-24, 6, 36]) {
+      g.beginPath();
+      g.moveTo(x, -50);
+      g.bezierCurveTo(x - 16, -66, x + 16, -84, x, -100);
+      g.stroke();
+    }
+  } else {
+    // A shield with a tick.
+    g.beginPath();
+    g.moveTo(0, -92);
+    g.lineTo(72, -64);
+    g.lineTo(66, 10);
+    g.quadraticCurveTo(56, 62, 0, 92);
+    g.quadraticCurveTo(-56, 62, -66, 10);
+    g.lineTo(-72, -64);
+    g.closePath();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-30, 0);
+    g.lineTo(-6, 26);
+    g.lineTo(36, -26);
+    g.stroke();
+  }
+  g.restore();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#ffffff";
+  g.font = `800 30px ${fontFamily()}`;
+  g.fillText("ACCÈS DÉFI", 115, 372);
+  g.font = `600 22px ${fontFamily()}`;
+  g.fillText("Nuit de l’Info", 115, 410);
+  // The challenge's name, as large as it fits.
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  g.fillStyle = "#14172b";
+  let size = 60;
+  let lines: string[] = [];
+  for (; size >= 34; size -= 4) {
+    g.font = `800 ${size}px ${fontFamily()}`;
+    lines = wrap(g, badge.name, 490);
+    if (lines.length * size * 1.12 <= 250) break;
+  }
+  lines.forEach((line, i) => g.fillText(line, 258, 90 + size + i * size * 1.12));
+  g.fillStyle = "#4b5068";
+  g.font = `700 32px ${fontFamily()}`;
+  g.fillText(badge.number, 258, 400);
+  g.fillStyle = badge.colour;
+  g.fillRect(258, 424, 300, 10);
+  const texture = finish(element);
+  texture.anisotropy = 8;
+  return texture;
+}
+
 /** Soft round glow, used for pools of light on the floor. */
 export function glowTexture(color = "255,244,224") {
   const { element, g } = canvas(256, 256);
