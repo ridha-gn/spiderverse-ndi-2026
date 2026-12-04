@@ -9,7 +9,7 @@ import { ball, box, copies, cyl, dna, glow, gold, hoop, lathe, mat, rod, slab, V
 import { GALLERY, GALLERY_ROOMS, RISE, stepArc } from "./gallery-plan";
 import { GALLERY_TINTS } from "./gallery";
 import { band } from "./podium";
-import { DOOR_W, LANE, MINI_SCALE, PODIUM, PORTAL, R, ROOM_D, ROOM_H, ROOM_W, doorAngle, roomCentre, roomSlots } from "./plan";
+import { COLUMN_RING, DOOR_W, LANE, MINI_SCALE, PODIUM, PORTAL, R, ROOM_D, ROOM_H, ROOM_W, doorAngle, roomCentre, roomSlots } from "./plan";
 import { earthTexture, glowTexture, labelTexture } from "./textures";
 import { themeOf } from "./themes";
 
@@ -200,7 +200,7 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
   hoop(rotunda, R, 0.22, stone, 0, 0.3 + WALL, 0);
   copies(rotunda, new THREE.CylinderGeometry(0.42, 0.46, WALL + 1.6, 10), stone, rooms.length * 2, (index, o) => {
     const angle = doorAngle(Math.floor(index / 2) + 0.5, rooms.length) + (index % 2 ? 0.2 : -0.2);
-    o.position.set(Math.cos(angle) * 8.6, 0.3 + (WALL + 1.6) / 2, Math.sin(angle) * 8.6);
+    o.position.set(Math.cos(angle) * COLUMN_RING, 0.3 + (WALL + 1.6) / 2, Math.sin(angle) * COLUMN_RING);
   });
   // The ribs of the dome, left open to the sky.
   const rib = mat(0xc9a45c, 0.3, 1, { transparent: true, opacity: 0.7 });

@@ -16,8 +16,8 @@ export const GALLERY = {
   /** Height of the balcony's floor; its slab is 22 cm thick, just above the frames of the rooms' doors (3.72 m). */
   floor: 4,
   slab: 0.22,
-  /** Radius of the balcony's inner edge, just behind the ring of columns. */
-  inner: 9.2,
+  /** Radius of the balcony's inner edge, just behind the ring of columns: the balcony (and its stairs) is 2.2 m deep. */
+  inner: R - 2.2,
   /** The parapet along the inner edge: its thickness and its height above the floor. */
   parapet: 0.18,
   parapetHeight: 1.05,

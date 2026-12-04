@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { buildMiniature } from "./miniature";
 import { makeObject, type ExhibitObject } from "./objects";
 import {
+  ARRIVAL,
   DOOR_H,
   DOOR_W,
   H,
@@ -26,6 +27,8 @@ import {
   roomSlots,
 } from "./plan";
 import { buildGallery } from "./gallery";
+import { columnSpots } from "./decor-plan";
+import { buildRotundaDecor } from "./rotunda-decor";
 import type { CasinoRoom } from "./casino-room";
 import type { SocRoom } from "./soc-room";
 import type { Arcade } from "./mur-3d";
@@ -234,7 +237,6 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
   const group = new THREE.Group();
   const colliders: Collider[] = [];
   const interactables: THREE.Object3D[] = [];
-  const step = (Math.PI * 2) / rooms.length;
   const doors = rooms.map((room, index) => {
     const angle = doorAngle(index, rooms.length); // first room straight ahead
     return { room, angle, dx: Math.cos(angle), dz: Math.sin(angle) };
@@ -315,22 +317,22 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
 
   // Ring of pale stone columns: they catch the daylight and throw long shadows.
   const stone = std(0xb4b1a8, 0.8, 0, { emissive: 0xffd9a8, emissiveIntensity: 0 });
-  for (let i = 0; i < rooms.length; i += 1) {
-    for (const offset of [-0.2, 0.2]) {
-      const angle = -Math.PI / 2 + (i + 0.5) * step + offset;
-      const x = Math.cos(angle) * 8.6;
-      const z = Math.sin(angle) * 8.6;
-      const column = new THREE.Group();
-      const shaftMesh = add(column, new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, H - 0.7, 24), stone), 0, H / 2, 0);
-      shaftMesh.castShadow = true;
-      shaftMesh.receiveShadow = true;
-      add(column, new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 1.1), stone), 0, 0.175, 0).castShadow = true;
-      add(column, new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.35, 1.15), stone), 0, H - 0.175, 0);
-      column.rotation.y = -angle;
-      add(group, column, x, 0, z);
-      colliders.push({ x, z, r: 0.62 });
-    }
+  for (const { x, z, angle } of columnSpots(rooms.length)) {
+    const column = new THREE.Group();
+    const shaftMesh = add(column, new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, H - 0.7, 24), stone), 0, H / 2, 0);
+    shaftMesh.castShadow = true;
+    shaftMesh.receiveShadow = true;
+    add(column, new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 1.1), stone), 0, 0.175, 0).castShadow = true;
+    add(column, new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.35, 1.15), stone), 0, H - 0.175, 0);
+    column.rotation.y = -angle;
+    add(group, column, x, 0, z);
+    colliders.push({ x, z, r: 0.62 });
   }
+
+  // Benches, planters, lamp posts, the rooms' banners and the compass rose around the podium.
+  const decor = buildRotundaDecor(rooms.map((room) => themeOf(room.slug).tint));
+  group.add(decor.group);
+  colliders.push(...decor.colliders);
 
   // Around the wall, 4 m up: the balcony of the games, and the two flights of stairs that lead to it.
   const gallery = buildGallery(highQuality);
@@ -391,7 +393,9 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       ),
       0,
       DOOR_H + 1.05,
-      -(GALLERY.inner - 0.02), // on the balcony's parapet, right above the doorway
+      // On the balcony's parapet, right above the doorway; the sign is flat and the parapet curved, so it stands
+      // far enough in front for its ends not to sink into the stone.
+      -(GALLERY.inner - 0.04 - (GALLERY.inner - Math.sqrt(GALLERY.inner ** 2 - 1.7 ** 2))),
     );
     const target: Target = { kind: "door", slug: door.room.slug, name: door.room.name, open };
     const doorProxy = add(g, proxy(new THREE.PlaneGeometry(DOOR_W, DOOR_H), target), 0, DOOR_H / 2, -(R - 0.3));
@@ -435,7 +439,8 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
   const ambient = new THREE.HemisphereLight(0x9aa4d8, 0x0b0c14, 0.42);
   group.add(ambient);
   // As bright on the floor as before the rotunda was raised to make room for the balcony (the light fades with the square of the distance).
-  const sun = new THREE.SpotLight(0xfff1dc, 620 * ((oculusY + 3) / 15.97) ** 2, 40, 0.5, 0.75, 2);
+  // Its cone reaches the wall (0.5 rad when the rotunda was 22 m across).
+  const sun = new THREE.SpotLight(0xfff1dc, 620 * ((oculusY + 3) / 15.97) ** 2, 40, Math.atan(R / (oculusY + 3)), 0.75, 2);
   sun.position.set(1.2, oculusY + 3, 0.8);
   sun.target.position.set(0, 0, 0);
   if (highQuality) {
@@ -536,14 +541,14 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       const door = doors.find((d) => d.room.slug === from);
       // Arriving in the museum: between two columns, facing the stairs and the portal above them
       // (the gallery's stairs start just behind, against the wall).
-      if (!door) return { x: 0, z: 8.6, yaw: 0 };
+      if (!door) return { ...ARRIVAL };
       // Coming back from a room: just inside its doorway, facing the centre.
       return { x: door.dx * (R - 2.6), z: door.dz * (R - 2.6), yaw: Math.atan2(door.dx, door.dz) };
     },
     tick(time, dt, look) {
       // The portal answers the visitor: its light grows as they climb towards it.
       const distance = Math.hypot(look.x, look.z);
-      const nearGoal = THREE.MathUtils.clamp((8.5 - distance) / 5.5, 0, 1);
+      const nearGoal = THREE.MathUtils.clamp((ARRIVAL.z - 0.1 - distance) / (ARRIVAL.z - 3.1), 0, 1);
       near += (nearGoal - near) * (1 - Math.exp(-dt * 3));
       // Opening takes a little over two seconds, closing is quicker.
       reveal = THREE.MathUtils.clamp(reveal + (look.overview ? dt / 2.3 : -dt / 1.1), 0, 1);
