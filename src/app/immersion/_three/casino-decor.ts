@@ -1,6 +1,6 @@
 // The Tunisian touches of the casino room (docs/superpowers/specs/2026-12-04-casino-upgrade-design.md §6), kept
 // subtle so the room stays 70 % science fiction: a ring of zellige around the stage, a band of zellige along the
-// foot of the walls, a blue door of Sidi Bou Said on the right wall, three copper lanterns over the aisle, a
+// foot of the walls, a blue door of Sidi Bou Said on the right wall, copper lanterns over the aisle, a
 // chechia-red band around the stage, and holographic dust drifting in the spotlights. Everything is drawn in code.
 
 import * as THREE from "three";
@@ -72,7 +72,8 @@ export function buildCasinoDecor(group: THREE.Group, L: CasinoLayout, room: { w:
   step.receiveShadow = true;
   door.add(step);
 
-  // ---- Three copper lanterns over the aisle, their light warm and pierced -------------------------------
+  // ---- Copper lanterns over the aisle, their light warm and pierced ---------------------------------------
+  // Every other one sheds a real light, and only on capable devices: each light costs every lit surface.
   const lanterns = L.lanterns.map((at, i) => {
     const hang = new THREE.Group();
     hang.position.set(at.x, high, at.z);
@@ -94,8 +95,7 @@ export function buildCasinoDecor(group: THREE.Group, L: CasinoLayout, room: { w:
     body.add(cap);
     const flame = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffc078, toneMapped: false }));
     body.add(flame);
-    const light = new THREE.PointLight(0xffb36b, hq ? 5 : 4, 5.5, 1.6);
-    body.add(light);
+    if (hq && i % 2 === 0) body.add(new THREE.PointLight(0xffb36b, 7, 8, 1.6));
     return { hang, phase: i * 1.7 };
   });
 

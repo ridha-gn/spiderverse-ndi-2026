@@ -8,8 +8,12 @@
 export type Spot = { x: number; z: number };
 export type Footprint = { x0: number; x1: number; z0: number; z1: number };
 
-/** About 35 % longer on each side than the first room (7.2 by 8 m), and a metre higher. */
-export const CASINO_SIZE = { w: 9.7, d: 10.8, high: 5.6 } as const;
+/** A hall of 20 by 24 m, 10 m high: the user asked for a huge space (the first room was 7.2 by 8 m). */
+export const CASINO_SIZE = { w: 20, d: 24, high: 10 } as const;
+
+/** Where the colonnade stands along each long wall, as shares of the depth: clear of the door, the board, the
+ * console and the case, which hang between its columns. */
+const COLONNADE = [0.07, 0.6, 0.77, 0.95] as const;
 
 export type CasinoLayout = {
   /** The round stage of the « Roue des Connaissances ». */
@@ -49,12 +53,12 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
   const jackpot = { x: 0.38 * w, z: -0.87 * d };
   const caseAt = { x: w / 2 - 0.32, z: -0.43 * d };
   const console = { x: -w / 2 + 0.45, z: -0.43 * d, turn: Math.PI / 2 };
-  const columns = [
-    { x: -w / 2 + 0.32, z: -0.07 * d },
-    { x: w / 2 - 0.32, z: -0.07 * d },
-    { x: -w / 2 + 0.32, z: -0.66 * d },
-    { x: w / 2 - 0.32, z: -0.66 * d },
-  ];
+  const columns = COLONNADE.flatMap((share) => [
+    { x: -w / 2 + 0.32, z: -share * d },
+    { x: w / 2 - 0.32, z: -share * d },
+  ]);
+  /** The left column by the stage, where the golden die hides. */
+  const byStage = columns[2];
   const footprints = [
     { id: "stage", box: box(stage.x, stage.z, stage.r, stage.r), onWall: false },
     { id: "poker", box: box(poker.x, poker.z, 0.65, 0.65), onWall: false },
@@ -75,13 +79,13 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
     console,
     board: { x: -w / 2 + 0.05, z: -0.25 * d, turn: Math.PI / 2 },
     door: { x: w / 2 - 0.05, z: -0.22 * d, turn: -Math.PI / 2 },
-    lanterns: [
-      { x: -0.12 * w, z: -0.39 * d, y: 4.2 },
-      { x: 0.12 * w, z: -0.39 * d, y: 4.2 },
-      { x: 0, z: -0.28 * d, y: 4.3 },
-    ],
+    // A row of lanterns each side of the aisle, from the welcome screen to the stage.
+    lanterns: [0.2, 0.32, 0.44].flatMap((share) => [
+      { x: -0.12 * w, z: -share * d, y: 5.2 },
+      { x: 0.12 * w, z: -share * d, y: 5.2 },
+    ]),
     columns,
-    goldenDie: { x: columns[2].x + 0.3, z: columns[2].z + 0.15 },
+    goldenDie: { x: byStage.x + 0.3, z: byStage.z + 0.15 },
     welcomeZ: -0.2 * d,
     footprints,
     corridor: { x0: -0.7, x1: 0.7, z0: stage.z + stage.r, z1: -0.3 },

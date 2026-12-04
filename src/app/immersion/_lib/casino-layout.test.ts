@@ -9,12 +9,14 @@ const gap = (a: Footprint, b: Footprint) => Math.hypot(Math.max(0, a.x0 - b.x1, 
 const point = (x: number, z: number): Footprint => ({ x0: x, x1: x, z0: z, z1: z });
 
 describe("the casino's size", () => {
-  it("is about 35 % bigger than the old 7.2 by 8 room, and higher", () => {
-    expect(w / 7.2).toBeGreaterThanOrEqual(1.3);
-    expect(w / 7.2).toBeLessThanOrEqual(1.4);
-    expect(d / 8).toBeGreaterThanOrEqual(1.3);
-    expect(d / 8).toBeLessThanOrEqual(1.4);
-    expect(high).toBe(5.6);
+  it("is a hall of 20 by 24 m, 10 m high (the user's choice)", () => {
+    expect([w, d, high]).toEqual([20, 24, 10]);
+  });
+
+  it("fills its long walls with a colonnade, at least four columns a side", () => {
+    expect(L.columns.filter((c) => c.x < 0).length).toBeGreaterThanOrEqual(4);
+    expect(L.columns.filter((c) => c.x > 0).length).toBeGreaterThanOrEqual(4);
+    for (const c of L.columns) expect(Math.abs(c.x)).toBeGreaterThan(w / 2 - 0.6);
   });
 });
 
@@ -67,7 +69,7 @@ describe("casinoLayout", () => {
   });
 
   it("hangs the lanterns over free floor, well below the ceiling", () => {
-    expect(L.lanterns).toHaveLength(3);
+    expect(L.lanterns.length).toBeGreaterThanOrEqual(5);
     for (const lantern of L.lanterns) {
       expect(high - lantern.y).toBeGreaterThanOrEqual(1.2);
       for (const { id, box } of L.footprints) expect(gap(point(lantern.x, lantern.z), box), id).toBeGreaterThanOrEqual(0.8);

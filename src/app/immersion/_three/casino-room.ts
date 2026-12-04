@@ -141,8 +141,10 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   }
 
   // ---- The sign on the far wall --------------------------------------------------------------------------
+  // Sized for the hall: in the 20 m room it is twice as big, so it still reads from the door.
+  const signScale = Math.min(2, w / 9.7);
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.5, 1.5),
+    new THREE.PlaneGeometry(4.5 * signScale, 1.5 * signScale),
     new THREE.MeshBasicMaterial({
       map: casinoSignTexture("LE CASINO DES SOUVENIRS — 2046", "Jouez, découvrez et explorez les souvenirs de demain.", `Jetons virtuels${NB}: aucun argent réel.`),
       transparent: true,
@@ -150,7 +152,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     }),
   );
   // High on the far wall, above the wheel as seen from the door.
-  sign.position.set(0.4, high - 0.8, -d + 0.03);
+  sign.position.set(0.4, Math.min(high - 0.8, 6.2), -d + 0.03);
   group.add(sign);
 
   // ---- The stage and the « Roue des Connaissances » ------------------------------------------------------
@@ -486,7 +488,9 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     [0xf5b400, 0, high - 0.05, stage.z + 2.2],
   ];
   for (const [color, x, y, z] of spots) {
-    const light = new THREE.SpotLight(color, highQuality ? 38 : 30, 9, 0.42, 0.6, 1.4);
+    // Hung from the ceiling, however high: the light reaches the stage with the same strength (decay 1.4).
+    const reach = (high / 5.6) ** 1.4;
+    const light = new THREE.SpotLight(color, (highQuality ? 38 : 30) * reach, high + 4, 0.42, 0.6, 1.4);
     light.position.set(x, y, z);
     light.target.position.set(0, 0.8, stage.z);
     if (highQuality && color === 0xf5b400) {
