@@ -234,6 +234,87 @@ export function portalTexture(open: boolean, tint = "#6b74e8") {
   return finish(element);
 }
 
+/**
+ * The compass rose inlaid in the floor around the podium: a brass ring with ticks,
+ * and sixteen points. Drawn on a square; the middle (under the podium) stays empty.
+ */
+export function compassTexture() {
+  const size = 1024;
+  const { element, g } = canvas(size, size);
+  const c = size / 2;
+  g.translate(c, c);
+  g.strokeStyle = "rgba(214,182,112,0.75)";
+  for (const [radius, width] of [[0.98, 6], [0.9, 3], [0.62, 3]] as const) {
+    g.lineWidth = width;
+    g.beginPath();
+    g.arc(0, 0, radius * c, 0, Math.PI * 2);
+    g.stroke();
+  }
+  // Ticks between the two outer rings: long every 45°, short every 5°.
+  for (let i = 0; i < 72; i += 1) {
+    const a = (i / 72) * Math.PI * 2;
+    const long = i % 9 === 0;
+    g.lineWidth = long ? 5 : 2;
+    g.beginPath();
+    g.moveTo(Math.cos(a) * 0.9 * c, Math.sin(a) * 0.9 * c);
+    g.lineTo(Math.cos(a) * (long ? 0.8 : 0.86) * c, Math.sin(a) * (long ? 0.8 : 0.86) * c);
+    g.stroke();
+  }
+  // Sixteen points between the inner and the outer ring, the cardinal ones longest.
+  for (let i = 0; i < 16; i += 1) {
+    const a = (i / 16) * Math.PI * 2;
+    const reach = i % 4 === 0 ? 0.98 : i % 2 === 0 ? 0.88 : 0.78;
+    const half = (Math.PI * 2) / 64;
+    g.beginPath();
+    g.moveTo(Math.cos(a - half) * 0.62 * c, Math.sin(a - half) * 0.62 * c);
+    g.lineTo(Math.cos(a) * reach * c, Math.sin(a) * reach * c);
+    g.lineTo(Math.cos(a + half) * 0.62 * c, Math.sin(a + half) * 0.62 * c);
+    g.closePath();
+    g.fillStyle = i % 2 === 0 ? "rgba(214,182,112,0.55)" : "rgba(206,203,246,0.22)";
+    g.fill();
+  }
+  return finish(element);
+}
+
+/** A tall banner in a room's colour: soft folds, a gold border and emblem, a swallowtail at the bottom. */
+export function bannerTexture(tint: string) {
+  const { element, g } = canvas(256, 640);
+  const tail = 560;
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(256, 0);
+  g.lineTo(256, 640);
+  g.lineTo(128, tail);
+  g.lineTo(0, 640);
+  g.closePath();
+  g.fillStyle = tint;
+  g.fill();
+  g.save();
+  g.clip();
+  // Folds: soft vertical shading, as if the cloth hung from a rod.
+  for (let x = 0; x < 256; x += 2) {
+    const fold = Math.sin((x / 256) * Math.PI * 4);
+    g.fillStyle = fold > 0 ? `rgba(255,255,255,${fold * 0.08})` : `rgba(0,0,0,${-fold * 0.22})`;
+    g.fillRect(x, 0, 2, 640);
+  }
+  g.strokeStyle = "rgba(232,201,128,0.9)";
+  g.lineWidth = 8;
+  g.strokeRect(18, 18, 220, 520);
+  g.beginPath();
+  g.arc(128, 250, 58, 0, Math.PI * 2);
+  g.lineWidth = 6;
+  g.stroke();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(128 + Math.cos(a) * 20, 250 + Math.sin(a) * 20);
+    g.lineTo(128 + Math.cos(a) * 46, 250 + Math.sin(a) * 46);
+    g.stroke();
+  }
+  g.restore();
+  return finish(element);
+}
+
 /** The rotunda's stone floor: rings, and an inlaid line pointing to each door. */
 export function floorTexture(doorAngles: number[]) {
   const size = 1024;

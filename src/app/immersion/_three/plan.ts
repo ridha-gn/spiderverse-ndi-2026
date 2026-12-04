@@ -9,11 +9,17 @@
 export const PLAYER_RADIUS = 0.42;
 
 // ---- The rotunda and its doorways -----------------------------------------
-export const R = 11; // wall radius
+export const R = 15; // wall radius: the rotunda is 30 m across
 export const H = 11; // wall height, the dome starts here (tall enough for the « Galerie haute » balcony, 4 m up)
 export const DOOR_W = 2.6;
 export const DOOR_H = 3.4;
 export const LANE = 3.6; // depth of the doorway passages
+
+/** The ring of pale stone columns, 2.8 m in front of the wall (the balcony's edge is just behind them). */
+export const COLUMN_RING = R - 2.8;
+
+/** Arriving in the museum: between two columns, facing the podium's stairs and the portal above them. */
+export const ARRIVAL = { x: 0, z: COLUMN_RING, yaw: 0 } as const;
 
 /** Direction of a door seen from the centre; the first room is straight ahead (towards -z). */
 export const doorAngle = (index: number, count: number) => -Math.PI / 2 + (index * Math.PI * 2) / count;
@@ -105,8 +111,8 @@ export const PORTAL = {
   solid: 1.3,
 } as const;
 
-/** The miniature is the real plan, 34 times smaller: it fits inside the great ring. */
-export const MINI_SCALE = 1 / 34;
+/** The miniature is the real plan, 37 times smaller: it fits inside the great ring. */
+export const MINI_SCALE = 1 / 37;
 
 /** Centre of a room in the plan of the whole museum (rotunda at the origin), from its door's direction. */
 export function roomCentre(angle: number): { x: number; z: number } {
