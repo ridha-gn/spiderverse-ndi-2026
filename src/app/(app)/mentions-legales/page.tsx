@@ -24,12 +24,13 @@ export default function LegalNoticePage() {
         2026. Conformément à l’article 1-1 (II) de la loi n°{NB}2004-575 du 21{NB}juin 2004 pour la confiance dans l’économie numérique (LCEN), les
         éléments d’identification des éditeurs ont été communiqués à l’hébergeur.
       </p>
-      <p className="mt-3">Membres de l’équipe{NB}:</p>
-      <ul className="mt-2 list-disc space-y-1 pl-6">
+      <h3 className="mt-6 font-display text-lg font-bold">Membres de l’équipe</h3>
+      {/* role="list" keeps the list announced as one when its bullets are removed (Safari). */}
+      <ul role="list" className="mt-3 grid list-none gap-2 sm:grid-cols-2 md:grid-cols-3">
         {TEAM.map((member) => (
-          <li key={member.github}>
+          <li key={memberName(member)} className="rounded-lg border border-line bg-surface px-3 py-2">
             {memberName(member)}
-            {member.lead ? " — chef d’équipe" : ""}
+            {member.lead ? <span className="block text-sm text-ink-muted">chef d’équipe</span> : null}
           </li>
         ))}
       </ul>

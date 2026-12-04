@@ -47,4 +47,4 @@ third-party script, iframe, video or hosted font. Run `npm test`.
 
 ## TODO
 
-- Full names of the team members whose GitHub profile shows none (`TEAM` in `_lib/legal.ts`).
+- Nothing left: the team's real names are in `TEAM` (`_lib/legal.ts`), checked by `_lib/legal.test.ts`.

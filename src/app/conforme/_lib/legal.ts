@@ -10,26 +10,36 @@ export const REPOSITORY = "https://github.com/ridha-gn/spiderverse-ndi-2026";
 /** The date the documents were last brought in line with the code. */
 export const UPDATED = "4 décembre 2026";
 
+/** A member of the team that publishes the site. */
+export type Member = { firstName: string; lastName: string; lead?: true };
+
 /**
- * The team that publishes the site, as named on its GitHub profiles. A null name is a member whose full
- * name is not on GitHub: shown by account until a human fills it in.
- * TODO(nom): full names for hayfabellazreg, sarraabbessii, ridha-gn, selmisalsabil65-tech, fediosmen.
+ * The team that publishes the site (the legal notice's « Éditeur »), with the real names the team lead gave
+ * on 4 December 2026. Real names only: no GitHub account, no nickname. The lead is the publication director.
  */
-export const TEAM: readonly { name: string | null; github: string; lead?: true }[] = [
-  { name: null, github: "ridha-gn", lead: true },
-  { name: "Eya Abdellatif", github: "eyaabdellatif" },
-  { name: "Nour Amri", github: "nourr123" },
-  { name: null, github: "Hayfabellazreg" },
-  { name: "Ali Hlaoua", github: "alihlaoua-ux" },
-  { name: "Nour Harizi", github: "Vampirdo1" },
-  { name: "Mariem Nouira", github: "mariemno123" },
-  { name: "Nessrine", github: "nessrine-bs" },
-  { name: null, github: "SarraAbbessii" },
-  { name: null, github: "selmisalsabil65-tech" },
-  { name: null, github: "fediosmen" },
+export const TEAM: readonly Member[] = [
+  { firstName: "Ridha", lastName: "Gnounou", lead: true },
+  { firstName: "Ali", lastName: "Hlaoua" },
+  { firstName: "Sarra", lastName: "Abbessi" },
+  { firstName: "Wiem", lastName: "Cherni" },
+  { firstName: "Mariem", lastName: "Nouira" },
+  { firstName: "Rahma", lastName: "Babay" },
+  { firstName: "Eya", lastName: "Abdellatif" },
+  { firstName: "Hayfa", lastName: "Ben Lazreg" },
+  { firstName: "Mohamed Olwen", lastName: "Charfi" },
+  { firstName: "Samar", lastName: "Ben Abderrahmen" },
+  { firstName: "Nour", lastName: "Amri" },
+  { firstName: "Ikram", lastName: "Benali" },
+  { firstName: "Nessrine", lastName: "Bensalem" },
+  { firstName: "Fedi", lastName: "Osman" },
+  { firstName: "Nour", lastName: "Harizi" },
+  { firstName: "Khalil", lastName: "Hmissa" },
+  { firstName: "Amine", lastName: "Zayeni" },
+  { firstName: "Salsabil", lastName: "Selmi" },
 ];
 
-export const memberName = (m: (typeof TEAM)[number]) => m.name ?? `@${m.github}`;
+/** « Prénom Nom », the order French readers expect. */
+export const memberName = (m: Member) => `${m.firstName} ${m.lastName}`;
 export const LEAD = TEAM.find((m) => m.lead)!;
 
 /**
