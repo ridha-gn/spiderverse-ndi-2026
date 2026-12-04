@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import { ARCHIVE_SPAN, CABINET, PLAQUE_SPAN, cabinetCollider, cabinetSpots, drawerY, facingOf, openDrawerCentre } from "./mur-archives-plan";
 import { GALLERY, roomSize } from "./gallery-plan";
 import { PLAYER_RADIUS } from "./plan";
-import { SCREEN } from "./mur-3d";
+import { SCREEN, STAND } from "./mur-3d";
+import { CONSOLE as AT, PLANE_Z } from "./mur-hall-plan";
 
 const MUR = roomSize("galerie-mur");
 const ROOMS = ["espace", "sante", "planete", "numerique", "societe"].map((room) => ({ room, name: `Salle ${room}` }));
 const spots = cabinetSpots(ROOMS);
-/** Where the player stands to play (mur-3d.ts: the screen's plane, 4.6 m in front of it). */
-const STAND_Z = -MUR.d + 0.25 + 4.6;
-/** The room's console and the plaque by the door (gallery-rooms.ts). */
-const CONSOLE = { x0: MUR.w / 2 - 1.1 - 0.8, x1: MUR.w / 2 - 1.1 + 0.8, z0: -2.4 - 0.5, z1: -2.4 + 0.5 };
+/** Where the player stands to play (mur-3d.ts: in front of the screen's plane). */
+const STAND_Z = PLANE_Z + STAND;
+/** The room's console (mur-hall-plan.ts) and the plaque by the door (gallery-rooms.ts). */
+const CONSOLE = { x0: AT.x - 0.8, x1: AT.x + 0.8, z0: AT.z - 0.5, z1: AT.z + 0.5 };
 const PLAQUE = { z: -1.9, half: 0.75 };
 
 describe("the archive cabinets of the Mur de l’Oubli", () => {
@@ -51,7 +52,7 @@ describe("the archive cabinets of the Mur de l’Oubli", () => {
       const c = cabinetCollider(s);
       expect(c.z1).toBeLessThan(-GALLERY.lane / 2); // well inside, away from the way in
       expect(c.z1).toBeLessThan(PLAQUE_SPAN.far);
-      expect(c.z1 < CONSOLE.z0 - PLAYER_RADIUS * 2 || c.x1 < CONSOLE.x0).toBe(true);
+      expect(c.z0 > CONSOLE.z1 + PLAYER_RADIUS * 2 || c.z1 < CONSOLE.z0 - PLAYER_RADIUS * 2 || c.x1 < CONSOLE.x0 || c.x0 > CONSOLE.x1).toBe(true);
     }
   });
 
@@ -67,10 +68,11 @@ describe("the archive cabinets of the Mur de l’Oubli", () => {
   });
 
   it("never stands between the player and the screen", () => {
-    // Seen from where the game is played, every cabinet is outside the screen's edges.
+    // Seen from where the game is played, every cabinet is behind the player or outside the screen's edges.
     const screenHalfAngle = Math.atan(SCREEN.w / 2 / (STAND_Z - (-MUR.d + 0.25)));
     for (const s of spots) {
       const c = cabinetCollider(s);
+      if (c.z0 > STAND_Z) continue;
       const front = s.side === 1 ? c.x1 : c.x0;
       const ahead = STAND_Z - c.z0;
       expect(Math.atan(Math.abs(front) / ahead)).toBeGreaterThan(screenHalfAngle);

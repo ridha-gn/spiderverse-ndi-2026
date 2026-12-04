@@ -8,6 +8,8 @@
 // No import from three or from the browser: this file is plain data, checked
 // by soundscape.test.ts against the museum's content.
 
+import { MUR_SONG, type Song } from "./mur-song";
+
 /** "rock": the rough stone of the hidden passage under Salle Santé, a little gritty underfoot. */
 export type Surface = "marble" | "stone" | "wood" | "metal" | "rock";
 
@@ -26,7 +28,9 @@ export type Layer =
    */
   | { kind: "tones"; notes?: number[]; range?: [number, number]; every: [number, number]; level: number; decay: number; glide?: number; burst?: number; swell?: boolean }
   /** Tiny clicks: relays, keys, a ratchet. `tone` is their colour in hertz. */
-  | { kind: "ticks"; every: [number, number]; level: number; tone: number; burst?: number };
+  | { kind: "ticks"; every: [number, number]; level: number; tone: number; burst?: number }
+  /** Music, looped: a tune of bells over a pad, with its own echo and the ring of the hall (mur-song.ts). */
+  | { kind: "song"; song: Song; level: number };
 
 export type Ambience = {
   /** What the floor is made of: decides the sound of every footstep. */
@@ -137,6 +141,17 @@ export const AMBIENCES: Record<string, Ambience> = {
       { kind: "hum", hz: 50, level: 0.02 },
       { kind: "ticks", every: [3, 8], level: 0.012, tone: 2200, burst: 5 },
       { kind: "tones", notes: [1760, 2093], every: [9, 18], level: 0.012, decay: 0.09 },
+    ],
+  },
+  // The hall of the Mur de l'Oubli (« Galerie haute »): a large room of stone under a sky of stars, its air,
+  // and « La berceuse de la Lune », a slow tune of bells that echoes through the hall (mur-song.ts).
+  "galerie-mur": {
+    surface: "stone",
+    echo: 0.6,
+    key: 293.7,
+    layers: [
+      { kind: "air", band: "band", hz: 280, q: 0.5, level: 0.1, sway: [0.04, 0.3] },
+      { kind: "song", song: MUR_SONG, level: 0.09 },
     ],
   },
   // The hidden passage: still, cold air, a very low hum of the building above, a drop of water now and then,

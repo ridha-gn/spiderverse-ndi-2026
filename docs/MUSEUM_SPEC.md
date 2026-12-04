@@ -558,8 +558,8 @@ Later, not in this step: the games playable inside the rooms; the map doors on t
 Asked by the team lead on 3 December, as the first game made playable inside its room; reshaped the same day
 from their choices: a modern museum screen, display cases for bricks, and all four extras below.
 
-1. **A large museum screen** (6 m × 3.4 m, 16:9, thin bezel) hangs on the brick wall of the Mur room, its centre
-   near eye level. Its light spreads as a halo on the bricks, a soft reflection on the floor, and a light on the
+1. **A large museum screen** (10 m × 5.6 m, 16:9, thin bezel) hangs on the brick wall of the Mur hall; the player
+   stands 7.7 m in front of it and looks up a little. Its light spreads as a halo on the bricks, a soft reflection on the floor, and a light on the
    room that flashes a little with every case opened. Asleep, it shows the title and « Approchez-vous de la console ».
 2. **One game, start to finish**: « Jouer ici » at the console → the screen wakes on the welcome (title, the two kinds
    of cases, the controls for keys or touch) → « Salle 1 / 5 » card → 3-2-1 → play → « Salle libérée ! » → next
@@ -579,11 +579,28 @@ from their choices: a modern museum screen, display cases for bricks, and all fo
    play again), P pause, Échap leave. Phone: slide a finger, « Commencer » / « Lancer » / « Continuer » /
    « Rejouer », « Pause », « Quitter le mur ». Screen readers hear the news of the game.
 9. **The 2D page stays one step away**: a plaque « La page du jeu » on the side wall opens `/mur`.
+10. **A much bigger room, with more to see** (asked by the user on 4 December): the room is now a hall of
+    **16 m × 20 m, 9 m high** (`mur-hall-plan.ts`, `mur-hall.ts`). Around the walk to the screen:
+    - a giant **crescent moon** hangs under a **ceiling of stars**, like the game's ball; it turns slowly, and now and
+      then a shooting star crosses the sky (none of it moves with reduced motion);
+    - a **path of years** on the floor, one stone every five years from 2006 by the door to 2046 before the screen,
+      like the years that follow the ball; the stone under the visitor's feet lights up; the imagined years (after
+      2026) have a dashed violet edge and say « Souvenir du futur — imaginé »;
+    - the **eight museum pieces** the bricks are shaped like (fusée, satellite, globe, vase, tableau, buste,
+      parchemin, cristal), life-size on lit plinths, their names facing the walk;
+    - along the side walls, above the archive cabinets, **sixteen photos of memories** in gilded frames, oldest by the
+      door, each with its title and year (« Souvenir du futur — imaginé » for the imagined ones);
+    - by the door, the **« Records du Mur »** board: the best score kept in this browser and the memories found in
+      the game on the screen (nothing is sent anywhere);
+    - **music**: « La berceuse de la Lune », a slow tune of small bells over a soft pad, in D major, with a dotted
+      echo that answers each note and the long ring of the hall (`mur-song.ts`, played by `sound.ts` as the hall's
+      atmosphere). Like every sound of the visit it starts only after the visitor's first click or key, follows the
+      visit's volume and mute settings, fades in and out at the door, and is silent while the tab is hidden.
 
 ### 14.2 Cyber Escape Challenge, played in its room
 
-The balcony's room « Cyber Escape Challenge » is the security room of the Archives, **20 m × 14 m** (the other
-rooms of the gallery stay 7.2 m × 8 m), the same room as on the game's page (`soc-room.ts`), and the whole
+The balcony's room « Cyber Escape Challenge » is the security room of the Archives, **20 m × 14 m** (the casino is a
+hall of 20 m × 24 m, the Mur's a hall of 16 m × 20 m), the same room as on the game's page (`soc-room.ts`), and the whole
 Cyber Escape mission (`docs/CYBER_ESCAPE_SPEC.md`) is played on its objects, without leaving the 3D visit:
 
 | Object | What it opens |

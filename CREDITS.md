@@ -37,6 +37,11 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   briques en objets de musée (fusée, satellite, globe, amphore, tableau, buste, parchemin, cristaux), le cadre des
   photos et les sons — dessinés et synthétisés en code par l’équipe (`src/app/(app)/mur/_lib/art.ts`, `sound.ts`),
   licence MIT. Aucun fichier audio.
+- La salle du Mur de l’Oubli dans la visite 3D : la lune géante, le ciel étoilé et ses étoiles filantes, le chemin des
+  années, les huit pièces de musée sur leurs socles, les cadres des photos et le tableau « Records du Mur » —
+  modélisés en code par l’équipe (`src/app/immersion/_three/mur-hall.ts`), licence MIT ; sa musique, « La berceuse
+  de la Lune » (clochettes, nappe, écho et résonance de grande salle), composée par l’équipe et synthétisée en code
+  (`mur-song.ts`, `sound.ts`), licence MIT. Aucun fichier audio.
 - Images des souvenirs du Mur de l’Oubli (`public/mur-photos/`) : les fichiers `.svg` sont les illustrations des
   œuvres ci-dessus, posées sur un socle éclairé (licence MIT) ; les douze fichiers `.jpg` sont des captures de
   notre propre visite 3D, faites par l’équipe, qui montrent les vitrines et leurs modèles 3D listés plus bas : chaque

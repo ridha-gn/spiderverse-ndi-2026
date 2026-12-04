@@ -24,7 +24,7 @@ export const CABINET = {
 } as const;
 
 /** The stretch of each side wall the cabinets stand along: behind the plaque and the console, in front of the screen's edges. */
-export const ARCHIVE_SPAN = { near: -3.5, far: -7.3 } as const;
+export const ARCHIVE_SPAN = { near: -4.2, far: -10.2 } as const;
 
 /** The plaque « La page du jeu » on the left wall by the door (gallery-rooms.ts): the panelling leaves it alone. */
 export const PLAQUE_SPAN = { near: -1.05, far: -2.75 } as const;
