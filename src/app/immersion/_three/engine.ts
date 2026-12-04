@@ -283,7 +283,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, access: 2.6 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, access: 2.6, archive: 2.6 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -650,6 +650,7 @@ export function createMuseum(
     inspectOn = false;
     keys.clear();
     sound.cue("close");
+    area.archives?.open(null);
     if (mapOn) {
       mapOn = false;
       mapRoom = null;
@@ -795,6 +796,14 @@ export function createMuseum(
       // The casino's wheel or Nova: the camera comes close and the page opens its panel beside it.
       const found = area.casino?.subjects.find((s) => s.id === `casino:${target.id}`);
       if (found) startInspect(found);
+    } else if (target.kind === "archive") {
+      // A cabinet of the brick room's archives: its drawer slides out, the camera leans over it and the page shows its cards.
+      const archives = area.archives;
+      const found = archives?.subjects.find((s) => s.id === `archive:${target.room}`);
+      if (!archives || !found) return;
+      archives.open(target.room);
+      sound.cue("paper", found.centre);
+      startInspect(found);
     } else if (target.kind === "access") {
       startAccess(target.id);
     } else if (target.kind === "desk") {
@@ -1924,7 +1933,7 @@ export function createMuseum(
         airborne: !body.grounded,
         yaw: round(yaw),
         pitch: round(pitch),
-        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" || nearby.kind === "access" ? nearby.id : nearby.kind === "verrou" ? nearby.lock : nearby.kind === "casino" ? nearby.id : nearby.name}`) : null,
+        nearby: nearby ? (nearby.kind === "exhibit" ? nearby.id : `${nearby.kind}:${"slug" in nearby ? nearby.slug : nearby.kind === "quest" ? nearby.id : nearby.kind === "desk" || nearby.kind === "access" ? nearby.id : nearby.kind === "verrou" ? nearby.lock : nearby.kind === "casino" ? nearby.id : nearby.kind === "archive" ? nearby.room : nearby.name}`) : null,
         fps,
         locked,
         mode: inspectOn ? (blend < 1 ? "entering" : "inspect") : blend > 0 ? "leaving" : "explore",

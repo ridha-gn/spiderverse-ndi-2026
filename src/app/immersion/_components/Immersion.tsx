@@ -44,6 +44,8 @@ import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type 
 import type { MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
 import { Aide } from "./Aide";
+import { ArchivePanel } from "./ArchivePanel";
+import { archiveDrawer } from "../_lib/archive-drawer";
 import { Ecoute } from "./Ecoute";
 import { Carnet, Digicode, Feuillet, Noyau } from "./Quete";
 import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, voiceVolume, type Settings } from "./Reglages";
@@ -571,8 +573,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** A station of the casino: its wheel, Nova, a game's table, the collection case, the golden die. */
   const casinoId = openId?.startsWith("casino:") ? openId.slice("casino:".length) : null;
   const casinoOpen = casinoId && isCasinoObject(casinoId) ? casinoId : null;
+  /** A drawer of the archives in the Mur de l'Oubli's room: the museum room whose cards it holds. */
+  const archiveSlug = openId?.startsWith("archive:") ? openId.slice("archive:".length) : null;
+  const archiveRoom = archiveSlug ? rooms.find((r) => r.slug === archiveSlug) : undefined;
   /** Something covers part of the scene: an exhibit's card, an object of the quest or of the security room, or the plan of the museum. */
-  const busy = Boolean(open) || Boolean(prop) || Boolean(verrou) || Boolean(casinoOpen) || mapOpen;
+  const busy = Boolean(open) || Boolean(prop) || Boolean(verrou) || Boolean(casinoOpen) || Boolean(archiveRoom) || mapOpen;
   /** ... and it is a panel beside the scene (not the words of the core, which are written under it). */
   const beside = busy && !telling;
   /** An object is being turned around, with its card beside it. */
@@ -606,6 +611,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   ? { verb: coffeePrompt(coffee).verb, label: nearby.name }
                 : nearby.kind === "verrou" || nearby.kind === "casino"
                   ? { verb: nearby.verb, label: nearby.name }
+                : nearby.kind === "archive"
+                  ? { verb: "Ouvrir le tiroir", label: nearby.name }
                 : nearby.kind === "access"
                   ? { verb: "Scanner pour entrer", label: nearby.name, joiner: " – " }
               : nearby.open
@@ -1205,6 +1212,15 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         </aside>
       )}
 
+      {archiveRoom && (
+        <ArchivePanel
+          ref={panel}
+          key={archiveRoom.slug}
+          roomName={archiveRoom.name}
+          cards={archiveDrawer(exhibits, archiveRoom.slug, saved)}
+          onClose={() => api.current?.endInspect()}
+        />
+      )}
       {casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} cards={tableCards} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />}
 
       {phase === "running" && casinoGuide && areaName === CASINO_ROOM && !busy && casinoNow && (

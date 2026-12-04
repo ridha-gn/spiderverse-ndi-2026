@@ -32,6 +32,7 @@ import { buildRotundaDecor } from "./rotunda-decor";
 import type { CasinoRoom } from "./casino-room";
 import type { SocRoom } from "./soc-room";
 import type { Arcade } from "./mur-3d";
+import type { MurArchives } from "./mur-archives";
 import {
   GALLERY,
   GALLERY_ROOMS,
@@ -96,7 +97,9 @@ export type Target =
   /** An object of the Cyber Escape security room: it hides one lock of the mission (`fin`: the open exit door). */
   | { kind: "verrou"; lock: string; name: string; verb: string }
   /** The casino's wheel or Nova, its AI croupier: the camera comes close and the page opens its panel. */
-  | { kind: "casino"; id: CasinoObject; name: string; verb: string };
+  | { kind: "casino"; id: CasinoObject; name: string; verb: string }
+  /** A cabinet of the archives in the brick room: its drawer holds the file cards of one room of the museum. */
+  | { kind: "archive"; room: string; name: string };
 
 type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
 
@@ -140,6 +143,8 @@ export type Area = {
   arcade?: Arcade;
   /** The security room of the Cyber Escape mission, in the « Galerie haute ». */
   cyber?: SocRoom;
+  /** The archive cabinets of the brick room, one per room of the museum. */
+  archives?: MurArchives;
   /** « Casino des Souvenirs — 2046 », in the « Galerie haute »: the wheel and Nova. */
   casino?: CasinoRoom;
   ambient: THREE.HemisphereLight;
