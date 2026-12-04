@@ -8,6 +8,7 @@
 // No import from three or from the browser: this file is plain data, checked
 // by soundscape.test.ts against the museum's content.
 
+import { ACCUEIL_SONG } from "./accueil-song";
 import { MUR_SONG, type Song } from "./mur-song";
 
 /** "rock": the rough stone of the hidden passage under Salle Santé, a little gritty underfoot. */
@@ -50,7 +51,8 @@ export const PASSAGE_SOUND = "souterrain";
  * and "souterrain" (the passage that leads to it).
  */
 export const AMBIENCES: Record<string, Ambience> = {
-  // The reception hall: marble and carpet, the quiet breath of the ventilation, a warm low note.
+  // The reception hall: marble and carpet, the quiet breath of the ventilation, a warm low note, and
+  // « Le hall s'éveille », a few slow bells that ring through the marble, kept low under the receptionist's voice.
   accueil: {
     surface: "marble",
     echo: 0.4,
@@ -59,6 +61,7 @@ export const AMBIENCES: Record<string, Ambience> = {
       { kind: "air", band: "band", hz: 260, q: 0.5, level: 0.13, sway: [0.04, 0.25] },
       { kind: "air", band: "band", hz: 900, q: 0.7, level: 0.03, sway: [0.06, 0.5] },
       { kind: "drone", notes: [130.8, 196], level: 0.01, beat: 0.07 },
+      { kind: "song", song: ACCUEIL_SONG, level: 0.055 },
     ],
   },
   // A large marble hall under a dome: mostly air, and a long echo.

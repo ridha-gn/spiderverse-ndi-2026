@@ -43,6 +43,13 @@ describe("museum soundscape", () => {
     expect(hall.layers.map((layer) => layer.kind)).toContain("song");
   });
 
+  it("plays a quiet song in the reception hall, softer than the Mur de l’Oubli's", () => {
+    const song = AMBIENCES.accueil.layers.find((layer) => layer.kind === "song");
+    const mur = AMBIENCES["galerie-mur"].layers.find((layer) => layer.kind === "song");
+    expect(song).toBeDefined();
+    expect(song!.level).toBeLessThan(mur!.level);
+  });
+
   it("makes the server racks hum and blow, as a sound placed where they stand", () => {
     const racks = MACHINES[SOC_RACKS_VOICE];
     expect(racks.map((layer) => layer.kind)).toEqual(expect.arrayContaining(["hum", "air", "ticks"]));

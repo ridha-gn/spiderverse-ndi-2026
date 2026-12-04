@@ -42,6 +42,9 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   modélisés en code par l’équipe (`src/app/immersion/_three/mur-hall.ts`), licence MIT ; sa musique, « La berceuse
   de la Lune » (clochettes, nappe, écho et résonance de grande salle), composée par l’équipe et synthétisée en code
   (`mur-song.ts`, `sound.ts`), licence MIT. Aucun fichier audio.
+- La musique du hall d’accueil dans la visite 3D, « Le hall s’éveille » (quelques clochettes lentes sur des accords
+  doux, résonance du hall de marbre), composée par l’équipe et synthétisée en code (`accueil-song.ts`, `sound.ts`),
+  licence MIT. Aucun fichier audio.
 - Images des souvenirs du Mur de l’Oubli (`public/mur-photos/`) : les fichiers `.svg` sont les illustrations des
   œuvres ci-dessus, posées sur un socle éclairé (licence MIT) ; les douze fichiers `.jpg` sont des captures de
   notre propre visite 3D, faites par l’équipe, qui montrent les vitrines et leurs modèles 3D listés plus bas : chaque
@@ -94,7 +97,7 @@ concernée (`src/app/immersion/credits.ts`). Les fichiers que nous avons convert
 | `sante-02/poliovirus.glb` | Capside du poliovirus (structure PDB 2PLV) | [NIH 3D, 3DPX-002406](https://3d.nih.gov/entries/3DPX-002406). Simplifiée par l’équipe. | Domaine public |
 | `terre/earth-clouds.jpg` | Nuages du globe terrestre | [Solar System Scope](https://www.solarsystemscope.com/textures/). Convertie en niveaux de gris par l’équipe. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `hand/right.glb` | Main du visiteur (main droite articulée, 25 articulations) qui tient la lampe torche | « generic-hand », [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), paquet `@webxr-input-profiles/assets` 1.0.20. Fichier inchangé ; la pose des doigts, le gant, la manche et la lampe sont réalisés par l’équipe. | MIT (texte dans `public/models/hand/LICENSE.txt`) |
-| `accueil/receptionist.glb` | Personnage de l’accueil (hôtesse animée derrière le comptoir) | Avatar « Business_Female_04 » et cinq animations de la [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft. Converti par l’équipe (`scripts/convert-receptionist.py`) : textures réduites, 14 expressions du visage conservées, animations ajustées au squelette. Le regard, les clignements et le mouvement de la bouche sont réalisés par l’équipe. | MIT (texte dans `public/models/accueil/LICENSE.txt`) |
+| `accueil/receptionist.glb` | Personnage de l’accueil (hôtesse animée derrière le comptoir) | Avatar « Business_Female_01 » et onze animations de la [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft. Converti par l’équipe (`scripts/convert-receptionist.py`) : textures réduites (sauf le visage), 14 expressions du visage conservées, animations ajustées au squelette et raccourcies. Le choix des gestes, le regard, les clignements, le sourire et le mouvement des lèvres sont réalisés par l’équipe. | MIT (texte dans `public/models/accueil/LICENSE.txt`) |
 
 La NASA, l’ESA, l’ESO, les NIH, la Smithsonian Institution, Google DeepMind, l’EMBL-EBI et Microsoft ne soutiennent ni
 ne cautionnent ce projet ; aucun de leurs logos n’est utilisé.
