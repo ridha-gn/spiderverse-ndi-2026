@@ -16,6 +16,7 @@ import { SCREEN, buildArcade, type Arcade, type Exhibit, type Level } from "./mu
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { buildSocRoom, type SocRoom } from "./soc-room";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
+import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
 import type { Area, Target } from "./world";
 
@@ -88,15 +89,16 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
   };
 }
 
-function casino(group: THREE.Group, highQuality: boolean, reducedMotion: boolean): Decor {
+function casino(group: THREE.Group, w: number, d: number, highQuality: boolean, reducedMotion: boolean): Decor {
   // The wheel on its stage, the card, Nova, the games' stations and the lights (casino-room.ts); the console,
   // against the left wall between the poker table and the roulette, opens the casino's own pages.
-  const high = 4.6; // taller than the usual rooms: the sign stays in sight above the wheel
-  const room = buildCasinoRoom(group, W, D, high, reducedMotion, highQuality);
+  const high = CASINO_SIZE.high; // taller than the usual rooms: the sign stays in sight above the wheel
+  const room = buildCasinoRoom(group, w, d, high, reducedMotion, highQuality);
+  const { console: at } = casinoLayout(w, d);
   return {
     high,
     ...casinoShell(highQuality),
-    console: { x: -W / 2 + 0.45, z: -3.6, turn: Math.PI / 2 },
+    console: at,
     colliders: room.colliders,
     casino: room,
     tick: room.tick,
@@ -170,7 +172,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
         })
       : undefined;
   const decor =
-    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!);
+    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, RW, RD, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!);
   const high = decor.high ?? HIGH;
 
   // The room itself: one box seen from inside (+x, -x, ceiling, floor, the doorway's wall, the far wall).

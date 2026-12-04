@@ -122,8 +122,9 @@ describe("La Galerie haute", () => {
     }
   });
 
-  it("the security room is 20 by 14 and the other side rooms keep their size", () => {
+  it("the security room is 20 by 14, the casino 9.7 by 10.8, and the brick room keeps its size", () => {
     expect(roomSize("galerie-archives")).toEqual({ w: 20, d: 14 });
-    for (const room of GALLERY_ROOMS.filter((r) => r.slug !== "galerie-archives")) expect(roomSize(room.slug)).toEqual({ w: 7.2, d: 8 });
+    expect(roomSize("galerie-table")).toEqual({ w: 9.7, d: 10.8 });
+    for (const room of GALLERY_ROOMS.filter((r) => r.slug === "galerie-mur")) expect(roomSize(room.slug)).toEqual({ w: 7.2, d: 8 });
   });
 });
