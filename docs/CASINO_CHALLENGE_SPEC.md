@@ -86,6 +86,19 @@ chance the visitor gets it wrong: the place where they can learn.
   with a hint that gives no answer away, and a challenge to try next (poker if futures fool them, roulette or
   jackpot when they can afford it). Every line is written in advance and chosen by rules: no LLM.
 
+### Levels and the deal (upgrade of 4 December)
+
+- A kind of card is mastered once Nova has seen the visitor answer it at least three times and estimates their
+  error at 35 % or less. Five levels follow the kinds mastered, out of ten: Débutant (0), Curieux (2), Explorateur
+  (4), Expert (6), Maître du temps (8). The level is shown in the bar, the collection, Nova's panel and the
+  dashboard; the title still follows the collection.
+- Inside the arm Nova picks, the card is chosen in order: one not yet collected, then one not among the last ten
+  played, then, among real cards, « commune » at levels 1–2 and « rare » from level 3. Each filter applies only if
+  it leaves a card.
+- « Votre progression » (`/table/progression`, and a board on the left wall of the 3D room): level and what the
+  next one needs, games tried out of five, good answers, cards discovered by type, the challenge Nova
+  recommends (with its own line as the reason), mastery per kind and achievements.
+
 Why not a language model: the project's rules (CLAUDE.md §3) forbid runtime LLM calls, paid APIs and keys in the
 client, and the site must keep working for months of judging. The bandit is a real learning algorithm whose every
 decision can be explained, and tests check that it deals what the visitor gets wrong more often than chance.
@@ -117,7 +130,13 @@ never a balance or a result.
 - « Votre billet : N cartes gagnées sur 35 », in the bar and on the museum's ticket.
 - Easter eggs: « 777 » typed at the table, and a golden die hidden in the 3D room (and on the dice page): seven
   chips, once each.
-- Card-dealing animation, a halo on a new card, rarity foils; sounds synthesised in code, **off by default**.
+- Card-dealing animation, a halo on a new card, rarity foils; cards with a thickness, a zellige back in a copper
+  frame, a slower flip and their period on the face (« Fait réel · 2006–2026 », « Souvenir du futur — imaginé ·
+  2027–2046 »).
+- Sound, all synthesised in code: « Effets sonores » (a sound for a new card, Nova's greeting…) and « Musique »
+  (a slow loop: a synthesizer pad, a darbuka in the maqsum rhythm, a short Hijaz phrase every fourth bar), each
+  with its own switch and volume, saved with the game. Both **off by default**; the music starts only after a
+  click, stops when the tab is hidden, and stays silent in the 3D visit when its sound is muted.
 - Themed 404 for the whole site: « Rien ne va plus », with « Une salle au hasard » — `src/app/not-found.tsx`.
 
 ## In the 3D visit
@@ -127,6 +146,15 @@ hologram, and one station per game (poker table, dice tray, roulette, jackpot ca
 a floating screen. Coming near a station lights its ring and its screen; « E : jouer » opens the same game in a
 panel. Columns ringed with light, a welcome screen at the entrance, « Comment jouer » on the first visit. If the
 device cannot show 3D, the page offers the casino in its simple mode (`/table`).
+
+Since the upgrade of 4 December the room is 9.7 × 10.8 m and 5.6 m high (about 35 % bigger on each side), its
+objects placed as shares of its size (`src/app/immersion/_lib/casino-layout.ts`) with a free aisle from the
+door to the stage. Nova walks a round of six posts at a calm pace, pausing at each and turning to the station it
+recommends, which a beacon marks; it stops and turns to a visitor within 3 m, stays put while its panel is open,
+and stands still with reduced motion. A bubble over it shows the first sentence of its line. The look stays
+about 70 % science fiction and 30 % Tunisian: a ring of zellige round the stage and a band along the walls, a
+chechia-red band at the stage's foot, a blue Sidi Bou Said door, three copper lanterns over the aisle,
+holographic dust in the spotlights. The progress board hangs on the left wall.
 
 ## Rules kept
 
@@ -139,7 +167,9 @@ device cannot show 3D, the page offers the casino in its simple mode (`/table`).
 
 ## Where the code lives
 
-See `src/app/(app)/table/README.md`. Shared files touched: `src/app/(app)/layout.tsx` (menu),
+See `src/app/(app)/table/README.md`. The upgrade of 4 December also touched these shared files of the 3D visit:
+`gallery-plan.ts`, `gallery-rooms.ts`, `textures.ts`, `nova.ts`, `casino-room.ts`, `_lib/casino.ts`,
+`Immersion.tsx`, `CasinoPanel.tsx`. Earlier shared files touched: `src/app/(app)/layout.tsx` (menu),
 `src/app/(app)/_components/Ticket.tsx` (the ticket line), `src/app/api/casino/` (new route). The 3D room lives in
 `src/app/immersion/` (see its README).
 

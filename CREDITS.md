@@ -45,6 +45,11 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   signaux de l’interface) — tous synthétisés en code par l’équipe (`src/app/immersion/_three/sound.ts`,
   recettes dans `soundscape.ts`), licence MIT. Aucun fichier audio. Ce sont des évocations artistiques :
   aucun n’est un enregistrement réel ni une sonification de données scientifiques.
+- Casino des Souvenirs — 2046 : musique (nappe de synthétiseurs, darbouka au rythme maqsoum, phrase en mode
+  Hijaz), effets sonores, zellige (étoile à huit branches), porte bleue de Sidi Bou Saïd, lanternes de cuivre,
+  dos des cartes — tous créés en code par l’équipe (`src/app/(app)/table/_lib/music.ts`, `sound.ts`,
+  `src/app/immersion/_lib/zellige.ts`, `_three/casino-decor.ts`, `_three/textures.ts`), licence MIT. Aucun
+  fichier audio ni image importés ; ce sont des évocations, pas des reproductions d’œuvres existantes.
 
 ### Modèles 3D et cartes de tiers (visite immersive)
 

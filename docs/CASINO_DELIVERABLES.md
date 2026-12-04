@@ -14,7 +14,12 @@ For the challenge « All in sur l’expérience utilisateur » (CGI). What the f
 - Cards with types, rarities (including the legendary edition), impact, duplicate points, and the « SCÉNARIO
   FICTIF » stamp on every imagined card.
 - Server-side control of every draw, result, gain, balance, bonus and game id; double claims refused.
-- Achievements, titles, the ticket's line, two easter eggs, sounds (off by default), the themed 404.
+- Achievements, titles, the ticket's line, two easter eggs, the themed 404.
+- Five learning levels, with a deal that follows them, and a progress dashboard (`/table/progression`, and a
+  board in the 3D room).
+- Music and sound effects made in code, each with its own switch and volume, both off by default.
+- A bigger 3D room laid out by rule, Nova walking it and recommending a station, Tunisian touches (zellige, a
+  Sidi Bou Said door, copper lanterns), cards with depth.
 - Tests (Vitest): rules, bandit, odds and normalisation, poker, dice, roulette, jackpot, house credit, double
   claim and retry, corrupted save, forged tokens, rate limit.
 
@@ -24,6 +29,7 @@ For the challenge « All in sur l’expérience utilisateur » (CGI). What the f
 |---|---|
 | `/table` | Roue des Connaissances and Table du Temps, with Nova's panel |
 | `/table/poker`, `/table/des`, `/table/roulette`, `/table/jackpot`, `/table/collection` | The other games |
+| `/table/progression` | The progress dashboard |
 | `/immersion?salle=casino` | The 3D visit, starting inside the casino room |
 | `POST /api/casino` | Every move of every game |
 
@@ -102,6 +108,8 @@ deployment: open `/table`, spin, bet, and check that the chips change; open `/im
 6. **2:00 — Jackpot and collection.** Pull the jackpot (« 1 chance sur 5 »); a miss explains where each reel
    came from. Open the vitrine: rarities, copies, points, title.
 7. **2:20 — 3D.** « Entrer dans le casino en 3D »: walk to a station, it lights up, « E : jouer ». Same chips,
-   same collection. Mention the golden die hidden at the foot of a column.
+   same collection. Mention the golden die hidden at the foot of a column. Nova walks its round and stops to
+   face you; the board on the left wall opens « Votre progression » (level, next challenge, mastery per kind).
 8. **2:45 — Trust.** « Le serveur tire et compte » : one sentence on sealed tokens and double claims refused;
-   sounds off by default, keyboard keys, reduced motion respected, works at 360 px.
+   music and effects off by default (turn on « Musique » to hear the Hijaz loop), keyboard keys, reduced motion
+   respected, works at 360 px.

@@ -8,6 +8,11 @@ server deals, draws, counts and pays; the browser only says what the visitor cho
 multi-armed bandit), learns where the visitor hesitates and deals more of it. The same game, with the same
 chips and collection, is played on these pages and in the 3D room.
 
+The upgrade of 4 December (design: `docs/superpowers/specs/2026-12-04-casino-upgrade-design.md`) added five
+learning levels and a deal that follows them, a progress dashboard, music and sound effects each with its own
+switch and volume, a bigger 3D room laid out by rule, Nova walking its room, Tunisian touches (zellige, a Sidi
+Bou Said door, copper lanterns) and cards with depth.
+
 ## Pages
 
 | Address | Game |
@@ -18,6 +23,7 @@ chips and collection, is played on these pages and in the 3D room.
 | `/table/roulette` | Roulette Souvenir: choose a period, read its odds, win one of its cards |
 | `/table/jackpot` | Jackpot Souvenir: Salle, Année, Impact; a coherent pull wins the legendary edition |
 | `/table/collection` | La vitrine de collection: every card, rarity, copies, points, title |
+| `/table/progression` | Votre progression: level, games tried, answers, cards by type, Nova's next challenge, mastery per kind, achievements |
 
 ## Where the code lives
 
@@ -25,14 +31,17 @@ chips and collection, is played on these pages and in the 3D room.
 |---|---|
 | `layout.tsx`, `page.tsx`, `*/page.tsx` | The casino's header (slogan, « Jetons virtuels : aucun argent réel. », the 3D link) and one page per game |
 | `_components/CasinoPage.tsx` | A game on its page: the bar, the game, Nova beside it |
-| `_components/CasinoBar.tsx` | Chips, title, the ticket's line, sound (off by default), « Comment jouer », achievements, the games' menu |
+| `_components/CasinoBar.tsx` | Chips, title, level, the ticket's line, music and effects, « Comment jouer », achievements, the games' menu |
+| `_components/AudioControls.tsx`, `useCasinoMusic.ts`, `_lib/music.ts` | « Musique » and « Effets sonores », each with its volume (saved in the sealed state); the music, generated with Web Audio: a synthesizer pad, a darbuka in maqsum and a Hijaz phrase on D, off by default, silent while the tab is hidden |
+| `_components/Level.tsx`, `_lib/ai/levels.ts` | Five levels (Débutant, Curieux, Explorateur, Expert, Maître du temps) from the kinds of card mastered |
+| `_components/Dashboard.tsx`, `_lib/games/dashboard.ts` | The progress dashboard (`/table/progression`, and the board in the 3D room) |
 | `_components/TableGame.tsx`, `Wheel.tsx`, `spin.ts`, `Bet.tsx` | The wheel and the table; the spin shared with the 3D room |
 | `_components/Poker.tsx`, `Dice.tsx`, `Roulette.tsx`, `Jackpot.tsx`, `Collection.tsx` | The other games (also opened in the 3D room) |
 | `_components/Cards.tsx`, `casino.module.css` | Cards that turn over, rarity frames, « Scénario fictif » stamp, the card's sheet; the motion (stopped by reduced motion) |
 | `_components/Nova.tsx` | Nova's line, what it learned, the IA/hasard switch with the real comparison, flair, how it chooses |
 | `_components/useCasino.ts` | The game as the server last showed it, for a page or a panel |
 | `_lib/data/deck.ts`, `_lib/data/cards.ts` | The deck, built from the museum's content; each card's type, rarity and impact |
-| `_lib/ai/croupier.ts`, `_lib/ai/odds.ts`, `_lib/ai/nova.ts` | The bandit (Thompson sampling over 10 kinds of card), the odds shown before a spin, Nova's lines (written in advance) |
+| `_lib/ai/croupier.ts`, `_lib/ai/odds.ts`, `_lib/ai/nova.ts` | The bandit (Thompson sampling over 10 kinds of card; inside a kind, uncollected cards first, then cards not among the last ten, then the rarity of the visitor's level), the odds shown before a spin, Nova's lines (written in advance) |
 | `_lib/games/*.ts` | The rules of each game, the collection, achievements and titles |
 | `_lib/store/state.ts`, `actions.ts`, `view.ts` | The visitor's state, every action the server accepts, and what the browser may see of it |
 | `_lib/store/client.ts` | The browser side: the sealed token and the last view (`localStorage`, key `musee-casino-v2`), moves sent one at a time |
@@ -41,6 +50,10 @@ chips and collection, is played on these pages and in the 3D room.
 | `_lib/sound.ts`, `_lib/rng.ts` | Synthesised sounds; a seeded random generator for exact tests |
 | `*.test.ts`, `src/app/api/casino/route.test.ts` | Rules, bandit, odds and normalisation, jackpot, house credit, double claim, corrupted save, forged tokens |
 | `_components/RandomRoom.tsx` | « Une salle au hasard » (used by the site's 404) |
+
+The 3D room lives in `src/app/immersion/`: `_lib/casino-layout.ts` (its size and where everything stands, as
+shares of the room), `_lib/nova-walk.ts` (Nova's round), `_lib/zellige.ts` (the eight-pointed star),
+`_three/casino-room.ts` (the room), `_three/casino-decor.ts` (the Tunisian touches) and `_three/nova.ts`.
 
 ## Git
 
