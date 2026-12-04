@@ -1,13 +1,14 @@
 # Turns the receptionist's source files into public/models/accueil/receptionist.glb.
 #
-# The sources are not in this repository (about 66 MB): the avatar "Business_Female_04" of the
-# Microsoft Rocketbox Avatar Library (MIT), its textures and five animations, listed in
+# The sources are not in this repository (about 130 MB): the avatar "Business_Female_01" of the
+# Microsoft Rocketbox Avatar Library (MIT), its textures and the animations of CLIPS, listed in
 # public/models/accueil/LICENSE.txt. Download them into one folder, then run, with Blender 5.x:
 #
 #   blender --background --factory-startup --python scripts/convert-receptionist.py -- <sources folder> <out.glb> [preview.png]
 #
-# What it does: keeps 14 face shapes, halves the textures, fits each animation to this avatar's
-# skeleton (the animations are made for a generic one) and writes everything as one GLB.
+# What it does: keeps 14 face shapes, keeps the face's colours sharp (2048 px) and halves the other
+# textures, fits each animation to this avatar's skeleton (the animations are made for a generic one)
+# and writes everything as one GLB.
 import bpy, sys, math
 from mathutils import Vector
 from bpy_extras import anim_utils
@@ -16,12 +17,20 @@ args = sys.argv[sys.argv.index("--") + 1:]
 raw, out = args[0], args[1]
 preview = args[2] if len(args) > 2 else None
 
+AVATAR = "Business_Female_01"
 CLIPS = {
     "idle": "f_idle_neutral_01",
     "breathe": "f_idle_breathe_01",
-    "wave": "f_wave_01",
-    "talk": "f_gestic_talk_neutral_01",
+    "wave": "f_wave_02",
+    # Talking and working are long takes: their first twelve or fifteen seconds loop well and weigh half as much.
+    "talk": ("f_gestic_talk_neutral_01", 360),
+    "talk2": ("f_gestic_talk_relaxed_01", 360),
+    "talk3": ("f_gestic_talk_neutral_02", 360),
     "present": "f_gestic_presentation_right_01",
+    "nod": "f_gestic_listen_accept_01",
+    "look": "f_idle_look_around_01",
+    "hair": "f_idle_touch_hair_01",
+    "work": ("f_work_table", 450),
 }
 KEEP_SHAPES = {
     "Basis", "AA_VI_01_PP", "AA_VI_10_aa", "AA_VI_11_E", "AA_VI_13_O", "AA_VI_14_U", "AK_25_JawOpen",
@@ -32,7 +41,7 @@ FACE = ("Eye", "Jaw", "Lip", "lip", "Tongue", "Mouth", "Masseter", "Caninus", "C
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-bpy.ops.import_scene.fbx(filepath=raw + "/Business_Female_04_facial.fbx")
+bpy.ops.import_scene.fbx(filepath=f"{raw}/{AVATAR}_facial.fbx")
 av = next(o for o in bpy.data.objects if o.type == "ARMATURE")
 mesh = next(o for o in bpy.data.objects if o.type == "MESH")
 av.name = "Receptionist"
@@ -67,8 +76,10 @@ for mat in bpy.data.materials:
     bsdf.inputs["Metallic"].default_value = 0.0
     print("MAT", mat.name, [(l.from_node.type, l.from_socket.name, l.to_node.type, l.to_socket.name) for l in tree.links])
 for img in bpy.data.images:
-    if img.size[0] > 1024:
-        img.scale(1024, 1024)
+    # The face is what the visitor looks at, across the counter: its colours stay sharp.
+    largest = 2048 if "head_color" in img.filepath.replace("\\", "/") else 1024
+    if img.size[0] > largest:
+        img.scale(largest, largest)
         print("IMG", img.name, img.size[:])
 
 pelvis_rest = (av.matrix_world @ av.data.bones["Bip01 Pelvis"].head_local).z
@@ -82,13 +93,16 @@ def options():
     return anim_utils.BakeOptions(**{f.name: wanted.get(f.name, False) for f in dataclasses.fields(anim_utils.BakeOptions)})
 
 start_at = 0
-for clip, file in CLIPS.items():
+for clip, source in CLIPS.items():
+    file, last = source if isinstance(source, tuple) else (source, None)
     before = set(bpy.data.objects)
     bpy.ops.import_scene.fbx(filepath=f"{raw}/{file}.max.fbx")
     new = [o for o in bpy.data.objects if o not in before]
     src = next(o for o in new if o.type == "ARMATURE")
     action = src.animation_data.action
     f0, f1 = (int(round(v)) for v in action.frame_range)
+    if last:
+        f1 = min(f1, last)
     scene.frame_set(f0)
     bpy.context.view_layer.update()
     # The animation skeleton is a generic one: fit its hip height to this avatar's.

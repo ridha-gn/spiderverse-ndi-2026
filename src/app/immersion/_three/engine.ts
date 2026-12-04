@@ -40,6 +40,7 @@ import {
 } from "../../cyber-escape/_lib/room-life";
 import { buildReception, type Reception } from "./reception";
 import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
+import type { MouthShape } from "../_lib/recorded-voice";
 import type { Gesture } from "./receptionist";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
@@ -145,6 +146,8 @@ export type MuseumOptions = {
   balcony?: string | null;
   /** Start inside a room of the « Galerie haute » (`?salle=cyber-escape`: the security room; `?salle=casino`: the casino). */
   start?: string | null;
+  /** The shape of the receptionist's mouth while her recorded voice is heard (null otherwise): her lips follow it. */
+  lips?: () => MouthShape | null;
 };
 
 export type MuseumState = {
@@ -390,6 +393,7 @@ export function createMuseum(
     let built: Area;
     if (slug === RECEPTION.id) {
       built = hall = buildReception(content.rooms, highQuality, options.reducedMotion);
+      if (options.lips) hall.host.lips(options.lips);
     } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
     } else if (galleryRoom(slug)) {
