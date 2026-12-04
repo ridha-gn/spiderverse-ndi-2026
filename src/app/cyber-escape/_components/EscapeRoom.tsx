@@ -32,6 +32,7 @@ import { RoomText, SHORTCUTS } from "./RoomText";
 import { ServerRack } from "./ServerRack";
 import { Workstation } from "./Workstation";
 import { button, primaryButton } from "./EquipmentShell";
+import { EvidencePanel, Objective } from "./Guide";
 import styles from "./escape.module.css";
 
 const NB = " ";
@@ -182,7 +183,7 @@ export function EscapeRoom({ museum }: { museum: number }) {
 
   return (
     <div className={rootClass}>
-      <header className="sticky top-0 z-30 border-b border-[#1c3a44] bg-[#05080d]/95 backdrop-blur">
+      <header className="relative z-30 border-b border-[#1c3a44] bg-[#05080d]/95 backdrop-blur sm:sticky sm:top-0">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2">
           <h1 className="font-bold">
             <span className="text-[#2dd4bf]">{CHALLENGE}</span> <span className="hidden text-[#9cc4bc] sm:inline">· {MISSION}</span>
@@ -217,6 +218,12 @@ export function EscapeRoom({ museum }: { museum: number }) {
             </Link>
           </div>
         </div>
+        {view.started && (
+          <div className="mx-auto flex max-w-7xl flex-wrap items-start gap-x-4 gap-y-2 px-3 pb-2">
+            <Objective view={view} className="min-w-[16rem] flex-1 self-center" />
+            <EvidencePanel evidence={view.evidence} className="py-1.5" />
+          </div>
+        )}
         {confirmRestart && (
           <div role="alertdialog" aria-labelledby="recommencer" className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-3 pb-3">
             <p id="recommencer" className="font-bold text-[#fbbf24]">
@@ -253,7 +260,7 @@ export function EscapeRoom({ museum }: { museum: number }) {
           <>
             <SecurityRoom3D meter={meter} elapsed={elapsed} stage={view.stage} reduced={reduced} paused={open !== null} onOpen={tryOpen} onUnavailable={() => setPrefs({ textMode: true })} />
             <p className={`${styles.fade} mx-auto max-w-7xl px-3 pt-2 text-sm text-[#9cc4bc]`}>
-              Cliquez un équipement dans la salle (glisser pour regarder autour), ou utilisez les touches 1 à 5. Prochaine étape{NB}:{" "}
+              Marchez avec les flèches ou ZQSD, visez un objet et appuyez sur E (ou cliquez dessus){NB}; tout se touche, même le décor. Touches 1 à 5{NB}: les équipements. Prochaine étape{NB}:{" "}
               <strong className="text-[#e6fffb]">{EQUIPMENT[nextStep(view.stage)].name}</strong>.
             </p>
             <RoomText stage={view.stage} meter={meter} onOpen={tryOpen} full={false} />
@@ -358,7 +365,7 @@ function Briefing({ juryLink, busy, error, noTimer, textMode }: { juryLink: bool
           <strong className="text-[#2dd4bf]">Jauge de l’Oubli</strong> · {Math.round(RULES.duration / 60)}{NB}minutes, −{RULES.wrongPenalty}{NB}% par erreur. À 0{NB}%, la nuit est perdue.
         </li>
         <li className="rounded-xl border border-[#1c3a44] bg-[#0b141b] p-3">
-          <strong className="text-[#2dd4bf]">3 indices par défi</strong> · ils coûtent {RULES.hintCosts.join(", ")}{NB}points. Score = temps restant + bonus sans indice.
+          <strong className="text-[#2dd4bf]">3 indices par défi</strong> · gratuits, du plus vague au plus précis. Score = temps restant + {RULES.challengeBonus}{NB}points par défi.
         </li>
       </ul>
       <p className="mt-4 text-sm text-[#9cc4bc]">{STORY.fiction}</p>

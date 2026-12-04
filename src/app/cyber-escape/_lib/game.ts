@@ -123,17 +123,17 @@ export const RULES = {
   /** Seconds from 100 % to 0 %, when the timer runs. */
   duration: 40 * 60,
   /** Points of the meter lost on each wrong answer (a wrong password, a legitimate address blocked, a wrong code). */
-  wrongPenalty: 3,
-  /** Points of score each hint level costs, from the vaguest to the most direct. */
-  hintCosts: [50, 100, 150] as const,
-  /** Score bonus for each challenge solved without any hint. */
-  noHintBonus: 300,
+  wrongPenalty: 1,
+  /** Hints per challenge, from the vaguest to the most direct. They are free. */
+  hintsPerChallenge: 3,
+  /** Score points for each challenge solved. */
+  challengeBonus: 300,
   /** Below these, the room changes: texts blur, then glitches and the red alarm. */
   blurBelow: 50,
   glitchBelow: 20,
 } as const;
 
-export const HINTS_PER_CHALLENGE = RULES.hintCosts.length;
+export const HINTS_PER_CHALLENGE = RULES.hintsPerChallenge;
 
 /** The 11th memory, saved when the exit door opens. Imagined, and always labelled so. */
 export const ARCHIVE_MEMORY = {
@@ -157,6 +157,10 @@ export type Stage = {
   exit: boolean;
 };
 
+/** A value the player has found, shown in « Preuves trouvées ». Sent by the server only once earned. */
+export type EvidenceId = "login" | "password" | "brick" | "usb" | "ip" | "sessionKey" | "code";
+export type Evidence = { id: EvidenceId; label: string; value: string };
+
 export type DockState = { plugged: boolean; mounted: "ro" | "rw" | null; extracted: boolean; unzipped: boolean };
 
 export type EscapeView = {
@@ -176,9 +180,11 @@ export type EscapeView = {
   hints: Record<ChallengeId, string[]>;
   wrong: number;
   /** Once the door is open. */
-  result: { score: number; remaining: number; hintCost: number; bonus: number; seconds: number } | null;
+  result: { score: number; remaining: number; seconds: number } | null;
   /** Opened by the judges' shortcut: no score. */
   jury: boolean;
+  /** What the player has found so far, in the order of the mission. */
+  evidence: Evidence[];
 };
 
 export const EMPTY_VIEW: EscapeView = {
@@ -194,6 +200,7 @@ export const EMPTY_VIEW: EscapeView = {
   wrong: 0,
   result: null,
   jury: false,
+  evidence: [],
 };
 
 export type EquipmentState = "locked" | "open" | "solved";
@@ -221,6 +228,25 @@ export function nextStep(stage: Stage): EquipmentId {
   if (!stage.forensics) return "forensics";
   if (!stage.network) return "network";
   return "door";
+}
+
+/** The « Objectif » line: one plain sentence for the step in progress (the brick named once it is known). */
+export function objective(stage: Stage, evidence: readonly Evidence[]): string {
+  if (stage.exit) return "Mission accomplie\u00a0: le onzième souvenir est sauvé.";
+  switch (nextStep(stage)) {
+    case "web":
+      return "Trouvez le mot de passe de la conservatrice sur le portail des Archives (poste SOC-01).";
+    case "wall": {
+      const brick = evidence.find((e) => e.id === "brick");
+      return brick ? `Cassez la brique n°\u00a0${brick.value} du mur pour récupérer la clé USB.` : "Cassez la brique indiquée par le panneau d’administration.";
+    }
+    case "forensics":
+      return "Analysez la clé USB dans le terminal de la station forensic-01.";
+    case "network":
+      return "Bloquez l’adresse de L’Effaceur au pare-feu fw-zt-01.";
+    case "door":
+      return "Tapez le code d’arrêt sur le clavier de la porte de sortie.";
+  }
 }
 
 export const solvedCount = (stage: Stage) => CHALLENGE_IDS.filter((id) => stage[id]).length;

@@ -1191,7 +1191,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         </aside>
       )}
 
-      {verrou && <CyberPanel ref={panel} lock={verrou} souvenirs={souvenirIds.length} onLeave={() => api.current?.endInspect()} />}
+      {verrou && <CyberPanel ref={panel} lock={verrou} souvenirs={souvenirIds.length} onLeave={() => api.current?.endInspect()} onLeaveRoom={() => api.current?.leave()} />}
 
       {prop === "core" && telling && (
         <Noyau ref={panel} touch={touch} restoring={restoring} onRestore={wakeCore} onLeave={() => api.current?.endInspect()} />

@@ -1,8 +1,7 @@
-// The three small rooms behind the balcony's doors (docs/MUSEUM_SPEC.md §14):
-// decor and light only, and a console whose « Jouer » opens the game's own page.
-//   - Cyber Escape Challenge: the security room of the Archives, dim, a red alarm turning, the clock stopped
-//     at 02 h 14, and the objects that hide the six locks of the mission (PC, drawer, loose brick, servers,
-//     laptop, exit door with its badge reader), as on the mission page;
+// The three rooms behind the balcony's doors (docs/MUSEUM_SPEC.md §14):
+// decor and light, and a console whose « Jouer » opens the game's own page.
+//   - Cyber Escape Challenge: the security room of the Archives, 20 m by 14 m, the same one as on the
+//     game's page (soc-room.ts): walk in it and use every object, the five equipments and the decoration;
 //   - Casino des Souvenirs — 2046: neon, spotlights, the « Roue des Connaissances » and Nova, the AI croupier
 //     (casino-room.ts), with the stations of its games: poker, dice, roulette, jackpot and the collection case;
 //   - Le Mur de l'Oubli: brick walls, one of them cracked open (the brick-breaker).
@@ -10,14 +9,14 @@
 
 import * as THREE from "three";
 import { copies } from "./kit";
-import { GALLERY, type GalleryRoom } from "./gallery-plan";
+import { GALLERY, roomSize, type GalleryRoom } from "./gallery-plan";
 import { GALLERY_TINTS } from "./gallery";
 import { PLAYER_RADIUS } from "./plan";
 import { SCREEN, buildArcade, type Arcade, type Exhibit, type Level } from "./mur-3d";
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
-import { buildCyberRoom } from "./cyber-room";
+import { buildSocRoom, type SocRoom } from "./soc-room";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
-import { clockTexture, consoleTexture, glowTexture, masonryTexture, portalTexture, signTexture } from "./textures";
+import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
 import type { Area, Target } from "./world";
 
 const W = 7.2;
@@ -47,8 +46,10 @@ function invisible(geometry: THREE.BufferGeometry, target: Target) {
 type Decor = {
   /** Height of the room, when not the usual one. */
   high?: number;
-  /** Where the console stands, when not in front of the far wall. */
-  console?: { x: number; z: number; turn: number };
+  /** Where the console stands, when not in front of the far wall; null: no console (the room has its own). */
+  console?: { x: number; z: number; turn: number } | null;
+  /** Where the plaque « La page du jeu » hangs, when not on the left wall by the door. */
+  plaque?: { x: number; z: number; turn: number };
   walls: THREE.Material;
   /** The far wall, when it is not plain wall (the brick wall is built brick by brick). */
   far?: THREE.Material;
@@ -58,7 +59,7 @@ type Decor = {
   colliders: { x0: number; x1: number; z0: number; z1: number }[];
   tick?: (time: number, dt: number) => void;
   /** The security room of the Cyber Escape mission, played on its objects. */
-  cyber?: ReturnType<typeof buildCyberRoom>;
+  cyber?: SocRoom;
   /** The casino, played at its wheel and with Nova. */
   casino?: CasinoRoom;
 };
@@ -70,62 +71,20 @@ const rand = (i: number) => {
 };
 
 function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boolean): Decor {
-  // The security room of the Archives, with the equipment of the Cyber Escape game: the console is the
-  // SOC-01 workstation, a loose brick with the USB key, the server racks and their firewall, the forensic
-  // laptop, and the exit door with its keypad. Archive shelving along the left wall.
-  const metal = std(0x3a3f4b, 0.5, 0.7);
-  const boxes = std(0x8c8577, 0.9);
-  const unit = new THREE.BoxGeometry(1, 1, 1);
-  const shelves = [-2.2, -4.1, -6].map((z) => ({ x: -(W / 2 - 0.35), z }));
-  copies(group, unit, metal, shelves.length * 5, (i, o) => {
-    const shelf = shelves[Math.floor(i / 5)];
-    o.position.set(shelf.x, 0.25 + (i % 5) * 0.62, shelf.z);
-    o.scale.set(0.6, 0.04, 1.7);
-  });
-  copies(group, unit, boxes, shelves.length * 4 * 4, (i, o) => {
-    const shelf = shelves[Math.floor(i / 16)];
-    const level = Math.floor((i % 16) / 4);
-    const slot = i % 4;
-    const h = 0.32 + rand(i) * 0.12;
-    o.position.set(shelf.x + (rand(i + 50) - 0.5) * 0.08, 0.27 + level * 0.62 + h / 2, shelf.z - 0.62 + slot * 0.41);
-    o.scale.set(0.42, h, 0.36);
-  });
-
-  // The equipment of the mission (cyber-room.ts); the SOC-01 workstation is the console.
-  const cyber = buildCyberRoom(group, W, D, { x: 0, z: -D + 1.1 }, reducedMotion);
-
-  // The clock, stopped at the time of the alert, and the red alarm turning above the console.
-  const clock = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.56), new THREE.MeshBasicMaterial({ map: clockTexture("02 h 14"), toneMapped: false }));
-  clock.position.set(0, 2.75, -D + 0.03);
-  group.add(clock);
-  const beacon = mesh(group, new THREE.CylinderGeometry(0.16, 0.2, 0.26, 20), new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false }), 1.6, HIGH - 0.13, -D + 0.6);
-  beacon.castShadow = false;
-  const halo = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: glowTexture("255,60,60"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-  );
-  halo.scale.setScalar(1.6);
-  halo.position.copy(beacon.position);
-  group.add(halo);
-  const alarm = new THREE.PointLight(0xff3030, 0, 11, 1.6);
-  alarm.position.set(1.6, HIGH - 0.4, -D + 1);
-  group.add(alarm);
+  // The security room of the Archives, the same as on the game's page (soc-room.ts): the SOC-01 desk, the
+  // brick wall with the USB key, the forensic station, the racks and their firewall, the exit door, and the
+  // decoration around them. SOC-01 is the room's own console; the plaque hangs by the door, on the south wall.
+  const cyber = buildSocRoom(group, { reduced: reducedMotion, museum: true });
   return {
     walls: std(0x1d2230, 0.85),
-    floor: std(0x15171d, 0.55, 0.2),
+    floor: std(0x1b1f26, 0.6, 0.15),
     ceiling: std(0x101219, 1),
-    ambient: [0x5a6488, 0x07080c, highQuality ? 0.28 : 0.5],
-    colliders: [
-      ...shelves.map((s) => ({ x0: s.x - 0.35, x1: s.x + 0.35, z0: s.z - 0.9, z1: s.z + 0.9 })),
-      ...cyber.colliders,
-    ],
+    ambient: [0x7f9fc8, 0x1a1d24, highQuality ? 0.9 : 1.3],
+    colliders: cyber.colliders,
+    console: null,
+    plaque: { x: -1.9, z: -0.04, turn: Math.PI },
     cyber,
-    tick(time, dt) {
-      cyber.tick(time, dt);
-      // A slow pulse, like an alarm that nobody has switched off yet.
-      const pulse = 0.5 + 0.5 * Math.sin(time * 3.2);
-      alarm.intensity = 4 + 14 * pulse;
-      halo.material.opacity = 0.35 + 0.6 * pulse;
-    },
+    tick: cyber.tick,
   };
 }
 
@@ -200,10 +159,11 @@ export type WallContent = {
 
 export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, content: WallContent): Area {
   const group = new THREE.Group();
+  const { w: RW, d: RD } = roomSize(room.slug);
   const colours = GALLERY_TINTS[room.slug];
   const arcade =
     room.slug === "galerie-mur"
-      ? buildArcade(content.specs, content.levels, content.exhibits, -D + 0.25, {
+      ? buildArcade(content.specs, content.levels, content.exhibits, -RD + 0.25, {
           reducedMotion: content.reducedMotion,
           touch: content.touch,
           highQuality,
@@ -214,7 +174,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
   const high = decor.high ?? HIGH;
 
   // The room itself: one box seen from inside (+x, -x, ceiling, floor, the doorway's wall, the far wall).
-  const shell = new THREE.Mesh(new THREE.BoxGeometry(W, high, D), [
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(RW, high, RD), [
     decor.walls,
     decor.walls,
     decor.ceiling,
@@ -223,7 +183,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     decor.far ?? decor.walls,
   ]);
   for (const m of [decor.walls, decor.floor, decor.ceiling]) m.side = THREE.BackSide;
-  shell.position.set(0, high / 2, -D / 2);
+  shell.position.set(0, high / 2, -RD / 2);
   shell.receiveShadow = true;
   group.add(shell);
 
@@ -249,45 +209,47 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
   group.add(exitProxy);
 
   // The console: a dark desk with a tilted screen. « Jouer » opens the game (in the brick room: on the wall, here).
-  const at = decor.console ?? { x: 0, z: -D + 1.1, turn: 0 };
-  const desk = new THREE.Group();
-  desk.position.set(at.x, 0, at.z);
-  desk.rotation.y = at.turn;
-  group.add(desk);
-  const body = std(0x1a1d2b, 0.45, 0.4);
-  mesh(desk, new THREE.BoxGeometry(1.5, 0.95, 0.6), body, 0, 0.475, 0);
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.36, 0.85),
-    new THREE.MeshBasicMaterial({
-      map: arcade
-        ? consoleTexture(room.name, room.game, colours.tint, "Jouer ici", "La partie se joue sur le grand écran")
-        : decor.cyber
-          ? consoleTexture(room.name, room.game, colours.tint, "Allumer", "Le poste SOC-01 · la mission se joue dans la salle")
+  const at = decor.console === null ? null : (decor.console ?? { x: 0, z: -RD + 1.1, turn: 0 });
+  const interactables: THREE.Object3D[] = [exitProxy, ...(decor.cyber?.interactables ?? []), ...(decor.casino?.interactables ?? [])];
+  const play: Target = { kind: "play", slug: room.slug, name: room.name, game: room.game, href: room.href };
+  if (at) {
+    const desk = new THREE.Group();
+    desk.position.set(at.x, 0, at.z);
+    desk.rotation.y = at.turn;
+    group.add(desk);
+    const body = std(0x1a1d2b, 0.45, 0.4);
+    mesh(desk, new THREE.BoxGeometry(1.5, 0.95, 0.6), body, 0, 0.475, 0);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.36, 0.85),
+      new THREE.MeshBasicMaterial({
+        map: arcade
+          ? consoleTexture(room.name, room.game, colours.tint, "Jouer ici", "La partie se joue sur le grand écran")
           : decor.casino
             ? consoleTexture(room.game, "En 2D, dans sa propre page", colours.tint, "Ouvrir", "Ou jouez ici, à la Roue des Connaissances")
             : consoleTexture(room.name, room.game, colours.tint),
-      toneMapped: false,
-    }),
-  );
-  screen.position.set(0, 1.32, -0.02);
-  screen.rotation.x = -0.32;
-  desk.add(screen);
-  const bezel = mesh(desk, new THREE.BoxGeometry(1.46, 0.95, 0.06), body, 0, 1.32, -0.06);
-  bezel.rotation.x = -0.32;
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.02, 0.02), new THREE.MeshBasicMaterial({ color: colours.accent, toneMapped: false }));
-  edge.position.set(0, 0.96, 0.31);
-  desk.add(edge);
-  const play: Target = { kind: "play", slug: room.slug, name: room.name, game: room.game, href: room.href };
-  // The console starts the game: on the wall in the brick room, on the guard's PC in the security room, elsewhere on its page.
-  const playProxy = invisible(new THREE.BoxGeometry(1.6, 1.9, 0.9), arcade ? { kind: "arcade", name: room.name } : (decor.cyber?.pcTarget ?? play));
-  playProxy.position.set(0, 0.95, 0);
-  desk.add(playProxy);
-  const interactables: THREE.Object3D[] = [exitProxy, playProxy, ...(decor.cyber?.interactables ?? []), ...(decor.casino?.interactables ?? [])];
+        toneMapped: false,
+      }),
+    );
+    screen.position.set(0, 1.32, -0.02);
+    screen.rotation.x = -0.32;
+    desk.add(screen);
+    const bezel = mesh(desk, new THREE.BoxGeometry(1.46, 0.95, 0.06), body, 0, 1.32, -0.06);
+    bezel.rotation.x = -0.32;
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.02, 0.02), new THREE.MeshBasicMaterial({ color: colours.accent, toneMapped: false }));
+    edge.position.set(0, 0.96, 0.31);
+    desk.add(edge);
+    // The console starts the game: on the wall in the brick room, elsewhere on its page.
+    const playProxy = invisible(new THREE.BoxGeometry(1.6, 1.9, 0.9), arcade ? { kind: "arcade", name: room.name } : play);
+    playProxy.position.set(0, 0.95, 0);
+    desk.add(playProxy);
+    interactables.push(playProxy);
+  }
   if (arcade || decor.cyber) {
     // Beside the door, a plaque for those who prefer the game's own page (the accessible version, with its rules).
     const plaque = new THREE.Group();
-    plaque.position.set(-W / 2 + 0.03, 1.5, -1.9);
-    plaque.rotation.y = Math.PI / 2;
+    const hang = decor.plaque ?? { x: -RW / 2 + 0.03, z: -1.9, turn: Math.PI / 2 };
+    plaque.position.set(hang.x, 1.5, hang.z);
+    plaque.rotation.y = hang.turn;
     group.add(plaque);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.62), new THREE.MeshStandardMaterial({ color: 0x14172b, roughness: 0.6 }));
     plaque.add(board);
@@ -307,7 +269,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
   const ambient = new THREE.HemisphereLight(decor.ambient[0], decor.ambient[1], ambientBase);
   group.add(ambient);
 
-  const colliders = [...decor.colliders, { x0: at.x - 0.8, x1: at.x + 0.8, z0: at.z - 0.5, z1: at.z + 0.5 }];
+  const colliders = [...decor.colliders, ...(at ? [{ x0: at.x - 0.8, x1: at.x + 0.8, z0: at.z - 0.5, z1: at.z + 0.5 }] : [])];
   const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
   return {
@@ -326,8 +288,8 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     ceiling: (_x, z) => (z > -0.3 ? DOOR_H : high),
     constrain(p) {
       const inDoorway = Math.abs(p.x) < DOOR_W / 2 - PLAYER_RADIUS + 0.1;
-      p.x = clamp(p.x, -W / 2 + PLAYER_RADIUS, W / 2 - PLAYER_RADIUS);
-      p.z = clamp(p.z, -D + PLAYER_RADIUS, inDoorway ? 0.2 : -PLAYER_RADIUS - 0.2);
+      p.x = clamp(p.x, -RW / 2 + PLAYER_RADIUS, RW / 2 - PLAYER_RADIUS);
+      p.z = clamp(p.z, -RD + PLAYER_RADIUS, inDoorway ? 0.2 : -PLAYER_RADIUS - 0.2);
     },
     trigger: (p) => (p.z > -0.35 && Math.abs(p.x) < DOOR_W / 2 ? exit : null),
     spawn: () => ({ x: 0, z: -1.4, yaw: 0 }),

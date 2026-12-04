@@ -3,8 +3,9 @@ import { RULES } from "../game";
 import * as act from "./actions";
 import { buildEvidence, crc32, inspectEvidence, readPng, unzipEntry } from "./evidence";
 import { connections, legitimate, logs } from "./firewall";
+import { hintTexts } from "./hints";
 import { BRICKS, WALL, escapeKey, keyId, puzzle, zipSalt } from "./secrets";
-import { failed, freshState, meter, score, seal, toView, unseal, type State } from "./session";
+import { earnedEvidence, failed, freshState, meter, score, seal, toView, unseal, type State } from "./session";
 
 const KEY = escapeKey({ NODE_ENV: "test" })!.key;
 const P = puzzle(KEY);
@@ -94,7 +95,7 @@ describe("the signed cookie", () => {
   it("tells the page only the hints it paid for, and no answer", () => {
     let s = act.start(freshState(), T0, false).state;
     s = act.hint(s, T0, "web").state;
-    const view = toView(s, T0);
+    const view = toView(s, T0, P);
     expect(view.hints.web).toHaveLength(1);
     expect(view.hints.forensics).toHaveLength(0);
     const text = JSON.stringify(view);
@@ -179,7 +180,7 @@ describe("a whole night, in order", () => {
     s = act.exit(s, now, P, P.shutdownCode).state;
     expect(s.stage.exit).toBe(true);
     const result = score(s, now)!;
-    expect(result.bonus).toBe(3 * RULES.noHintBonus);
+    expect(result.score).toBe(result.remaining + 3 * RULES.challengeBonus);
     expect(act.login(s, now, P, "x", "y").status).toBe(409); // the night is over
   });
 
@@ -194,7 +195,92 @@ describe("a whole night, in order", () => {
   it("takes the judges' shortcut without a score, the door still locked", () => {
     const s = act.jury(P, T0).state;
     expect(s.stage).toMatchObject({ web: true, forensics: true, network: true, exit: false });
-    expect(toView(s, T0).jury).toBe(true);
+    expect(toView(s, T0, P).jury).toBe(true);
     expect(meter(s, T0 + 10 * RULES.duration * 1000)).toBe(100);
+  });
+});
+
+describe("easier rules: free hints, a softer meter", () => {
+  const finished = (extra: Partial<State> = {}): State => ({
+    ...freshState(),
+    t0: T0,
+    fin: T0 + 600_000,
+    stage: { web: true, gate: true, forensics: true, network: true, exit: true },
+    ...extra,
+  });
+
+  it("a wrong answer costs 1 % of the meter", () => {
+    const s: State = { ...freshState(), t0: T0, wrong: 2 };
+    expect(meter(s, T0)).toBe(98);
+  });
+
+  it("hints are free and do not change the score", () => {
+    const none = score(finished(), T0 + 600_000);
+    const all = score(finished({ hints: { web: 3, forensics: 3, network: 3 } }), T0 + 600_000);
+    expect(all.score).toBe(none.score);
+  });
+
+  it("the score is the seconds left plus 300 per challenge", () => {
+    const result = score(finished({ nt: true, hints: { web: 1, forensics: 2, network: 3 } }), T0 + 600_000);
+    expect(result.remaining).toBe(0);
+    expect(result.score).toBe(900);
+  });
+});
+
+describe("« Preuves trouvées »: the values the player earned, and only those", () => {
+  const ids = (s: State) => earnedEvidence(s, P).map((e) => e.id);
+  const at = (stage: Partial<State["stage"]>): State => ({ ...freshState(), t0: T0, stage: { ...freshState().stage, ...stage } });
+
+  it("no evidence before anything is solved", () => {
+    expect(earnedEvidence(freshState(), P)).toEqual([]);
+  });
+
+  it("the web challenge earns the login, the password and the brick", () => {
+    const found = earnedEvidence(at({ web: true }), P);
+    expect(found.map((e) => e.id)).toEqual(["login", "password", "brick"]);
+    expect(found.map((e) => e.value)).toEqual([P.curatorLogin, P.curatorPassword, String(P.brick)]);
+  });
+
+  it("each step adds its evidence in order", () => {
+    expect(ids(at({ web: true, gate: true, forensics: true, network: true }))).toEqual(["login", "password", "brick", "usb", "ip", "sessionKey", "code"]);
+    const all = earnedEvidence(at({ web: true, gate: true, forensics: true, network: true }), P);
+    expect(all.find((e) => e.id === "sessionKey")?.value).toBe(P.sessionKey);
+    expect(all.find((e) => e.id === "code")?.value).toBe(P.shutdownCode);
+  });
+
+  it("the judges' shortcut earns nothing", () => {
+    expect(earnedEvidence(act.jury(P, T0).state, P)).toEqual([]);
+  });
+
+  it("an old cookie without evidence still builds a view", () => {
+    expect(toView(freshState(), T0, P).evidence).toEqual([]);
+  });
+});
+
+describe("plainer clues and step-by-step hints", () => {
+  const mounted = { ...act.jury(P, T0).state, dock: { plugged: true, mounted: "ro" as const, extracted: false, unzipped: false } };
+
+  it("exiftool tells plainly that the key is the password backwards", () => {
+    expect(act.terminal(mounted, T0, P, EVIDENCE, "exiftool /mnt/usb/photo.png").output).toContain("écrit à l'envers"); // PNG text is Latin-1: a straight apostrophe
+  });
+
+  // « brique », up to six other characters, then the brick's number as a whole number.
+  const namesBrick = (n: number) => new RegExp(String.raw`brique\D{0,6}${n}\b`);
+
+  it("the brick check catches a hint that would name the brick", () => {
+    expect(`Cassez la brique n° ${P.brick} du mur.`).toMatch(namesBrick(P.brick));
+    expect(`Cassez la brique n° ${P.brick}0 du mur.`).not.toMatch(namesBrick(P.brick));
+  });
+
+  it("no hint contains an answer value", () => {
+    const all = Object.values(hintTexts()).flat().join("\n");
+    for (const value of [P.curatorPassword, P.zipPassword, P.eraserIp, P.sessionKey, P.shutdownCode]) expect(all).not.toContain(value);
+    expect(all).not.toMatch(namesBrick(P.brick));
+  });
+
+  it("the last forensics hint explains -P", () => {
+    const last = hintTexts().forensics.at(-1)!;
+    expect(last).toContain("unzip -P");
+    expect(last).toContain("-P suivi du mot de passe");
   });
 });

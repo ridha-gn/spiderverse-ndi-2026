@@ -209,6 +209,8 @@ export type MuseumApi = {
   interact(): void;
   /** Leave the examined exhibit, or close the miniature museum: the camera glides back to where the visitor stands. */
   endInspect(): void;
+  /** Leave a room of the « Galerie haute » for the balcony, as through its doorway (the security room's « Retourner au balcon »). */
+  leave(): void;
   /** Open the portal and show the miniature museum (from a room, the visitor is first taken back to the rotunda). */
   openOverview(): void;
   /** Choose a room on the miniature museum (null: look at the whole museum again). */
@@ -1547,6 +1549,11 @@ export function createMuseum(
       else if (nearby) activate(nearby);
     },
     endInspect,
+    leave() {
+      if (area.id === rotunda.id) return;
+      if (inspectOn) endInspect();
+      travel(() => rotunda, area.id);
+    },
     openOverview() {
       sound.unlock();
       startOverview();

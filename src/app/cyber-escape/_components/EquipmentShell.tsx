@@ -7,6 +7,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { RULES, challengeOf, type ChallengeId, type EquipmentState, type EscapeView } from "../_lib/game";
 import { askHint } from "../_lib/client";
+import { EvidencePanel } from "./Guide";
 import styles from "./escape.module.css";
 
 const LIGHT: Record<EquipmentState, { colour: string; label: string }> = {
@@ -82,6 +83,8 @@ export function EquipmentShell({ title, host, state, challenge, view, onClose, c
 
         {state !== "solved" && (intro ?? (info && <p className={`${styles.fade} mt-4 max-w-3xl text-[#9cc4bc]`}>{info.brief}</p>))}
 
+        <EvidencePanel evidence={view.evidence} className="mt-4" />
+
         <div className="mt-4">{children}</div>
 
         {challenge && state === "open" && <Hints challenge={challenge} view={view} />}
@@ -93,20 +96,20 @@ export function EquipmentShell({ title, host, state, challenge, view, onClose, c
 function Hints({ challenge, view }: { challenge: ChallengeId; view: EscapeView }) {
   const shown = view.hints[challenge];
   const next = shown.length;
-  const cost = RULES.hintCosts[next];
+  const more = next < RULES.hintsPerChallenge;
   return (
     <section aria-labelledby={`indices-${challenge}`} className="mt-6 rounded-xl border border-[#1c3a44] bg-[#0b141b] p-4">
       <h3 id={`indices-${challenge}`} className="font-display text-lg font-extrabold">
-        Indices <span className="text-sm font-normal text-[#9cc4bc]">— chacun coûte des points au score final</span>
+        Indices <span className="text-sm font-normal text-[#9cc4bc]">— gratuits, du plus vague au plus précis</span>
       </h3>
       <ol aria-live="polite" className="mt-2 list-decimal space-y-2 pl-5 text-[#cdeee8]">
         {shown.map((hint) => (
           <li key={hint}>{hint}</li>
         ))}
       </ol>
-      {cost !== undefined ? (
+      {more ? (
         <button type="button" onClick={() => void askHint(challenge)} className={`${button} mt-3`} data-track="cyber : indice">
-          Indice {next + 1} sur {RULES.hintCosts.length} (−{cost}&nbsp;points)
+          Indice {next + 1} sur {RULES.hintsPerChallenge}
         </button>
       ) : (
         <p className="mt-3 text-sm text-[#9cc4bc]">Les trois indices sont affichés.</p>

@@ -21,7 +21,7 @@ export const GET = withLogging("Cyber Escape · Pare-feu", (request: Request) =>
   const refused = limited(g.ip, "read");
   if (refused) return refused;
   if (!g.state.stage.forensics) return json({ error: "Le pare-feu reste verrouillé tant que la preuve n’est pas analysée." }, 403);
-  return json({ ...firewallView(g), view: toView(g.state, g.now) });
+  return json({ ...firewallView(g), view: toView(g.state, g.now, g.puzzle) });
 });
 
 /** Cyber Escape, Network Security: a DENY rule for an address. Judged on the server. */

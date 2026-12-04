@@ -11,11 +11,13 @@ Everything is simulated: the game attacks nothing and adds no real weakness to t
 
 ## Rules
 
-- **Oblivion Meter** (« Jauge de l’Oubli »): 100 % → 0 % in 40 minutes, −3 % per wrong answer (a wrong
+- **Oblivion Meter** (« Jauge de l’Oubli »): 100 % → 0 % in 40 minutes, −1 % per wrong answer (a wrong
   password, a wrong session key, a museum service blocked, a wrong code). Below 50 % texts blur, below 20 %
   glitches and the red alarm; at 0 % the night is lost and starts again. A no-timer mode freezes it.
-- **Hints:** three per challenge, 50, 100 and 150 points, sent by the server only when asked for.
-- **Score** (computed by the server): seconds left (0 without the timer) + 300 per challenge solved without a hint − the hints' cost.
+- **Hints:** three per challenge, free, from the vaguest to every step (without the values), sent by the server only when asked for.
+- **Objective** (one sentence for the step in progress) and **Preuves trouvées** (the values earned so far, from the server) in the header, every view and the museum's panel.
+- **Score** (computed by the server): seconds left (0 without the timer) + 300 per challenge solved.
+- **The room:** 20 m × 14 m, walkable, every object usable (the decoration says a line or a tip, `_lib/decor.ts`); the same room in the 3D museum.
 - Each challenge opens the next; the brick wall between the first two is a step, not a challenge, and costs nothing.
 
 ## Solutions
@@ -86,7 +88,8 @@ The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a sho
 | `src/app/api/cyber-escape/` | `session`, `hint`, `brick`, `terminal`, `evidence` (+ `photo.png`), `firewall`, `exit` |
 | `src/app/escape/` | The fake portal: `/escape`, `robots.txt`, `archives-admin` (+ `login`), `admin`, `sauvegarde-conservateur/…` |
 | `src/app/immersion/_three/security-room.ts`, `_components/SecurityRoom3D.tsx` | The 3D room (three.js, lazy-loaded) |
-| `src/app/immersion/_three/cyber-room.ts`, `_components/CyberPanel.tsx`, `_lib/cyber.ts` | The same equipment in the walkable 3D museum |
+| `src/app/immersion/_three/soc-layout.ts`, `soc-room.ts`, `walker.ts`, `security-room.ts`, `_components/SecurityRoom3D.tsx` | The walkable 3D room: its plan (tested), its meshes, walking, and its host on the game's page |
+| `src/app/immersion/_components/CyberPanel.tsx`, `_lib/cyber.ts`, `_components/DecorCard.tsx` | The same room in the 3D museum, and the decoration's cards |
 | `scripts/escape-evidence.mjs`, `scripts/escape-solutions.mjs` | Build the evidence; print the solutions for the key you hold |
 
 ## Git

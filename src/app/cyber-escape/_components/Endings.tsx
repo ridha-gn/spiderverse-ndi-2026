@@ -83,18 +83,14 @@ export function Victory({ view, museum }: { view: EscapeView; museum: number }) 
         {view.jury || !r ? (
           <p className="mt-2 text-[#9cc4bc]">Parcours jury{NB}: les défis ont été ouverts par le raccourci, il n’y a pas de score.</p>
         ) : (
-          <dl className="mt-3 grid gap-3 text-center sm:grid-cols-4">
+          <dl className="mt-3 grid gap-3 text-center sm:grid-cols-3">
             <div className="rounded-xl bg-[#132030] p-3">
               <dt className="text-xs uppercase tracking-widest text-[#9cc4bc]">Temps restant</dt>
               <dd className="mt-1 text-xl font-bold">{view.noTimer ? "sans chrono" : `+${r.remaining}`}</dd>
             </div>
             <div className="rounded-xl bg-[#132030] p-3">
-              <dt className="text-xs uppercase tracking-widest text-[#9cc4bc]">Sans indice</dt>
-              <dd className="mt-1 text-xl font-bold">+{r.bonus}</dd>
-            </div>
-            <div className="rounded-xl bg-[#132030] p-3">
-              <dt className="text-xs uppercase tracking-widest text-[#9cc4bc]">Indices</dt>
-              <dd className="mt-1 text-xl font-bold">−{r.hintCost}</dd>
+              <dt className="text-xs uppercase tracking-widest text-[#9cc4bc]">Trois défis</dt>
+              <dd className="mt-1 text-xl font-bold">+{3 * RULES.challengeBonus}</dd>
             </div>
             <div className="rounded-xl bg-[#06251a] p-3">
               <dt className="text-xs uppercase tracking-widest text-[#3ee08f]">Total</dt>
@@ -104,7 +100,7 @@ export function Victory({ view, museum }: { view: EscapeView; museum: number }) 
         )}
         {r && (
           <p className="mt-3 text-sm text-[#9cc4bc]">
-            Mission terminée en {minutes(r.seconds)}. Score = secondes restantes + {RULES.noHintBonus}{NB}points par défi résolu sans indice − le coût des indices.
+            Mission terminée en {minutes(r.seconds)}. Score = secondes restantes + {RULES.challengeBonus}{NB}points par défi. Les indices sont gratuits.
           </p>
         )}
       </section>

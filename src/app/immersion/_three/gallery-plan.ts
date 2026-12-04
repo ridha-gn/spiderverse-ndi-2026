@@ -10,6 +10,7 @@
 import { CASINO_GAME, CASINO_ROOM } from "../_lib/casino";
 import { CYBER_ROOM } from "../_lib/cyber";
 import { DOOR_H, PLAYER_RADIUS, PODIUM, R, podiumHeight } from "./plan";
+import { SOC } from "./soc-layout";
 
 export const GALLERY = {
   /** Height of the balcony's floor; its slab is 22 cm thick, just above the frames of the rooms' doors (3.72 m). */
@@ -57,6 +58,9 @@ export const GALLERY_ROOMS: readonly GalleryRoom[] = [
 ];
 
 export const galleryRoom = (slug: string | undefined) => GALLERY_ROOMS.find((room) => room.slug === slug);
+
+/** The floor of a room behind the balcony: 7.2 m by 8 m, except the security room, the same 20 m by 14 m as on its page. */
+export const roomSize = (slug: string) => (slug === "galerie-archives" ? { w: SOC.w, d: SOC.d } : { w: 7.2, d: 8 });
 
 const TAU = Math.PI * 2;
 

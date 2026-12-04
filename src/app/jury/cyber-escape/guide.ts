@@ -39,7 +39,7 @@ export const WALKTHROUGH: Record<ChallengeId, Walkthrough> = {
     stages: "Une archive ZIP collée après la fin d’une image PNG, et un indice laissé dans les métadonnées de l’image.",
     steps: [
       `À la station forensic-01, branchez la clé dans le dock. Dans le terminal${NB}: lsblk, puis mount -o ro /dev/sdb1 /mnt/usb (en lecture seule${NB}: une preuve ne se modifie pas).`,
-      `ls /mnt/usb, puis exiftool /mnt/usb/photo.png${NB}: la description dit que la clé est «${NB}ce que c.verdier tape chaque matin, lu dans un miroir${NB}», son mot de passe écrit à l’envers.`,
+      `ls /mnt/usb, puis exiftool /mnt/usb/photo.png${NB}: la description dit «${NB}Clé${NB}: le mot de passe de c.verdier, écrit à l’envers (comme lu dans un miroir)${NB}».`,
       `binwalk /mnt/usb/photo.png montre une archive ZIP après la fin de l’image${NB}; binwalk -e /mnt/usb/photo.png l’extrait dans _photo.png.extracted/.`,
       `unzip sur le fichier .zip extrait, avec le mot de passe à l’envers, donne journal_effaceur.log. cat le lit${NB}: l’adresse IP de L’Effaceur et sa clé de session «${NB}SK-…${NB}».`,
       `Versez la clé de session dans «${NB}Rapport de preuve${NB}». La vraie photo.png peut aussi être téléchargée et analysée avec les vrais outils.`,

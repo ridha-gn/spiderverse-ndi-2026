@@ -27,7 +27,7 @@ import {
 } from "./plan";
 import { buildGallery } from "./gallery";
 import type { CasinoRoom } from "./casino-room";
-import type { CyberRoom } from "./cyber-room";
+import type { SocRoom } from "./soc-room";
 import type { Arcade } from "./mur-3d";
 import {
   GALLERY,
@@ -130,7 +130,7 @@ export type Area = {
   /** « Le Mur de l'Oubli » on the far wall of its room in the « Galerie haute ». */
   arcade?: Arcade;
   /** The security room of the Cyber Escape mission, in the « Galerie haute ». */
-  cyber?: CyberRoom;
+  cyber?: SocRoom;
   /** « Casino des Souvenirs — 2046 », in the « Galerie haute »: the wheel and Nova. */
   casino?: CasinoRoom;
   ambient: THREE.HemisphereLight;

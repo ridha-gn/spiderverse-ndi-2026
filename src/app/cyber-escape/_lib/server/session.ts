@@ -7,8 +7,8 @@
 // answer: those are derived from the key (secrets.ts) each time.
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { CHALLENGE_IDS, EMPTY_VIEW, RULES, type ChallengeId, type DockState, type EscapeView, type Stage } from "../game";
-import { derive } from "./secrets";
+import { CHALLENGE_IDS, EMPTY_VIEW, EVIDENCE_LABEL, RULES, type ChallengeId, type DockState, type EscapeView, type Evidence, type EvidenceId, type Stage } from "../game";
+import { derive, type Puzzle } from "./secrets";
 import { hintTexts } from "./hints";
 
 export type State = {
@@ -66,20 +66,38 @@ export function meter(state: State, now: number): number {
 
 export const failed = (state: State, now: number) => state.t0 !== null && state.fin === null && meter(state, now) <= 0;
 
-export function hintCost(count: number): number {
-  return RULES.hintCosts.slice(0, count).reduce((sum, cost) => sum + cost, 0);
-}
-
-/** The final score: the time left, plus a bonus per challenge solved without a hint, minus what the hints cost. */
+/** The final score: the seconds left, plus 300 per challenge. Hints are free and never change it. */
 export function score(state: State, now: number) {
   const remaining = state.nt ? 0 : Math.round((meter(state, now) / 100) * RULES.duration);
-  const cost = CHALLENGE_IDS.reduce((sum, id) => sum + hintCost(state.hints[id]), 0);
-  const bonus = CHALLENGE_IDS.filter((id) => state.hints[id] === 0).length * RULES.noHintBonus;
-  return { score: Math.max(0, remaining + bonus - cost), remaining, hintCost: cost, bonus, seconds: Math.round(elapsed(state, now)) };
+  return { score: remaining + CHALLENGE_IDS.length * RULES.challengeBonus, remaining, seconds: Math.round(elapsed(state, now)) };
 }
 
-/** What the page may know: no answer, and only the hints already paid for. */
-export function toView(state: State, now: number): EscapeView {
+const EVIDENCE_LABELS: Record<EvidenceId, string> = {
+  login: "Identifiant de la conservatrice",
+  password: "Mot de passe de la conservatrice",
+  brick: "Brique qui cache la clé",
+  usb: "Clé USB",
+  ip: "Adresse de L’Effaceur",
+  sessionKey: "Clé de session de L’Effaceur",
+  code: "Code d’arrêt d’urgence",
+};
+
+/**
+ * The values the player has earned in play, for « Preuves trouvées ». Nothing before its step is solved, and
+ * nothing at all after the judges' shortcut: the code is then read in the firewall's logs, as the guide says.
+ */
+export function earnedEvidence(state: State, p: Puzzle): Evidence[] {
+  if (state.jury) return [];
+  const found: [EvidenceId, string][] = [];
+  if (state.stage.web) found.push(["login", p.curatorLogin], ["password", p.curatorPassword], ["brick", String(p.brick)]);
+  if (state.stage.gate) found.push(["usb", EVIDENCE_LABEL]);
+  if (state.stage.forensics) found.push(["ip", p.eraserIp], ["sessionKey", p.sessionKey]);
+  if (state.stage.network) found.push(["code", p.shutdownCode]);
+  return found.map(([id, value]) => ({ id, label: EVIDENCE_LABELS[id], value }));
+}
+
+/** What the page may know: the values already earned, and only the hints already asked for. */
+export function toView(state: State, now: number, p: Puzzle): EscapeView {
   const lost = failed(state, now);
   const over = lost || state.fin !== null;
   const texts = hintTexts();
@@ -100,6 +118,7 @@ export function toView(state: State, now: number): EscapeView {
     wrong: state.wrong,
     result: state.fin !== null && !state.jury ? score(state, now) : null,
     jury: state.jury,
+    evidence: earnedEvidence(state, p),
   };
 }
 
@@ -141,7 +160,7 @@ export function unseal(value: string | undefined, key: Buffer): State | null {
     if (typeof raw.frozen !== "number" || raw.frozen < 0 || raw.frozen > 100) return null;
     if (![s.web, s.gate, s.forensics, s.network, s.exit, d.plugged, d.extracted, d.unzipped].every(isBool)) return null;
     if (!(d.mounted === null || d.mounted === "ro" || d.mounted === "rw")) return null;
-    if (!CHALLENGE_IDS.every((id) => isCount(h[id], RULES.hintCosts.length))) return null;
+    if (!CHALLENGE_IDS.every((id) => isCount(h[id], RULES.hintsPerChallenge))) return null;
     if (!Array.isArray(raw.fw) || raw.fw.length > FW_MAX || !raw.fw.every((ip) => typeof ip === "string" && ip.length <= 15)) return null;
     return raw as State;
   } catch {

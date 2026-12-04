@@ -9,6 +9,7 @@ import {
   balconySpawn,
   parapetConstrain,
   rotundaCeiling,
+  roomSize,
   rotundaGround,
   stairStep,
   upstairs,
@@ -119,5 +120,10 @@ describe("La Galerie haute", () => {
       // Facing the centre: the view direction (-sin yaw, -cos yaw) points away from where they stand, towards (0, 0).
       expect(-Math.sin(spot.yaw) * spot.x - Math.cos(spot.yaw) * spot.z).toBeLessThan(0);
     }
+  });
+
+  it("the security room is 20 by 14 and the other side rooms keep their size", () => {
+    expect(roomSize("galerie-archives")).toEqual({ w: 20, d: 14 });
+    for (const room of GALLERY_ROOMS.filter((r) => r.slug !== "galerie-archives")) expect(roomSize(room.slug)).toEqual({ w: 7.2, d: 8 });
   });
 });

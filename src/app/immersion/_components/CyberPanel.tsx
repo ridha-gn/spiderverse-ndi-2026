@@ -17,8 +17,10 @@ import { ServerRack } from "../../cyber-escape/_components/ServerRack";
 import { Workstation } from "../../cyber-escape/_components/Workstation";
 import { liveMeter, refresh, restartGame, startGame, useEscape, usePrefs } from "../../cyber-escape/_lib/client";
 import { ARCHIVE_MEMORY, BADGE, EQUIPMENT, ROOM_PATH, RULES, equipmentState, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
+import { EvidencePanel, Objective } from "../../cyber-escape/_components/Guide";
 import styles from "../../cyber-escape/_components/escape.module.css";
-import { CYBER_OBJECTS, isCyberObject, type CyberObject } from "../_lib/cyber";
+import { DECOR } from "../../cyber-escape/_lib/decor";
+import { CYBER_OBJECTS, decorOf, isCyberObject, type CyberObject } from "../_lib/cyber";
 
 const NB = " ";
 const quiet = "inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-thread px-4 font-semibold text-white hover:bg-thread";
@@ -27,14 +29,16 @@ const SHELL =
   "panel-in theme-toile absolute bottom-0 right-0 max-h-[64dvh] w-full overflow-y-auto rounded-t-2xl bg-night p-4 text-white shadow-2xl sm:top-0 sm:max-h-none sm:max-w-xl sm:rounded-none sm:p-6";
 
 type Props = {
-  /** An equipment of the game (`verrou:<id>` in the scene). */
+  /** An equipment of the game, or a piece of the decoration (`decor-<id>`): `verrou:<lock>` in the scene. */
   lock: string;
   souvenirs: number;
   onLeave: () => void;
+  /** Back to the balcony, from the room's exit sign. */
+  onLeaveRoom: () => void;
   ref?: Ref<HTMLElement>;
 };
 
-export function CyberPanel({ lock, souvenirs, onLeave, ref }: Props) {
+export function CyberPanel({ lock, souvenirs, onLeave, onLeaveRoom, ref }: Props) {
   const { view, at, loaded, busy } = useEscape();
   const prefs = usePrefs();
   const [using, setUsing] = useState(false);
@@ -48,6 +52,26 @@ export function CyberPanel({ lock, souvenirs, onLeave, ref }: Props) {
     return () => window.clearInterval(timer);
   }, []);
 
+  const decorId = decorOf(lock);
+  if (decorId) {
+    // The decoration: a line of the story or a security tip, never an answer of the mission.
+    const decor = DECOR[decorId];
+    return (
+      <aside ref={ref} aria-label={decor.name} className={`${SHELL} ${displayFont.variable}`}>
+        <button type="button" onClick={onLeave} data-track="3D : cyber, reculer" className={`${quiet} mb-4`}>
+          <span aria-hidden="true">←&nbsp;</span>Reculer
+        </button>
+        <p className="text-xs font-bold uppercase tracking-widest text-glow">Salle de sécurité · {decor.name}</p>
+        <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">{decor.title}</h2>
+        <p className="mt-3 leading-relaxed text-lavender">{decor.text}</p>
+        {decorId === "balcony" && (
+          <button type="button" onClick={onLeaveRoom} data-track="3D : cyber, retour au balcon" className={`${primary} mt-5`}>
+            Retourner au balcon
+          </button>
+        )}
+      </aside>
+    );
+  }
   if (!isCyberObject(lock)) return null;
   const id: CyberObject = lock;
   const state = equipmentState(view.stage, id);
@@ -61,6 +85,12 @@ export function CyberPanel({ lock, souvenirs, onLeave, ref }: Props) {
       </button>
       <p className="text-xs font-bold uppercase tracking-widest text-glow">Cyber Escape Challenge · salle de sécurité</p>
       <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">{CYBER_OBJECTS[id].name}</h2>
+      {loaded && view.started && (
+        <>
+          <Objective view={view} className="mt-3" />
+          <EvidencePanel evidence={view.evidence} className="mt-3" />
+        </>
+      )}
 
       {!loaded ? (
         <p role="status" className="mt-4 text-lavender">
