@@ -1,7 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AudioControlsView } from "../_components/AudioControls";
+import { AudioControls, AudioControlsView } from "../_components/AudioControls";
+import type { CasinoHook } from "../_components/useCasino";
+import { effectVolume } from "./sound";
 import { HIJAZ, MUSIC_BPM, ROOT_HZ, bar } from "./music";
 
 const inScale = (hz: number) => {
@@ -39,6 +41,23 @@ describe("the casino's music", () => {
 });
 
 describe("the sound controls", () => {
+  it("stay usable while a move is on its way (a keyboard user keeps their place)", () => {
+    const view = { music: true, musicVolume: 40, sound: true, sfxVolume: 80 };
+    const casino = { view, busy: true, play: () => Promise.resolve() } as unknown as CasinoHook;
+    const html = renderToStaticMarkup(createElement(AudioControls, { casino }));
+    expect(html).toContain('type="range"');
+    expect(html).not.toContain("disabled");
+  });
+
+  it("play effects only when the visitor wants them and the visit is not muted, at the visit's volume", () => {
+    const view = { sound: true, sfxVolume: 80 };
+    expect(effectVolume(view, { allowed: true, master: 1 })).toBe(80);
+    expect(effectVolume(view, { allowed: true, master: 0.5 })).toBe(40);
+    expect(effectVolume(view, { allowed: false, master: 1 })).toBeNull();
+    expect(effectVolume({ sound: false, sfxVolume: 80 }, { allowed: true, master: 1 })).toBeNull();
+    expect(effectVolume(null, { allowed: true, master: 1 })).toBeNull();
+  });
+
   it("have two switches and two volumes, each labelled", () => {
     const html = renderToStaticMarkup(createElement(AudioControlsView, { music: false, musicVolume: 40, sound: true, sfxVolume: 80, disabled: false, onChange: () => {} }));
     expect(html.match(/type="checkbox"/g)).toHaveLength(2);

@@ -137,12 +137,13 @@ export function createMusic(): Player {
     }
   }
 
+  const failed = (step: string) => (error: unknown) => clientLogger.exception("Casino · musique", error, { step });
   const onVisible = () => {
     if (!ctx) return;
-    if (document.hidden) void ctx.suspend();
-    else void ctx.resume();
+    if (document.hidden) ctx.suspend().catch(failed("suspend"));
+    else ctx.resume().catch(failed("resume"));
   };
-  const onGesture = () => void ctx?.resume();
+  const onGesture = () => void ctx?.resume().catch(failed("resume"));
 
   return {
     start(volume) {
@@ -159,7 +160,7 @@ export function createMusic(): Player {
           window.addEventListener("pointerdown", onGesture);
           window.addEventListener("keydown", onGesture);
         }
-        if (!document.hidden) void ctx.resume();
+        if (!document.hidden) ctx.resume().catch(failed("resume"));
         out!.gain.cancelScheduledValues(ctx.currentTime);
         out!.gain.setTargetAtTime(Math.max(0.0001, gainFor(volume)), ctx.currentTime, 0.5);
         schedule();

@@ -57,7 +57,9 @@ export function AudioControlsView({ disabled, onChange, ...s }: Settings & { dis
 
 /** The controls bound to the visitor's game. */
 export function AudioControls({ casino }: { casino: CasinoHook }) {
-  const { view, busy, play } = casino;
+  // Never disabled while a move is on its way: moves are sent one at a time anyway, and a slider disabled under
+  // a keyboard user's arrow keys would lose their keystrokes and their place in the page.
+  const { view, play } = casino;
   const [draft, setDraft] = useState<Patch>({});
   if (!view) return null;
   const now: Settings = { music: view.music, musicVolume: view.musicVolume, sound: view.sound, sfxVolume: view.sfxVolume, ...draft };
@@ -79,5 +81,5 @@ export function AudioControls({ casino }: { casino: CasinoHook }) {
     void saved.then(() => setDraft({}));
   }
 
-  return <AudioControlsView {...now} disabled={busy} onChange={change} />;
+  return <AudioControlsView {...now} disabled={false} onChange={change} />;
 }

@@ -54,6 +54,13 @@ function burst(ctx: AudioContext, start: number, length: number, band: number, v
 }
 
 /** Plays one of the table's sounds at `volume` (0 to 100, the visitor's effects volume). */
+/** The volume an effect plays at (0 to 100), or null for silence: the visitor's switch and volume, and `gate` from
+ * the 3D visit (never while it is muted; scaled by its master volume, 0 to 1). */
+export function effectVolume(view: { sound: boolean; sfxVolume: number } | null, gate: { allowed: boolean; master: number }): number | null {
+  if (!view?.sound || !gate.allowed) return null;
+  return view.sfxVolume * gate.master;
+}
+
 export function playSound(name: TableSound, volume = 80): void {
   const ctx = audio();
   if (!ctx || volume <= 0) return;

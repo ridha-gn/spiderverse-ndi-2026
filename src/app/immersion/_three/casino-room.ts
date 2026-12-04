@@ -615,6 +615,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       walker = stepNova(walker, {
         dt,
         posts: L.posts,
+        corridor: L.corridor,
         visitor: look ? { x: look.x, z: look.z } : null,
         talking: look?.inspectId === "casino:nova",
         reduced: reducedMotion,

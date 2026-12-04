@@ -1,9 +1,10 @@
 // How Nova, the casino's AI guide, walks its room: from post to post (casino-layout.ts), pausing at each, at a
-// calm pace. It stops and turns to the visitor who comes near, stays put while the visitor talks to it, and,
+// calm pace. It stops and turns to the visitor who comes near (once out of the entrance corridor, so it never
+// blocks the way in), stays put while the visitor talks to it, and,
 // while it waits at a post, turns to the station it recommends. With reduced motion it stands at its first post.
 // Plain arithmetic, without three.js: the room (_three/casino-room.ts) only places the figure where this says.
 
-import type { Spot } from "./casino-layout";
+import type { Footprint, Spot } from "./casino-layout";
 
 /** Within this distance (m) of the visitor, Nova stops walking and turns to them. */
 export const NOVA_STOP_RADIUS = 3;
@@ -41,16 +42,19 @@ export type NovaInput = {
   reduced: boolean;
   /** The station Nova recommends: it turns to it while it waits. */
   face: Spot | null;
+  /** The way from the door to the stage: Nova never stops for the visitor inside it, it walks out first. */
+  corridor?: Footprint | null;
 };
 
 export function stepNova(w: Walker, input: NovaInput): Walker {
-  const { dt, posts, visitor, talking, reduced, face } = input;
+  const { dt, posts, visitor, talking, reduced, face, corridor } = input;
   const turn = TURN_RATE * dt;
   if (reduced) {
     const home = posts[0];
     return { ...w, x: home.x, z: home.z, yaw: visitor ? yawTo(home, visitor) : w.yaw, post: 1 % posts.length, pause: NOVA_PAUSE };
   }
-  const near = visitor !== null && Math.hypot(visitor.x - w.x, visitor.z - w.z) < NOVA_STOP_RADIUS;
+  const inWay = corridor != null && w.x > corridor.x0 && w.x < corridor.x1 && w.z > corridor.z0 && w.z < corridor.z1;
+  const near = !inWay && visitor !== null && Math.hypot(visitor.x - w.x, visitor.z - w.z) < NOVA_STOP_RADIUS;
   if (near || talking) return { ...w, yaw: visitor ? turnToward(w.yaw, yawTo(w, visitor), turn) : w.yaw };
   if (w.pause > 0) return { ...w, pause: Math.max(0, w.pause - dt), yaw: face ? turnToward(w.yaw, yawTo(w, face), turn) : w.yaw };
 

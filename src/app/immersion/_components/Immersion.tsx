@@ -94,7 +94,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     void refreshCyber();
   }, []);
   /** The casino, shared with its own pages (same server game): the room shows the wheel's stop, the card dealt, the case. */
-  const casino = useCasino(tableCards);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  // Its sound effects stay silent while the visit is muted, and follow the visit's master volume.
+  const casino = useCasino(tableCards, { allowed: !settings.muted, master: settings.master });
   const casinoRef = useRef(casino);
   useEffect(() => {
     casinoRef.current = casino;
@@ -140,7 +142,6 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [dark, setDark] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The casino's music, in the casino room only, silent while the visit is muted (useCasinoMusic.ts).
   useCasinoMusic(casinoNow, { allowed: areaName === CASINO_ROOM && !settings.muted, master: settings.master });

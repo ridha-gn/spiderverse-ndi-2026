@@ -74,6 +74,19 @@ describe("Nova's walk", () => {
     expect(Math.abs(turnBetween(w.yaw, facing(w, face.x, face.z)))).toBeLessThan(0.05);
   });
 
+  it("does not stop in the entrance corridor: it first walks out of it", () => {
+    const c = L.corridor;
+    const inside = (w: Walker) => w.x > c.x0 && w.x < c.x1 && w.z > c.z0 && w.z < c.z1;
+    // Mid-way between posts 1 and 2, right in the visitor's way, when the visitor comes in.
+    let w: Walker = { x: 0, z: posts[1].z, yaw: -Math.PI / 2, post: 2, pause: 0 };
+    expect(inside(w)).toBe(true);
+    const visitor = { x: 0, z: -1.4 };
+    for (let i = 0; i < 60; i += 1) w = stepNova(w, { ...base, dt: 0.1, visitor, corridor: c });
+    expect(inside(w)).toBe(false);
+    const still = stepNova(w, { ...base, dt: 0.1, visitor, corridor: c });
+    expect([still.x, still.z]).toEqual([w.x, w.z]);
+  });
+
   it("never walks into a table, the stage or a column", () => {
     let w = newWalker(posts);
     for (let i = 0; i < 2400; i += 1) {
