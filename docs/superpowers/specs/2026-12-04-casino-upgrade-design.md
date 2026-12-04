@@ -148,3 +148,21 @@ Unit tests for the layout, Nova's walk, the levels, the dashboard data, the audi
 the card choice by level; then typecheck, lint, the full suite and the build; then a headless-browser walk:
 the room at desktop and 360 px, Nova walking and stopping, each station's panel, the six games played once on
 their pages, the dashboard, music and effects switched on and off, reduced motion.
+
+## Addendum — 4 December, evening (the user's new request)
+
+The user asked: « make it huge space and much bigger and with sound effects as well for every game and with little
+music in the background like echo sounds real », and chose, when asked, a room of **20 × 24 m, 10 m high** and
+music and effects **on by default, quiet**. This supersedes « off by default » above (§ audio).
+
+- **Room:** 20 × 24 × 10 m. Objects keep their shares of the room (casino-layout.ts). The extra space is filled
+  with a colonnade along both side walls, a row of copper lanterns over the aisle, and spotlights whose reach
+  follows the ceiling's height. The aisle from the door to the stage stays free; Nova keeps its round.
+- **A sound for every game** (synthesised, no files): the wheel ticks as it slows; the poker deck is shuffled; the
+  dice rattle; the roulette ball rolls and clatters; the jackpot reels whirr and each stops with a clunk; opening a
+  card in the collection rings like glass. Outcomes keep « gagné », « perdu », « découverte », « jackpot ».
+- **Music with a real room's echo:** the loop goes through a reverb (a convolver with a decaying impulse made in
+  code, about 3 s), mixed in gently. Quiet by default (25 %), effects on (80 %). It starts at the visitor's first
+  click or key (browsers allow nothing before), stops when the tab is hidden, stays silent while the 3D visit is
+  muted, and the switches still turn either off; the choice is saved. A returning visitor keeps the effects
+  setting already saved.

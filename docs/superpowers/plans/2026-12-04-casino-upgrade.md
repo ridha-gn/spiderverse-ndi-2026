@@ -279,3 +279,29 @@ Web Audio API, Vitest (node env: React rendered with `createElement` + `renderTo
   (shots compared with production); `/table/progression` at 360 px has no sideways scroll; music on → an
   AudioContext running, off → suspended/stopped; reduced motion emulated → Nova at its post. No console errors.
 - [ ] **Step 4: Commit** `docs(casino): the upgrade in the README, the spec, the deliverables and the credits`.
+
+---
+
+## Addendum tasks (the user's request of 4 December, evening — spec « Addendum »)
+
+### Task 10: A 20 × 24 m room, 10 m high, with its space filled
+- Test first: `roomSize("galerie-table")` is `{ w: 20, d: 24 }`; `casino-layout.test.ts` size test expects 20 / 24 / 10;
+  a colonnade of at least 4 columns per side wall, none in the aisle or on a station; at least 5 lanterns over the
+  aisle; every existing layout and Nova test still passes at the new size.
+- Then: `CASINO_SIZE`, `casinoLayout` (columns every ~4 m along both side walls, lanterns along the aisle),
+  spotlight distance from `high` in casino-room.ts. Commit `feat(casino): a hall of 20 by 24 m …`.
+
+### Task 11: A sound for every game
+- Test first (`sound.test.ts`): `soundRecipe(name, seconds?)` returns timed tones and noise bursts; every
+  `TableSound` has one, inside 0–6 s; « roue » ticks span the spin and slow down; « bille » ends with a clatter;
+  « rouleaux » whirrs; « arret » is one low clunk; `GAME_SOUND` gives each game (roue, poker, des, roulette,
+  jackpot, collection) its own distinct sound.
+- Then: `playSound` plays the recipe; wire each game's main action (TableGame deal → roue, Poker deal → melange,
+  Dice roll → des, Roulette → bille, Jackpot → rouleaux and arret per reel, Collection open → vitrine).
+
+### Task 12: Music with echo, on by default
+- Test first: a new table has `music: true`, `musicVolume: 25`, `sound: true`, `sfxVolume: 80`; an old save without
+  audio fields loads music on at 25 and keeps its saved `sound`; `impulse(rate, seconds, seed)` gives two channels
+  of the right length whose energy decays (last tenth ≪ first tenth) and is deterministic.
+- Then: defaults in state.ts; a convolver reverb in music.ts (wet ≈ 0.35); the context is created only after the
+  visitor's first gesture (no console warning). Update README / spec / deliverables / CREDITS.
