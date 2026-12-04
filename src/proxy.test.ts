@@ -70,6 +70,13 @@ describe("one subdomain per challenge", () => {
     expect(response.status).toBe(307); // not permanent: easy to change later
   });
 
+  it("serves the empty « Interface » section at interface.", () => {
+    expect(route("interface.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/interface");
+    expect(route("interface.spiderverse-ndi.xyz", "/", CURL)).toBe("/interface");
+    expect(route("interface.spiderverse-ndi.xyz", "/salles", BROWSER)).toBe("next");
+    expect(subdomainOf("interface.spiderverse-ndi.xyz")).toBe(SUBDOMAINS.interface);
+  });
+
   it("keeps the Jury Hub at jury.", () => {
     expect(route("jury.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/jury");
     expect(route("jury.spiderverse-ndi.xyz", "/", CURL)).toBe("/terminal/jury");
