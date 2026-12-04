@@ -21,6 +21,7 @@ import { emptyView, type CasinoView } from "../_lib/casino";
 import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
 import { currentPrefs } from "../../(app)/mur/_lib/prefs";
 import { FIELD } from "../../(app)/mur/_lib/wall";
+import type { IconName } from "@/content/museum";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
 import { PASSAGE_SOUND, SOC_RACKS_VOICE } from "./soundscape";
@@ -77,7 +78,7 @@ export type { Exhibit3D, RoomInfo, Target };
 export type MuseumContent = {
   rooms: RoomInfo[];
   /** The exhibits of every room; each room is built the first time the visitor enters it. */
-  exhibits: Exhibit3D[];
+  exhibits: (Exhibit3D & { icon?: IconName })[];
 };
 
 export type MuseumEvents = {
@@ -398,7 +399,7 @@ export function createMuseum(
       built = buildGalleryRoom(galleryRoom(slug)!, highQuality, {
         specs: inOpen.map(({ id, room, kind, year }) => ({ id, room, kind, year })),
         levels: open.map((r) => ({ room: r.slug, name: r.name })),
-        exhibits: new Map(inOpen.map((e) => [e.id, { title: e.title, year: e.year, kind: e.kind }])),
+        exhibits: new Map(inOpen.map((e) => [e.id, { title: e.title, year: e.year, kind: e.kind, icon: e.icon }])),
         reducedMotion: options.reducedMotion,
         touch: options.touch,
       });

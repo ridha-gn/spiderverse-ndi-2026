@@ -18,9 +18,14 @@ museum. Typing « casse » on any page of the museum turns that page into the wa
 | `_lib/page-smash.ts` | The hidden mode: the page's elements as bricks, then the rebuilding (loaded only when it starts) |
 | `_lib/casse-event.ts` | The secret word and the event that start the hidden mode |
 | `_lib/prefs.ts` | Record and settings in the browser (`localStorage`, key `musee-mur-v1`) |
-| `_lib/sound.ts` | Sounds, synthesised |
+| `_lib/sound.ts` | Sounds, synthesised; never before the visitor's first gesture |
+| `_lib/art.ts` | How it looks, shared with the 3D visit's screen: the moon, the years on its light, the museum pieces, the photo |
+| `_lib/pictures.ts` | Each memory's picture (`public/mur-photos/`, and the black hole's real photo) |
 
-Tests: `_lib/physics.test.ts`, `_lib/wall.test.ts`, `_lib/page-smash.test.ts`. `/mur?debug=1` exposes
+Tests: `_lib/physics.test.ts`, `_lib/wall.test.ts`, `_lib/page-smash.test.ts`, `_lib/art.test.ts`,
+`_lib/pictures.test.ts`, `_lib/sound.test.ts`. When an exhibit's drawing changes, write its picture again with
+`MUR_PICTURES=write npx vitest run pictures`. The 3D visit's screen (`src/app/immersion/_three/mur-screen.ts`)
+draws with `_lib/art.ts` too. `/mur?debug=1` exposes
 `window.__mur()`, the game's state.
 
 ## Git

@@ -1,19 +1,36 @@
 // What the museum screen of the Mur room shows (docs/MUSEUM_SPEC.md §14.1), drawn with the canvas 2D
 // API on a 1280 × 720 picture that three.js puts on the screen. The game field (800 × 600 units) sits
 // in the middle; the bands on each side give the room, the balls, the score, the record and the combo.
-// The bricks are the museum's display cases: clear glass for real facts, lavender glass for souvenirs.
+// The bricks are museum pieces on their plinths, the ball a small moon whose light leaves the years
+// 2006 → 2046 behind it, and a broken piece shows the photo of its memory: the same drawings as the /mur
+// page (mur/_lib/art.ts).
 
+import {
+  PHOTO_SECONDS,
+  createTrail,
+  drawMoon,
+  drawPhoto,
+  drawPiece,
+  drawTrail,
+  drawYearLabel,
+  followBall,
+  photoPlace,
+  pieceFor,
+  type Trail,
+} from "../../(app)/mur/_lib/art";
+import { loadPictures } from "../../(app)/mur/_lib/pictures";
 import { FIELD, POWER_TEXT, type MurBrick } from "../../(app)/mur/_lib/wall";
+import type { IconName } from "@/content/museum";
 import { countdown, freed, type ArcadeEvent, type Game } from "./arcade-game";
 
 export const CANVAS = { w: 1280, h: 720 } as const;
 /** Where the field is drawn on the screen: from (x, y), `s` pixels per field unit. */
 export const FIELD_RECT = { x: 200, y: 36, s: 1.1 } as const;
 
-export type Exhibit = { title: string; year: number; kind: "reel" | "futur" };
+export type Exhibit = { title: string; year: number; kind: "reel" | "futur"; icon?: IconName };
 export type View = { time: number; dt: number; best: number; touch: boolean };
 export type Painter = {
-  /** What happened in the game: shards, points and cards start from it. */
+  /** What happened in the game: shards, points and photos start from it. */
   feed(events: readonly ArcadeEvent[], game: Game): void;
   draw(game: Game, view: View): void;
 };
@@ -21,14 +38,16 @@ export type Painter = {
 const FONT = 'Inter, "Segoe UI", system-ui, sans-serif';
 const NB = " ";
 const COLOURS = {
-  reel: { glass: "rgba(170, 245, 235, 0.16)", edge: "#5eead4", glow: "20, 184, 166", object: "#99f6e4" },
-  futur: { glass: "rgba(190, 180, 255, 0.24)", edge: "#b4adff", glow: "139, 132, 245", object: "#ddd6fe" },
+  reel: { edge: "#5eead4", glow: "20, 184, 166" },
+  futur: { edge: "#b4adff", glow: "139, 132, 245" },
 };
+/** The photo of a memory on the screen, in field units (the screen draws the field 1.1 times larger). */
+const PHOTO_SIZE = 170;
 const POWER_COLOURS = { large: "#7dd3fc", ciseaux: "#f0abfc", fusee: "#fcd34d" } as const;
 
 type Shard = { x: number; y: number; vx: number; vy: number; spin: number; angle: number; size: number; life: number; colour: string };
 type Float = { x: number; y: number; text: string; life: number; colour: string; big: boolean };
-type Card = { x: number; y: number; title: string; year: number; futur: boolean; life: number };
+type Photo = { id: string; at: { x: number; y: number; size: number }; year: number; futur: boolean; life: number };
 type Orb = { x: number; y: number; life: number; glow: string };
 
 /** A fixed pseudo-random number in [0, 1) from a string and an index: the cracks of a case are always the same. */
@@ -46,10 +65,11 @@ export function createPainter(
 ): Painter {
   const shards: Shard[] = [];
   const floats: Float[] = [];
-  const cards: Card[] = [];
+  let photo: Photo | null = null;
+  const pictures = loadPictures(exhibits.keys());
   const orbs: Orb[] = [];
   const hit = new Map<string, number>();
-  const trails: { x: number; y: number }[][] = [];
+  const trails: Trail[] = [];
   let shake = 0;
   let flash = 0;
   let lastScreen: Game["screen"] = "veille";
@@ -103,97 +123,22 @@ export function createPainter(
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
-  // ---- The display cases ------------------------------------------------------------
+  // ---- The museum pieces ------------------------------------------------------------
+  /** Runs a drawing in field units, where the field is on the screen. */
+  function inField(paint: () => void) {
+    ctx.save();
+    ctx.translate(FIELD_RECT.x, FIELD_RECT.y);
+    ctx.scale(FIELD_RECT.s, FIELD_RECT.s);
+    paint();
+    ctx.restore();
+  }
   function drawCase(b: MurBrick, time: number) {
     const c = COLOURS[b.kind];
-    const x = fx(b.x);
-    const y = fy(b.y);
-    const w = b.w * FIELD_RECT.s;
-    const h = b.h * FIELD_RECT.s;
-    const plinth = h * 0.26;
     const flashLeft = hit.get(b.id) ?? 0;
-    // The light of the object inside, a little stronger just after a hit.
-    glow(x + w / 2, y + (h - plinth) / 2, w * 0.75, c.glow, 0.22 + flashLeft * 0.5);
-    // The plinth, with the year engraved on it.
-    ctx.fillStyle = "#1a1f38";
-    round(x, y + h - plinth, w, plinth, 4);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,0.08)";
-    ctx.fillRect(x, y + h - plinth, w, 2);
     const info = exhibits.get(b.id);
-    if (info) text(String(info.year), x + w / 2, y + h - plinth / 2 + 1, Math.min(15, plinth * 0.62), "rgba(230, 232, 255, 0.82)", 600);
-    // The glass box.
-    const body = h - plinth - 2;
-    const g = ctx.createLinearGradient(x, y, x, y + body);
-    g.addColorStop(0, c.glass.replace(/[\d.]+\)$/, "0.34)"));
-    g.addColorStop(1, c.glass);
-    ctx.fillStyle = g;
-    round(x + 3, y, w - 6, body, 5);
-    ctx.fill();
-    ctx.strokeStyle = c.edge;
-    ctx.globalAlpha = 0.75 + flashLeft * 0.25;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    // The object inside: an orb for a real success, a turning crystal for an imagined souvenir.
-    const ox = x + w / 2;
-    const oy = y + body * 0.55;
-    const r = Math.min(w, body) * 0.2;
-    ctx.fillStyle = "rgba(255,255,255,0.12)";
-    ctx.fillRect(ox - r * 0.9, y + body - 6, r * 1.8, 4);
-    if (b.kind === "reel") {
-      const orb = ctx.createRadialGradient(ox - r * 0.3, oy - r * 0.3, 1, ox, oy, r);
-      orb.addColorStop(0, "#ffffff");
-      orb.addColorStop(0.4, c.object);
-      orb.addColorStop(1, `rgba(${c.glow}, 0.9)`);
-      ctx.fillStyle = orb;
-      ctx.beginPath();
-      ctx.arc(ox, oy, r, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      const turn = Math.sin(time * 1.6 + seeded(b.id, 1) * 6) * 0.45 + 0.55;
-      ctx.fillStyle = c.object;
-      ctx.beginPath();
-      ctx.moveTo(ox, oy - r * 1.2);
-      ctx.lineTo(ox + r * turn, oy);
-      ctx.lineTo(ox, oy + r * 1.2);
-      ctx.lineTo(ox - r * turn, oy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.55)";
-      ctx.beginPath();
-      ctx.moveTo(ox, oy - r * 1.2);
-      ctx.lineTo(ox + r * turn * 0.4, oy);
-      ctx.lineTo(ox, oy + r * 0.3);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // The shine of the glass.
-    ctx.strokeStyle = "rgba(255,255,255,0.28)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x + 10, y + body - 8);
-    ctx.lineTo(x + w * 0.42, y + 6);
-    ctx.stroke();
-    // Cracks: more of them after each hit, always in the same places for the same case.
-    const damage = (b.max - b.left) / b.max;
-    if (damage > 0) {
-      ctx.strokeStyle = "rgba(255,255,255,0.78)";
-      ctx.lineWidth = 1.4;
-      const cx = x + w * (0.3 + seeded(b.id, 2) * 0.4);
-      const cy = y + body * (0.3 + seeded(b.id, 3) * 0.4);
-      const lines = Math.round(3 + damage * 6);
-      for (let i = 0; i < lines; i += 1) {
-        const a = seeded(b.id, 10 + i) * Math.PI * 2;
-        const len = (0.3 + seeded(b.id, 30 + i) * 0.7) * Math.min(w, body) * (0.45 + damage * 0.5);
-        const bend = (seeded(b.id, 50 + i) - 0.5) * 0.8;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(a + bend) * len * 0.5, cy + Math.sin(a + bend) * len * 0.5);
-        ctx.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len);
-        ctx.stroke();
-      }
-    }
+    // The light of the piece, a little stronger just after a hit.
+    glow(fx(b.x + b.w / 2), fy(b.y + b.h * 0.4), b.w * FIELD_RECT.s * 0.7, c.glow, 0.2 + flashLeft * 0.5);
+    inField(() => drawPiece(ctx, info?.icon ? pieceFor(info.icon) : "vase", b, { time, flash: flashLeft, year: info?.year }));
   }
 
   function burst(b: MurBrick) {
@@ -368,7 +313,10 @@ export function createPainter(
           if (!b) continue;
           burst(b);
           floats.push({ x: fx(b.x + b.w / 2), y: fy(b.y), text: "+50", life: 1, colour: "#ffffff", big: false });
-          if (info) cards.splice(0, cards.length, { x: fx(b.x + b.w / 2), y: fy(b.y + b.h), title: info.title, year: info.year, futur: info.kind === "futur", life: 1.7 });
+          if (info) {
+            const futur = info.kind === "futur";
+            photo = { id: e.id, at: photoPlace(b, PHOTO_SIZE, futur), year: info.year, futur, life: PHOTO_SECONDS };
+          }
           shake = Math.max(shake, 4);
         }
         if (e.type === "combo") {
@@ -386,7 +334,10 @@ export function createPainter(
       const { time, dt } = view;
       if (game.screen !== lastScreen) {
         if (lastScreen === "veille") awake = 0;
-        if (game.screen === "salle") trails.length = 0;
+        if (game.screen === "salle") {
+          trails.length = 0;
+          photo = null;
+        }
         lastScreen = game.screen;
       }
       awake += dt;
@@ -452,6 +403,14 @@ export function createPainter(
 
       // Between rooms and on the results, the ball and the bonuses are gone from the field.
       const inPlay = game.screen !== "salle-finie" && game.screen !== "resultats";
+      // The photo of the memory just found, under the bonuses, the paddle and the moon(s): it never hides the play.
+      if (photo && !game.paused && (photo.life -= dt) <= 0) photo = null;
+      if (photo && inPlay) {
+        const p = photo;
+        const k = Math.min(1, (PHOTO_SECONDS - p.life) / 0.2, p.life / 0.3);
+        const size = p.at.size * (reducedMotion ? 1 : 0.85 + 0.15 * Math.min(1, (PHOTO_SECONDS - p.life) / 0.2));
+        inField(() => drawPhoto(ctx, pictures.get(p.id) ?? null, { ...p.at, size }, { year: p.year, futur: p.futur }, k));
+      }
       // The bonuses falling towards the paddle.
       for (const item of inPlay ? game.mur.falling : []) {
         const x = fx(item.x);
@@ -478,29 +437,21 @@ export function createPainter(
       ctx.fillStyle = pg;
       round(px, py, pw, ph, ph / 2);
       ctx.fill();
+      const moving = !reducedMotion && game.screen === "jeu" && !game.paused && game.mur.phase === "jeu";
       (inPlay ? game.mur.balls : []).forEach((ball, i) => {
-        const bx = fx(ball.x);
-        const by = fy(ball.y);
-        const trail = (trails[i] ??= []);
-        if (!reducedMotion && game.screen === "jeu" && !game.paused && game.mur.phase === "jeu") {
-          trail.push({ x: bx, y: by });
-          if (trail.length > 12) trail.shift();
-        } else trail.length = 0;
-        trail.forEach((pt, k) => {
-          ctx.fillStyle = `rgba(255, 236, 200, ${(k / trail.length) * 0.35})`;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, ball.r * FIELD_RECT.s * (0.4 + (k / trail.length) * 0.5), 0, Math.PI * 2);
-          ctx.fill();
+        const trail = (trails[i] ??= createTrail());
+        if (moving) followBall(trail, ball.x, ball.y, dt);
+        else Object.assign(trail, createTrail());
+        glow(fx(ball.x), fy(ball.y), 34, "255, 244, 224", 0.55);
+        inField(() => {
+          if (moving) drawTrail(ctx, trail, ball.r);
+          else if (game.screen === "jeu") drawYearLabel(ctx, ball.x, ball.y, ball.r);
+          drawMoon(ctx, ball.x, ball.y, ball.r);
         });
-        glow(bx, by, 34, "255, 244, 224", 0.55);
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(bx, by, ball.r * FIELD_RECT.s, 0, Math.PI * 2);
-        ctx.fill();
       });
       trails.length = Math.min(trails.length, game.mur.balls.length);
 
-      // Shards of glass, points, and the card of the memory just found.
+      // Shards of glass and points.
       for (let i = shards.length - 1; i >= 0; i -= 1) {
         const s = shards[i];
         s.life -= dt;
@@ -535,35 +486,6 @@ export function createPainter(
         f.y -= dt * 46;
         ctx.globalAlpha = Math.min(1, f.life * 2);
         text(f.text, f.x, f.y, f.big ? 30 : 24, f.colour, 900);
-        ctx.globalAlpha = 1;
-      }
-      for (let i = cards.length - 1; i >= 0; i -= 1) {
-        const c = cards[i];
-        c.life -= dt;
-        if (c.life <= 0) {
-          cards.splice(i, 1);
-          continue;
-        }
-        const k = Math.min(1, (1.7 - c.life) / 0.2, c.life / 0.3);
-        ctx.globalAlpha = k;
-        // As wide as its longer line: the title (cut if very long), or the line under it.
-        const under = c.futur ? `${c.year} · Souvenir du futur — imaginé` : `Retrouvé · ${c.year}`;
-        ctx.font = `600 18px ${FONT}`;
-        const underW = ctx.measureText(under).width;
-        ctx.font = `700 23px ${FONT}`;
-        const name = fit(c.title, 420);
-        const w2 = Math.max(ctx.measureText(name).width, underW) + 44;
-        const h = c.futur ? 82 : 62;
-        const x = Math.min(Math.max(c.x - w2 / 2, left + 6), right - w2 - 6);
-        const y = Math.min(c.y + 14 + (1 - k) * 12, bottom - 150);
-        ctx.fillStyle = "rgba(10, 12, 30, 0.88)";
-        round(x, y, w2, h, 12);
-        ctx.fill();
-        ctx.strokeStyle = c.futur ? COLOURS.futur.edge : COLOURS.reel.edge;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-        text(name, x + w2 / 2, y + 23, 23, "#ffffff", 700);
-        text(under, x + w2 / 2, y + (c.futur ? 54 : 46), 18, c.futur ? "#ddd6fe" : "#99f6e4", 600);
         ctx.globalAlpha = 1;
       }
       if (game.screen === "jeu" && game.mur.phase === "pret" && !game.paused) {

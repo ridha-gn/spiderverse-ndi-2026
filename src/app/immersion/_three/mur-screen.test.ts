@@ -74,7 +74,7 @@ describe("the museum screen of Le Mur de l’Oubli", () => {
     expect(playing).toContain("2010"); // the years on the cases' plinths
   });
 
-  it("draws the shards, points, combo and the card of the memory found, and the bonuses", () => {
+  it("draws the shards, points, combo and the photo of the memory found (its year, not a sentence), and the bonuses", () => {
     const { painter, game, draw } = setup();
     wake(game, false);
     press(game, SPECS, 0);
@@ -88,8 +88,10 @@ describe("the museum screen of Le Mur de l’Oubli", () => {
     game.mur.wide = 9;
     const shown = draw(game);
     expect(shown).toContain("COMBO");
-    expect(shown).toContain(`Réussite ${found.id}`);
+    // The photo carries the year, and says when the memory is imagined; the title is not written on it.
+    expect(shown).toContain(String(EXHIBITS.get(found.id)!.year));
     expect(shown).toContain("Souvenir du futur — imaginé");
+    expect(shown).not.toContain(`Réussite ${found.id}`);
     expect(shown).toContain("Vue large");
     expect(shown).toContain("CRISPR");
     expect(shown).toContain("Fusée prête");

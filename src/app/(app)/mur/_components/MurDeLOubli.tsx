@@ -4,12 +4,30 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { saveSouvenir, useSavedSouvenirs } from "../../_lib/visit-store";
 import { isSmashing, startCasseSite } from "../_lib/casse-event";
-import { COMPONENT, updatePrefs, useMurPrefs } from "../_lib/prefs";
-import { playSound, type MurSound } from "../_lib/sound";
+import type { IconName } from "@/content/museum";
+import {
+  PHOTO_SECONDS,
+  TRAIL,
+  YEAR_SIZE,
+  createTrail,
+  drawMoon,
+  drawPhoto,
+  drawPiece,
+  drawTrail,
+  drawYearLabel,
+  followBall,
+  photoPlace,
+  pieceFor,
+  type Piece,
+  type Trail,
+} from "../_lib/art";
+import { loadPictures, pictureUrl } from "../_lib/pictures";
+import { COMPONENT, toggleSound, updatePrefs, useMurPrefs } from "../_lib/prefs";
+import { playSound, soundOn, type MurSound } from "../_lib/sound";
 import { FIELD, LIVES, POWER_TEXT, createMur, fadeTitle, launch, rowProgress, step, type Mur, type MurEvent, type Power } from "../_lib/wall";
 import { clientLogger } from "@/lib/logger/client";
 
-export type WallBrick = { id: string; room: string; kind: "reel" | "futur"; year: number; title: string };
+export type WallBrick = { id: string; room: string; kind: "reel" | "futur"; year: number; title: string; icon: IconName };
 export type WallRoom = { slug: string; name: string; souvenirs: { id: string; title: string }[] };
 export type PowerFact = {
   id: string;
@@ -25,18 +43,32 @@ export type PowerFact = {
 const C = {
   field: "#0f1224",
   reel: "#14b8a6",
-  reelBack: "#0c3d39",
   futur: "#8b84f5",
-  futurBack: "#262b52",
-  outline: "#cecbf6",
   paddle: "#f59e0b",
-  ball: "#ffffff",
   text: "#b8bce0",
 };
-const GLYPH = ["", "▒", "▓", "█"];
 
 type Snapshot = { score: number; lives: number; phase: Mur["phase"]; cleared: string[]; progress: Record<string, number>; net: boolean };
 type Particle = { x: number; y: number; vy: number; life: number; color: string };
+/** The photo of the memory just found, popping under its brick. */
+type Photo = { id: string; at: { x: number; y: number; size: number }; year: number; futur: boolean; life: number };
+/** What a frame needs besides the game: the pieces, the trails, the photo, the pictures. */
+type Look = {
+  pieces: ReadonlyMap<string, Piece>;
+  hits: Map<string, number>;
+  trails: Trail[];
+  photo: Photo | null;
+  pictures: ReadonlyMap<string, HTMLImageElement>;
+  reduced: boolean;
+  time: number;
+  /** Size of the years, in field units. */
+  years: number;
+};
+
+/** The photo's width in field units: larger on a phone, where the field is drawn small. */
+const photoSize = (cssScale: number) => (cssScale < 0.6 ? 260 : 190);
+/** The years at least 11 CSS pixels high, whatever the size of the field. */
+const yearSize = (cssScale: number) => Math.max(YEAR_SIZE, 11 / cssScale);
 
 const snapshot = (mur: Mur, rooms: WallRoom[]): Snapshot => ({
   score: mur.score,
@@ -60,6 +92,13 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
   const input = useRef({ left: false, right: false, aim: null as number | null });
   const paused = useRef(false);
   const particles = useRef<Particle[]>([]);
+  const trails = useRef<Trail[]>([]);
+  const hits = useRef(new Map<string, number>());
+  const photo = useRef<Photo | null>(null);
+  const pictures = useRef<ReadonlyMap<string, HTMLImageElement>>(new Map());
+  /** CSS pixels per field unit: the field is drawn smaller on a phone. */
+  const cssScale = useRef(1);
+  const pieces = useMemo(() => new Map(bricks.map((b) => [b.id, pieceFor(b.icon)])), [bricks]);
   const settings = useRef({ sound: prefs.sound, reduced: false });
   const guideTitle = useRef<HTMLHeadingElement>(null);
   const guideButton = useRef<HTMLButtonElement>(null);
@@ -68,6 +107,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
   const [isPaused, setPaused] = useState(false);
   const [message, setMessage] = useState("");
   const [found, setFound] = useState<WallBrick | null>(null);
+  const [caption, setCaption] = useState("");
   const [fact, setFact] = useState<PowerFact | null>(null);
   const [guideAgain, setGuideAgain] = useState(false);
   const guideOpen = !prefs.guideSeen || guideAgain;
@@ -76,11 +116,14 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
     settings.current.sound = prefs.sound;
   }, [prefs.sound]);
 
-  const sound = (name: MurSound) => settings.current.sound && playSound(name);
+  const sound = (name: MurSound) => soundOn(settings.current) && playSound(name);
 
   function newGame(slow = prefs.slow) {
     murRef.current = createMur(specs, order, { slow });
     particles.current = [];
+    trails.current = [];
+    hits.current.clear();
+    photo.current = null;
     paused.current = false;
     setPaused(false);
     setFound(null);
@@ -95,9 +138,11 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           sound("raquette");
           break;
         case "bord":
+          sound("bord");
           break;
         case "touche":
           sound("touche");
+          hits.current.set(e.id, 1);
           changed = true;
           break;
         case "casse": {
@@ -114,7 +159,15 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
               });
             }
           }
-          setFound(byId.get(e.id) ?? null);
+          const info = byId.get(e.id);
+          setFound(info ?? null);
+          if (brick && info) {
+            // Not a sentence: the memory's photo pops under its brick, with only its year.
+            const futur = info.kind === "futur";
+            photo.current = { id: e.id, at: photoPlace(brick, photoSize(cssScale.current), futur), year: info.year, futur, life: PHOTO_SECONDS };
+            sound("photo");
+            setCaption(`Photo : ${info.title} (${info.year})${futur ? " · Souvenir du futur — imaginé" : ""}`);
+          }
           changed = true;
           break;
         }
@@ -146,6 +199,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           changed = true;
           break;
         case "perdu":
+          sound("fin");
           setMessage(`Le mur tient bon. ${mur.cleared.length} salle${mur.cleared.length > 1 ? "s" : ""} libérée${mur.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`);
           updatePrefs((p) => (mur.score > p.best ? { ...p, best: mur.score } : p));
           changed = true;
@@ -165,6 +219,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
   useEffect(() => {
     settings.current.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!murRef.current) newGame();
+    pictures.current = loadPictures(bricks.map((b) => b.id));
     // Test hook, like the 3D visit's: /mur?debug=1 gives the game state to a test or a demo recording.
     if (new URLSearchParams(window.location.search).has("debug")) {
       (window as unknown as { __mur?: () => Mur | null }).__mur = () => murRef.current;
@@ -177,6 +232,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
     let last = performance.now();
     const resize = () => {
       const css = el.getBoundingClientRect().width;
+      cssScale.current = css / FIELD.w || 1;
       const dpr = window.devicePixelRatio || 1;
       el.width = Math.round(css * dpr);
       el.height = Math.round(((css * FIELD.h) / FIELD.w) * dpr);
@@ -203,7 +259,32 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
         }
         particles.current = particles.current.filter((p) => (p.life -= dt) > 0);
         for (const p of particles.current) p.y += p.vy * dt;
-        if (mur) draw(ctx, mur, el.width / FIELD.w, particles.current, paused.current);
+        for (const [id, v] of hits.current) {
+          if (v - dt * 4 <= 0) hits.current.delete(id);
+          else hits.current.set(id, v - dt * 4);
+        }
+        if (photo.current && !paused.current && (photo.current.life -= dt) <= 0) photo.current = null;
+        if (mur) {
+          // The light behind each ball, and the years it leaves on its way (none with reduced motion).
+          const moving = mur.phase === "jeu" && !paused.current && !settings.current.reduced;
+          trails.current.length = Math.min(trails.current.length, mur.balls.length);
+          mur.balls.forEach((ball, i) => {
+            const trail = (trails.current[i] ??= createTrail());
+            if (moving) followBall(trail, ball.x, ball.y, dt, (TRAIL.spacing * yearSize(cssScale.current)) / YEAR_SIZE);
+            else Object.assign(trail, createTrail());
+          });
+          const look: Look = {
+            pieces,
+            hits: hits.current,
+            trails: trails.current,
+            photo: photo.current,
+            pictures: pictures.current,
+            reduced: settings.current.reduced,
+            time: now / 1000,
+            years: yearSize(cssScale.current),
+          };
+          draw(ctx, mur, el.width / FIELD.w, particles.current, paused.current, look);
+        }
       } catch (error) {
         clientLogger.exception(COMPONENT, error, { step: "boucle de jeu" });
         return;
@@ -368,10 +449,15 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           <button type="button" onClick={() => newGame()} className="min-h-11 rounded-xl border-2 border-line px-4 font-semibold hover:border-primary">
             Recommencer
           </button>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2">
-            <input type="checkbox" checked={prefs.sound} onChange={(e) => updatePrefs((p) => ({ ...p, sound: e.target.checked }))} className="size-4 accent-primary" />
-            Sons
-          </label>
+          <button
+            type="button"
+            onClick={() => updatePrefs(toggleSound)}
+            data-track={prefs.sound ? "Mur : couper le son" : "Mur : activer le son"}
+            className="flex min-h-11 items-center gap-2 rounded-xl border-2 border-line px-4 font-semibold hover:border-primary"
+          >
+            <SoundIcon on={prefs.sound} />
+            {prefs.sound ? "Couper le son" : "Activer le son"}
+          </button>
           <label className="flex min-h-11 cursor-pointer items-center gap-2">
             <input
               type="checkbox"
@@ -397,13 +483,21 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           partie suivante si celle-ci a commencé.
         </p>
 
+        <p aria-live="polite" className="sr-only">
+          {caption}
+        </p>
+
         {found && (
-          <p className="mt-4 rounded-xl bg-surface p-3">
+          <p className="mt-4 flex items-center gap-3 rounded-xl bg-surface p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a 240 px picture from public/, already small */}
+            <img src={pictureUrl(found.id)} alt="" width={56} height={56} className="size-14 shrink-0 rounded-lg object-cover" />
+            <span>
             <span className="font-semibold">Dernier objet retrouvé&nbsp;:</span> {found.title} ({found.year}) ·{" "}
             {found.kind === "reel" ? "Fait réel" : "Souvenir du futur — imaginé"} ·{" "}
             <Link href={`/salles/${found.room}#${found.id}`} className="font-medium text-primary-700 underline underline-offset-4">
               voir dans la {roomName.get(found.room)}
             </Link>
+            </span>
           </p>
         )}
 
@@ -462,41 +556,34 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
   );
 }
 
-/** Draws one frame: the wall, the falling bonuses, the paddle, the balls. */
-function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles: Particle[], paused: boolean) {
+/** Draws one frame: the museum pieces, the falling bonuses, the paddle, the photo, the moon(s) and their years. */
+function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles: Particle[], paused: boolean, look: Look) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.fillStyle = C.field;
   ctx.fillRect(0, 0, FIELD.w, FIELD.h);
 
-  ctx.font = "17px ui-monospace, Consolas, monospace";
-  ctx.textBaseline = "top";
   for (const b of mur.bricks) {
     if (!b.alive) continue;
-    const futur = b.kind === "futur";
-    ctx.fillStyle = futur ? C.futurBack : C.reelBack;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(b.x, b.y, b.w, b.h);
-    ctx.clip();
-    ctx.fillStyle = futur ? C.futur : C.reel;
-    const row = GLYPH[Math.min(b.left, 3)].repeat(14);
-    for (let y = b.y - 2; y < b.y + b.h; y += 15) ctx.fillText(row, b.x, y);
-    ctx.restore();
-    if (futur) {
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = C.outline;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
-      ctx.setLineDash([]);
-    }
+    drawPiece(ctx, look.pieces.get(b.id) ?? "vase", b, { time: look.time, flash: look.hits.get(b.id) ?? 0 });
   }
 
-  ctx.font = "16px ui-monospace, Consolas, monospace";
+  // The photo of the memory just found: it fades in (and grows a little, unless motion is reduced), then out.
+  const photo = look.photo;
+  if (photo) {
+    const k = Math.min(1, (PHOTO_SECONDS - photo.life) / 0.2, photo.life / 0.3);
+    const size = photo.at.size * (look.reduced ? 1 : 0.85 + 0.15 * Math.min(1, (PHOTO_SECONDS - photo.life) / 0.2));
+    drawPhoto(ctx, look.pictures.get(photo.id) ?? null, { ...photo.at, size }, { year: photo.year, futur: photo.futur }, k);
+  }
+
+  // Shards of the broken piece, falling.
   for (const p of particles) {
     ctx.globalAlpha = Math.max(0, p.life / 0.7);
     ctx.fillStyle = p.color;
-    ctx.fillText("░", p.x, p.y);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.y * 0.05);
+    ctx.fillRect(-3, -3, 6, 6);
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
 
@@ -529,18 +616,36 @@ function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles:
   ctx.roundRect(p.x, p.y, p.w, p.h, 7);
   ctx.fill();
 
-  ctx.fillStyle = C.ball;
-  for (const ball of mur.balls) {
-    ctx.beginPath();
-    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // The moon(s), over the photo so the ball is never hidden (the bonuses and the paddle are over it too), with the years along their light.
+  mur.balls.forEach((ball, i) => {
+    const trail = look.trails[i];
+    if (look.reduced || mur.phase === "pret" || !trail) drawYearLabel(ctx, ball.x, ball.y, ball.r, look.years);
+    else drawTrail(ctx, trail, ball.r, look.years);
+    const glow = ctx.createRadialGradient(ball.x, ball.y, 0, ball.x, ball.y, ball.r * 3);
+    glow.addColorStop(0, "rgba(255, 244, 224, 0.45)");
+    glow.addColorStop(1, "rgba(255, 244, 224, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(ball.x - ball.r * 3, ball.y - ball.r * 3, ball.r * 6, ball.r * 6);
+    drawMoon(ctx, ball.x, ball.y, ball.r);
+  });
 
   ctx.fillStyle = C.text;
   ctx.font = "600 20px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   if (paused) ctx.fillText("Pause", FIELD.w / 2, FIELD.h * 0.62);
   else if (mur.phase === "pret") ctx.fillText("Espace, clic ou toucher : lancer la balle", FIELD.w / 2, FIELD.h * 0.62);
   ctx.textAlign = "start";
+}
+
+/** A loudspeaker, with its waves when the sound is on, crossed out when it is off. Decorative: the button says it. */
+function SoundIcon({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+      {on ? <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /> : <path d="M16 9l5 6M21 9l-5 6" />}
+    </svg>
+  );
 }
 
 /** The three bonuses: what they do, and once caught, the real success they come from. */

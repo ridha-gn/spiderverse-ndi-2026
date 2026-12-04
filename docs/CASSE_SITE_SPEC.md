@@ -27,7 +27,18 @@ itself** (`src/content/museum.ts` and `sources.ts`): nothing is written for the 
    - « Les ciseaux » (CRISPR, `sante-01`): every ball splits in two;
    - « Fusée réutilisable » (the first orbital rocket to land again, `espace-03`): the next lost ball comes back
      into play, once, like the rocket.
-4. Each broken brick names its exhibit (« Dernier objet retrouvé », with a link to it in its room).
+4. **Each brick is a museum piece and gives back a photo.** The bricks are drawn as museum objects on their
+   plinths (rocket, satellite, globe, amphora, painting, bust, scroll, crystals: chosen from each exhibit's
+   drawing); the hit box is unchanged and stays outlined. Breaking one pops up, for 1.8 s, a framed **picture of
+   its memory, not a sentence**: only its year is written on it (« Souvenir du futur — imaginé » too for an
+   imagined one). Screen readers hear « Photo : title (year) ». Under the wall, « Dernier objet retrouvé » keeps
+   the title and a link to the exhibit in its room. The pictures (`_lib/pictures.ts`): the museum's real photo
+   of the black hole, our own captures of the 3D visit's display cases for the twelve exhibits that have a 3D
+   model, and for the others the exhibit's own drawing set on a lit plinth.
+4b. **The ball is a small moon, and its light carries the years.** The years 2006 → 2046 follow its height: 2006
+   at the paddle, 2046 at the top of the field, in between in a straight line, rounded. Its light trail leaves
+   a year behind it every few centimetres, which fades. With reduced motion there is no trail, only one year
+   beside the ball.
 5. Three balls; the ball goes a little faster after each row; score and record. Lost or won, the souvenirs saved
    stay saved.
 
@@ -50,7 +61,10 @@ code for this mode is downloaded only when it starts.
 - Accessible as far as a reflex game can be: keyboard (arrows or Q/D, Space, P), mouse and touch; « Balle lente
   et raquette large » for an easier game; results announced in a live region; the souvenirs can always be saved
   in the rooms instead; particles and the page mode's flying elements stop with reduced motion. Works at 360 px.
-- Sounds synthesised in code (no file), with an on/off switch.
+- Sounds synthesised in code (no file): paddle, edge of the field, piece hit and broken, photo, lost ball, row
+  (room) set free, won, game over. A labelled button « Couper le son » / « Activer le son » on /mur and « Couper le
+  son du mur » on the 3D screen (the same setting); in the 3D visit the wall is also silent while the visit is
+  muted. No sound before the visitor's first click, touch or key press.
 - Nothing personal: record and settings in the browser (`localStorage`, key `musee-mur-v1`).
 - Errors go through the logger (`Musée · Mur de l’Oubli`, `Musée · Casse-site`).
 
@@ -61,8 +75,10 @@ of the hidden mode on every page), `CLAUDE.md`.
 
 ## Testing
 
-`npm test` plays whole games on the rules (`_lib/wall.test.ts`), checks every bounce (`_lib/physics.test.ts`) and
-the page mode's choice of bricks (`_lib/page-smash.test.ts`). In a browser, `/mur?debug=1` exposes
+`npm test` plays whole games on the rules (`_lib/wall.test.ts`), checks every bounce (`_lib/physics.test.ts`),
+the page mode's choice of bricks (`_lib/page-smash.test.ts`), the years, the pieces inside their hit boxes and
+the photo's labels (`_lib/art.test.ts`), every brick's picture (`_lib/pictures.test.ts`, which also regenerates
+the drawn ones with `MUR_PICTURES=write`), and the sounds and their switch (`_lib/sound.test.ts`). In a browser, `/mur?debug=1` exposes
 `window.__mur()`, the game's state, to set up a scene for a test or a demo recording.
 
 ## Still to do

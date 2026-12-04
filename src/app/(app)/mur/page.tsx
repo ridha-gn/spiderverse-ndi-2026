@@ -18,7 +18,7 @@ export default function MurPage() {
     souvenirs: exhibitsOf(room.slug, "futur").map((e) => ({ id: e.id, title: e.title })),
   }));
   const bricks: WallBrick[] = openRooms().flatMap((room) =>
-    exhibitsOf(room.slug).map((e) => ({ id: e.id, room: e.room, kind: e.kind, year: e.year, title: e.title })),
+    exhibitsOf(room.slug).map((e) => ({ id: e.id, room: e.room, kind: e.kind, year: e.year, title: e.title, icon: e.icon })),
   );
   const powers: PowerFact[] = Object.entries(POWERS).flatMap(([id, power]) => {
     const exhibit = findExhibit(id);
