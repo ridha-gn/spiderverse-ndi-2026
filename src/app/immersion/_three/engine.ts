@@ -24,7 +24,19 @@ import { FIELD } from "../../(app)/mur/_lib/wall";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
 import { PASSAGE_SOUND, SOC_RACKS_VOICE } from "./soundscape";
-import { BREW_SECONDS, newCoffee, pressCoffee, speedFactor, tickCoffee, type Coffee } from "../../cyber-escape/_lib/room-life";
+import {
+  BREW_SECONDS,
+  eatSnack,
+  newCoffee,
+  newSnacks,
+  pressCoffee,
+  slideReach,
+  speedFactor,
+  tickCoffee,
+  tickSnacks,
+  type Coffee,
+  type Snacks,
+} from "../../cyber-escape/_lib/room-life";
 import { buildReception, type Reception } from "./reception";
 import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
 import type { Gesture } from "./receptionist";
@@ -86,6 +98,8 @@ export type MuseumEvents = {
   onFade(dark: boolean): void;
   /** The coffee machine of the security room changed (a cup started, is ready, was drunk) or the energy moved by a point. */
   onCoffee?(coffee: Coffee, drank: boolean): void;
+  /** A snack of the security room was eaten (`ate`), or the health it gives moved by a point. */
+  onSnacks?(snacks: Snacks, ate: boolean): void;
 };
 
 export type QuestEvent =
@@ -153,6 +167,8 @@ export type MuseumState = {
   quest: { steps: string[]; reading: boolean; watching: boolean };
   /** The coffee of the security room: the machine, the visitor's energy (0–100) and the cups drunk. */
   coffee: { phase: Coffee["phase"]; energy: number; cups: number };
+  /** The snacks of the security room: the visitor's health (0–100), which makes slides longer, and how many were eaten. */
+  snacks: { health: number; eaten: number };
   /** The brick wall of the « Galerie haute », when the visitor is playing it. */
   arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
 };
@@ -417,6 +433,19 @@ export function createMuseum(
   /** The fastest the coffee lets anyone go, in metres per second: quick, but still a museum. */
   const TOP_PACE = 7.5;
   const paceFor = (running: boolean) => Math.min(TOP_PACE, (running ? SPRINT : WALK) * speedFactor(coffee.energy));
+  // The snacks beside the machine (room-life.ts): each one fills the health bar to the top, and while it lasts
+  // a slide goes up to three times further, wherever the visitor goes.
+  let snacks: Snacks = newSnacks();
+  let shownHealth = 0;
+  const showSnacks = (ate = false) => {
+    shownHealth = Math.round(snacks.health);
+    events.onSnacks?.(snacks, ate);
+  };
+  const eat = () => {
+    snacks = eatSnack(snacks);
+    sound.cue("crunch", area.cyber?.snacksAt);
+    showSnacks(true);
+  };
 
   // ---- Examination state ---------------------------------------------------
   let inspectOn = false;
@@ -689,6 +718,9 @@ export function createMuseum(
     } else if (target.kind === "verrou" && target.lock === "decor-coffee") {
       // The coffee machine is used where it stands: no close-up, no panel.
       brewOrDrink();
+    } else if (target.kind === "verrou" && target.lock === "decor-snacks") {
+      // The snacks too: one is eaten at once.
+      eat();
     } else if (target.kind === "verrou") {
       // An object of the security room: the camera comes close to it and the page opens its lock.
       const found = area.cyber?.subjects.find((s) => s.id === `verrou:${target.lock}`);
@@ -888,7 +920,7 @@ export function createMuseum(
   }
   function trySlide() {
     if (inspectOn || blend > 0 || travelling || reading || !body.grounded) return;
-    if (startSlide(slide, velocity.x, velocity.z)) sound.slide(1);
+    if (startSlide(slide, velocity.x, velocity.z, slideReach(snacks.health))) sound.slide(1);
   }
 
   const pointers = new Map<number, { x: number; y: number }>();
@@ -1388,6 +1420,9 @@ export function createMuseum(
     if (coffee.phase !== cup.phase) sound.cue("brewed", area.cyber?.coffeeAt);
     if (coffee.phase !== cup.phase || Math.round(coffee.energy) !== shownEnergy) showCoffee();
     else if (coffee.phase === "brewing") for (const room of rooms.values()) room.cyber?.setCoffee("brewing", 1 - coffee.brewLeft / BREW_SECONDS);
+    // And the snacks' health wears off too.
+    snacks = tickSnacks(snacks, dt);
+    if (Math.round(snacks.health) !== shownHealth) showSnacks();
 
     // The display case the visitor is close to has a quiet voice of its own; it is clearer
     // during an examination, and fainter for a souvenir that has not been saved yet.
@@ -1764,6 +1799,7 @@ export function createMuseum(
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
         coffee: { phase: coffee.phase, energy: round(coffee.energy), cups: coffee.cups },
+        snacks: { health: round(snacks.health), eaten: snacks.eaten },
       };
     },
     dispose() {

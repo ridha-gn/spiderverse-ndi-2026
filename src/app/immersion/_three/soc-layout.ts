@@ -44,7 +44,9 @@ const DECOR_SPOTS: Record<(typeof DECOR_IDS)[number], Omit<Spot, "lock">> = {
   clock: { centre: [-6.5, 3.1, -13.75], size: [1.4, 0.6, 0.5], distance: 2.2, facing: FROM.south, elevation: -0.2 },
   whiteboard: { centre: [-9.75, 1.75, -2.8], size: [0.5, 1.5, 2.4], distance: 2.3, facing: FROM.east },
   shelves: { centre: [-9.45, 1.2, -10.5], size: [1.1, 2.4, 3.8], distance: 2.8, facing: FROM.east },
-  coffee: { centre: [9.35, 1.0, -2], size: [1.3, 1.0, 2.0], distance: 1.9, facing: FROM.west },
+  // One counter, two things to use: the machine at its south end, the snacks at its north end.
+  coffee: { centre: [9.35, 1.0, -2.35], size: [1.3, 1.0, 1.3], distance: 1.9, facing: FROM.west },
+  snacks: { centre: [9.35, 1.0, -1.3], size: [1.3, 1.0, 0.6], distance: 1.6, facing: FROM.west },
   ups: { centre: [9.4, 0.6, -5.6], size: [1.0, 1.2, 0.9], distance: 1.9, facing: FROM.west, elevation: 0.3 },
   switch: { centre: [9.75, 2.0, -4.2], size: [0.5, 0.6, 1.1], distance: 1.7, facing: FROM.west, elevation: -0.1 },
   cables: { centre: [4.7, 0.12, -8.8], size: [5.2, 0.3, 1.2], distance: 2.4, facing: FROM.south, elevation: 0.7 },

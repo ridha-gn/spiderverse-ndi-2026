@@ -32,8 +32,9 @@ import { CASINO_ROOM, isCasinoObject, novaView, type CasinoView } from "../_lib/
 import { refresh as refreshCyber, useEscape } from "../../cyber-escape/_lib/client";
 import { EQUIPMENT, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
 import { DECOR } from "../../cyber-escape/_lib/decor";
-import { coffeeLine, coffeePrompt, newCoffee, type Coffee } from "../../cyber-escape/_lib/room-life";
+import { coffeeLine, coffeePrompt, newCoffee, newSnacks, snackLine, type Coffee, type Snacks } from "../../cyber-escape/_lib/room-life";
 import { EnergyMeter } from "./EnergyMeter";
+import { HealthMeter } from "./HealthMeter";
 import { CYBER_ROOM, cyberSolved } from "../_lib/cyber";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
@@ -146,6 +147,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [notice, setNotice] = useState<string | null>(null);
   /** The coffee machine of the security room: its cup, and the energy it has given the visitor. */
   const [coffee, setCoffee] = useState<Coffee>(newCoffee);
+  /** The snacks beside it: the health they give, which makes slides longer. */
+  const [snacks, setSnacks] = useState<Snacks>(newSnacks);
   const [running, setRunning] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The casino's music, in the casino room only, silent while the visit is muted (useCasinoMusic.ts).
@@ -415,6 +418,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             setCoffee(next);
             // After a cup, a line; the first one also says what the post-it on the cups says (the corner's tip).
             if (drank) say(next.cups === 1 ? `${coffeeLine(1)} ${DECOR.coffee.text}` : coffeeLine(next.cups));
+          },
+          onSnacks: (next, ate) => {
+            setSnacks(next);
+            // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
+            if (ate) say(next.eaten === 1 ? `${snackLine(1)} ${DECOR.snacks.text}` : snackLine(next.eaten));
           },
         },
         { touch: isTouch, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches, debug, balcony, start },
@@ -906,6 +914,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             } ${busy ? "max-sm:bottom-[57dvh]" : ""} ${beside ? "sm:right-[28rem]" : ""}`}
           >
             {coffee.cups > 0 && (coffee.energy > 0 || areaName === CYBER_ROOM) && <EnergyMeter energy={coffee.energy} />}
+            {snacks.eaten > 0 && (snacks.health > 0 || areaName === CYBER_ROOM) && <HealthMeter health={snacks.health} />}
             <div role="status" className="flex flex-col items-center gap-2">
               {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
               {prompt && !busy && !reading && !arcade && (

@@ -12,6 +12,7 @@ export const DECOR_IDS = [
   "clock",
   "shelves",
   "coffee",
+  "snacks",
   "ups",
   "switch",
   "cables",
@@ -62,6 +63,13 @@ export const DECOR: Record<DecorId, Decor> = {
     verb: "Examiner",
     title: "Un café, deux sucres",
     text: `La machine est encore chaude. Une tasse porte un post-it «${NB}mot de passe Wi-Fi au dos${NB}». Un mot de passe sur un post-it, c’est un mot de passe pour tout le monde.`,
+  },
+  snacks: {
+    name: "Les en-cas",
+    verb: "Manger un en-cas",
+    title: "Le panier de l’équipe de nuit",
+    text: `Biscuits, barres et fruits pour tenir jusqu’au matin. Avant d’aller grignoter, l’équipe verrouille son poste${NB}: une session ouverte, c’est une porte ouverte.`,
+    museumOnly: true,
   },
   ups: {
     name: "L’onduleur",

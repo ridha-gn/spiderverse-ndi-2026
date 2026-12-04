@@ -23,15 +23,17 @@ export const SLIDE = {
   drop: 0.62,
 };
 
-export type Slide = { on: boolean; x: number; z: number; speed: number; time: number; blocked: number; cooldown: number };
+/** `reach` stretches a slide (1 = the usual one): less friction, a longer time limit (snacks, room-life.ts). */
+export type Slide = { on: boolean; x: number; z: number; speed: number; time: number; blocked: number; cooldown: number; reach: number };
 
-export const newSlide = (): Slide => ({ on: false, x: 0, z: 0, speed: 0, time: 0, blocked: 0, cooldown: 0 });
+export const newSlide = (): Slide => ({ on: false, x: 0, z: 0, speed: 0, time: 0, blocked: 0, cooldown: 0, reach: 1 });
 
 /**
  * Starts a slide in the direction the visitor is already moving (forwards, sideways or backwards).
- * Returns false, and changes nothing, when they are too slow or have just slid.
+ * Returns false, and changes nothing, when they are too slow or have just slid. `reach` (1 or more) makes it
+ * go further: the friction is divided by it and the time limit multiplied by it.
  */
-export function startSlide(slide: Slide, velocityX: number, velocityZ: number): boolean {
+export function startSlide(slide: Slide, velocityX: number, velocityZ: number, reach = 1): boolean {
   const speed = Math.hypot(velocityX, velocityZ);
   if (slide.on || slide.cooldown > 0 || speed < SLIDE.minSpeed) return false;
   slide.on = true;
@@ -40,6 +42,7 @@ export function startSlide(slide: Slide, velocityX: number, velocityZ: number): 
   slide.speed = Math.min(SLIDE.top, speed * SLIDE.boost);
   slide.time = 0;
   slide.blocked = 0;
+  slide.reach = Math.max(1, reach);
   return true;
 }
 
@@ -53,10 +56,10 @@ export function stepSlide(slide: Slide, dt: number, progress: number): "idle" | 
     return "idle";
   }
   slide.time += dt;
-  slide.speed = slide.speed * Math.exp(-SLIDE.drag * dt) - SLIDE.friction * dt;
+  slide.speed = slide.speed * Math.exp((-SLIDE.drag / slide.reach) * dt) - (SLIDE.friction / slide.reach) * dt;
   slide.blocked = progress < 0.35 ? slide.blocked + dt : 0;
   const blocked = slide.blocked > 0.08;
-  if (!blocked && slide.speed > SLIDE.endSpeed && slide.time < SLIDE.maxSeconds) return "sliding";
+  if (!blocked && slide.speed > SLIDE.endSpeed && slide.time < SLIDE.maxSeconds * slide.reach) return "sliding";
   slide.on = false;
   slide.cooldown = SLIDE.cooldown;
   slide.speed = Math.max(0, slide.speed);
