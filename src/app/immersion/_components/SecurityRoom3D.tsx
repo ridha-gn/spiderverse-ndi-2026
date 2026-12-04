@@ -161,7 +161,7 @@ export function SecurityRoom3D({ meter, elapsed, stage, reduced, paused, onOpen,
           </div>
         </div>
       )}
-      <p aria-live="polite" className={coffeeSaid ? "pointer-events-none absolute left-1/2 top-3 w-[min(32rem,90%)] -translate-x-1/2 rounded-lg bg-[#05080d]/90 px-4 py-2 text-sm text-[#e6fffb]" : "sr-only"}>
+      <p aria-live="polite" className={coffeeSaid ? "pointer-events-none absolute left-1/2 top-16 w-[min(32rem,90%)] -translate-x-1/2 rounded-lg bg-[#05080d]/90 px-4 py-2 text-sm text-[#e6fffb]" : "sr-only"}>
         {coffeeSaid ?? ""}
       </p>
       {ready && touch && !decor && (

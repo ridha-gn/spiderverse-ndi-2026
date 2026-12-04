@@ -595,12 +595,16 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   const brewLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 1, 12), mat(0x3b2416, 0.3));
   brewCup.add(brewLiquid);
   const steam = Array.from({ length: 3 }, () => {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xe8eef2, transparent: true, opacity: 0, depthWrite: false }));
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: 0xe8eef2, transparent: true, opacity: 0, depthWrite: false }));
     brewCup.add(puff);
     return puff;
   });
   brewCup.visible = false;
   group.add(brewCup);
+  // A warm lamp over the corner, so the machine can be found in the dark room.
+  const coffeeLamp = new THREE.PointLight(0xffb36b, 5, 3.6, 1.6);
+  coffeeLamp.position.set(9.0, 2.2, -2.2);
+  group.add(coffeeLamp);
   let coffee: { phase: "idle" | "brewing" | "ready"; filled: number } = { phase: "idle", filled: 0 };
   for (const dz of [-1.7, -1.5]) cyl(group, 0.045, 0.04, 0.1, mat(0xf4f1ea, 0.5), 9.3, 1.0, dz, 12);
   box(group, 0.07, 0.005, 0.07, lit(0xfde047), 9.3, 1.055, -1.5);
@@ -755,8 +759,8 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
         const on = coffee.phase !== "idle" && coffee.filled > 0.3 && !reduced;
         const t = (time * 0.5 + i / 3) % 1;
         puff.position.set(Math.sin(time * 2 + i) * 0.015, 0.12 + t * 0.28, 0);
-        (puff.material as THREE.MeshBasicMaterial).opacity = on ? 0.35 * (1 - t) : 0;
-        puff.scale.setScalar(0.6 + t);
+        (puff.material as THREE.MeshBasicMaterial).opacity = on ? 0.16 * (1 - t) : 0;
+        puff.scale.setScalar(0.8 + 1.6 * t);
       });
       if (!reduced) {
         const phase = Math.floor(time * 4);
