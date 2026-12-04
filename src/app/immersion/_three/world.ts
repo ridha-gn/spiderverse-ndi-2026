@@ -51,6 +51,9 @@ import { buildQuestProps, type QuestProps, type QuestSpot } from "./quest-world"
 import { surfaceOf } from "./soundscape";
 import { FLOOR_GAIN, floorTexture, glowTexture, plaqueTexture, portalTexture, signTexture, surfaceTexture } from "./textures";
 import { themeOf, type Theme } from "./themes";
+import { buildRoomDecor } from "./room-decor";
+import { SANTE, floorProps } from "./room-decor-plan";
+import { paintWall, wallTexture } from "./room-textures";
 import type { CasinoObject } from "../_lib/casino";
 
 export { PLAYER_RADIUS };
@@ -820,7 +823,7 @@ function buildCeiling(group: THREE.Group, theme: Theme): (time: number, dt: numb
 const EDGE_IDLE = new THREE.Color(0xb8bce0);
 const EDGE_FOCUS = new THREE.Color(0xfff1c8);
 
-export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibit3D[], highQuality: boolean): Area {
+export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibit3D[], highQuality: boolean, reducedMotion = false): Area {
   const group = new THREE.Group();
   const colliders: Collider[] = [];
   const interactables: THREE.Object3D[] = [];
@@ -841,11 +844,20 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
   const ceiling = add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), std(0x05060c, 1)), 0, ROOM_H, -ROOM_D / 2);
   ceiling.rotation.x = Math.PI / 2;
 
-  const wall = std(theme.wall, 0.94);
+  // The walls are dressed as the room's theme says (hull plates, tiles, slats, glass, plaster), mapped
+  // in metres so that joints run on from one piece of wall to the next.
+  const dress = wallTexture(theme.walls);
+  const wall = std(0xffffff, theme.walls === "tiles" ? 0.5 : theme.walls === "hull-panels" ? 0.6 : 0.92, theme.walls === "hull-panels" ? 0.35 : 0);
+  wall.map = dress.texture;
+  const sheet = (length: number, height: number, along: number, y: number) =>
+    new THREE.Mesh(paintWall(new THREE.PlaneGeometry(length, height), dress, along, length, y - height / 2, height), wall);
   // One room has an opening in its left wall, closed by a panel that looks like the wall (the secret quest).
   const gap = room.slug === PASSAGE.room ? PASSAGE.gap : null;
+  // Along the left wall the texture is shifted so that the opening's edges fall in the joints of Santé's tiles.
+  const leftShift = -((-PASSAGE.gap.z1) % SANTE.tile);
+  const leftAlong = (zAtStart: number) => -zAtStart + leftShift;
   const leftWall = (length: number, height: number, y: number, z: number) =>
-    (add(group, new THREE.Mesh(new THREE.PlaneGeometry(length, height), wall), -halfW, y, z).rotation.y = Math.PI / 2);
+    (add(group, sheet(length, height, leftAlong(z + length / 2), y), -halfW, y, z).rotation.y = Math.PI / 2);
   if (gap) {
     leftWall(-gap.z1, ROOM_H, ROOM_H / 2, gap.z1 / 2);
     leftWall(ROOM_D + gap.z0, ROOM_H, ROOM_H / 2, (gap.z0 - ROOM_D) / 2);
@@ -853,9 +865,14 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
   } else {
     leftWall(ROOM_D, ROOM_H, ROOM_H / 2, -ROOM_D / 2);
   }
-  add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), wall), halfW, ROOM_H / 2, -ROOM_D / 2).rotation.y = -Math.PI / 2;
-  add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wall), 0, ROOM_H / 2, -ROOM_D);
-  add(group, new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wall), 0, ROOM_H / 2, 0).rotation.y = Math.PI;
+  add(group, sheet(ROOM_D, ROOM_H, 0, ROOM_H / 2), halfW, ROOM_H / 2, -ROOM_D / 2).rotation.y = -Math.PI / 2;
+  add(group, sheet(ROOM_W, ROOM_H, 0, ROOM_H / 2), 0, ROOM_H / 2, -ROOM_D);
+  add(group, sheet(ROOM_W, ROOM_H, 0, ROOM_H / 2), 0, ROOM_H / 2, 0).rotation.y = Math.PI;
+  /** Paints a piece of the left wall made elsewhere (the hidden panel) exactly like the wall around it. */
+  const paintLeftWall = (geometry: THREE.BufferGeometry, zAtStart: number, length: number, y0: number, height: number) => {
+    paintWall(geometry, dress, leftAlong(zAtStart), length, y0, height);
+    return wall;
+  };
   // A brass skirting line gives the dark room its edges; a line of the room's colour runs under the ceiling.
   const accentLine = new THREE.MeshBasicMaterial({ color: theme.accent, fog: false });
   const skirting = (w: number, x: number, z: number, rot: number) =>
@@ -876,6 +893,9 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
   }
 
   const tickCeiling = buildCeiling(group, theme);
+  // What makes the room its own place: a ship's hull, a clinic, a greenhouse, a data centre, an agora.
+  const decor = buildRoomDecor(group, theme, { highQuality, reducedMotion });
+  for (const prop of floorProps(room.slug)) colliders.push(prop);
 
   // The way back: a doorway in the wall behind the visitor.
   const frame = std(0x9a8250, 0.36, 0.9);
@@ -915,15 +935,15 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
   }
 
   // The secret quest's objects, in the two rooms that have some.
-  const quest = buildQuestProps(room.slug, highQuality) ?? undefined;
+  const quest = buildQuestProps(room.slug, highQuality, paintLeftWall) ?? undefined;
   if (quest) {
     group.add(quest.group);
     colliders.push(...quest.colliders);
     interactables.push(...quest.interactables);
   }
 
-  const ambientBase = highQuality ? 0.5 : 0.9;
-  const ambient = new THREE.HemisphereLight(0x8f96c8, 0x0a0a12, ambientBase);
+  const ambientBase = (highQuality ? 0.5 : 0.9) * theme.light.strength;
+  const ambient = new THREE.HemisphereLight(theme.light.sky, theme.light.ground, ambientBase);
   group.add(ambient);
   let fill: THREE.DirectionalLight | null = null;
   if (!highQuality) {
@@ -991,6 +1011,7 @@ export function buildRoom(room: { slug: string; name: string }, exhibits: Exhibi
         station.edges.material.color.copy(EDGE_IDLE).lerp(EDGE_FOCUS, f);
       }
       tickCeiling(time, dt);
+      decor.tick(time, dt);
       quest?.tick(time, dt);
       if (way) {
         gloom += (passageGloom(look.x, look.z) - gloom) * (1 - Math.exp(-dt * 3));

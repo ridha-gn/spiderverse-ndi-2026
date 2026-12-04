@@ -81,7 +81,13 @@ function face(parent: THREE.Object3D, corners: [THREE.Vector3, THREE.Vector3, TH
 
 const approach = (value: number, goal: number, amount: number) => (goal > value ? Math.min(goal, value + amount) : Math.max(goal, value - amount));
 
-export function buildPassage(wallColour: number, highQuality: boolean): Passage {
+/**
+ * Paints a piece of the room's left wall like the wall itself: `zAtStart` is the z of the piece's
+ * u = 0 edge, `y0` the height of its bottom edge. Returns the wall's material.
+ */
+export type PaintWall = (geometry: THREE.BufferGeometry, zAtStart: number, length: number, y0: number, height: number) => THREE.Material;
+
+export function buildPassage(wallColour: number, highQuality: boolean, paintWall?: PaintWall): Passage {
   const g = new THREE.Group();
   const masonry = masonryTexture();
   /** Stone that keeps its blocks the same size on every wall. */
@@ -185,7 +191,10 @@ export function buildPassage(wallColour: number, highQuality: boolean): Passage 
   // Flush with the wall and painted like it: only a hairline all around, a short piece of skirting
   // that is not quite the wall's, and a little cold light on the floor give it away.
   const panel = put(g, new THREE.Group(), WALL - 0.03, 0, GAP_Z);
-  box(panel, 0.06, gap.h - 0.012, GAP_W - 0.016, mat(wallColour, 0.94), 0, (gap.h - 0.012) / 2 + 0.004, 0).castShadow = false;
+  // Its face (towards +x, u = 0 at its +z edge) carries the wall's own paint or tiles when the room has some.
+  const panelFace = new THREE.BoxGeometry(0.06, gap.h - 0.012, GAP_W - 0.016);
+  const paint = paintWall?.(panelFace, GAP_Z + (GAP_W - 0.016) / 2, GAP_W - 0.016, 0.004, gap.h - 0.012) ?? mat(wallColour, 0.94);
+  put(panel, new THREE.Mesh(panelFace, paint), 0, (gap.h - 0.012) / 2 + 0.004, 0).castShadow = false;
   box(panel, 0.04, 0.12, GAP_W - 0.016, mat(0x9a8250, 0.36, 0.9), 0.06, 0.064, 0);
   const timber = mat(0x3a2c1e, 0.8);
   for (const side of [-1, 1]) box(panel, 0.03, gap.h - 0.12, 0.08, timber, -0.045, gap.h / 2, side * (GAP_W / 2 - 0.1));

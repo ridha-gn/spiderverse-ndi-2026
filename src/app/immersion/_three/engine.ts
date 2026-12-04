@@ -354,7 +354,7 @@ export function createMuseum(
     } else {
       const info = content.rooms.find((r) => r.slug === slug);
       if (!info) return null;
-      built = buildRoom(info, content.exhibits.filter((e) => e.room === slug), highQuality);
+      built = buildRoom(info, content.exhibits.filter((e) => e.room === slug), highQuality, options.reducedMotion);
     }
     built.group.visible = false;
     setRestored(built, savedIds, false);
