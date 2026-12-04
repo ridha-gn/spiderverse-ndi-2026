@@ -19,6 +19,13 @@ import {
   tickCoffee,
   pressCoffee,
   RACKS,
+  HEALTH_MAX,
+  REACH_MAX,
+  eatSnack,
+  newSnacks,
+  slideReach,
+  snackLine,
+  tickSnacks,
 } from "./room-life";
 
 describe("humMix", () => {
@@ -92,6 +99,43 @@ describe("coffee", () => {
     for (let n = 1; n < 12; n += 1) expect(coffeeLine(n)).toMatch(/\S/);
     // French typography: a non-breaking space before : ; ! ?
     for (let n = 1; n < 12; n += 1) expect(coffeeLine(n)).not.toMatch(/ [:;!?]/);
+  });
+});
+
+describe("snacks", () => {
+  it("fill the health bar to the top at every bite, as often as you like", () => {
+    const one = eatSnack(newSnacks());
+    expect(one).toEqual({ health: HEALTH_MAX, eaten: 1 });
+    const half = tickSnacks(one, 45);
+    expect(half.health).toBeGreaterThan(0);
+    expect(half.health).toBeLessThan(HEALTH_MAX);
+    expect(eatSnack(half)).toEqual({ health: HEALTH_MAX, eaten: 2 });
+  });
+
+  it("wear off slowly: a full bar lasts a minute and a half", () => {
+    const full = eatSnack(newSnacks());
+    expect(tickSnacks(full, 60).health).toBeGreaterThan(0);
+    expect(tickSnacks(full, 90).health).toBe(0);
+    expect(tickSnacks(tickSnacks(full, 200), 1).health).toBe(0);
+    const still = newSnacks();
+    expect(tickSnacks(still, 1)).toBe(still); // nothing to wear off: the same object
+  });
+
+  it("make the slide reach much further: up to three times with a full bar", () => {
+    expect(slideReach(0)).toBe(1);
+    expect(slideReach(HEALTH_MAX)).toBe(REACH_MAX);
+    expect(REACH_MAX).toBe(3);
+    expect(slideReach(HEALTH_MAX / 2)).toBeCloseTo(2, 6);
+    expect(slideReach(-5)).toBe(1);
+    expect(slideReach(500)).toBe(REACH_MAX);
+  });
+
+  it("say a line in French after each snack", () => {
+    for (let n = 1; n <= 8; n += 1) {
+      expect(snackLine(n).length).toBeGreaterThan(10);
+      expect(snackLine(n)).not.toMatch(/ [:;!?]/);
+    }
+    expect(snackLine(1)).not.toBe(snackLine(2));
   });
 });
 

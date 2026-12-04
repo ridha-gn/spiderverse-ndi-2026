@@ -84,6 +84,11 @@ The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a sho
   - Rules: `room-life.ts`. The bar: `immersion/_components/EnergyMeter.tsx`.
   - In the museum the engine keeps the cup and the energy (`engine.ts`, `onCoffee`), and the boost follows the
     visitor out of the room.
+- **Snacks** (3D museum only), at the other end of the coffee counter: E eats one. The « Forme » bar is full
+  again at every snack and wears off in 90 s; while it lasts, a slide (Ctrl or C while running) reaches up to
+  three times further (less friction, a longer time limit).
+  - Rules: `room-life.ts` (`eatSnack`, `slideReach`) and `motion.ts` (`startSlide`'s `reach`). The bar:
+    `immersion/_components/HealthMeter.tsx`. The engine keeps the health (`onSnacks`); it follows the visitor.
 - **CCTV wall**: nine recorded views of our own 3D museum (`public/cyber-escape/cctv/`), looping, not live; they
   wash out as the meter falls. Each screen is its own plane:
   - its picture pans by sliding the texture, with nothing redrawn, so the motion stays smooth;
