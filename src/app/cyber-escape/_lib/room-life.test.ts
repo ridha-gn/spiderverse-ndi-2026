@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  counterSign,
   BREW_SECONDS,
   CCTV_FEEDS,
   CCTV_SWITCH_SECONDS,
@@ -186,5 +187,17 @@ describe("the CCTV wall", () => {
       expect(feed.label).toMatch(/\S/);
       expect(existsSync(join(process.cwd(), "public", feed.file))).toBe(true);
     }
+  });
+});
+
+describe("the LED sign above the coffee counter", () => {
+  it("says what the coffee does everywhere, and the snacks only where they stand", () => {
+    expect(counterSign(false).map((l) => l.what)).toEqual(["CAFÉ"]);
+    expect(counterSign(true).map((l) => l.what)).toEqual(["CAFÉ", "EN-CAS"]);
+    expect(counterSign(true)[1].does).toMatch(/glissades/);
+  });
+
+  it("writes French with no plain space before : ; ! ?", () => {
+    for (const l of counterSign(true)) expect(`${l.what} ${l.gives} ${l.does}`).not.toMatch(/ [:;!?]/);
   });
 });

@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { EQUIPMENT, HOSTS, INCIDENT_ID, RULES, wallClock, type EquipmentId, type EquipmentState, type Stage } from "@/app/cyber-escape/_lib/game";
 import { DECOR } from "@/app/cyber-escape/_lib/decor";
-import { CCTV_FEEDS, RACKS, cctvPan, cctvShot } from "@/app/cyber-escape/_lib/room-life";
+import { CCTV_FEEDS, RACKS, cctvPan, cctvShot, counterSign, type CounterSignLine } from "@/app/cyber-escape/_lib/room-life";
 import { clientLogger } from "@/lib/logger/client";
 import { LOCKERS, LOCKER_COLUMNS, LOCKER_ROWS, closeLockers, lockerCell, lockerVersion, openedLockers } from "@/app/cyber-escape/_lib/lockers";
 import { escapeView } from "@/app/cyber-escape/_lib/client";
@@ -116,6 +116,55 @@ function lockerNumbers() {
     cell.needsUpdate = true;
     return cell;
   };
+}
+
+/**
+ * The LED sign above the coffee counter: each line lit dot by dot, like a real LED panel. The words are drawn
+ * on a hidden canvas first; every 5-pixel cell where a letter passes becomes a glowing dot of the line's colour,
+ * the others stay as dim, unlit dots.
+ */
+function counterSignTexture(lines: CounterSignLine[]) {
+  const W = 1024;
+  const ROW = 200;
+  const Hh = 40 + lines.length * ROW;
+  const { g, texture } = paper(W, Hh);
+  const ink = document.createElement("canvas");
+  ink.width = W;
+  ink.height = Hh;
+  const k = ink.getContext("2d");
+  if (!k) return { texture, aspect: W / Hh };
+  k.textAlign = "center";
+  k.textBaseline = "middle";
+  lines.forEach((line, i) => {
+    const top = 20 + i * ROW;
+    k.fillStyle = line.colour;
+    k.font = "900 92px ui-monospace, Consolas, monospace";
+    k.fillText(`${line.what} → ${line.gives}`, W / 2, top + 72);
+    k.font = "800 54px ui-monospace, Consolas, monospace";
+    k.fillText(line.does.toUpperCase(), W / 2, top + 152);
+  });
+  const pixels = k.getImageData(0, 0, W, Hh).data;
+  g.fillStyle = "#05070a";
+  g.fillRect(0, 0, W, Hh);
+  const CELL = 5;
+  for (let y = CELL / 2; y < Hh; y += CELL) {
+    for (let x = CELL / 2; x < W; x += CELL) {
+      const at = (Math.floor(y) * W + Math.floor(x)) * 4;
+      const on = pixels[at + 3] > 90;
+      g.fillStyle = on ? `rgb(${pixels[at]},${pixels[at + 1]},${pixels[at + 2]})` : "#11151c";
+      g.shadowColor = on ? g.fillStyle : "transparent";
+      g.shadowBlur = on ? 6 : 0;
+      g.beginPath();
+      g.arc(x, y, on ? 2.2 : 1.5, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  g.shadowBlur = 0;
+  g.strokeStyle = "#2a2f38";
+  g.lineWidth = 10;
+  g.strokeRect(5, 5, W - 10, Hh - 10);
+  texture.needsUpdate = true;
+  return { texture, aspect: W / Hh };
 }
 
 function floorTexture() {
@@ -680,6 +729,15 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   coffeeLamp.position.set(9.0, 2.2, -2.2);
   group.add(coffeeLamp);
   let coffee: { phase: "idle" | "brewing" | "ready"; filled: number } = { phase: "idle", filled: 0 };
+  // Above the counter, on the east wall: an LED sign that says what the coffee and the snacks do.
+  const sign = counterSignTexture(counterSign(museum));
+  const signHeight = museum ? 0.82 : 0.48;
+  const signMaterial = new THREE.MeshBasicMaterial({ map: sign.texture, toneMapped: false });
+  const signBoard = new THREE.Mesh(new THREE.PlaneGeometry(signHeight * sign.aspect, signHeight), signMaterial);
+  signBoard.position.set(SOC.w / 2 - 0.04, 1.75 + signHeight / 2, -1.95);
+  signBoard.rotation.y = -Math.PI / 2;
+  group.add(signBoard);
+  box(group, 0.03, signHeight + 0.06, signHeight * sign.aspect + 0.06, mat(0x15181f, 0.5, 0.6), SOC.w / 2 - 0.02, 1.75 + signHeight / 2, -1.95);
   for (const dz of [-1.95, -1.8]) cyl(group, 0.045, 0.04, 0.1, mat(0xf4f1ea, 0.5), 9.3, 1.0, dz, 12);
   box(group, 0.07, 0.005, 0.07, lit(0xfde047), 9.3, 1.055, -1.8);
   // The night team's snacks, at the other end of the counter (museum only: they make the slide longer there).
@@ -858,6 +916,8 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
         alarm.intensity = alarmOn ? (reduced ? 6 : 4 + 6 * Math.max(0, Math.sin(time * 6))) : 0;
         beaconBody.color.setHex(alarmOn ? 0xff2a2a : 0x551111);
       }
+      // The LED sign breathes softly, like a panel on its power supply (steady with reduced motion).
+      if (!reduced) signMaterial.color.setScalar(0.88 + 0.12 * Math.sin(time * 2.2));
       // The coffee: the light blinks while it brews, steam rises from the cup once there is coffee in it.
       if (coffee.phase === "brewing") coffeeLed.color.setHex(Math.floor(time * 3) % 2 ? 0xfbbf24 : 0x5a4310);
       steam.forEach((puff, i) => {
