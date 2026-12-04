@@ -23,6 +23,7 @@ import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Jeton } from "../../(app)/table/_components/Jeton";
 import { useSpin } from "../../(app)/table/_components/spin";
 import { useCasino } from "../../(app)/table/_components/useCasino";
+import { useCasinoMusic } from "../../(app)/table/_components/useCasinoMusic";
 import { novaLine } from "../../(app)/table/_lib/ai/nova";
 import { RARITY_LABEL } from "../../(app)/table/_lib/data/cards";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
@@ -141,6 +142,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [running, setRunning] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The casino's music, in the casino room only, silent while the visit is muted (useCasinoMusic.ts).
+  useCasinoMusic(casinoNow, { allowed: areaName === CASINO_ROOM && !settings.muted, master: settings.master });
   /** « Aide et commandes », opened from the entrance screen or from « Réglages ». */
   const [help, setHelp] = useState(false);
   /** The flashlight (F, or « Lampe » on phones). */

@@ -45,7 +45,7 @@ export function Roulette({ casino, cards, rooms, name }: { casino: CasinoHook; c
       setRolling(false);
       setFresh(true);
       const won = byId.get(after.card);
-      sound(after.won.isNew ? "gagne" : "carte");
+      sound(after.won.isNew ? "decouverte" : "carte");
       setMessage(won ? `La bille s’arrête sur «${NB}${won.title}${NB}». ${gainText(after.won, won.title)}` : "");
     }, ms);
   }

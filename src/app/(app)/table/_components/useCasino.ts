@@ -7,7 +7,7 @@ import { playSound, type TableSound } from "../_lib/sound";
 
 /**
  * The casino for a page or a panel: the visitor's game as the server last showed it, the cards by id, whether a
- * move is on its way, and `play` to send the next one. Sounds play only if the visitor turned them on.
+ * move is on its way, and `play` to send the next one. Sounds play only if the visitor turned them on, at their volume.
  */
 export function useCasino(cards: readonly TableCard[]) {
   useEffect(() => startCasino(), []);
@@ -15,7 +15,7 @@ export function useCasino(cards: readonly TableCard[]) {
   const status = useCasinoStatus();
   const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
   const sound = (name: TableSound) => {
-    if (view?.sound) playSound(name);
+    if (view?.sound) playSound(name, view.sfxVolume);
   };
   return { view, status, busy: status.busy, byId, play, sound };
 }

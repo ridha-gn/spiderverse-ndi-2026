@@ -34,8 +34,13 @@ export type Table = {
   memory: Memory;
   history: Play[];
   mode: Mode;
-  /** Off until the visitor turns it on. */
+  /** The sound effects: off until the visitor turns them on. */
   sound: boolean;
+  /** The music: off until the visitor turns it on. */
+  music: boolean;
+  /** Volumes, 0 to 100. */
+  musicVolume: number;
+  sfxVolume: number;
   /** The hidden « 777 » and the golden die of the 3D room: each pays once. */
   eggs: { code: boolean; die: boolean };
   /** « Comment jouer » was closed: it no longer opens by itself. */
@@ -55,6 +60,14 @@ export type Table = {
 };
 
 export const SPENT_MAX = 40;
+/** The volumes a visitor starts with, out of 100. */
+export const MUSIC_VOLUME = 40;
+export const SFX_VOLUME = 80;
+
+/** A volume from 0 to 100, whole; `fallback` for anything that is not a number. */
+export function volume(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.round(Math.min(100, Math.max(0, value))) : fallback;
+}
 
 export const initialTable = (): Table => ({
   v: 2,
@@ -65,6 +78,9 @@ export const initialTable = (): Table => ({
   history: [],
   mode: "ia",
   sound: false,
+  music: false,
+  musicVolume: MUSIC_VOLUME,
+  sfxVolume: SFX_VOLUME,
   eggs: { code: false, die: false },
   guideSeen: false,
   round: freshRound(1),
@@ -207,6 +223,9 @@ export function parseTable(raw: unknown, deck: readonly Card[]): Table {
     history: Array.isArray(t.history) ? t.history.map((p) => parsePlay(p, known)).filter((p): p is Play => p !== null).slice(-HISTORY_MAX) : [],
     mode: isMode(t.mode) ? t.mode : "ia",
     sound: t.sound === true,
+    music: t.music === true,
+    musicVolume: volume(t.musicVolume, MUSIC_VOLUME),
+    sfxVolume: volume(t.sfxVolume, SFX_VOLUME),
     eggs: { code: eggs.code === true, die: eggs.die === true },
     guideSeen: t.guideSeen === true,
     round: parseRound(t.round, deck, known),

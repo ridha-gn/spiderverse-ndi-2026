@@ -5,7 +5,7 @@
 
 import { clientLogger } from "@/lib/logger/client";
 
-export type TableSound = "jeton" | "carte" | "gagne" | "perdu" | "jackpot";
+export type TableSound = "jeton" | "carte" | "gagne" | "perdu" | "jackpot" | "decouverte" | "nova";
 
 let context: AudioContext | null = null;
 let broken = false;
@@ -24,7 +24,7 @@ function audio(): AudioContext | null {
 }
 
 /** A short note that fades out. */
-function note(ctx: AudioContext, frequency: number, start: number, length: number, type: OscillatorType, volume: number) {
+function tone(ctx: AudioContext, frequency: number, start: number, length: number, type: OscillatorType, volume: number) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = type;
@@ -37,7 +37,7 @@ function note(ctx: AudioContext, frequency: number, start: number, length: numbe
 }
 
 /** A burst of filtered noise: the click of chips, the swish of a card. */
-function noise(ctx: AudioContext, start: number, length: number, band: number, volume: number) {
+function burst(ctx: AudioContext, start: number, length: number, band: number, volume: number) {
   const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
   const data = buffer.getChannelData(0);
   // Deterministic "noise": a sine of a growing phase is enough for a click.
@@ -53,10 +53,14 @@ function noise(ctx: AudioContext, start: number, length: number, band: number, v
   source.start(start);
 }
 
-export function playSound(name: TableSound): void {
+/** Plays one of the table's sounds at `volume` (0 to 100, the visitor's effects volume). */
+export function playSound(name: TableSound, volume = 80): void {
   const ctx = audio();
-  if (!ctx) return;
+  if (!ctx || volume <= 0) return;
   const t = ctx.currentTime + 0.01;
+  const v = Math.min(100, volume) / 80;
+  const note = (c: AudioContext, f: number, at: number, length: number, type: OscillatorType, gain: number) => tone(c, f, at, length, type, gain * v);
+  const noise = (c: AudioContext, at: number, length: number, band: number, gain: number) => burst(c, at, length, band, gain * v);
   switch (name) {
     case "jeton":
       noise(ctx, t, 0.05, 3200, 0.5);
@@ -76,6 +80,15 @@ export function playSound(name: TableSound): void {
     case "jackpot":
       [523, 659, 784, 1047, 1319].forEach((f, i) => note(ctx, f, t + i * 0.09, 0.35, "triangle", 0.15));
       for (let i = 0; i < 6; i += 1) noise(ctx, t + 0.5 + i * 0.07, 0.04, 3000, 0.3);
+      break;
+    case "decouverte":
+      // A card discovered: three soft bells.
+      [1047, 1319, 1568].forEach((f, i) => note(ctx, f, t + i * 0.11, 0.6, "sine", 0.12));
+      break;
+    case "nova":
+      // Nova greets: two notes going up.
+      note(ctx, 523, t, 0.16, "sine", 0.12);
+      note(ctx, 784, t + 0.12, 0.28, "sine", 0.12);
       break;
   }
 }

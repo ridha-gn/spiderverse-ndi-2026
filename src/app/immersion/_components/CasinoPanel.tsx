@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { displayFont } from "@/lib/fonts";
 import { CasinoNav, HowToPlay } from "../../(app)/table/_components/CasinoBar";
+import { AudioControls } from "../../(app)/table/_components/AudioControls";
 import { Collection } from "../../(app)/table/_components/Collection";
 import { Dashboard } from "../../(app)/table/_components/Dashboard";
 import { Dice, DieFace } from "../../(app)/table/_components/Dice";
@@ -41,6 +42,14 @@ export function CasinoPanel({ casino, what, cards, rooms, onLeave, ref }: Props)
   const { view, status } = casino;
   const roomName = (slug: string) => rooms.find((r) => r.slug === slug)?.name ?? slug;
   const owned = view ? Object.keys(view.collection).length : 0;
+  // Nova greets the visitor who comes to talk to it (only with the effects on).
+  const { sound } = casino;
+  const greeted = useRef(false);
+  useEffect(() => {
+    if (what !== "nova" || greeted.current || !view) return;
+    greeted.current = true;
+    sound("nova");
+  }, [what, view, sound]);
 
   // The visit's own keys (move, flashlight…) stay out of the games' keys.
   function onKey(event: KeyboardEvent<HTMLElement>) {
@@ -92,16 +101,7 @@ export function CasinoPanel({ casino, what, cards, rooms, onLeave, ref }: Props)
             <div className="rounded-2xl bg-surface p-4 text-ink">
               <NovaPanelBody casino={casino} rooms={rooms} />
             </div>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={view.sound}
-                disabled={casino.busy}
-                onChange={(e) => void casino.play({ type: "sound", on: e.target.checked })}
-                className="size-4 accent-warning"
-              />
-              Sons du casino
-            </label>
+            <AudioControls casino={casino} />
           </div>
         )}
       </div>

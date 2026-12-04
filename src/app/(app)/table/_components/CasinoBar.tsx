@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { ACHIEVEMENTS, billetLine, titleOf } from "../_lib/games/progress";
+import { AudioControls } from "./AudioControls";
 import { LevelLine } from "./Level";
 import { ownedCount } from "../_lib/games/collection";
 import { clearAnnouncements } from "../_lib/store/client";
@@ -122,10 +123,9 @@ export function CasinoBar({ casino, total }: { casino: CasinoHook; total: number
           <LevelLine memory={view.memory} />
         </p>
         <p className="font-semibold">{billetLine(owned, total)}</p>
-        <label className="flex min-h-11 cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={view.sound} disabled={busy} onChange={(e) => void play({ type: "sound", on: e.target.checked })} className="size-4 accent-warning" />
-          Sons
-        </label>
+      </div>
+      <div className="mt-2 border-t border-thread pt-2">
+        <AudioControls casino={casino} />
       </div>
 
       <div role="status" aria-live="polite" className="empty:hidden">

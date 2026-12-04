@@ -14,6 +14,7 @@ import { Poker } from "./Poker";
 import { Roulette } from "./Roulette";
 import { TableGame } from "./TableGame";
 import { useCasino } from "./useCasino";
+import { useCasinoMusic } from "./useCasinoMusic";
 
 export type GameId = "table" | "poker" | "des" | "roulette" | "jackpot" | "collection" | "progression";
 
@@ -30,6 +31,7 @@ const TITLE: Record<GameId, string> = {
 export function CasinoPage({ game, cards, rooms }: { game: GameId; cards: TableCard[]; rooms: TableRoom[] }) {
   const casino = useCasino(cards);
   const { view } = casino;
+  useCasinoMusic(view);
   const roomName = (slug: string) => rooms.find((r) => r.slug === slug)?.name ?? slug;
 
   return (

@@ -12,7 +12,7 @@ import { newAchievements, type AchievementId } from "../games/progress";
 import { ROULETTE_COST, isPeriod, spinRoulette, type PeriodId } from "../games/roulette";
 import { EGG_BONUS, afterLoss, clearCard, deal, maxBet, placeBet } from "../games/table";
 import type { Rng } from "../rng";
-import { SPENT_MAX, fromLegacy, type Table } from "./state";
+import { SPENT_MAX, fromLegacy, volume, type Table } from "./state";
 
 const NB = " ";
 
@@ -24,6 +24,7 @@ export type Action =
   | { type: "clear" }
   | { type: "mode"; mode: Mode }
   | { type: "sound"; on: boolean }
+  | { type: "audio"; music?: boolean; musicVolume?: number; sfxVolume?: number }
   | { type: "guide" }
   | { type: "egg"; which: "code" | "die" }
   | { type: "poker-deal" }
@@ -57,6 +58,19 @@ export function parseAction(raw: unknown): Action | null {
       return a.mode === "ia" || a.mode === "hasard" ? { type: "mode", mode: a.mode } : null;
     case "sound":
       return typeof a.on === "boolean" ? { type: "sound", on: a.on } : null;
+    case "audio": {
+      const out: Extract<Action, { type: "audio" }> = { type: "audio" };
+      if (a.music !== undefined) {
+        if (typeof a.music !== "boolean") return null;
+        out.music = a.music;
+      }
+      for (const key of ["musicVolume", "sfxVolume"] as const) {
+        if (a[key] === undefined) continue;
+        if (typeof a[key] !== "number" || !Number.isFinite(a[key])) return null;
+        out[key] = volume(a[key], 0);
+      }
+      return Object.keys(out).length > 1 ? out : null;
+    }
     case "egg":
       return a.which === "code" || a.which === "die" ? { type: "egg", which: a.which } : null;
     case "poker-answer":
@@ -138,6 +152,16 @@ function apply(table: Table, action: Action, ctx: Context): { table: Table; erro
 
     case "sound":
       return { table: { ...table, sound: action.on } };
+
+    case "audio":
+      return {
+        table: {
+          ...table,
+          music: action.music ?? table.music,
+          musicVolume: action.musicVolume ?? table.musicVolume,
+          sfxVolume: action.sfxVolume ?? table.sfxVolume,
+        },
+      };
 
     case "guide":
       return { table: { ...table, guideSeen: true } };

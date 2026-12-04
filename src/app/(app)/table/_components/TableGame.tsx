@@ -78,7 +78,7 @@ export function TableGame({ casino, cards, rooms, showWheel, name }: Props) {
     const last = result.view?.round.last;
     const kind = result.view?.round.current?.kind;
     if (!result.ok || !last || !kind) return;
-    window.setTimeout(() => sound(last.bonus ? "jackpot" : last.right ? "gagne" : "perdu"), 180);
+    window.setTimeout(() => sound(last.bonus ? "jackpot" : last.won?.isNew ? "decouverte" : last.right ? "gagne" : "perdu"), 180);
     setMessage(outcomeText(last, kind));
     window.setTimeout(() => nextButton.current?.focus({ preventScroll: true }), 0);
   }
