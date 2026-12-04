@@ -1,9 +1,10 @@
 // « Conforme by design » — the site's own audience measurement, privacy by design.
 //
 // A page view is three facts and nothing else: when, which of our sites, which page. No cookie, nothing
-// read or written in the browser, no identifier, no IP address or user agent stored: the request's address is
-// used only in memory to slow down floods, and its user agent only to leave robots out. Counting therefore
-// needs no consent (the browser is not used as storage) and the statistics are anonymous from the start.
+// written in the browser, no identifier, no IP address or user agent stored: the request's address is used
+// only in memory to slow down floods, and its user agent only to leave robots out. The only thing read in the
+// browser is the visitor's own refusal (OPT_OUT_KEY), to respect it: keeping a choice is exempt (art. 82).
+// Counting therefore needs no consent and the statistics are anonymous from the start.
 //
 // This file is shared by the browser (the beacon) and the server (the API and the statistics page).
 

@@ -29,8 +29,9 @@ for exempt audience measurement.
 consent**, so it shows no consent banner, and says why.
 
 - **Audience:** a home-made counter. The browser posts the page's path; the server keeps when, which site,
-  which page — no cookie, nothing read or written on the device, no IP or user agent stored, 13 months.
-  Outside art. 82 (no access to the terminal) and anonymous once stored. Public page `/statistiques`.
+  which page — no cookie, nothing written on the device, no IP or user agent stored, 13 months. The only
+  thing read on the device is the visitor's own refusal, to respect it (keeping a choice is exempt under
+  art. 82); counting itself needs no access to the terminal, and is anonymous once stored. Public page `/statistiques`.
   Opt-out still offered, and Global Privacy Control / Do Not Track respected.
 - **Sharing:** plain links, no network script; native share sheet; copy link.
 - **Documents written from the code:** `src/app/conforme/_lib/legal.ts`, checked by tests that read the source.

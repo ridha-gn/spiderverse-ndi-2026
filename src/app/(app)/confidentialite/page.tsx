@@ -73,8 +73,8 @@ export default function PrivacyPage() {
       </h2>
       <p className="mt-3">
         À chaque page affichée, votre navigateur envoie à notre serveur une seule information{NB}: l’adresse de la page. Le serveur enregistre la date,
-        le site et cette page. Il n’enregistre ni votre adresse IP, ni votre navigateur, ni aucun identifiant, et rien n’est lu ou écrit sur votre
-        appareil pour cela. Les statistiques sont donc anonymes dès l’enregistrement, servent seulement à savoir quelles pages du musée sont vues, ne
+        le site et cette page. Il n’enregistre ni votre adresse IP, ni votre navigateur, ni aucun identifiant, et rien n’est écrit sur votre
+        appareil pour cela{NB}; la seule chose lue est votre éventuel refus d’être compté (plus bas), pour le respecter. Les statistiques sont donc anonymes dès l’enregistrement, servent seulement à savoir quelles pages du musée sont vues, ne
         sont croisées avec rien et ne suivent personne d’un site à l’autre. Elles sont conservées {RETENTION_MONTHS}{NB}mois (la CNIL admet jusqu’à
         25{NB}mois) et sont{" "}
         <Link href="/statistiques" className={a}>
@@ -83,7 +83,8 @@ export default function PrivacyPage() {
         .
       </p>
       <p className="mt-3">
-        Comme aucun traceur n’est déposé ni lu, ce compteur n’a pas à recueillir votre consentement. Vous pouvez tout de même refuser d’être compté,
+        Comme aucun traceur n’est déposé et que la seule lecture sert à respecter votre refus (un choix que vous avez fait, exempté par
+        l’article{NB}82), ce compteur n’a pas à recueillir votre consentement. Vous pouvez tout de même refuser d’être compté,
         en un clic, ci-dessous{NB}; nous respectons aussi automatiquement le réglage Global Privacy Control ou «{NB}Do Not Track{NB}» de votre navigateur.
       </p>
 
