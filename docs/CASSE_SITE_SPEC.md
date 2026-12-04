@@ -67,6 +67,4 @@ the page mode's choice of bricks (`_lib/page-smash.test.ts`). In a browser, `/mu
 
 ## Still to do
 
-- A subdomain of its own, like the other challenges (`src/lib/subdomains.ts`, `vercel domains add`, a CNAME at
-  Porkbun added by a human), and a section in the Jury Hub.
 - Prepare the 5-minute presentation.

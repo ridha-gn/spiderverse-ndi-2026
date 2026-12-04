@@ -19,6 +19,17 @@ export const SUBDOMAINS: Record<string, Subdomain> = {
   "un-cafe-deux-sucres": { challenge: "Un café, deux sucres, trois erreurs dans les logs", home: "/un-cafe-deux-sucres" },
   // « Cyber Escape Challenge »: the challenge's own entry page, which leads to the mission.
   "cyber-escape": { challenge: "Cyber Escape Challenge", home: "/cyber-escape", pages: ["mission", "securite"] },
+  // « All in sur l’expérience utilisateur »: the museum's casino, each game at a short address (all-in.…/poker).
+  "all-in": {
+    challenge: "All in sur l’expérience utilisateur",
+    home: "/table",
+    pages: ["poker", "des", "roulette", "jackpot", "collection", "progression"],
+  },
+  // « Casse-site »: Le Mur de l’Oubli, the museum's brick-breaker.
+  "casse-site": { challenge: "Casse-site", home: "/mur" },
+  // « Conforme by design »: the whole site is the challenge, so its root is the live audience statistics
+  // (the last step of the jury's test visit); the legal notice and the privacy policy are linked from every page.
+  conforme: { challenge: "Conforme by design", home: "/statistiques" },
   // Not a challenge: the Jury Hub.
   jury: { challenge: "Jury Hub", home: "/jury", text: "/terminal/jury" },
 };

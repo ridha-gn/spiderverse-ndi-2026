@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import type { ReactNode } from "react";
 import { DisplayCase } from "../(app)/_components/DisplayCase";
@@ -18,12 +18,61 @@ export const metadata: Metadata = {
 };
 
 const REPO_URL = "https://github.com/ridha-gn/spiderverse-ndi-2026";
+// The other challenges, each at its own subdomain (src/lib/subdomains.ts).
+const OTHER_CHALLENGES: { id: string; icon: IconName; challenge: string; title: string; text: ReactNode; links: { href: string; label: string }[] }[] = [
+  {
+    id: "casino",
+    icon: "etoile",
+    challenge: "All in sur l’expérience utilisateur",
+    title: "Casino des Souvenirs — 2046",
+    text: (
+      <>
+        Le casino du musée&nbsp;: six jeux avec des jetons virtuels (aucun argent réel) et les cartes du musée. Le serveur
+        distribue, tire et paie&nbsp;; Nova, le guide, apprend où le visiteur hésite.
+      </>
+    ),
+    links: [{ href: "https://all-in.spiderverse-ndi.xyz", label: "Ouvrir le casino" }],
+  },
+  {
+    id: "casse-site",
+    icon: "eclair",
+    challenge: "Casse-site",
+    title: "Le Mur de l’Oubli",
+    text: (
+      <>
+        Un casse-briques dans le musée&nbsp;: une rangée de briques par salle, une brique par œuvre. Casser une rangée sauve
+        les souvenirs du futur de la salle. Astuce&nbsp;: tapez «&nbsp;casse&nbsp;» sur n’importe quelle page du musée.
+      </>
+    ),
+    links: [{ href: "https://casse-site.spiderverse-ndi.xyz", label: "Jouer au Mur de l’Oubli" }],
+  },
+  {
+    id: "conforme",
+    icon: "bouclier",
+    challenge: "Conforme by design",
+    title: "Un site conforme dès sa conception",
+    text: (
+      <>
+        Tout le site suit le RGPD et les règles sur les traceurs&nbsp;: aucun script tiers, et une mesure d’audience maison,
+        sans cookie. Pour tester&nbsp;: visitez une page du musée, puis ouvrez les statistiques&nbsp;; votre visite y apparaît
+        en quelques secondes.
+      </>
+    ),
+    links: [
+      { href: "https://conforme.spiderverse-ndi.xyz", label: "Statistiques d’audience" },
+      { href: "/confidentialite", label: "Politique de confidentialité" },
+      { href: "/mentions-legales", label: "Mentions légales" },
+    ],
+  },
+];
+
 const DEMO_PASSWORD = process.env.ADMIN_PASSWORD ?? "« à définir »";
 
 const NAV = [
   { href: "#demo", label: "Démo" },
   { href: "#defi-logs", label: "Défi logs" },
   { href: "#cyber-escape", label: "Cyber Escape" },
+  { href: "#autres-defis", label: "Autres défis" },
   { href: "#rapport", label: "Rapport" },
   { href: "#equipe", label: "Équipe" },
 ];
@@ -271,6 +320,42 @@ export default function JuryHubPage() {
               </a>
             </li>
           </ul>
+        </section>
+
+        {/* The other challenges, each at its own subdomain */}
+        <section id="autres-defis" aria-labelledby="autres-defis-title" className="bg-surface">
+          <div className="mx-auto max-w-6xl px-4 py-16">
+            <p className="text-sm font-bold uppercase tracking-widest text-primary-700">Pour le jury des autres défis</p>
+            <h2 id="autres-defis-title" className="mt-1 text-3xl font-extrabold tracking-tight">Chaque défi à sa propre adresse</h2>
+            <ul className="mt-8 grid gap-5 md:grid-cols-3">
+              {OTHER_CHALLENGES.map((c) => (
+                <li key={c.id} id={c.id} className="flex flex-col rounded-2xl border border-line bg-white p-6">
+                  <p className="text-sm font-bold uppercase tracking-widest text-primary-700">{c.challenge}</p>
+                  <h3 className="mt-1 text-xl font-bold">
+                    <Icon name={c.icon} className="mr-2 text-primary-700" />
+                    {c.title}
+                  </h3>
+                  <p className="mt-3 text-ink-muted">{c.text}</p>
+                  <ul className="mt-auto flex flex-col gap-2 pt-5">
+                    {c.links.map((l, i) => (
+                      <li key={l.href}>
+                        <a
+                          href={l.href}
+                          className={
+                            i === 0
+                              ? "flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-700"
+                              : "flex min-h-11 items-center justify-center rounded-xl border border-line px-5 font-semibold hover:bg-surface"
+                          }
+                        >
+                          {l.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
         {/* 4 + 5 + 6 — Report, slides, behind the scenes, team */}

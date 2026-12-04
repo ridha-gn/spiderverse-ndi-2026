@@ -1,6 +1,6 @@
 # Challenge « Casse-site » — Le Mur de l'Oubli
 
-Spec: `docs/CASSE_SITE_SPEC.md` · Address: https://spiderverse-ndi.xyz/mur
+Spec: `docs/CASSE_SITE_SPEC.md` · Address: https://casse-site.spiderverse-ndi.xyz (also https://spiderverse-ndi.xyz/mur)
 
 A brick-breaker inside the museum: one row of bricks per room, one brick per exhibit. Breaking a room's row saves
 its souvenirs du futur, which count on « Votre billet ». Three bricks hide a bonus, each a real success of the

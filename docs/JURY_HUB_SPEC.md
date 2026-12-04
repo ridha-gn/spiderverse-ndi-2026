@@ -23,6 +23,8 @@ Build it **last** (05:00 – 06:30), from this spec, after the app is stable.
    incident report; and « Voir directement la fin », which opens the game's judges' shortcut
    (`/mission?parcours=jury`). The guide never writes an answer (the repo is public; a test tries every
    word of it on the locks) and is `noindex`.
+3c. **Autres défis** (built) — one card per other challenge (casino, Le Mur de l’Oubli, Conforme by design),
+   each with a link to its subdomain (`src/lib/subdomains.ts`).
 4. **Report & slides** (`fig4_report.png`) — read online + PDF; slides embedded + PDF.
 5. **Behind the scenes** — stack, MIT licence, repo link, sources, credits, Claude Code
    credit if the rules ask for it.
