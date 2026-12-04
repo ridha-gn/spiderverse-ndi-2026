@@ -147,3 +147,13 @@ export function cctvShot(tile: number, time: number): { feed: (typeof CCTV_FEEDS
 
 /** Where a camera's slow pan has got to (-1 … 1), like a camera on a motor; still with reduced motion. */
 export const cctvPan = (tile: number, time: number, reduced: boolean) => (reduced ? 0 : Math.sin(time * 0.09 + tile * 1.3));
+
+/** One line of the LED sign above the coffee counter: what to take, and what it does. */
+export type CounterSignLine = { what: string; gives: string; does: string; colour: string };
+
+/** The LED sign above the coffee counter: the coffee everywhere, the snacks in the 3D museum only (where they stand). */
+export function counterSign(museum: boolean): CounterSignLine[] {
+  const lines: CounterSignLine[] = [{ what: "CAFÉ", gives: "ÉNERGIE", does: "vous courez plus vite", colour: "#ffb347" }];
+  if (museum) lines.push({ what: "EN-CAS", gives: "SANTÉ", does: "glissades plus longues", colour: "#3ee0c8" });
+  return lines;
+}
