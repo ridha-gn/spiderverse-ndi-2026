@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import {
+  BREW_SECONDS,
+  ENERGY_MAX,
+  ENERGY_PER_CUP,
+  coffeeLine,
+  coffeePrompt,
+  humMix,
+  newCoffee,
+  speedFactor,
+  tickCoffee,
+  useCoffee,
+  RACKS,
+} from "./room-life";
+
+describe("humMix", () => {
+  it("is loud next to the racks and low across the room", () => {
+    const near = humMix({ x: RACKS.x - 1.2, z: RACKS.z, yaw: 0 });
+    const far = humMix({ x: -8, z: -2, yaw: 0 });
+    expect(near.gain).toBeGreaterThan(0.85);
+    expect(far.gain).toBeLessThan(0.25);
+    expect(far.gain).toBeGreaterThan(0);
+  });
+
+  it("gets louder step by step as the player walks towards the racks", () => {
+    const gains = [-8, -4, 0, 4, 8].map((x) => humMix({ x, z: RACKS.z, yaw: 0 }).gain);
+    for (let i = 1; i < gains.length; i += 1) expect(gains[i]).toBeGreaterThan(gains[i - 1]);
+  });
+
+  it("comes from the right when the racks are on the right", () => {
+    // Facing north (yaw 0), the racks (east) are on the right.
+    expect(humMix({ x: 0, z: RACKS.z, yaw: 0 }).pan).toBeGreaterThan(0.5);
+    // Facing south (yaw π), they are on the left.
+    expect(humMix({ x: 0, z: RACKS.z, yaw: Math.PI }).pan).toBeLessThan(-0.5);
+    // Facing them, they are in the middle.
+    expect(Math.abs(humMix({ x: 0, z: RACKS.z, yaw: -Math.PI / 2 }).pan)).toBeLessThan(0.05);
+  });
+});
+
+describe("coffee", () => {
+  it("brews, then can be drunk, then the machine is free again", () => {
+    let c = useCoffee(newCoffee());
+    expect(c.phase).toBe("brewing");
+    c = tickCoffee(c, BREW_SECONDS / 2);
+    expect(c.phase).toBe("brewing");
+    expect(useCoffee(c)).toEqual(c); // pressing E while it brews changes nothing
+    c = tickCoffee(c, BREW_SECONDS);
+    expect(c.phase).toBe("ready");
+    c = useCoffee(c);
+    expect(c.phase).toBe("idle");
+    expect(c.cups).toBe(1);
+    expect(c.energy).toBe(ENERGY_PER_CUP);
+  });
+
+  it("never fills the energy past the top, whatever the number of cups", () => {
+    let c = newCoffee();
+    for (let i = 0; i < 6; i += 1) c = useCoffee(tickCoffee(useCoffee(c), BREW_SECONDS));
+    expect(c.energy).toBe(ENERGY_MAX);
+    expect(c.cups).toBe(6);
+  });
+
+  it("wears off in about a minute, and never below zero", () => {
+    const drunk = useCoffee(tickCoffee(useCoffee(newCoffee()), BREW_SECONDS));
+    expect(tickCoffee(drunk, 10).energy).toBeGreaterThan(0);
+    expect(tickCoffee(drunk, 10).energy).toBeLessThan(drunk.energy);
+    expect(tickCoffee(drunk, 600).energy).toBe(0);
+  });
+
+  it("makes the player faster with energy, up to 1.8 times", () => {
+    expect(speedFactor(0)).toBe(1);
+    expect(speedFactor(ENERGY_MAX)).toBeCloseTo(1.8);
+    expect(speedFactor(50)).toBeGreaterThan(1);
+    expect(speedFactor(50)).toBeLessThan(1.8);
+  });
+
+  it("says what E will do", () => {
+    expect(coffeePrompt(newCoffee()).verb).toBe("Préparer un café");
+    expect(coffeePrompt(useCoffee(newCoffee())).verb).toMatch(/^Café en cours/);
+    expect(coffeePrompt(tickCoffee(useCoffee(newCoffee()), BREW_SECONDS)).verb).toBe("Boire le café");
+  });
+
+  it("has a line for every cup, the third one shaky", () => {
+    expect(coffeeLine(3)).toMatch(/tremblent/);
+    for (let n = 1; n < 12; n += 1) expect(coffeeLine(n)).toMatch(/\S/);
+    // French typography: a non-breaking space before : ; ! ?
+    for (let n = 1; n < 12; n += 1) expect(coffeeLine(n)).not.toMatch(/ [:;!?]/);
+  });
+});
