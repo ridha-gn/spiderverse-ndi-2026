@@ -42,6 +42,11 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   modélisés en code par l’équipe (`src/app/immersion/_three/mur-hall.ts`), licence MIT ; sa musique, « La berceuse
   de la Lune » (clochettes, nappe, écho et résonance de grande salle), composée par l’équipe et synthétisée en code
   (`mur-song.ts`, `sound.ts`), licence MIT. Aucun fichier audio.
+- La voix de l’hôtesse d’accueil dans la visite 3D (`public/voix/accueil/`, sept phrases) : générée par l’équipe avec
+  [ElevenLabs](https://elevenlabs.io) (modèle `eleven_multilingual_v2`, voix « Adina » de la bibliothèque de voix
+  ElevenLabs, abonnement payant de l’équipe), à partir des phrases de `src/app/immersion/_lib/narration.ts`
+  (`scripts/voice-receptionist.mjs`). Les fichiers sont servis par le musée lui-même : aucun appel à ElevenLabs
+  pendant la visite.
 - La musique du hall d’accueil dans la visite 3D, « Le hall s’éveille » (quelques clochettes lentes sur des accords
   doux, résonance du hall de marbre), composée par l’équipe et synthétisée en code (`accueil-song.ts`, `sound.ts`),
   licence MIT. Aucun fichier audio.

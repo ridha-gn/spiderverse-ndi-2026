@@ -184,7 +184,11 @@ if (mode === "voices") {
       console.log(`${file}  ${seconds.toFixed(2)} s  « ${sentence} »`);
     }
   }
-  await writeFile(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
+  // One line per mouth track, so the file stays readable.
+  const text = JSON.stringify(manifest, null, 2).replace(/"mouth": \[[\s\S]*?\n {6}\]/g, (block) =>
+    `"mouth": ${JSON.stringify(JSON.parse(block.slice(block.indexOf("["))))}`,
+  );
+  await writeFile(MANIFEST, `${text}\n`);
   console.log(`${n} sentences → public/voix/accueil/, manifest → src/app/immersion/_lib/voix-accueil.json`);
   await subscription();
 } else {

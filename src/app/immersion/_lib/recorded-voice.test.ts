@@ -17,6 +17,10 @@ describe("the receptionist's recorded voice", () => {
       expect(existsSync(join(process.cwd(), "public", file))).toBe(true);
       expect(seconds).toBeGreaterThan(0.3);
       expect(mouth.length).toBeGreaterThan(2);
+      for (const [ms, shape] of mouth) {
+        expect(typeof ms).toBe("number");
+        expect(["P", "A", "E", "O", "U", "_", "."]).toContain(shape);
+      }
     }
   });
 

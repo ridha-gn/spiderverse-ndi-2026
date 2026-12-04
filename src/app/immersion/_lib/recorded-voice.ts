@@ -14,7 +14,8 @@ export type MouthShape = "P" | "A" | "E" | "O" | "U" | "_" | ".";
 export type Recording = { file: string; seconds: number; mouth: [number, string][] };
 export type RecordingSet = { voice: { name: string; id: string; model: string; recorded: string } | null; sentences: Record<string, Recording> };
 
-export const RECORDINGS = recordings as RecordingSet;
+// JSON gives the mouth tracks as plain arrays: recorded-voice.test.ts checks their shape.
+export const RECORDINGS = recordings as unknown as RecordingSet;
 
 const SHAPES = new Set<string>(["P", "A", "E", "O", "U", "_", "."]);
 
