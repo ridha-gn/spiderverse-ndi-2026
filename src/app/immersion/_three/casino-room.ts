@@ -209,13 +209,14 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   cardGroup.add(flip);
   const cardSize = [0.5, 0.75] as const;
   const back = new THREE.Mesh(new THREE.PlaneGeometry(...cardSize), new THREE.MeshBasicMaterial({ toneMapped: false }));
-  back.position.z = 0.004;
+  back.position.z = 0.007;
   flip.add(back);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(...cardSize), new THREE.MeshBasicMaterial({ toneMapped: false }));
   face.rotation.y = Math.PI;
-  face.position.z = -0.004;
+  face.position.z = -0.007;
   flip.add(face);
-  mesh(flip, new THREE.BoxGeometry(cardSize[0] + 0.03, cardSize[1] + 0.03, 0.006), std(0xd9a93a, 0.3, 0.8));
+  // The card's thickness: a gold edge between its two faces.
+  mesh(flip, new THREE.BoxGeometry(cardSize[0] + 0.03, cardSize[1] + 0.03, 0.012), std(0xd9a93a, 0.3, 0.8));
   const cardHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture("245,210,122"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 }));
   cardHalo.scale.set(1.3, 1.5, 1);
   cardHalo.position.z = -0.05;

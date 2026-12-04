@@ -1546,6 +1546,25 @@ export function casinoCardTexture(card: { title: string; roomName: string; revea
   const band = !turned ? "#d9a93a" : turned.kind === "reel" ? "#0f766e" : "#4338ca";
   g.fillStyle = "#fbfaf7";
   g.fillRect(0, 0, 512, 768);
+  if (!turned) {
+    // Face down, a frame of zellige: blue and white diamonds, as on the casino's pages.
+    g.fillStyle = ZELLIGE.white;
+    g.fillRect(0, 0, 512, 768);
+    g.fillStyle = ZELLIGE.blue;
+    for (let y = 0; y < 768; y += 24) {
+      for (let x = 0; x < 512; x += 24) {
+        g.beginPath();
+        g.moveTo(x + 12, y);
+        g.lineTo(x + 24, y + 12);
+        g.lineTo(x + 12, y + 24);
+        g.lineTo(x, y + 12);
+        g.closePath();
+        g.fill();
+      }
+    }
+    g.fillStyle = "#fbfaf7";
+    g.fillRect(40, 40, 432, 688);
+  }
   g.lineWidth = 18;
   g.strokeStyle = band;
   if (turned?.kind === "futur") g.setLineDash([36, 20]);
