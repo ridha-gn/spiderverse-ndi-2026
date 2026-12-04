@@ -101,6 +101,21 @@ html {
   stroke: var(--color-glow);
   stroke-width: 4;
 }
+/* The web's rings draw themselves once when the board opens (the board's one orchestrated motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .web-ring {
+    stroke-dasharray: 1;
+    animation: web-draw 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+}
+@keyframes web-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
 .web-ripple {
   transform-box: fill-box;
   transform-origin: center;

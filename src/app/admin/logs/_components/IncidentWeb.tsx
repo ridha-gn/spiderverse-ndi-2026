@@ -1,6 +1,7 @@
 import type { LogLevel } from "@/db/schema";
 import { formatTime, parisClock } from "../_lib/format";
 import type { IncidentRow } from "../_lib/queries";
+import { LEVEL_COLOR, TOILE } from "../_lib/theme";
 
 // « La Toile »: the incidents of the current view drawn on a spider web that
 // doubles as a 24-hour clock. Angle = time the incident started (midnight at
@@ -14,7 +15,6 @@ const CY = 180;
 const R = 130;
 const MAX_DOTS = 14;
 const RING: Record<LogLevel, number> = { error: 0.84, warning: 0.6, info: 0.36 };
-const COLOR: Record<LogLevel, string> = { error: "#F97066", warning: "#F59E0B", info: "#A5B4FC" };
 
 function point(hours: number, radius: number) {
   const angle = (hours / 24) * 2 * Math.PI - Math.PI / 2;
@@ -58,26 +58,33 @@ export function IncidentWeb({ incidents, highlight }: { incidents: IncidentRow[]
         aiguilles d’une montre) et sa taille le nombre d’occurrences.
       </desc>
 
-      <g stroke="#2E335C" strokeWidth="1" fill="none" aria-hidden="true">
+      <g stroke={TOILE.thread} strokeWidth="1" fill="none" aria-hidden="true">
         {Array.from({ length: 12 }, (_, i) => {
           const p = point(i * 2, R);
           return <line key={i} x1={CX} y1={CY} x2={p.x} y2={p.y} />;
         })}
         {[0.36, 0.6, 0.84, 1].map((f) => (
-          <polygon key={f} points={ringPoints(f)} strokeOpacity={f === 1 ? 0.6 : 1} />
+          <polygon
+            key={f}
+            points={ringPoints(f)}
+            pathLength={1}
+            className="web-ring"
+            stroke={f === 1 ? TOILE.silk : TOILE.thread}
+            strokeOpacity={f === 1 ? 0.35 : 1}
+          />
         ))}
       </g>
       {[0, 6, 12, 18].map((h) => {
         const p = point(h, R + 20);
         return (
-          <text key={h} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fill="#B8BCE0" fontSize="13" aria-hidden="true">
+          <text key={h} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fill={TOILE.mist} fontSize="12" aria-hidden="true">
             {`${h} h`}
           </text>
         );
       })}
 
       {dots.length === 0 && (
-        <text x={CX} y={CY} textAnchor="middle" dominantBaseline="middle" fill="#B8BCE0" fontSize="15">
+        <text x={CX} y={CY} textAnchor="middle" dominantBaseline="middle" fill={TOILE.mist} fontSize="14">
           Aucun incident sur la toile
         </text>
       )}
@@ -90,9 +97,9 @@ export function IncidentWeb({ incidents, highlight }: { incidents: IncidentRow[]
           aria-label={`${incident.component} : ${incident.count} occurrence${incident.count > 1 ? "s" : ""}, à partir de ${formatTime(incident.firstSeen)}. Ouvrir le diagnostic.`}
         >
           {incident.fingerprint === highlight && (
-            <circle cx={x} cy={y} r={size} fill="none" stroke={COLOR[incident.level]} strokeWidth="2" className="web-ripple" />
+            <circle cx={x} cy={y} r={size} fill="none" stroke={LEVEL_COLOR[incident.level]} strokeWidth="2" className="web-ripple" />
           )}
-          <circle className="web-core" cx={x} cy={y} r={size} fill={COLOR[incident.level]} stroke="#14172B" strokeWidth="2" />
+          <circle className="web-core" cx={x} cy={y} r={size} fill={LEVEL_COLOR[incident.level]} stroke={TOILE.night} strokeWidth="2" />
         </a>
       ))}
 
@@ -107,10 +114,10 @@ export function IncidentWeb({ incidents, highlight }: { incidents: IncidentRow[]
           const room = right ? roomRight : roomLeft;
           return (
             <text key={`l-${incident.fingerprint}`} x={tx} y={y - 4} textAnchor={right ? "start" : "end"} aria-hidden="true">
-              <tspan fill="#FFFFFF" fontSize="15" fontWeight="700">
+              <tspan fill={TOILE.silk} fontSize="14" fontWeight="600">
                 {fit(incident.component, room, 8.4)}
               </tspan>
-              <tspan x={tx} dy="17" fill="#CECBF6" fontSize="13">
+              <tspan x={tx} dy="16" fill={TOILE.mist} fontSize="12" className="tabular-nums">
                 {`${incident.count} × · ${formatTime(incident.firstSeen)}`}
               </tspan>
             </text>
