@@ -96,20 +96,20 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
         <section aria-labelledby="path-title" className="rounded-[12px] border border-thread bg-panel p-5">
           <h2 id="path-title" className="font-display text-lg font-extrabold text-silk">Ce que faisait l’utilisateur</h2>
           {crumbs.length ? (
-            <ol className="relative mt-4 space-y-3 before:absolute before:bottom-2 before:left-[4.75rem] before:top-2 before:w-px before:bg-thread">
+            <ol className="relative mt-4 space-y-3 before:absolute before:bottom-2 before:left-[5rem] before:top-2 before:w-px before:bg-thread">
               {crumbs.map((c, index) => (
-                <li key={`${c.at}-${index}`} className="relative flex gap-6 text-sm">
-                  <span className="w-14 shrink-0 tabular-nums text-mist">{formatTimeSec(new Date(c.at))}</span>
-                  <span aria-hidden="true" className="absolute left-[4.5rem] top-1.5 h-2 w-2 rounded-full border border-glow bg-panel" />
+                <li key={`${c.at}-${index}`} className="relative flex gap-8 text-sm">
+                  <span className="w-16 shrink-0 tabular-nums text-mist">{formatTimeSec(new Date(c.at))}</span>
+                  <span aria-hidden="true" className="absolute left-[4.75rem] top-1.5 h-2 w-2 rounded-full border border-glow bg-panel" />
                   <span className="text-silk">
                     {c.type === "page" ? "Page " : c.type === "click" ? "Clic sur " : ""}
                     <strong>{c.type === "click" ? `« ${c.label} »` : c.label}</strong>
                   </span>
                 </li>
               ))}
-              <li className="relative flex gap-6 text-sm font-bold text-bug">
-                <span className="w-14 shrink-0 tabular-nums">{latest ? formatTimeSec(latest.timestamp) : ""}</span>
-                <span aria-hidden="true" className="absolute left-[4.5rem] top-1.5 h-2 w-2 rounded-full bg-bug" />
+              <li className="relative flex gap-8 text-sm font-bold text-bug">
+                <span className="w-16 shrink-0 tabular-nums">{latest ? formatTimeSec(latest.timestamp) : ""}</span>
+                <span aria-hidden="true" className="absolute left-[4.75rem] top-1.5 h-2 w-2 rounded-full bg-bug" />
                 <span>Plantage</span>
               </li>
             </ol>
@@ -181,9 +181,9 @@ function Timeline({ times, color }: { times: Date[]; color: string }) {
   const max = Math.max(...buckets.map((b) => b.n));
   return (
     <div className="mt-4">
-      <ol className="flex h-32 items-end gap-1 border-b border-thread">
+      <ol className="flex h-32 items-end gap-1.5 border-b border-thread">
         {buckets.map((b) => (
-          <li key={b.label} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${b.label} : ${b.n}`}>
+          <li key={b.label} className="flex h-full min-w-0 max-w-6 flex-1 flex-col justify-end" title={`${b.label} : ${b.n}`}>
             <span className="sr-only">
               {b.label}&nbsp;: {b.n}&nbsp;occurrence{b.n > 1 ? "s" : ""}
             </span>
