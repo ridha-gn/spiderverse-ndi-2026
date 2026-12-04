@@ -7,6 +7,7 @@
 // These functions run on the server (store/actions.ts): the browser never computes its own winnings.
 
 import { chooseCard, learn, type Card, type Choice, type Kind } from "../ai/croupier";
+import { levelOf } from "../ai/levels";
 import type { Rng } from "../rng";
 import type { Gain } from "./collection";
 import type { Table } from "../store/state";
@@ -24,6 +25,8 @@ export const STREAK_BONUS = 10;
 /** The hidden « 777 » and the golden die: each pays this once. */
 export const EGG_BONUS = 7;
 export const HISTORY_MAX = 300;
+/** Cards dealt among the visitor's last ten are avoided when their kind has others. */
+export const RECENT_MAX = 10;
 
 export type Play = { id: string; arm: string; bet: number; guess: Kind; right: boolean; mode: "ia" | "hasard" };
 
@@ -74,7 +77,12 @@ export function deal(table: Table, deck: readonly Card[], rng: Rng, game: string
   if (round.phase !== "mise" || round.current) return table;
   if (round.plays.length >= ROUND_SIZE) return { ...table, round: { ...round, phase: "fin", current: null, game: null } };
   const owned = Object.keys(table.collection);
-  const choice = chooseCard(deck, table.memory, { rng, mode: table.mode, exclude: round.dealt, collected: owned });
+  // The level (levels.ts) sets the difficulty inside the kind of card Nova chose: common cards (2006–2016) for
+  // levels 1–2, rare ones (2017–2026) from level 3. Imagined cards are all « épique »: no preference among them.
+  const want = levelOf(table.memory).level <= 2 ? "commune" : "rare";
+  const prefer = (card: Card) => "rarity" in card && card.rarity === want;
+  const recent = table.history.slice(-RECENT_MAX).map((play) => play.id);
+  const choice = chooseCard(deck, table.memory, { rng, mode: table.mode, exclude: round.dealt, collected: owned, recent, prefer });
   if (!choice) return { ...table, round: { ...round, phase: "fin", current: null, game: null } };
   return { ...table, round: { ...round, phase: "mise", current: choice, game, dealt: [...round.dealt, choice.card.id], last: null } };
 }

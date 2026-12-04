@@ -83,10 +83,16 @@ export type Choice = {
  * The next card. In « ia » mode: one plausible error rate is drawn for each arm that still has cards to
  * deal (Thompson sampling) and the highest wins, so arms the visitor gets wrong come back more often
  * and arms little seen still get tried. Inside the arm, a card the visitor has not collected yet comes
- * first. In « hasard » mode (the comparison the visitor can switch to): any card, uniformly.
+ * first, then one not dealt recently (`recent`), then one the visitor's level prefers (`prefer`, levels.ts): each
+ * of these only narrows the choice when it leaves a card. In « hasard » mode (the comparison the visitor can switch
+ * to): any card, uniformly.
  */
-export function chooseCard(deck: readonly Card[], memory: Memory, options: { rng: Rng; mode: Mode; exclude: readonly string[]; collected: readonly string[] }): Choice | null {
-  const { rng, mode, exclude, collected } = options;
+export function chooseCard(
+  deck: readonly Card[],
+  memory: Memory,
+  options: { rng: Rng; mode: Mode; exclude: readonly string[]; collected: readonly string[]; recent?: readonly string[]; prefer?: (card: Card) => boolean },
+): Choice | null {
+  const { rng, mode, exclude, collected, recent = [], prefer } = options;
   const left = deck.filter((card) => !exclude.includes(card.id));
   if (left.length === 0) return null;
 
@@ -104,8 +110,13 @@ export function chooseCard(deck: readonly Card[], memory: Memory, options: { rng
       }
     }
     pool = left.filter((card) => armOf(card) === best);
-    const fresh = pool.filter((card) => !collected.includes(card.id));
-    if (fresh.length > 0) pool = fresh;
+    const narrow = (keep: (card: Card) => boolean) => {
+      const kept = pool.filter(keep);
+      if (kept.length > 0) pool = kept;
+    };
+    narrow((card) => !collected.includes(card.id));
+    narrow((card) => !recent.includes(card.id));
+    if (prefer) narrow(prefer);
   }
   const card = pool[Math.floor(rng() * pool.length)];
   const arm = armOf(card);
