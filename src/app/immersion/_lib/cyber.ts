@@ -1,5 +1,5 @@
 // The security room « Cyber Escape Challenge » of the 3D visit, without three.js: its objects, what
-// they are called, and which one is shut, next or open. The room (_three/cyber-room.ts) and the page
+// they are called, and which one is shut, next or open. The room (_three/soc-room.ts) and the page
 // (_components/CyberPanel.tsx) both read it; the page must not load three.js before the visit starts.
 // The objects are the equipment of the Cyber Escape game (src/app/cyber-escape/_lib/game.ts): the
 // SOC-01 workstation, the brick wall, the forensic station, the server rack and the exit door.
