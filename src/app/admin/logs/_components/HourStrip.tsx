@@ -6,8 +6,8 @@ import { LEVEL_COLOR, TOILE } from "../_lib/theme";
 // (errors on top). Read with the web above it: the tallest column is the hour of the crash.
 
 const W = 480;
-const H = 96;
-const BASE = 72;
+const H = 76;
+const BASE = 74;
 const SLOT = W / 24;
 const BAR = SLOT - 6;
 const LEVELS = ["info", "warning", "error"] as const;
@@ -47,13 +47,16 @@ export function HourStrip({ buckets, caption }: { buckets: HourBucket[]; caption
             </g>
           );
         })}
-        {[0, 6, 12, 18].map((hour) => (
-          <text key={hour} x={hour * SLOT + 3} y={H - 6} fill={TOILE.mist} fontSize="12">
-            {`${hour} h`}
-          </text>
-        ))}
       </svg>
-      <figcaption id={`${id}-cap`} className="text-sm text-mist">
+      {/* Hour ticks in HTML, so they keep their size when the chart shrinks on a phone. */}
+      <div aria-hidden="true" className="relative h-5 text-xs tabular-nums text-mist">
+        {[0, 6, 12, 18].map((hour) => (
+          <span key={hour} className="absolute top-0.5" style={{ left: `${(hour / 24) * 100}%` }}>
+            {`${hour} h`}
+          </span>
+        ))}
+      </div>
+      <figcaption id={`${id}-cap`} className="mt-1 text-sm text-mist">
         Occurrences par heure de la journée, {caption}
       </figcaption>
       <p id={`${id}-sum`} className="sr-only">
