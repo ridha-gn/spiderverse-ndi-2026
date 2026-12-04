@@ -1,6 +1,7 @@
 // The Tunisian touches of the casino room (docs/superpowers/specs/2026-12-04-casino-upgrade-design.md §6), kept
 // subtle so the room stays 70 % science fiction: a ring of zellige around the stage, a band of zellige along the
-// foot of the walls, a blue door of Sidi Bou Said on the right wall, copper lanterns over the aisle, a
+// foot of the walls, a red runner edged with zellige down the aisle, a blue door of Sidi Bou Said on the right
+// wall, copper lanterns over the aisle, a
 // chechia-red band around the stage, and holographic dust drifting in the spotlights. Everything is drawn in code.
 
 import * as THREE from "three";
@@ -57,6 +58,28 @@ export function buildCasinoDecor(group: THREE.Group, L: CasinoLayout, room: { w:
   const felt = new THREE.Mesh(new THREE.CylinderGeometry(L.stage.r + 0.085, L.stage.r + 0.085, 0.07, 72, 1, true), new THREE.MeshStandardMaterial({ color: CHECHIA, roughness: 0.85 }));
   felt.position.set(L.stage.x, 0.045, L.stage.z);
   group.add(felt);
+
+  // ---- A runner down the aisle, from the door to the stage: chechia red edged with zellige -----------------
+  // In the hall, it fills the long floor and leads the eye to the wheel. It lies in the free corridor.
+  const from = L.corridor.z1;
+  const to = L.stage.z + L.stage.r + 0.7;
+  const runLength = from - to;
+  if (runLength > 1) {
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(1.2, runLength), new THREE.MeshStandardMaterial({ color: 0x5c1212, roughness: 0.95 }));
+    runner.rotation.x = -Math.PI / 2;
+    runner.position.set(0, 0.004, (from + to) / 2);
+    runner.receiveShadow = true;
+    group.add(runner);
+    for (const side of [-1, 1]) {
+      const tex = zelligeTexture();
+      tex.repeat.set(1, runLength / 0.18);
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.18, runLength), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.1 }));
+      edge.rotation.x = -Math.PI / 2;
+      edge.position.set(side * 0.69, 0.005, (from + to) / 2);
+      edge.receiveShadow = true;
+      group.add(edge);
+    }
+  }
 
   // ---- The door of Sidi Bou Said, on the right wall ---------------------------------------------------------
   const door = new THREE.Group();
