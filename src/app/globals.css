@@ -39,6 +39,9 @@
   --color-glow: #a5b4fc;
   --color-bug: #f97066;
   --color-mint: #9fe1cb;
+  /* New names for the logs theme (their values are set in .theme-toile). */
+  --color-silk: #dce1ff;
+  --color-crema: #e7c29a;
 
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-display: var(--font-bricolage), var(--font-inter), system-ui, sans-serif;
@@ -76,6 +79,17 @@ html {
    "caught" on the web with a ripple when the dashboard loads. */
 .theme-toile {
   color-scheme: dark;
+  /* « La Toile » palette, logs pages only (mirrored and contrast-checked in src/app/admin/logs/_lib/theme.ts). */
+  --color-night: #11152a;
+  --color-panel: #171c36;
+  --color-raised: #1f2546;
+  --color-thread: #2b3258;
+  --color-silk: #dce1ff;
+  --color-mist: #a7add3;
+  --color-bug: #ff7a6e;
+  --color-warning: #f2b84b;
+  --color-glow: #9db0ff;
+  --color-crema: #e7c29a;
 }
 .theme-toile :focus-visible {
   outline-color: var(--color-glow);
