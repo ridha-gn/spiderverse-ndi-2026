@@ -183,7 +183,7 @@ function Timeline({ times, color }: { times: Date[]; color: string }) {
     <div className="mt-4">
       <ol className="flex h-32 items-end gap-1 border-b border-thread">
         {buckets.map((b) => (
-          <li key={b.label} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${b.label}00a0: ${b.n}`}>
+          <li key={b.label} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${b.label} : ${b.n}`}>
             <span className="sr-only">
               {b.label}&nbsp;: {b.n}&nbsp;occurrence{b.n > 1 ? "s" : ""}
             </span>
