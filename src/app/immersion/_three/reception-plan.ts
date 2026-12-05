@@ -96,7 +96,7 @@ export const DIALOGUE = {
   spacing: 0.1,
   width: 0.46,
   height: 0.08,
-  field: { width: 0.46, height: 0.14 },
+  field: { width: 0.46, height: 0.17 },
   /** How far the visitor looks down at them (radians). */
   pitch: -0.22,
 } as const;

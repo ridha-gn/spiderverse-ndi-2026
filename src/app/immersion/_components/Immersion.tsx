@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import type { Exhibit, Question } from "@/content/museum";
@@ -38,11 +39,14 @@ import { coffeeLine, coffeePrompt, newCoffee, newSnacks, snackLine, type Coffee,
 import { EnergyMeter } from "./EnergyMeter";
 import { HealthMeter } from "./HealthMeter";
 import { CYBER_ROOM, cyberSolved } from "../_lib/cyber";
-import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
+import { ROOM_WELCOMES, checkInLine, exhibitNarration, hostLine, sentences, type CheckInLine, type HostLine } from "../_lib/narration";
+import { checkIn, choicesOf, forgetsSaved, lineOf, type CheckIn, type CheckInEvent } from "../_lib/check-in";
+import { NAME_MAX, type Visitor } from "../_lib/visitor";
+import { deleteVisitor, findVisitor, forgetCode, register, saveCode, savedCode, type Answer } from "../_lib/visitor-client";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
 import { recordedVoice, type RecordedVoice } from "../_lib/recorded-voice";
-import type { MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
+import type { DialogueView, MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
 import { Aide } from "./Aide";
 import { ArchivePanel } from "./ArchivePanel";
@@ -65,6 +69,28 @@ type Props = {
 };
 
 type Phase = "intro" | "loading" | "running" | "error";
+
+const IDLE: CheckIn = { step: "idle" };
+/** Under the field of the check-in: how long the name and the visitor ID are kept, and where to delete them. */
+const KEPT = "Votre prénom et votre numéro sont gardés 12 mois après votre dernière visite. Vous pouvez les supprimer dans les Réglages.";
+const NAME_LABEL = "Votre prénom ou un pseudonyme";
+const CODE_LABEL = "Votre numéro de visiteur";
+
+/** The field drawn in the hall during the check-in, if this step has one. */
+function fieldOf(state: CheckIn): DialogueView["field"] {
+  switch (state.step) {
+    case "name":
+      return { label: NAME_LABEL, value: state.value, error: state.error, hint: KEPT };
+    case "creating":
+      return { label: NAME_LABEL, value: state.name, error: null, hint: "Un instant, votre badge s’imprime…" };
+    case "code":
+      return { label: CODE_LABEL, value: state.value, error: state.error, hint: KEPT };
+    case "finding":
+      return { label: CODE_LABEL, value: state.code, error: null, hint: "Un instant, je cherche votre numéro dans le registre…" };
+    default:
+      return null;
+  }
+}
 
 /**
  * The immersive visit: a first-person 3D museum (Three.js, loaded on demand)
@@ -189,14 +215,27 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [badge, setBadge] = useState<"none" | "asked" | "held" | "presented" | "read" | "worn">("none");
   /** This browser has been through the welcome before: it may skip it. */
   const [returning, setReturning] = useState(false);
+  /**
+   * The check-in at the desk (check-in.ts): first visit or badge, the name or the visitor ID typed. Kept in a
+   * ref as well, because the engine's callbacks keep the closure of the first render.
+   */
+  const checkRef = useRef<CheckIn>(IDLE);
+  const [check, setCheck] = useState<CheckIn>(IDLE);
+  /** The choice lit among those drawn in the hall. */
+  const selectedRef = useRef(0);
+  const [selected, setSelected] = useState(0);
+  /** The hidden field the name or the visitor ID is typed in (it opens a phone's keyboard). */
+  const fieldInput = useRef<HTMLInputElement>(null);
+  /** The visitor's own badge, once the register knows them: shown in « Réglages ». */
+  const [profile, setProfile] = useState<Visitor | null>(null);
   /** « Le Mur de l'Oubli » on the wall of its room: the game's state while the visitor plays it, and its last news. */
   const [arcade, setArcade] = useState<ArcadeState | null>(null);
   const [arcadeNote, setArcadeNote] = useState<string | null>(null);
 
-  function say(message: string) {
+  function say(message: string, seconds = 4.5) {
     setNotice(message);
     window.clearTimeout(noticeTimer.current);
-    noticeTimer.current = window.setTimeout(() => setNotice(null), 4500);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), seconds * 1000);
   }
 
   /** The narrator says a room's welcome, from its first word. */
@@ -242,6 +281,103 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     narrator.current?.speak({ ...hostLine(key), end });
   }
 
+  // ---- The check-in (everything here reads refs: the engine calls it with its first closure) ----
+
+  /** The choices and the field of the check-in, drawn in the hall; none once it is over. */
+  function drawCheckIn() {
+    const state = checkRef.current;
+    const choices = choicesOf(state);
+    const field = fieldOf(state);
+    api.current?.showDialogue(choices.length > 0 || field ? { choices: choices.map((c) => c.label), selected: selectedRef.current, field } : null);
+  }
+
+  /** Lights another choice (the mouse over it, the arrows, the focus of its button). */
+  function selectChoice(index: number) {
+    if (index < 0 || index >= choicesOf(checkRef.current).length || index === selectedRef.current) return;
+    selectedRef.current = index;
+    setSelected(index);
+    drawCheckIn();
+  }
+
+  /** A choice confirmed: clicked, tapped, its number typed, or Entrée on the lit one. -1 is the field: it takes the focus. */
+  function confirmChoice(index: number) {
+    if (index < 0) {
+      fieldInput.current?.focus({ preventScroll: true });
+      return;
+    }
+    const choice = choicesOf(checkRef.current)[index];
+    if (choice) checkInStep({ type: "choose", id: choice.id });
+  }
+
+  /** The receptionist says one of the check-in lines; `end` hears whether it was said to its last word. */
+  function checkInSays(key: CheckInLine, end?: (said: boolean) => void) {
+    narrator.current?.speak({ ...checkInLine(key), end });
+  }
+
+  /** The badge can be taken out of the pocket: from here the welcome goes on as it always has. */
+  function askForBadge(said: boolean) {
+    api.current?.askBadge();
+    setBadge((step) => (step === "none" ? "asked" : step));
+    if (said) hostSays("badge");
+  }
+
+  /** The register's answer, as the check-in's next step. */
+  async function answered(request: Promise<Answer>, success: "found" | "created") {
+    const reply = await request;
+    if (reply.ok) checkInStep({ type: success, visitor: reply.visitor });
+    else if (reply.reason === "not-found" || reply.reason === "down") checkInStep({ type: reply.reason });
+    else checkInStep({ type: reply.reason, error: reply.message });
+  }
+
+  /** The visitor's own badge comes out of the printer on the counter; then the welcome goes on. */
+  function handOver(found: Visitor, how: "new" | "saved" | "typed", line: CheckInLine) {
+    saveCode(found.code);
+    setProfile(found);
+    api.current?.setVisitor({ name: found.name, code: found.code, level: found.level });
+    api.current?.printBadge();
+    // On screen only: the name and the visitor ID are never logged. Longer for a new number, to be noted.
+    say(`Badge imprimé au nom de ${found.name} · numéro ${found.code}`, how === "new" ? 15 : 6);
+    checkInSays(line, (said) => {
+      if (how !== "new" || !said) return askForBadge(said);
+      checkInSays("keepCode", askForBadge);
+    });
+  }
+
+  /** One step of the check-in, and what comes with it: the choices drawn, the receptionist's line, the register asked. */
+  function checkInStep(event: CheckInEvent) {
+    const previous = checkRef.current;
+    const next = checkIn(previous, event);
+    if (next === previous) return;
+    checkRef.current = next;
+    if (next.step !== previous.step) selectedRef.current = 0;
+    // Rendered at once, so that a field that has just opened takes the focus within the same click or tap:
+    // that is what lets a phone open its keyboard.
+    flushSync(() => {
+      setCheck(next);
+      setSelected(selectedRef.current);
+    });
+    if (forgetsSaved(previous, next)) forgetCode();
+    drawCheckIn();
+    const line = lineOf(next, previous);
+    if (next.step === "lookup" || next.step === "finding") void answered(findVisitor(next.code), "found");
+    else if (next.step === "creating") void answered(register(next.name), "created");
+    else if (next.step === "badge") return handOver(next.visitor, next.how, line ?? "found");
+    else if (next.step === "guest") return checkInSays("guest", askForBadge);
+    if (line) checkInSays(line);
+    if (next.step === "name" || next.step === "code") fieldInput.current?.focus({ preventScroll: true });
+  }
+
+  /** A visitor ID kept on this device, looked up quietly (no check-in): their badge is printed with their name. */
+  async function recogniseQuietly() {
+    const code = savedCode();
+    if (!code) return;
+    const reply = await findVisitor(code);
+    if (reply.ok) {
+      setProfile(reply.visitor);
+      api.current?.setVisitor({ name: reply.visitor.name, code: reply.visitor.code, level: reply.visitor.level });
+    } else if (reply.reason === "not-found") forgetCode();
+  }
+
   /**
    * The welcome at the desk, step by step. Each step follows what the visitor does, not what was
    * heard: cutting the voice short never blocks it, the badge still gets read and the doors still open.
@@ -249,12 +385,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   function reception(event: ReceptionEvent) {
     if (event === "greet") {
       api.current?.hostGesture("wave");
-      hostSays("welcome", (said) => {
-        // The badge can be taken out from the moment it is asked for.
-        api.current?.askBadge();
-        setBadge((step) => (step === "none" ? "asked" : step));
-        if (said) hostSays("badge");
-      });
+      // Then the check-in: first visit or badge. The badge is asked for once it is over.
+      hostSays("welcome", () => checkInStep({ type: "greet", saved: savedCode() }));
     } else if (event === "taken") {
       setBadge("held");
     } else if (event === "presented") {
@@ -283,11 +415,26 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     }
   }
 
+  /** « Supprimer mon profil » in « Réglages »: the register forgets the visitor, and so does this device. */
+  async function deleteProfile(): Promise<boolean> {
+    const code = profile?.code ?? savedCode();
+    if (!code || !(await deleteVisitor(code))) return false;
+    forgetCode();
+    setProfile(null);
+    api.current?.setVisitor(null);
+    return true;
+  }
+
   /** « Passer l’accueil »: a returning visitor keeps their badge on and walks straight to the doors. */
   function skipReception() {
     api.current?.skipReception();
     narrator.current?.stop();
     api.current?.hostGesture("present");
+    // No check-in: whatever was asked is put away, and the visitor ID this device keeps, if any, is looked up.
+    checkRef.current = IDLE;
+    setCheck(IDLE);
+    api.current?.showDialogue(null);
+    void recogniseQuietly();
   }
 
   /** « Jouer » in a room of the « Galerie haute »: the game opens in its own page; coming back leads to the balcony. */
@@ -395,9 +542,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           },
           onOverview: setMapOpen,
           onRoomPick: setMapRoom,
-          // The check-in's choices (wired to the check-in with the rest of it).
-          onChoice: () => {},
-          onChoiceHover: () => {},
+          onChoice: confirmChoice,
+          onChoiceHover: selectChoice,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
           onPlay: play,
           onArcade,
@@ -472,7 +618,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       welcomesOn.current = stored.welcomes;
       api.current = museum;
       // Back from a game, or sent straight into a room: the badge is already around the visitor's neck.
-      if (balcony || start) museum.skipReception();
+      if (balcony || start) {
+        museum.skipReception();
+        void recogniseQuietly();
+      }
       if (debug) {
         (window as unknown as { __musee3d?: MuseumApi }).__musee3d = museum;
         (window as unknown as { __museeVoix?: Narrator }).__museeVoix = narrator.current;
@@ -566,6 +715,39 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // While the check-in asks, its choices answer the keyboard before anything else: ↑ ↓ light one, 1 to 3
+  // choose, Entrée (or E) confirms the lit one, Échap goes back to the first question. A letter typed
+  // while a name or a visitor ID is asked goes to the field.
+  const asking = check.step === "ask" || check.step === "name" || check.step === "code" || check.step === "not-found";
+  useEffect(() => {
+    if (!asking) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      // The field, the settings and the other panels have their own keys.
+      if (target?.closest?.("input, textarea, select, [role=dialog]")) return;
+      const state = checkRef.current;
+      const typing = state.step === "name" || state.step === "code";
+      const last = choicesOf(state).length - 1;
+      const key = event.key;
+      if (key === "ArrowDown" || key === "ArrowUp") selectChoice(Math.min(last, Math.max(0, selectedRef.current + (key === "ArrowDown" ? 1 : -1))));
+      else if (!typing && /^[1-3]$/.test(key)) confirmChoice(Number(key) - 1);
+      else if (key === "Enter" || (!typing && key.toLowerCase() === "e")) {
+        if (target?.closest?.("button, a")) return; // Entrée on a button is that button's
+        confirmChoice(selectedRef.current);
+      } else if (key === "Escape" && typing) checkInStep({ type: "back" });
+      else {
+        // A letter or a digit: into the field, where the browser types it.
+        if (typing && key.length === 1) fieldInput.current?.focus({ preventScroll: true });
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   useEffect(
     () => () => {
       window.clearTimeout(noticeTimer.current);
@@ -642,7 +824,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 : nearby.kind === "access"
                   ? { verb: "Scanner pour entrer", label: nearby.name, joiner: " – " }
                 : nearby.kind === "choice"
-                  ? { verb: "Choisir", label: nearby.name }
+                  ? { verb: nearby.index < 0 ? "Écrire" : "Choisir", label: nearby.name }
               : nearby.open
               ? { verb: "Entrer", label: nearby.name }
               : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
@@ -978,6 +1160,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 </p>
               )}
             </div>
+            {(check.step === "name" || check.step === "code") && (
+              <p className="pointer-events-auto rounded-lg bg-black/75 px-3 py-1.5 text-xs text-lavender">
+                Prénom et numéro gardés 12 mois ·{" "}
+                <Link href="/confidentialite" target="_blank" className="font-semibold text-white underline underline-offset-2">
+                  Confidentialité
+                </Link>
+              </p>
+            )}
             {/* Outside the messages above: a screen reader announces the sentence only when no voice says it. */}
             {subtitle && (
               <div data-voice={voice.kind} className="pointer-events-auto flex max-w-2xl items-center gap-3 rounded-xl bg-black/85 py-1.5 pl-4 pr-1.5 text-left">
@@ -1415,8 +1605,58 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         </aside>
       )}
 
+      {/* The check-in for the keyboard and screen readers: its choices as buttons, the field, and the lit choice. */}
+      {phase === "running" && asking && (
+        <div className="sr-only">
+          <p aria-live="polite">
+            {choicesOf(check).length > 0 &&
+              `Choix ${selected + 1} sur ${choicesOf(check).length} : ${choicesOf(check)[selected]?.label ?? ""}`}
+          </p>
+          {(check.step === "name" || check.step === "code") && (
+            <>
+              <label htmlFor="accueil-champ">{check.step === "name" ? NAME_LABEL : CODE_LABEL}</label>
+              <input
+                id="accueil-champ"
+                ref={fieldInput}
+                value={check.value}
+                onChange={(event) => checkInStep({ type: "type", value: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    checkInStep({ type: "submit" });
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    checkInStep({ type: "back" });
+                  }
+                }}
+                autoComplete="off"
+                autoCapitalize={check.step === "name" ? "words" : "characters"}
+                spellCheck={false}
+                maxLength={check.step === "name" ? NAME_MAX : 14}
+                enterKeyHint="done"
+                aria-invalid={check.error ? true : undefined}
+                aria-describedby="accueil-note"
+              />
+              <p id="accueil-note">{check.error ?? KEPT}</p>
+            </>
+          )}
+          <ul>
+            {choicesOf(check).map((choice, index) => (
+              <li key={choice.id}>
+                <button type="button" onClick={() => confirmChoice(index)} onFocus={() => selectChoice(index)}>
+                  {choice.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {phase === "running" && hud && settingsOpen && (
         <Reglages
+          visitor={profile}
+          onDeleteProfile={deleteProfile}
           settings={settings}
           touch={touch}
           onChange={changeSettings}

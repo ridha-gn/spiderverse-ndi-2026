@@ -120,7 +120,7 @@ export type MuseumEvents = {
   /** The browser refuses to capture the mouse: the visitor must hold the button and drag to look around. */
   onLockRefused(): void;
   onFade(dark: boolean): void;
-  /** A choice of the check-in has been clicked or tapped (its index in the view shown). */
+  /** A choice of the check-in has been clicked or tapped (its index in the view shown; -1: the field). */
   onChoice(index: number): void;
   /** The crosshair or the mouse is over a choice of the check-in. */
   onChoiceHover(index: number): void;
@@ -1799,13 +1799,10 @@ export function createMuseum(
       move.y = 0;
       nearby = null;
       events.onNearby(null);
-      if (talking) {
-        talkGlide = 1.2;
-        if (document.pointerLockElement === canvas) document.exitPointerLock();
-      } else {
-        talkGlide = 0;
-        requestLock();
-      }
+      // Closed, the mouse stays free: the next click on the scene captures it again (asking now, without a
+      // click, would be refused by the browser).
+      talkGlide = talking ? 1.2 : 0;
+      if (talking && document.pointerLockElement === canvas) document.exitPointerLock();
     },
     wearBadge() {
       if (badgeStep !== "read") return;

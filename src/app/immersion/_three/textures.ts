@@ -25,7 +25,7 @@ export function finish(element: HTMLCanvasElement, colour = true) {
   return texture;
 }
 
-function wrap(g: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+export function wrap(g: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {

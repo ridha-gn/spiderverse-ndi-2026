@@ -3,11 +3,11 @@
 // receptionist asks for a name or a visitor ID, a field above them with what has been typed so far.
 //
 // The page decides what is shown (`show`); the panels are also what the visitor points at and clicks
-// (`proxies`, each carrying a `choice` target).
+// (`proxies`, each carrying a `choice` target; the field's index is -1: tapped, it opens the phone's keyboard).
 
 import * as THREE from "three";
 import { DIALOGUE, dialogueField, dialogueSlots } from "./reception-plan";
-import { canvas, finish, fontFamily } from "./textures";
+import { canvas, finish, fontFamily, wrap } from "./textures";
 import type { Target } from "./world";
 
 export type DialogueView = {
@@ -85,9 +85,9 @@ function drawField(g: CanvasRenderingContext2D, w: number, h: number, field: Non
   g.textBaseline = "middle";
   g.fillStyle = "#c9d4ff";
   fit(g, field.label, 600, 40, w - 80);
-  g.fillText(field.label, 40, h * 0.17);
+  g.fillText(field.label, 40, h * 0.13);
   // The box where the typing appears.
-  const box = { x: 32, y: h * 0.3, w: w - 64, h: h * 0.4 };
+  const box = { x: 32, y: h * 0.23, w: w - 64, h: h * 0.33 };
   roundRect(g, box.x, box.y, box.w, box.h, 20);
   g.fillStyle = "rgba(255,255,255,0.95)";
   g.fill();
@@ -102,11 +102,18 @@ function drawField(g: CanvasRenderingContext2D, w: number, h: number, field: Non
     const x = box.x + 30 + g.measureText(text).width;
     g.fillRect(x, box.y + box.h * 0.2, 5, box.h * 0.6);
   }
-  // Below: what went wrong, or how to answer.
+  // Below, on two lines at most: what went wrong, or how to answer.
   const note = field.error ?? field.hint;
   g.fillStyle = field.error ? "#ffc65c" : "#aab4d8";
-  fit(g, note, field.error ? 700 : 500, 36, w - 80, 22);
-  g.fillText(note, 40, h * 0.84);
+  g.font = `${field.error ? 700 : 500} 30px ${fontFamily()}`;
+  const lines = wrap(g, note, w - 80);
+  if (lines.length > 2) {
+    g.font = `${field.error ? 700 : 500} 24px ${fontFamily()}`;
+    lines.splice(0, lines.length, ...wrap(g, note, w - 80).slice(0, 3));
+  }
+  const top = h * (lines.length > 2 ? 0.66 : 0.7);
+  const step = lines.length > 2 ? h * 0.11 : h * 0.14;
+  lines.forEach((line, i) => g.fillText(line, 40, top + i * step));
 }
 
 type Panel = { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; g: CanvasRenderingContext2D; texture: THREE.Texture; key: string; w: number; h: number };
@@ -178,6 +185,11 @@ export function buildDialogue(reducedMotion: boolean): Dialogue {
         proxies.push(p.mesh);
       });
       field.mesh.visible = Boolean(next?.field);
+      if (next?.field) {
+        const target: Target = { kind: "choice", index: -1, name: next.field.label };
+        field.mesh.userData.target = target;
+        proxies.push(field.mesh);
+      }
       paintField();
     },
     tick(dt) {
