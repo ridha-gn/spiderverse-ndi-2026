@@ -15,6 +15,13 @@
       "when": 1796337048118,
       "tag": "0001_audience",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796496830577,
+      "tag": "0002_visitors",
+      "breakpoints": true
     }
   ]
 }
