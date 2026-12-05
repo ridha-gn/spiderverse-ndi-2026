@@ -4,6 +4,10 @@ import { PLAYER_RADIUS } from "./plan";
 import {
   RECEPTION,
   RECEPTION_COLLIDERS,
+  TIMELINE,
+  TOTEM,
+  timelineNodes,
+  timelinePoint,
   RECEPTION_SPAWN,
   atReceptionDoors,
   hostGreets,
@@ -128,3 +132,37 @@ describe("the reception hall", () => {
     expect(receptionCeiling(-halfD - 1)).toBe(RECEPTION.door.height);
   });
 });
+
+describe("the hall's timeline and badge totem", () => {
+  const nodes = timelineNodes();
+
+  it("marks every five years from 2006 to 2046, today at the top, the imagined years after it", () => {
+    expect(nodes.map((n) => n.year)).toEqual([2006, 2011, 2016, 2021, 2026, 2031, 2036, 2041, 2046]);
+    const today = nodes.filter((n) => n.today);
+    expect(today.map((n) => n.year)).toEqual([2026]);
+    expect(today[0].y).toBe(Math.max(...nodes.map((n) => n.y)));
+    for (const n of nodes) expect(n.imagined).toBe(n.year > TIMELINE.today);
+    // Read from left to right by a visitor facing the wall (towards +x): the earliest year on their left (-z).
+    expect(nodes[0].z).toBeLessThan(nodes[nodes.length - 1].z);
+  });
+
+  it("fits on the wall behind the receptionist: between the pilasters, above the counter, under the beams", () => {
+    for (let t = 0; t <= 1; t += 0.01) {
+      const p = timelinePoint(t);
+      expect(Math.abs(p.z) + TIMELINE.label).toBeLessThan(3.4 - 0.25);
+      expect(p.y).toBeGreaterThan(RECEPTION.desk.height + 0.6);
+      expect(p.y + 0.1).toBeLessThan(RECEPTION.height - 0.3);
+    }
+  });
+
+  it("stands the totem on the counter, its window turned towards the visitor", () => {
+    const { x, z } = RECEPTION.scanner;
+    expect(x - TOTEM.depth / 2).toBeGreaterThan(RECEPTION.desk.x0);
+    expect(x + TOTEM.depth / 2).toBeLessThan(RECEPTION.desk.x1);
+    expect(z - TOTEM.width / 2).toBeGreaterThan(RECEPTION.desk.z0);
+    expect(z + TOTEM.width / 2).toBeLessThan(RECEPTION.desk.z1);
+    expect(TOTEM.window.y + TOTEM.window.h / 2).toBeLessThan(TOTEM.height);
+    expect(TOTEM.window.tilt).toBeGreaterThan(0);
+  });
+});
+
