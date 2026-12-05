@@ -74,6 +74,8 @@ export const GUARD_TIMES = {
 
 /** Where he fills the cup: in front of the coffee machine (soc-room.ts puts it at x 9.6, z -2.5). */
 export const POUR = { x: 8.2, z: -2.45 } as const;
+/** Beside the exit door (x 6.5 on the north wall): where he holds out the glasses when he does not walk. */
+export const DOOR_SPOT = { x: 5.0, z: -12.5 } as const;
 export const MACHINE = { x: 9.6, z: -2.5 } as const;
 /** He holds out the cup once this close to the visitor (m); he follows them when they go further than `far`. */
 export const OFFER = { near: 1.05, far: 2.2 } as const;
@@ -105,11 +107,20 @@ export const TASK_TIMES = {
 export type Task =
   | { kind: "greet"; step: "turn" | "wave" | "talk" }
   | { kind: "praise"; level: 1 | 2; step: "turn" | "clap" }
-  | { kind: "serve"; step: "toMachine" | "pour" | "toVisitor" | "offer" | "thanks"; told: boolean }
+  /** Something to hand the visitor: a cup of coffee (filled at the machine first), or the night-vision glasses. */
+  | { kind: "serve"; item: Item; step: "toMachine" | "pour" | "toVisitor" | "offer" | "thanks"; told: boolean }
   | { kind: "home" };
 
 /** What he is asked to do: greet the visitor who comes in, cheer a challenge, bring a coffee. */
-export type Request = "greet" | "first" | "second" | "serve";
+export type Request = "greet" | "first" | "second" | "serve" | "glasses";
+
+/** What he can hand over: a cup of coffee after the third challenge, the night-vision glasses once the exit door is open. */
+export type Item = "cup" | "glasses";
+/** His lines for each item: when he sets off, when he holds it out, when it is taken. */
+const ITEM_LINES: Record<Item, { start: GuardLine; still: GuardLine; offer: GuardLine; thanks: GuardLine }> = {
+  cup: { start: "serve", still: "serveStill", offer: "offer", thanks: "thanks" },
+  glasses: { start: "glasses", still: "glassesOffer", offer: "glassesOffer", thanks: "glassesThanks" },
+};
 
 /** What he does while seated. `look`, `think` and `yawn` are played once (their length, a little shorter than the clip). */
 export type Activity = "work" | "watch" | "look" | "think" | "yawn";
@@ -351,7 +362,7 @@ function arrive(g: GuardState, input: GuardInput): GuardState {
 /** The cup held out to the visitor; the first time, « Tenez… ». */
 function offer(g: GuardState): GuardState {
   const task = g.task as Extract<Task, { kind: "serve" }>;
-  return { ...standFor(g, { ...task, step: "offer", told: true }), cue: task.told ? g.cue : "offer" };
+  return { ...standFor(g, { ...task, step: "offer", told: true }), cue: task.told ? g.cue : ITEM_LINES[task.item].offer };
 }
 
 /** The task is over: back to his routine (his chair if the desk is free, otherwise the coffee corner). */
@@ -368,28 +379,35 @@ function goHome(g: GuardState, input: GuardInput): GuardState {
  * coffee he is bringing; the coffee interrupts anything. The line to say is in `cue` (now, or once he faces them).
  */
 export function assignTask(g: GuardState, request: Request, input: GuardInput): GuardState {
+  // The glasses take the place of a coffee not taken yet; nothing else interrupts a hand-over.
   const busy = g.task?.kind === "serve";
-  if (busy && request !== "serve") return g;
+  if (busy && request !== "serve" && request !== "glasses") return g;
+  if (g.task?.kind === "serve" && g.task.item === "glasses") return g;
   const base: GuardState = { ...g, taskT: 0, cue: null };
   if (input.reduced) {
     // No walking: he looks at the visitor while he speaks; the coffee is held out from the coffee corner.
-    if (request !== "serve") {
+    if (request !== "serve" && request !== "glasses") {
       const task: Task = request === "greet" ? { kind: "greet", step: "talk" } : { kind: "praise", level: request === "first" ? 1 : 2, step: "clap" };
       return { ...base, task, cue: request === "greet" ? "greet" : request };
     }
     const at = input.visitor ?? GUARD.watch;
+    const item: Item = request === "glasses" ? "glasses" : "cup";
+    const spot = item === "cup" ? COFFEE_SPOT : DOOR_SPOT;
     return {
-      ...standFor({ ...base, x: COFFEE_SPOT.x, z: COFFEE_SPOT.z, yaw: yawTo(COFFEE_SPOT, at), carrying: true }, { kind: "serve", step: "offer", told: false }),
-      cue: "serveStill",
+      ...standFor({ ...base, x: spot.x, z: spot.z, yaw: yawTo(spot, at), carrying: true }, { kind: "serve", item, step: "offer", told: true }),
+      cue: ITEM_LINES[item].still,
     };
   }
   const task: Task =
     request === "greet"
       ? { kind: "greet", step: "turn" }
       : request === "serve"
-        ? { kind: "serve", step: "toMachine", told: false }
+        ? { kind: "serve", item: "cup", step: "toMachine", told: false }
+        : request === "glasses"
+          ? { kind: "serve", item: "glasses", step: "toVisitor", told: false }
         : { kind: "praise", level: request === "first" ? 1 : 2, step: "turn" };
-  const asked: GuardState = { ...base, task, cue: request === "serve" ? "serve" : null, carrying: false };
+  // The glasses are in his pocket: in his hand at once. The cup is filled at the machine first.
+  const asked: GuardState = { ...base, task, cue: task.kind === "serve" ? ITEM_LINES[task.item].start : null, carrying: request === "glasses" };
   switch (g.phase) {
     case "seated":
       return rising(asked);
@@ -400,26 +418,36 @@ export function assignTask(g: GuardState, request: Request, input: GuardInput): 
       return asked;
     default:
       // Standing or walking: he stops where he is (on his way, he is always on free ground).
-      return request === "serve" ? routeTo(asked, POUR, input) : standFor(asked, task);
+      return task.kind === "serve" ? routeTo(asked, serveGoal(task, input), input) : standFor(asked, task);
   }
 }
+
+/** Where a hand-over starts: the machine for a cup, the visitor (or the exit door) for the glasses. */
+const serveGoal = (task: Extract<Task, { kind: "serve" }>, input: GuardInput): Point =>
+  task.item === "cup" ? POUR : (input.visitor ?? DOOR_SPOT);
 
 /** Once he is up from his chair: the task's first moment. */
 function afterRise(g: GuardState, input: GuardInput): GuardState {
   const task = g.task!;
-  if (task.kind === "serve") return routeTo(g, POUR, input);
+  if (task.kind === "serve") return routeTo(g, serveGoal(task, input), input);
   if (task.kind === "home") return goHome(g, input);
   return standFor(g, task);
 }
 
-/** The visitor takes the cup he holds out: the visitor drinks it (the engine gives the energy), he says « Avec plaisir ! ». */
+/**
+ * The visitor takes what he holds out (the cup is drunk, the glasses kept: the engine does that), and he says a
+ * word about it. Null when he holds nothing out.
+ */
 export function takeCup(g: GuardState): GuardState | null {
   if (g.task?.kind !== "serve" || g.task.step !== "offer" || !g.carrying) return null;
-  return { ...g, carrying: false, task: { ...g.task, step: "thanks" }, taskT: 0, cue: "thanks" };
+  return { ...g, carrying: false, task: { ...g.task, step: "thanks" }, taskT: 0, cue: ITEM_LINES[g.task.item].thanks };
 }
 
-/** Can the visitor take the cup now? */
+/** Can the visitor take what he holds out now? */
 export const cupOffered = (g: GuardState) => g.task?.kind === "serve" && g.task.step === "offer" && g.carrying;
+
+/** What he has in hand for the visitor (held out or still on its way), if anything. */
+export const carriedItem = (g: GuardState): Item | null => (g.carrying && g.task?.kind === "serve" ? g.task.item : null);
 
 /** Standing for a task: turning to the visitor (or the machine), then the gesture, the cup or the talk. */
 function stand(g: GuardState, next: GuardState, input: GuardInput): GuardState {
@@ -512,7 +540,10 @@ function stillTask(g: GuardState, next: GuardState, input: GuardInput, wanted: b
   if (task.kind === "serve") {
     const at = input.visitor ?? GUARD.watch;
     const facing = { ...next, yaw: yawTo(next, at) };
-    if (task.step === "thanks" && done) return stayStill({ ...facing, task: null, carrying: false, phase: "coffee", left: 0 }, wanted);
+    if (task.step === "thanks" && done) {
+      // Back where he stays with reduced motion: his chair, or the coffee corner while the desk is wanted.
+      return stayStill({ ...atCoffee({ ...facing, task: null, carrying: false }), left: 0 }, wanted);
+    }
     return facing;
   }
   if (task.kind === "home" || done) return stayStill({ ...next, task: null }, wanted);

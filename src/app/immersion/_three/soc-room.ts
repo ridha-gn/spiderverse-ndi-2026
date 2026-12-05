@@ -556,8 +556,10 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
   addPlate("door", [6.6, 2.8, -13.3]);
   box(group, 1.5, 2.4, 0.14, mat(0x2c323c, 0.4, 0.7), 6.5, 1.2, N + 0.07);
   const leaf = box(group, 1.26, 2.24, 0.08, mat(0x56606e, 0.35, 0.85), 6.5, 1.12, N + 0.16);
-  box(group, 0.06, 0.5, 0.06, mat(0xc4c8d0, 0.3, 0.9), 6.95, 1.1, N + 0.23);
-  for (const y of [0.5, 1.8]) box(group, 1.2, 0.05, 0.02, lit(0xfbbf24), 6.5, y, N + 0.205);
+  // The handle and the two yellow bands slide open with the leaf.
+  const leafParts = [box(group, 0.06, 0.5, 0.06, mat(0xc4c8d0, 0.3, 0.9), 6.95, 1.1, N + 0.23)];
+  for (const y of [0.5, 1.8]) leafParts.push(box(group, 1.2, 0.05, 0.02, lit(0xfbbf24), 6.5, y, N + 0.205));
+  const leafPartsX = leafParts.map((part) => part.position.x);
   const exitSign = paper(256, 80);
   exitSign.g.fillStyle = "#06251a";
   exitSign.g.fillRect(0, 0, 256, 80);
@@ -856,6 +858,7 @@ export function buildSocRoom(group: THREE.Group, options: { reduced: boolean; mu
     usbKey.visible = state.stage.gate;
     firewallBand?.color.setHex(state.stage.network ? 0x3ee08f : 0xfbbf24);
     leaf.position.x = state.stage.exit ? 6.5 - 1.1 : 6.5;
+    leafParts.forEach((part, i) => (part.position.x = leafPartsX[i] - (state.stage.exit ? 1.1 : 0)));
   };
   drawOverlay(100, 0, 0);
   drawClock(0);

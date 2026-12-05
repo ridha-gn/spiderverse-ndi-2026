@@ -4,11 +4,13 @@ import { ENERGY_MAX, ENERGY_PER_CUP, newCoffee, pressCoffee } from "../../cyber-
 import { standable } from "./guard-path";
 import {
   COFFEE_SPOT,
+  DOOR_SPOT,
   GUARD,
   OFFER,
   POUR,
   TASK_TIMES,
   assignTask,
+  carriedItem,
   cupOffered,
   drinkHandedCup,
   guardClip,
@@ -28,6 +30,7 @@ const DT = 1 / 30;
 const DOORWAY: Point = { x: 0.5, z: -1.4 }; // where the visitor comes in
 const RACKS_FRONT: Point = { x: 7.4, z: -8.3 }; // where the visitor solves the third challenge
 const FORENSICS_FRONT: Point = { x: -7.1, z: -6 };
+const EXIT_FRONT: Point = { x: 6.6, z: -12.6 }; // where the visitor opens the exit door
 
 type Run = { g: GuardState; cues: GuardLine[]; clips: Clip[]; time: number };
 
@@ -185,7 +188,7 @@ describe("the coffee he brings after the third challenge", () => {
 
   it("follows the visitor who walks off, and gives the cup only when it is held out", () => {
     let g = offering(RACKS_FRONT).g;
-    expect(takeCup({ ...g, task: { kind: "serve", step: "toVisitor", told: true } })).toBeNull();
+    expect(takeCup({ ...g, task: { kind: "serve", item: "cup", step: "toVisitor", told: true } })).toBeNull();
     const moved = runUntil(g, (s) => s.task?.kind === "serve" && s.task.step === "toVisitor", { visitor: FORENSICS_FRONT }, 2);
     expect(moved.g.phase).toBe("route");
     const again = runUntil(moved.g, cupOffered, { visitor: FORENSICS_FRONT });
@@ -222,6 +225,43 @@ describe("the coffee he brings after the third challenge", () => {
     const g = assignTask(newGuard(), "serve", { dt: DT, visitor: RACKS_FRONT, using: false, reduced: false });
     expect(assignTask(g, "greet", { dt: DT, visitor: RACKS_FRONT, using: false, reduced: false })).toBe(g);
     expect(assignTask(g, "first", { dt: DT, visitor: RACKS_FRONT, using: false, reduced: false })).toBe(g);
+  });
+});
+
+describe("the night-vision glasses he hands over once the exit door is open", () => {
+  const ask = (g: GuardState, visitor: Point | null) => assignTask(g, "glasses", { dt: DT, visitor, using: false, reduced: false });
+
+  it("takes them from his pocket, walks to the visitor without the machine and holds them out", () => {
+    const g = ask(newGuard(), EXIT_FRONT);
+    expect(g.cue).toBe("glasses");
+    expect(carriedItem(g)).toBe("glasses");
+    const run = runUntil(g, cupOffered, { visitor: EXIT_FRONT });
+    expect(cupOffered(run.g)).toBe(true);
+    expect(run.cues).toEqual(["glassesOffer"]);
+    expect(Math.hypot(run.g.x - EXIT_FRONT.x, run.g.z - EXIT_FRONT.z)).toBeLessThanOrEqual(OFFER.near + 0.05);
+    // Never by the coffee machine.
+    expect(Math.hypot(run.g.x - POUR.x, run.g.z - POUR.z)).toBeGreaterThan(1);
+    const thanked = takeCup(run.g)!;
+    expect(thanked.cue).toBe("glassesThanks");
+    expect(carriedItem(thanked)).toBeNull();
+  });
+
+  it("replaces a coffee not taken yet, and nothing interrupts them", () => {
+    const serving = assignTask(newGuard(), "serve", { dt: DT, visitor: RACKS_FRONT, using: false, reduced: false });
+    const g = ask(serving, EXIT_FRONT);
+    expect(g.task).toMatchObject({ kind: "serve", item: "glasses" });
+    for (const request of ["greet", "first", "serve", "glasses"] as const) {
+      expect(assignTask(g, request, { dt: DT, visitor: EXIT_FRONT, using: false, reduced: false })).toBe(g);
+    }
+  });
+
+  it("holds them out beside the exit door with reduced motion", () => {
+    expect(standable(DOOR_SPOT)).toBe(true);
+    const g = assignTask(newGuard(), "glasses", { dt: DT, visitor: EXIT_FRONT, using: false, reduced: true });
+    expect(g.cue).toBe("glassesOffer");
+    expect({ x: g.x, z: g.z }).toEqual({ x: DOOR_SPOT.x, z: DOOR_SPOT.z });
+    expect(cupOffered(g)).toBe(true);
+    expect(takeCup(g)!.cue).toBe("glassesThanks");
   });
 });
 
