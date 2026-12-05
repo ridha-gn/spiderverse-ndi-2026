@@ -47,6 +47,11 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   ElevenLabs, abonnement payant de l’équipe), à partir des phrases de `src/app/immersion/_lib/narration.ts`
   (`scripts/voice-receptionist.mjs`). Les fichiers sont servis par le musée lui-même : aucun appel à ElevenLabs
   pendant la visite.
+- La voix de l’agent de sécurité dans la visite 3D (`public/voix/garde/`, quinze phrases) : générée par l’équipe avec
+  [ElevenLabs](https://elevenlabs.io) (modèle `eleven_multilingual_v2`, voix « Marcel – Warm and Conversational » de
+  la bibliothèque de voix ElevenLabs), à partir des répliques de `src/app/immersion/_lib/guard-lines.json`
+  (`scripts/voice-guard.mjs`). Les fichiers sont servis par le musée lui-même : aucun appel à ElevenLabs pendant la
+  visite.
 - La musique du hall d’accueil dans la visite 3D, « Le hall s’éveille » (quelques clochettes lentes sur des accords
   doux, résonance du hall de marbre), composée par l’équipe et synthétisée en code (`accueil-song.ts`, `sound.ts`),
   licence MIT. Aucun fichier audio.
