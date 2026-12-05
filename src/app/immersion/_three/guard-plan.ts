@@ -11,10 +11,21 @@
 // With reduced motion he never walks: seated while the desk is free, standing at the coffee corner while the
 // visitor is at the desk.
 //
+// He also speaks to the visitor (guard-lines.ts) and leaves his routine for it (a "task"): when they first come
+// in he gets up, turns to them, waves and talks (« prenez d’abord un café… »), glancing at the coffee corner;
+// after their first and second challenge he turns to them and applauds; after the third he walks to the coffee
+// machine, fills a cup, carries it to them along a way around the furniture (guard-path.ts) and holds it out
+// until they take it. Then he goes back to his routine. Every turn is a turn on the spot before a step (never a
+// step sideways), and the walk keeps the animation's own pace. With reduced motion he does not walk: he looks at
+// the visitor while he speaks, and offers the cup from the coffee corner.
+//
 // Room coordinates of soc-layout.ts: the desk is centred on (0, -9.3), the CCTV wall is at z = -13.75 and the
 // coffee counter along the east wall, from z = -3 to z = -1. Yaw 0 faces +z; a positive yaw turns towards +x.
 
-export type Point = { x: number; z: number };
+import type { GuardLine } from "../_lib/guard-lines";
+import { findPath, pathAt, pathLength, type Point } from "./guard-path";
+
+export type { Point };
 
 export const GUARD = {
   /** His pelvis when seated on the SOC-01 chair, facing the CCTV wall (-z); the seat is `lift` higher than the animation's. */
@@ -59,6 +70,43 @@ export const GUARD_TIMES = {
   glanceEvery: 12,
 } as const;
 
+/** Where he fills the cup: in front of the coffee machine (soc-room.ts puts it at x 9.6, z -2.5). */
+export const POUR = { x: 8.2, z: -2.45 } as const;
+export const MACHINE = { x: 9.6, z: -2.5 } as const;
+/** He holds out the cup once this close to the visitor (m); he follows them when they go further than `far`. */
+export const OFFER = { near: 1.05, far: 2.2 } as const;
+
+/** How long each moment of a task lasts, in seconds (the gestures: a little shorter than their animation). */
+export const TASK_TIMES = {
+  /** At most this long to turn towards the visitor before the gesture starts anyway. */
+  turn: 1.6,
+  wave: 2.6,
+  clap: 3.6,
+  applaud: 4.6,
+  /** He talks for as long as his voice is heard, at least `talk` and at most `talkMax`. */
+  talk: 1.2,
+  talkMax: 16,
+  /** At the machine: the cup is in his hand after `cup`, filled after `pour`. */
+  cup: 1.2,
+  pour: 2.6,
+  thanks: 2.2,
+  /** Following the visitor with the cup: how often the way is drawn again. */
+  replan: 0.6,
+  /** From the start of the greeting's talk: when he glances at the coffee corner, and for how long. */
+  glanceFrom: 0.6,
+  glanceTo: 3.4,
+} as const;
+
+/** What he is busy with, outside his routine. `home`: on his way back to it. */
+export type Task =
+  | { kind: "greet"; step: "turn" | "wave" | "talk" }
+  | { kind: "praise"; level: 1 | 2; step: "turn" | "clap" }
+  | { kind: "serve"; step: "toMachine" | "pour" | "toVisitor" | "offer" | "thanks"; told: boolean }
+  | { kind: "home" };
+
+/** What he is asked to do: greet the visitor who comes in, cheer a challenge, bring a coffee. */
+export type Request = "greet" | "first" | "second" | "serve";
+
 /** What he does while seated. `look`, `think` and `yawn` are played once (their length, a little shorter than the clip). */
 export type Activity = "work" | "watch" | "look" | "think" | "yawn";
 const ACTIVITIES: { name: Activity; weight: number; seconds: readonly [number, number] }[] = [
@@ -69,7 +117,8 @@ const ACTIVITIES: { name: Activity; weight: number; seconds: readonly [number, n
   { name: "yawn", weight: 0.08, seconds: [6.2, 6.2] },
 ];
 
-export type Phase = "seated" | "rising" | "walking" | "coffee" | "sitting";
+/** `stand`: standing still for a task (turning, a gesture, the cup); `route`: walking a way of guard-path.ts. */
+export type Phase = "seated" | "rising" | "walking" | "coffee" | "sitting" | "stand" | "route";
 
 export type GuardState = {
   phase: Phase;
@@ -93,6 +142,18 @@ export type GuardState = {
   glance: number;
   glanceWait: number;
   seed: number;
+  /** What he is busy with outside his routine, and for how long the present moment of it has lasted. */
+  task: Task | null;
+  taskT: number;
+  /** The way he walks in the `route` phase (`s` metres along it), and when he draws it again. */
+  route: readonly Point[];
+  replan: number;
+  /** He stops to turn on the spot before walking on. */
+  turning: boolean;
+  /** A cup of coffee in his hand, for the visitor. */
+  carrying: boolean;
+  /** The line he starts saying at this step (for the voice), if any. */
+  cue: GuardLine | null;
 };
 
 export type GuardInput = {
@@ -102,14 +163,22 @@ export type GuardInput = {
   /** The visitor is using SOC-01 (its close-up and panel are open). */
   using: boolean;
   reduced: boolean;
+  /** His voice is still heard (a task's talk lasts as long as it). */
+  speaking?: boolean;
 };
 
 /** The animation each moment plays (the clips of public/models/cyber/guard.glb). */
-export type Clip = "sit" | "look" | "think" | "yawn" | "stand" | "walk" | "drink";
+export type Clip = "sit" | "look" | "think" | "yawn" | "stand" | "walk" | "drink" | "wave" | "talk" | "clap" | "applaud" | "hold";
 /** Where his head turns: the visitor, the monitors in front of him, the CCTV wall above them, or as the animation goes. */
-export type Gaze = "visitor" | "monitors" | "cctv" | "clip";
+export type Gaze = "visitor" | "monitors" | "cctv" | "coffee" | "clip";
 
 const TURN_RATE = 3; // radians per second
+/** Turning towards the visitor, standing: a little calmer. */
+const FACE_RATE = 2.4;
+/** The most he can still turn while he sits down (radians), with a margin: beyond it he turns first. */
+const SIT_TURN = 2.1;
+/** A way that turns more than this (radians) is turned on the spot first. */
+const TURN_ON_SPOT = 0.6;
 const SEATED_YAW = Math.PI;
 
 const segments = GUARD.way.slice(1).map((to, i) => {
@@ -209,6 +278,13 @@ export function newGuard(seed = 2026): GuardState {
     glance: 0,
     glanceWait: 0,
     seed: s2,
+    task: null,
+    taskT: 0,
+    route: [],
+    replan: 0,
+    turning: false,
+    carrying: false,
+    cue: null,
   };
 }
 
@@ -235,11 +311,198 @@ function stayStill(g: GuardState, wanted: boolean): GuardState {
   return { ...g, activity: "work", left: Math.max(g.left, 1) };
 }
 
+// ---- Tasks --------------------------------------------------------------------------------
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+const DESK_SIDE = GUARD.way[0];
+
+/** Off along a way to `goal`, around the furniture. Already there: `arrive` at once. */
+function routeTo(g: GuardState, goal: Point, input: GuardInput): GuardState {
+  const way = findPath({ x: g.x, z: g.z }, goal);
+  if (way.length < 2 || pathLength(way) < 0.05) return arrive({ ...g, route: way.length ? way : [{ x: g.x, z: g.z }] }, input);
+  return { ...g, phase: "route", t: 0, route: way, s: 0, paused: false, turning: false, replan: TASK_TIMES.replan };
+}
+
+/** Standing still for the next moment of a task. */
+const standFor = (g: GuardState, task: Task): GuardState => ({ ...g, phase: "stand", t: 0, task, taskT: 0, paused: false, turning: false });
+
+/** The end of a way: what comes next depends on what he was walking for. */
+function arrive(g: GuardState, input: GuardInput): GuardState {
+  const task = g.task;
+  const end = g.route[g.route.length - 1] ?? { x: g.x, z: g.z };
+  const here = { ...g, x: end.x, z: end.z, route: [] as readonly Point[], s: 0, paused: false, turning: false };
+  if (task?.kind === "serve" && task.step === "toMachine") return standFor(here, { ...task, step: "pour" });
+  if (task?.kind === "serve" && task.step === "toVisitor") return offer(here);
+  // Home: his chair (unless the visitor wants the desk now: then the coffee corner), or the coffee corner.
+  if (distance(here, DESK_SIDE) < 0.05) {
+    if (deskWanted(input.visitor, input.using)) return routeTo({ ...here, task: { kind: "home" } }, COFFEE_SPOT, input);
+    return { ...here, phase: "sitting", t: 0, task: null, yaw: here.yaw };
+  }
+  return { ...atCoffee({ ...here, task: null }), yaw: here.yaw };
+}
+
+/** The cup held out to the visitor; the first time, « Tenez… ». */
+function offer(g: GuardState): GuardState {
+  const task = g.task as Extract<Task, { kind: "serve" }>;
+  return { ...standFor(g, { ...task, step: "offer", told: true }), cue: task.told ? g.cue : "offer" };
+}
+
+/** The task is over: back to his routine (his chair if the desk is free, otherwise the coffee corner). */
+function goHome(g: GuardState, input: GuardInput): GuardState {
+  const free: GuardState = { ...g, task: { kind: "home" }, taskT: 0, carrying: false };
+  const wanted = deskWanted(input.visitor, input.using);
+  if (!wanted && distance(g, DESK_SIDE) < 0.05) return { ...free, phase: "sitting", t: 0, task: null };
+  if (distance(g, COFFEE_SPOT) < 0.05) return { ...atCoffee({ ...free, task: null }), yaw: g.yaw };
+  return routeTo(free, wanted ? COFFEE_SPOT : DESK_SIDE, input);
+}
+
+/**
+ * He is asked something (the visitor comes in, a challenge is solved). A greeting or a cheer never interrupts the
+ * coffee he is bringing; the coffee interrupts anything. The line to say is in `cue` (now, or once he faces them).
+ */
+export function assignTask(g: GuardState, request: Request, input: GuardInput): GuardState {
+  const busy = g.task?.kind === "serve";
+  if (busy && request !== "serve") return g;
+  const base: GuardState = { ...g, taskT: 0, cue: null };
+  if (input.reduced) {
+    // No walking: he looks at the visitor while he speaks; the coffee is held out from the coffee corner.
+    if (request !== "serve") {
+      const task: Task = request === "greet" ? { kind: "greet", step: "talk" } : { kind: "praise", level: request === "first" ? 1 : 2, step: "clap" };
+      return { ...base, task, cue: request === "greet" ? "greet" : request };
+    }
+    const at = input.visitor ?? GUARD.watch;
+    return {
+      ...standFor({ ...base, x: COFFEE_SPOT.x, z: COFFEE_SPOT.z, yaw: yawTo(COFFEE_SPOT, at), carrying: true }, { kind: "serve", step: "offer", told: false }),
+      cue: "serveStill",
+    };
+  }
+  const task: Task =
+    request === "greet"
+      ? { kind: "greet", step: "turn" }
+      : request === "serve"
+        ? { kind: "serve", step: "toMachine", told: false }
+        : { kind: "praise", level: request === "first" ? 1 : 2, step: "turn" };
+  const asked: GuardState = { ...base, task, cue: request === "serve" ? "serve" : null, carrying: false };
+  switch (g.phase) {
+    case "seated":
+      return rising(asked);
+    case "sitting":
+      // Halfway down: he gets up again from where he is.
+      return rising(asked, Math.max(0, GUARD_TIMES.rise - (g.t / GUARD_TIMES.sit) * GUARD_TIMES.rise));
+    case "rising":
+      return asked;
+    default:
+      // Standing or walking: he stops where he is (on his way, he is always on free ground).
+      return request === "serve" ? routeTo(asked, POUR, input) : standFor(asked, task);
+  }
+}
+
+/** Once he is up from his chair: the task's first moment. */
+function afterRise(g: GuardState, input: GuardInput): GuardState {
+  const task = g.task!;
+  if (task.kind === "serve") return routeTo(g, POUR, input);
+  if (task.kind === "home") return goHome(g, input);
+  return standFor(g, task);
+}
+
+/** The visitor takes the cup he holds out: the visitor drinks it (the engine gives the energy), he says « Avec plaisir ! ». */
+export function takeCup(g: GuardState): GuardState | null {
+  if (g.task?.kind !== "serve" || g.task.step !== "offer" || !g.carrying) return null;
+  return { ...g, carrying: false, task: { ...g.task, step: "thanks" }, taskT: 0, cue: "thanks" };
+}
+
+/** Can the visitor take the cup now? */
+export const cupOffered = (g: GuardState) => g.task?.kind === "serve" && g.task.step === "offer" && g.carrying;
+
+/** Standing for a task: turning to the visitor (or the machine), then the gesture, the cup or the talk. */
+function stand(g: GuardState, next: GuardState, input: GuardInput): GuardState {
+  const { dt, visitor } = input;
+  const task = g.task;
+  if (!task || task.kind === "home") return goHome(next, input);
+  const speaking = input.speaking ?? false;
+  const facing = task.kind === "serve" && task.step === "pour" ? MACHINE : visitor;
+  if (facing) next.yaw = turnToward(g.yaw, yawTo(g, facing), FACE_RATE * dt);
+  const faced = !facing || Math.abs(wrap(yawTo(g, facing) - next.yaw)) < 0.25;
+  const t = next.taskT;
+  switch (task.kind) {
+    case "greet":
+      if (task.step === "turn" && (faced || t >= TASK_TIMES.turn)) return { ...next, task: { ...task, step: "wave" }, taskT: 0, cue: "greet" };
+      if (task.step === "wave" && t >= TASK_TIMES.wave) return { ...next, task: { ...task, step: "talk" }, taskT: 0 };
+      if (task.step === "talk" && ((!speaking && t >= TASK_TIMES.talk) || t >= TASK_TIMES.talkMax)) return goHome(next, input);
+      return next;
+    case "praise":
+      if (task.step === "turn" && (faced || t >= TASK_TIMES.turn)) return { ...next, task: { ...task, step: "clap" }, taskT: 0, cue: task.level === 1 ? "first" : "second" };
+      if (task.step === "clap" && t >= (task.level === 1 ? TASK_TIMES.clap : TASK_TIMES.applaud)) return goHome(next, input);
+      return next;
+    case "serve":
+      if (task.step === "pour") {
+        if (t >= TASK_TIMES.cup) next.carrying = true;
+        if (t >= TASK_TIMES.pour && visitor) return routeTo({ ...next, task: { ...task, step: "toVisitor" } }, visitor, input);
+        return next;
+      }
+      if (task.step === "offer") {
+        // The visitor walked off: he follows them, unless there is no closer place to stand.
+        if (visitor && distance(g, visitor) > OFFER.far) {
+          const way = findPath({ x: g.x, z: g.z }, visitor);
+          if (way.length > 1 && pathLength(way) > 0.5) return { ...next, phase: "route", t: 0, route: way, s: 0, task: { ...task, step: "toVisitor" }, replan: TASK_TIMES.replan };
+        }
+        return next;
+      }
+      if (task.step === "thanks" && ((!speaking && t >= TASK_TIMES.thanks) || t >= TASK_TIMES.talkMax)) return goHome(next, input);
+      return next;
+  }
+}
+
+/** Walking a way of guard-path.ts: a turn on the spot first when the way turns a lot, then straight on. */
+function walkRoute(g: GuardState, next: GuardState, input: GuardInput): GuardState {
+  const { dt, visitor } = input;
+  const task = g.task;
+  const toVisitor = task?.kind === "serve" && task.step === "toVisitor";
+  if (toVisitor && visitor) {
+    if (distance(g, visitor) <= OFFER.near) return offer({ ...next, route: [], s: 0 });
+    // The visitor moves: the way is drawn again now and then, towards where they are now.
+    next.replan = g.replan - dt;
+    const goal = g.route[g.route.length - 1];
+    if (next.replan <= 0) {
+      next.replan = TASK_TIMES.replan;
+      if (!goal || distance(goal, visitor) > 0.5) {
+        const way = findPath({ x: g.x, z: g.z }, visitor);
+        if (way.length > 1) return { ...next, route: way, s: 0 };
+      }
+    }
+  }
+  const length = pathLength(g.route);
+  const here = pathAt(g.route, g.s);
+  const delta = wrap(here.heading - g.yaw);
+  if (Math.abs(delta) > TURN_ON_SPOT) return { ...next, turning: true, paused: false, yaw: turnToward(g.yaw, here.heading, TURN_RATE * dt) };
+  if (!toVisitor && inTheWay(here, here.heading, visitor)) return { ...next, turning: false, paused: true, yaw: turnToward(g.yaw, here.heading, TURN_RATE * dt) };
+  const s = Math.min(length, g.s + GUARD.speed * dt);
+  const there = pathAt(g.route, s);
+  next = { ...next, s, x: there.x, z: there.z, turning: false, paused: false, yaw: turnToward(g.yaw, there.heading, TURN_RATE * dt) };
+  if (s >= length) return arrive(next, input);
+  return next;
+}
+
+/** With reduced motion: a task never moves him. */
+function stillTask(g: GuardState, next: GuardState, input: GuardInput, wanted: boolean): GuardState {
+  const task = g.task!;
+  const speaking = input.speaking ?? false;
+  const done = (!speaking && next.taskT >= TASK_TIMES.talk) || next.taskT >= TASK_TIMES.talkMax;
+  if (task.kind === "serve") {
+    const at = input.visitor ?? GUARD.watch;
+    const facing = { ...next, yaw: yawTo(next, at) };
+    if (task.step === "thanks" && done) return stayStill({ ...facing, task: null, carrying: false, phase: "coffee", left: 0 }, wanted);
+    return facing;
+  }
+  if (task.kind === "home" || done) return stayStill({ ...next, task: null }, wanted);
+  return stayStill(next, wanted);
+}
+
 /** One step of `dt` seconds of his routine. */
 export function stepGuard(g: GuardState, input: GuardInput): GuardState {
   const { dt, visitor, using, reduced } = input;
   const wanted = deskWanted(visitor, using);
-  let next: GuardState = { ...g, t: g.t + dt, away: wanted ? 0 : g.away + dt };
+  let next: GuardState = { ...g, t: g.t + dt, taskT: g.taskT + dt, away: wanted ? 0 : g.away + dt, cue: null };
 
   // A glance at the visitor who comes close; again a while later if they stay.
   const near = visitor !== null && Math.hypot(visitor.x - g.x, visitor.z - g.z) < GLANCE_RADIUS;
@@ -250,7 +513,7 @@ export function stepGuard(g: GuardState, input: GuardInput): GuardState {
     next.glanceWait = GUARD_TIMES.glanceEvery;
   }
 
-  if (reduced) return stayStill(next, wanted);
+  if (reduced) return g.task ? stillTask(g, next, input, wanted) : stayStill(next, wanted);
 
   switch (g.phase) {
     case "seated": {
@@ -270,13 +533,20 @@ export function stepGuard(g: GuardState, input: GuardInput): GuardState {
       const start = GUARD.way[0];
       next.x = GUARD.seat.x + (start.x - GUARD.seat.x) * k;
       next.z = GUARD.seat.z + (start.z - GUARD.seat.z) * k;
-      next.yaw = turnToward(g.yaw, wayAt(0).heading, TURN_RATE * dt);
-      if (next.t >= GUARD_TIMES.rise) return { ...next, phase: "walking", t: 0, s: 0, dir: 1, x: start.x, z: start.z };
+      // Up for the visitor: already turning towards them; otherwise towards his way.
+      const toward = g.task && g.task.kind !== "serve" && visitor ? yawTo(next, visitor) : wayAt(0).heading;
+      next.yaw = turnToward(g.yaw, toward, TURN_RATE * dt);
+      if (next.t >= GUARD_TIMES.rise) {
+        const up: GuardState = { ...next, x: start.x, z: start.z };
+        return up.task ? afterRise(up, input) : { ...up, phase: "walking", t: 0, s: 0, dir: 1 };
+      }
       return next;
     }
     case "sitting": {
       // Back into the chair; if the visitor comes for the desk meanwhile, he gets up again from where he is.
       if (wanted) return rising(next, Math.max(0, GUARD_TIMES.rise - (g.t / GUARD_TIMES.sit) * GUARD_TIMES.rise));
+      // Facing too far from his desk to finish the turn while he sits down: he turns on the spot first.
+      if (g.t === 0 && Math.abs(wrap(SEATED_YAW - g.yaw)) > SIT_TURN) return { ...next, t: 0, yaw: turnToward(g.yaw, SEATED_YAW, TURN_RATE * dt) };
       const k = smooth(clamp(next.t / GUARD_TIMES.sit, 0, 1));
       const start = GUARD.way[0];
       next.x = start.x + (GUARD.seat.x - start.x) * k;
@@ -298,6 +568,10 @@ export function stepGuard(g: GuardState, input: GuardInput): GuardState {
       if (dir < 0 && s <= 0) return { ...next, phase: "sitting", t: 0 };
       return next;
     }
+    case "stand":
+      return stand(g, next, input);
+    case "route":
+      return walkRoute(g, next, input);
     case "coffee": {
       next.left = Math.max(0, g.left - dt);
       next.yaw = turnToward(g.yaw, yawTo(COFFEE_SPOT, GUARD.watch), TURN_RATE * dt);
@@ -309,23 +583,44 @@ export function stepGuard(g: GuardState, input: GuardInput): GuardState {
 
 /** The animation for this moment. */
 export function guardClip(g: GuardState, reduced: boolean): Clip {
-  if (reduced) return g.phase === "seated" ? "sit" : "stand";
+  if (reduced) return g.phase === "seated" ? "sit" : g.carrying ? "hold" : "stand";
   switch (g.phase) {
     case "seated":
       return g.activity === "work" || g.activity === "watch" ? "sit" : g.activity;
     case "rising":
       return "stand";
     case "sitting":
-      return "sit";
+      return g.t === 0 && Math.abs(wrap(SEATED_YAW - g.yaw)) > SIT_TURN ? "stand" : "sit";
     case "walking":
       return g.paused ? "stand" : "walk";
     case "coffee":
       return "drink";
+    case "route":
+      return g.paused || g.turning ? (g.carrying ? "hold" : "stand") : "walk";
+    case "stand": {
+      const task = g.task;
+      if (task?.kind === "greet") return task.step === "wave" ? "wave" : task.step === "talk" ? "talk" : "stand";
+      if (task?.kind === "praise") return task.step === "clap" ? (task.level === 1 ? "clap" : "applaud") : "stand";
+      if (task?.kind === "serve") return task.step === "thanks" ? "talk" : g.carrying ? "hold" : "stand";
+      return "stand";
+    }
   }
+}
+
+/** Where his right hand goes, beyond the animation: the cup carried while he walks, or held out to the visitor. */
+export function guardReach(g: GuardState): "carry" | "offer" | null {
+  if (!g.carrying) return null;
+  if (cupOffered(g)) return "offer";
+  return g.phase === "route" && !g.paused && !g.turning ? "carry" : null;
 }
 
 /** Where his head turns for this moment. */
 export function guardGaze(g: GuardState): Gaze {
+  const task = g.task;
+  // Greeting: « prenez d’abord un café… »: a glance at the coffee corner as he says it.
+  if (task?.kind === "greet" && task.step === "talk" && g.taskT >= TASK_TIMES.glanceFrom && g.taskT < TASK_TIMES.glanceTo) return "coffee";
+  if (task?.kind === "greet" || task?.kind === "praise") return "visitor";
+  if (task?.kind === "serve") return task.step === "offer" || task.step === "thanks" ? "visitor" : "clip";
   if (g.paused || g.glance > 0) return "visitor";
   if (g.phase === "seated" && g.activity === "work") return "monitors";
   if (g.phase === "seated" && g.activity === "watch") return "cctv";
@@ -333,7 +628,7 @@ export function guardGaze(g: GuardState): Gaze {
 }
 
 /** He stands in the room (walking or at the coffee corner): the visitor cannot walk through him. */
-export const guardSolid = (g: GuardState) => g.phase === "walking" || g.phase === "coffee";
+export const guardSolid = (g: GuardState) => g.phase === "walking" || g.phase === "coffee" || g.phase === "stand" || g.phase === "route";
 
 /** How high he sits: the chair is a little higher than the animation's; nothing while standing. */
 export function guardLift(g: GuardState): number {
