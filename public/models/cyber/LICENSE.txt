@@ -1,21 +1,23 @@
 guard.glb — the security guard of the Cyber Escape security room: the avatar "Security_Male_01" of the
-Microsoft Rocketbox Avatar Library, with seven of the library's animations
+Microsoft Rocketbox Avatar Library, with twelve of the library's animations
 Source   : https://github.com/microsoft/Microsoft-Rocketbox
            Assets/Avatars/Professions/Security_Male_01/Export/Security_Male_01_facial.fbx
            Assets/Avatars/Professions/Security_Male_01/Textures/m171_{body,head,equipment}_{color,normal}.tga
            Assets/Animations/all_animations_max_motextr_static/m_sit_table_breathe_01, m_sit_table_idle_look_around,
-           m_sit_table_gestic_thoughtful, m_sit_table_idle_yawn, m_idle_breathe_01, m_drink_drinking (.max.fbx)
+           m_sit_table_gestic_thoughtful, m_sit_table_idle_yawn, m_idle_breathe_01, m_drink_drinking, m_drink_idle,
+           m_wave_01, m_gestic_talk_neutral_01, m_claphands_01, m_claphands_02 (.max.fbx)
            Assets/Animations/all_animations_max_motextr_xy/m_walk_slow_01.max.fbx
 Credit   : Microsoft Rocketbox Avatar Library, © 2020 Microsoft
 Licence  : MIT (text below)
-Retrieved: 4 December 2026
+Retrieved: 4 December 2026 (the wave, talk and clapping animations: 5 December 2026)
 Changes  : converted by the team to one glTF binary file with Blender 5.3 (scripts/convert-guard.py):
            textures reduced from 2048 to 1024 pixels and saved as WebP, the specular maps left out, 5 of the
-           176 face shapes kept (blink, eyes, jaw), the seven animations fitted to this avatar's skeleton and
-           sampled at 15 images per second, the walk's forward motion taken out (our code moves him), and a
+           176 face shapes kept (blink, eyes, jaw), the twelve animations fitted to this avatar's skeleton and
+           sampled at 15 images per second, the longest ones cut to their first 4 to 8 seconds, the walk's forward motion taken out (our code moves him), and a
            plain mug made by the team added to his right hand. At display time our code plays his routine at
-           the SOC-01 desk and the coffee corner, blends the animations and turns his head
-           (src/app/immersion/_three/guard.ts, guard-plan.ts).
+           the SOC-01 desk and the coffee corner, greets the visitor, applauds their progress, brings them a coffee
+           (his arm reached out by code), blends the animations and turns his head
+           (src/app/immersion/_three/guard.ts, guard-plan.ts, guard-path.ts).
 
 ----------------------------------------------------------------------------------------------------
 MIT License

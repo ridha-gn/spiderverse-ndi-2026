@@ -26,6 +26,8 @@ import { buildGuard, type Guard } from "./guard";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
 import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
+import { buildHatch, type Hatch } from "./hatch";
+import { COULOIR, HATCH_ABOVE_TARGET, MUR_FROM_COULOIR, MUR_HATCH, SOC_FROM_COULOIR } from "./couloir-plan";
 import type { Area, Collider, Look, Target } from "./world";
 
 const HIGH = 3.6;
@@ -74,6 +76,10 @@ type Decor = {
   casino?: CasinoRoom;
   /** The archive cabinets of the brick room. */
   archives?: MurArchives;
+  /** The brick room's floor hatch, down to « Le couloir sombre ». */
+  hatch?: Hatch;
+  /** Where the visitor appears coming from another area than the balcony (the dark corridor). */
+  arrivals?: Record<string, { x: number; z: number; yaw: number }>;
 };
 
 /** A pseudo-random number from an index: the same decor on every visit. */
@@ -91,6 +97,18 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
   // the desk). Only here: the game's own page keeps its room empty.
   const guard = buildGuard(reducedMotion);
   group.add(guard.group);
+  // Behind the exit door, once it has slid open: the dark of « Le couloir sombre ».
+  const beyond = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.2), new THREE.MeshBasicMaterial({ color: 0x010102 }));
+  beyond.position.set(6.5, 1.1, -14 + 0.145);
+  beyond.visible = false;
+  group.add(beyond);
+  const room: SocRoom = {
+    ...cyber,
+    setProgress(solved) {
+      cyber.setProgress(solved);
+      beyond.visible = solved.includes("door");
+    },
+  };
   return {
     walls: std(0x1d2230, 0.85),
     floor: std(0x1b1f26, 0.6, 0.15),
@@ -99,8 +117,9 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
     colliders: [...cyber.colliders, guard.collider],
     console: null,
     plaque: { x: -1.9, z: -0.04, turn: Math.PI },
-    cyber,
+    cyber: room,
     guard,
+    arrivals: { [COULOIR.id]: SOC_FROM_COULOIR },
     tick: (time, dt, look) => {
       cyber.tick(time, dt);
       if (look) guard.tick(time, dt, look);
@@ -165,6 +184,9 @@ function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, content:
   // Around the walk: the moon under the stars, the path of years, the museum pieces, the photos, the records.
   const hall = buildMurHall({ exhibits: content.exhibits, arcade, reducedMotion, highQuality });
   group.add(hall.group);
+  // In the far-left corner, a hatch in the floor: locked, it does not open from this side (couloir-plan.ts).
+  const hatch = buildHatch({ side: "floor", at: { x: MUR_HATCH.x, y: 0, z: MUR_HATCH.z }, size: MUR_HATCH.size, target: HATCH_ABOVE_TARGET, reducedMotion });
+  group.add(hatch.group);
   return {
     high,
     walls: std(0x2e2119, 0.72),
@@ -172,12 +194,15 @@ function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, content:
     floor: std(0x2b2422, 0.8),
     ceiling: hall.ceiling,
     ambient: [0xb08a78, 0x0c0806, highQuality ? 0.4 : 0.7],
-    colliders: [...archives.colliders, ...hall.colliders],
+    colliders: [...archives.colliders, ...hall.colliders, hatch.collider],
     console: CONSOLE,
     archives,
+    hatch,
+    arrivals: { [COULOIR.id]: MUR_FROM_COULOIR },
     tick: (time, dt, look) => {
       archives.tick(dt);
       hall.tick(time, dt, look);
+      hatch.tick(dt);
     },
   };
 }
@@ -248,8 +273,10 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
   const interactables: THREE.Object3D[] = [
     exitProxy,
     ...(decor.cyber?.interactables ?? []),
+    ...(decor.guard?.interactables ?? []),
     ...(decor.casino?.interactables ?? []),
     ...(decor.archives?.interactables ?? []),
+    ...(decor.hatch ? [decor.hatch.proxy] : []),
   ];
   const play: Target = { kind: "play", slug: room.slug, name: room.name, game: room.game, href: room.href };
   if (at) {
@@ -323,6 +350,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     guard: decor.guard,
     casino: decor.casino,
     archives: decor.archives,
+    hatch: decor.hatch,
     stations: [],
     ambient,
     ambientBase,
@@ -334,7 +362,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
       p.z = clamp(p.z, -RD + PLAYER_RADIUS, inDoorway ? 0.2 : -PLAYER_RADIUS - 0.2);
     },
     trigger: (p) => (p.z > -0.35 && Math.abs(p.x) < DOOR_W / 2 ? exit : null),
-    spawn: () => ({ x: 0, z: -1.4, yaw: 0 }),
+    spawn: (from) => ({ ...((from && decor.arrivals?.[from]) || { x: 0, z: -1.4, yaw: 0 }) }),
     tick(time, dt, look) {
       decor.tick?.(time, dt, look);
       arcade?.tick(time, dt);

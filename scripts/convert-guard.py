@@ -1,9 +1,9 @@
 # Turns the security guard's source files into public/models/cyber/guard.glb.
 #
 # The sources are not in this repository (about 85 MB): the avatar "Security_Male_01" of the
-# Microsoft Rocketbox Avatar Library (MIT), its textures and seven animations, listed in
+# Microsoft Rocketbox Avatar Library (MIT), its textures and twelve animations, listed in
 # public/models/cyber/LICENSE.txt. Download the avatar and its textures into one folder, the
-# animations into another, then run, with Blender 5.x:
+# animations into another (the twelve listed in CLIPS), then run, with Blender 5.x:
 #
 #   blender --background --factory-startup --python scripts/convert-guard.py -- <avatar folder> <animations folder> <out.glb> [preview.png]
 #
@@ -29,7 +29,16 @@ CLIPS = {
     "stand": "m_idle_breathe_01",
     "walk": "m_walk_slow_01",
     "drink": "m_drink_drinking",
+    # His words to the visitor: a wave hello, the hands while he talks, applause for a challenge solved, and the
+    # cup held in front of him while he brings it (his arm is then reached out by the museum's code).
+    "wave": "m_wave_01",
+    "talk": "m_gestic_talk_neutral_01",
+    "clap": "m_claphands_01",
+    "applaud": "m_claphands_02",
+    "hold": "m_drink_idle",
 }
+# Long sources cut to their first seconds (the museum plays them back and forth, or once): a smaller file.
+TRIM = {"talk": 8, "clap": 4, "applaud": 5, "hold": 6}
 # The walk carries its forward motion in the pelvis: it is taken out, the code walks him instead.
 IN_PLACE = {"walk"}
 KEEP_SHAPES = {"Basis", "AU_45_Blink", "AU_61_EyesTurnLeft", "AU_62_EyesTurnRight", "AK_25_JawOpen"}
@@ -114,6 +123,8 @@ for clip, file in CLIPS.items():
     src = next(o for o in new if o.type == "ARMATURE")
     action = src.animation_data.action
     f0, f1 = (int(round(v)) for v in action.frame_range)
+    if clip in TRIM:
+        f1 = min(f1, f0 + int(TRIM[clip] * scene.render.fps))
     scene.frame_set(f0)
     bpy.context.view_layer.update()
     src_pelvis = (src.matrix_world @ src.data.bones["Bip01 Pelvis"].head_local).z
@@ -257,6 +268,8 @@ if preview:
         shot("drink", 160, room(0.5, 1.6, 1.3), room(0, 1.4, 0), "drinking", 0, room(0, 0, 0))
         shot("drink", 20, room(-0.2, 1.3, 0.8), room(-0.15, 1.05, 0.15), "holding", 0, room(0, 0, 0))
         shot("walk", 10, room(2.5, 1.2, 1.5), room(0, 0.9, 0), "walking", 0, room(0, 0, 0))
+        for clip, frame in (("wave", 30), ("talk", 60), ("clap", 30), ("applaud", 30), ("hold", 30)):
+            shot(clip, frame, room(0.4, 1.5, 2.2), room(0, 1.1, 0), clip, 0, room(0, 0, 0))
     except Exception as error:
         import traceback
         traceback.print_exc()

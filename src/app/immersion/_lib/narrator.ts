@@ -20,8 +20,8 @@ export type VoiceEngine = {
   say(sentence: string, volume: number, done: (said: boolean) => void): () => void;
 };
 
-/** What is being said: an exhibit's description, a room's welcome, the receptionist. */
-export type LineKind = "exhibit" | "room" | "reception";
+/** What is being said: an exhibit's description, a room's welcome, the receptionist, the guard of the security room. */
+export type LineKind = "exhibit" | "room" | "reception" | "guard";
 export type Line = {
   id: string;
   kind: LineKind;
