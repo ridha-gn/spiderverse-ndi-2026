@@ -373,9 +373,32 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   rotunda at the end. With reduced motion the character keeps still (head, eyes and mouth only). A
   visitor who saves data, or whose download fails, has the voice and the subtitles without the
   character.
-- **Badge:** a prop of the museum's game, built in code (`_three/badge.ts`): a card that says
-  « VISITEUR », the museum's name and « 2006 – 2046 », on an indigo lanyard. No name, no number, and
-  nothing is asked of the visitor. The engine keeps the step (`state().badge.step`):
+- **Check-in:** after her welcome the receptionist asks « Est-ce votre première visite ? » and two
+  answers float as glass panels between the visitor and the desk (`_three/dialogue.ts`, numbers in
+  `reception-plan.ts` `DIALOGUE`): « C’est ma première visite. » and « J’ai déjà un badge visiteur. ».
+  The visitor steps up to the desk and stands still; the mouse is free. A panel is chosen with the mouse,
+  a tap, ↑ ↓ then Entrée (or E), or its number. A first visit gives a first name or a pseudonym (24
+  letters at most: letters, spaces, hyphens, apostrophes) and gets a badge printed with it, a visitor ID
+  (`V-7K4Q-2P9X`: 8 characters without 0, 1, I or O) and « Niveau 1 »; the badge slides out of a printer
+  on the counter. A returning visitor types their ID, or is recognised at once when this device kept it
+  (« Quel plaisir de vous revoir ! »). An unknown ID offers « Réessayer » or a first visit. When the
+  register does not answer, or too many badges were just made from the same connection, a guest badge
+  (« VISITEUR ») is lent for the day. While a name or an ID is asked, « Retour » (or Échap) goes back to
+  the two answers: nobody is held at the desk. The steps are a pure state
+  machine (`_lib/check-in.ts`); the lines are `CHECK_IN_LINES` in `narration.ts`, recorded with the
+  receptionist's ElevenLabs voice (`node scripts/voice-receptionist.mjs make same`). The name is never
+  said (it cannot be recorded in advance): it is printed and shown on screen. Typing happens in a hidden
+  field (tapping the field panel opens a phone's keyboard); screen readers get the choices as buttons and
+  « Choix 1 sur 2 : … ». **Data:** the register is the `visitors` table in Neon in production (name, ID,
+  level, dates; kept 12 months after the last visit; declared in `src/app/conforme/_lib/legal.ts`, basis:
+  the service asked for), in memory everywhere else. The API (`/api/visiteurs`, `/retrouver`,
+  `/supprimer`) answers the museum's own pages only, takes the ID in the body (never in an address) and
+  is rate-limited. « Réglages » shows the badge and « Supprimer mon profil ». « Passer l’accueil » and
+  arriving from a game skip the check-in and only look up the kept ID quietly; skipping during the welcome
+  asks nothing afterwards. Register errors reach the logs without the name or the ID.
+- **Badge:** a prop of the museum's game, built in code (`_three/badge.ts`): a card with the museum's
+  name and « 2006 – 2046 », printed with the visitor's name, visitor ID and level (or « VISITEUR » for a
+  guest), on an indigo lanyard. The engine keeps the step (`state().badge.step`):
   `asked` (« E · Prendre le badge », from anywhere in the hall: it is in the visitor's own pocket; the
   hand comes up holding the badge in place of the flashlight, `viewmodel.ts` `carry("badge")`) →
   `held` (the reader pulses; pointing at it gives « E · Présenter le badge ») → `scanning` (the hand

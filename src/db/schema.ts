@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export type LogLevel = "error" | "warning" | "info";
 
@@ -78,4 +78,23 @@ export const audienceHits = pgTable(
     path: text("path").notNull(),
   },
   (t) => [index("audience_hits_at_idx").on(t.at)],
+);
+
+/**
+ * The visitors who chose a personal badge at the reception of the 3D visit (src/app/immersion/): the name
+ * they gave, their visitor ID, their level. Kept 12 months after their last visit, or until they delete it.
+ */
+export const visitors = pgTable(
+  "visitors",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The visitor ID printed on the badge, `V-7K4Q-2P9X`. */
+    code: text("code").notNull().unique(),
+    /** A first name or a nickname, as the visitor typed it. */
+    name: text("name").notNull(),
+    level: smallint("level").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("visitors_last_seen_at_idx").on(t.lastSeenAt)],
 );

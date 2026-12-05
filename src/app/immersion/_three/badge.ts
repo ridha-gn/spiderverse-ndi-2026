@@ -1,7 +1,8 @@
 // The visitor's badge and its lanyard: in the hand when it is taken from the
 // pocket and presented to the reader, then around the neck for the rest of the
-// visit. It is a prop of the museum's game: it carries no name and no number,
-// and nothing is asked of the visitor.
+// visit. A guest's badge says « VISITEUR »; once the visitor has checked in at
+// the reception (check-in.ts), it is reprinted with the name they chose, their
+// visitor ID and their level (printBadges).
 //
 // Two shapes of the same card: the one the hand holds (it lives in the hand's
 // rig, viewmodel.ts) and the one worn on the chest. The worn one lives in the
@@ -10,6 +11,7 @@
 
 import * as THREE from "three";
 import { V, box, cyl, mat, put, rod, tube } from "./kit";
+import type { BadgeFace } from "./badge-face";
 import { badgeTexture } from "./textures";
 
 export const BADGE = {
@@ -27,19 +29,25 @@ export const BADGE = {
 
 const rad = THREE.MathUtils.degToRad;
 
+/** The printed side of a card: `turned` prints it the other way up. */
+function print(face: BadgeFace | null, turned: boolean): THREE.Texture {
+  const texture = badgeTexture(face ?? undefined);
+  if (turned) {
+    texture.center.set(0.5, 0.5);
+    texture.rotation = Math.PI;
+  }
+  return texture;
+}
+
 /**
  * The card, hanging from its clip: the clip is at the origin, the card below it, its face towards +z.
  * `turned` prints the face the other way up: on the chest, the wearer reads it from above.
  */
-function buildCard(turned = false): THREE.Group {
+export function buildBadgeCard(turned = false, badge: BadgeFace | null = null): THREE.Group {
   const group = new THREE.Group();
   const edge = mat(0xe4e6f0, 0.5);
-  const print = badgeTexture();
-  if (turned) {
-    print.center.set(0.5, 0.5);
-    print.rotation = Math.PI;
-  }
-  const face = new THREE.MeshStandardMaterial({ map: print, roughness: 0.42 });
+  const face = new THREE.MeshStandardMaterial({ map: print(badge, turned), roughness: 0.42 });
+  face.userData.badgeTurned = turned;
   const card = new THREE.Mesh(new THREE.BoxGeometry(BADGE.width, BADGE.height, 0.0016), [edge, edge, edge, edge, face, mat(0xf6f7fb, 0.5)]);
   card.position.y = -(BADGE.height / 2 + 0.01);
   group.add(card);
@@ -59,7 +67,7 @@ export function buildHeldBadge(): THREE.Group {
   const tilt = rad(58);
   const along = V(0, Math.sin(tilt), -Math.cos(tilt));
   const foot = V(0, 0.004, -0.024);
-  const card = buildCard();
+  const card = buildBadgeCard();
   card.position.copy(foot).addScaledVector(along, BADGE.height + 0.01);
   card.rotation.x = -(Math.PI / 2 - tilt);
   group.add(card);
@@ -89,7 +97,7 @@ export function createWornBadge(steady: boolean): WornBadge {
   // The body: it keeps its own "down" while the eyes look up and down.
   const body = put(group, new THREE.Group());
   const hang = put(body, new THREE.Group(), ...BADGE.chest);
-  const card = buildCard(true);
+  const card = buildBadgeCard(true);
   // Its face away from the chest, its lower edge swung forwards: the visitor reads it from above.
   card.rotation.set(BADGE.lean, Math.PI, 0);
   hang.add(card);
@@ -142,4 +150,17 @@ export function createWornBadge(steady: boolean): WornBadge {
       hang.rotation.z = swing + (steady ? 0 : Math.sin(time * 1.3) * 0.006);
     },
   };
+}
+
+/** Reprints every visitor's badge card found under `root` (held, worn, on the counter): a guest's, or `face`. */
+export function printBadges(root: THREE.Object3D, face: BadgeFace | null): void {
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || !Array.isArray(object.material)) return;
+    for (const material of object.material) {
+      if (!(material instanceof THREE.MeshStandardMaterial) || material.userData.badgeTurned === undefined) continue;
+      material.map?.dispose();
+      material.map = print(face, material.userData.badgeTurned as boolean);
+      material.needsUpdate = true;
+    }
+  });
 }

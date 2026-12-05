@@ -21,7 +21,9 @@ Three.js is loaded only here, and only once the visitor presses « Entrer dans l
 | `_three/receptionist.ts` | The receptionist behind the desk: a loaded character (Rocketbox, MIT), her gestures and small habits (working at her screen, nodding, fidgeting), the head and eyes that follow the visitor, the lips that follow her recorded voice |
 | `_lib/recorded-voice.ts`, `_lib/voix-accueil.json` | The receptionist's own voice: her lines recorded once (`scripts/voice-receptionist.mjs`, ElevenLabs, run by hand) and served from `public/voix/accueil/`, with the mouth shapes along each sentence |
 | `_three/accueil-song.ts` | « Le hall s’éveille », the quiet music of the reception hall (played by `sound.ts`) |
-| `_three/badge.ts` | The visitor's badge and lanyard (a prop: nothing personal on it): held in the hand, then worn on the chest |
+| `_three/badge.ts`, `badge-face.ts` | The visitor's badge and lanyard: held in the hand, then worn on the chest. Printed with the visitor's chosen name, visitor ID and level, or « VISITEUR » for a guest |
+| `_lib/check-in.ts`, `_three/dialogue.ts` | The check-in at the desk: « C’est ma première visite. » / « J’ai déjà un badge visiteur. » drawn as glass panels between the visitor and the desk (mouse, tap, ↑ ↓, 1–2, Entrée), a name or a visitor ID typed in a hidden field, the receptionist's lines (`CHECK_IN_LINES` in `narration.ts`, recorded with her ElevenLabs voice) |
+| `_lib/visitor.ts`, `visitor-client.ts`, `_lib/server/visitors-*.ts`, `src/app/api/visiteurs/` | The register of visitors: visitor IDs (`V-7K4Q-2P9X`), name rules, the API (create, find, delete; rate-limited, same-site only) and its store (the `visitors` table in Neon in production, memory elsewhere). The ID is kept on this device (`musee-visiteur-v1`); « Réglages » shows the badge and deletes the profile |
 | `_three/access-badges.ts`, `access-desk.ts`, `_components/AccessScreen.tsx` | The two access badges on the reception counter, one per challenge: « Un café, deux sucres, trois erreurs dans les logs » (opens `https://un-cafe-deux-sucres.spiderverse-ndi.xyz`) and « Conforme by design » (opens `/statistiques`). Pointed at, a card lifts and glows in its colour (« Scanner pour entrer – nom »); scanned (E, a click or « Scanner »), it goes to the reader, access is granted, the camera pulls back to a wide shot and flies to the receptionist's screen, which starts up and shows the challenge (about 5.6 s; a fade with reduced motion). « Passer l’animation » throughout, « Retour à l’accueil » plays it back (Escape too). Our security headers forbid showing any page of the site inside another, so the screen opens the challenge in a new tab. The visitor's own badge is untouched |
 | `_lib/returning.ts` | One flag in the browser: has the welcome been done before? Offers « Passer l’accueil » |
 | `_three/plan.ts`, `motion.ts` | Sizes, walls and movement as plain tested functions |
@@ -88,6 +90,9 @@ it is heard or only shown), `stop()`, `canSpeak()`. `state().host` says what the
 is (`step`, what the hand carries, whether it is worn, how far the doors are open). The doors of the
 hall stay shut until the badge is worn: in a test, play the sequence (`interact()` when `nearby` is
 `desk:pocket`, then `desk:reader`) or call `__musee3d.skipReception()`.
+The check-in comes first: `state().badge.talking` is true while its choices are drawn. Answer with the page's
+keys (1, 2, ↑ ↓, Entrée, typing into the focused field) or `showDialogue(null)` to put it away. Outside
+production the register is kept in the server's memory: restarting the server forgets every visitor.
 The access badges: `scanBadge("logs" | "conforme")` (false when refused: during an animation, or while the
 visitor's own badge is in hand), `accessSkip()`, `accessBack()`, and `state().access` (`phase`, `badge`,
 `away`: how far the camera has left the visitor's eyes). Drive the sequence with `step(frames)`.

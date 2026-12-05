@@ -2,12 +2,13 @@
 // licences to track. Everything written here is real text from the museum.
 
 import * as THREE from "three";
+import { badgeLines, type BadgeFace } from "./badge-face";
 import { ZELLIGE, starPoints } from "../_lib/zellige";
 import type { Surface } from "./soundscape";
 
-const fontFamily = () => getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+export const fontFamily = () => getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
 
-function canvas(width: number, height: number) {
+export function canvas(width: number, height: number) {
   const element = document.createElement("canvas");
   element.width = width;
   element.height = height;
@@ -16,7 +17,7 @@ function canvas(width: number, height: number) {
   return { element, g: context };
 }
 
-function finish(element: HTMLCanvasElement, colour = true) {
+export function finish(element: HTMLCanvasElement, colour = true) {
   const texture = new THREE.CanvasTexture(element);
   // Bump maps are data, not colours: they must not be gamma-corrected.
   texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -24,7 +25,7 @@ function finish(element: HTMLCanvasElement, colour = true) {
   return texture;
 }
 
-function wrap(g: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+export function wrap(g: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {
@@ -109,10 +110,12 @@ export function signTexture(title: string, subtitle?: string) {
 }
 
 /**
- * The face of the visitor's badge: the museum's name, « VISITEUR », the years it covers.
- * A prop of the museum's game: no name, no photo, nothing personal.
+ * The face of the visitor's badge. Without `face` (a guest): the museum's name, « VISITEUR », the years it
+ * covers. With it (a visitor who checked in at the reception): the name they chose, their visitor ID and
+ * their level, on a modern card. Never a photo.
  */
-export function badgeTexture() {
+export function badgeTexture(face?: BadgeFace) {
+  if (face) return personalBadgeTexture(face);
   const { element, g } = canvas(512, 768);
   g.fillStyle = "#f6f7fb";
   g.fillRect(0, 0, 512, 768);
@@ -141,6 +144,72 @@ export function badgeTexture() {
   for (let i = 0; x < 416; i += 1) {
     const width = 4 + ((i * 7) % 5) * 3;
     g.fillRect(x, 610, width, 86);
+    x += width + 5 + ((i * 3) % 4) * 2;
+  }
+  const texture = finish(element);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** The badge of a visitor who checked in: their name, their visitor ID, their level. Dark text on light, ≥ 4.5:1. */
+function personalBadgeTexture(face: BadgeFace) {
+  const lines = badgeLines(face);
+  const { element, g } = canvas(512, 768);
+  g.fillStyle = "#f6f7fb";
+  g.fillRect(0, 0, 512, 768);
+  // The museum's band, then a thin line of the timeline's two colours: real (teal), imagined (violet).
+  g.fillStyle = "#14172b";
+  g.fillRect(0, 0, 512, 196);
+  g.fillStyle = "#2dd4bf";
+  g.fillRect(0, 196, 256, 10);
+  g.fillStyle = "#8b7cf6";
+  g.fillRect(256, 196, 256, 10);
+  g.fillStyle = "#f6f7fb";
+  g.fillRect(196, 26, 120, 24); // the slot the clip goes through
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#ffffff";
+  g.font = `800 38px ${fontFamily()}`;
+  g.fillText("LE MUSÉE QUI S’EFFACE", 256, 104);
+  g.fillStyle = "#cecbf6";
+  g.font = `600 28px ${fontFamily()}`;
+  g.fillText("Badge visiteur · 2006 – 2046", 256, 150);
+  // The name, as large as fits.
+  g.fillStyle = "#14172b";
+  let size = 84;
+  g.font = `800 ${size}px ${fontFamily()}`;
+  while (g.measureText(lines.name).width > 448 && size > 40) {
+    size -= 4;
+    g.font = `800 ${size}px ${fontFamily()}`;
+  }
+  g.fillText(lines.name, 256, 312);
+  // The visitor ID, framed: the visitor copies it from here to come back on another device.
+  g.fillStyle = "#4b5068";
+  g.font = `600 26px ${fontFamily()}`;
+  g.fillText("Numéro de visiteur", 256, 410);
+  g.strokeStyle = "#14172b";
+  g.lineWidth = 4;
+  g.beginPath();
+  g.roundRect(70, 436, 372, 76, 14);
+  g.stroke();
+  g.fillStyle = "#14172b";
+  g.font = `800 46px ${fontFamily()}`;
+  g.fillText(lines.code, 256, 476);
+  // The level: white on the museum's indigo (6.3:1).
+  g.font = `800 34px ${fontFamily()}`;
+  const chip = g.measureText(lines.level).width + 56;
+  g.fillStyle = "#4f46e5";
+  g.beginPath();
+  g.roundRect(256 - chip / 2, 552, chip, 64, 32);
+  g.fill();
+  g.fillStyle = "#ffffff";
+  g.fillText(lines.level, 256, 586);
+  // A row of bars, as on any pass: decoration, it encodes nothing.
+  g.fillStyle = "#14172b";
+  let x = 120;
+  for (let i = 0; x < 392; i += 1) {
+    const width = 3 + ((i * 7) % 5) * 3;
+    g.fillRect(x, 662, width, 62);
     x += width + 5 + ((i * 3) % 4) * 2;
   }
   const texture = finish(element);
