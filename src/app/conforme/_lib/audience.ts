@@ -23,7 +23,7 @@ export const OPT_OUT_KEY = "musee-audience-off";
 export const AUDIENCE_API = "/api/audience";
 
 /** Pages that are never counted: the team's own tools. */
-const PRIVATE = /^\/(admin|api|terminal)(\/|$)/;
+const PRIVATE = /^\/(admin|api)(\/|$)/;
 
 /** The first segment of every page of the app that can be visited. Anything else is not counted (no free text on the public page). */
 const FIRST_SEGMENTS = new Set([
