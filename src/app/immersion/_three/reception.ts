@@ -34,6 +34,7 @@ import { accessReader, type AccessBadgeId, type AccessState } from "./access-bad
 import { gradientTexture, marbleTexture, portalTexture, signTexture } from "./textures";
 import { themeOf } from "./themes";
 import type { Area, RoomInfo, Target } from "./world";
+import { buildDialogue, type DialogueView } from "./dialogue";
 
 export type Reception = Area & {
   /** Locked, the doors to the rotunda stay shut; unlocked, they slide open when the visitor comes close. */
@@ -64,6 +65,8 @@ export type Reception = Area & {
   printOut(face: BadgeFace | null): void;
   /** The visitor takes the printed badge: it leaves the counter. */
   takePrinted(): void;
+  /** The check-in's choices between the visitor and the desk (null: none). While shown, only they can be pointed at. */
+  dialogue(view: DialogueView | null): void;
 };
 
 const W = RECEPTION.width;
@@ -504,6 +507,10 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     }
   };
 
+  const dialogue = buildDialogue(reducedMotion);
+  group.add(dialogue.group);
+  let talking = false;
+
   const area: Reception = {
     id: RECEPTION.id,
     name: RECEPTION.name,
@@ -536,6 +543,10 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
       printed.visible = false;
       printing = -1;
     },
+    dialogue(view) {
+      talking = view !== null;
+      dialogue.show(view);
+    },
     scan() {
       if (!recognised) scanning = 0;
     },
@@ -567,6 +578,8 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
       if (!locked) area.interactables.push(exitProxy);
       if (reader) area.interactables.push(readerProxy);
       if (badges) area.interactables.push(...accessDesk.proxies);
+      if (talking) area.interactables.splice(0, area.interactables.length, ...dialogue.proxies);
+      dialogue.tick(dt);
       host.tick(time, dt, visitor.set(look.x, 1.62, look.z));
       if (printing >= 0) {
         printing = Math.min(PRINTER.seconds, printing + dt);

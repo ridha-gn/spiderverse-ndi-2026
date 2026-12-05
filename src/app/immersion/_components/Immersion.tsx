@@ -395,6 +395,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           },
           onOverview: setMapOpen,
           onRoomPick: setMapRoom,
+          // The check-in's choices (wired to the check-in with the rest of it).
+          onChoice: () => {},
+          onChoiceHover: () => {},
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
           onPlay: play,
           onArcade,
@@ -638,6 +641,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   ? { verb: "Ouvrir le tiroir", label: nearby.name }
                 : nearby.kind === "access"
                   ? { verb: "Scanner pour entrer", label: nearby.name, joiner: " – " }
+                : nearby.kind === "choice"
+                  ? { verb: "Choisir", label: nearby.name }
               : nearby.open
               ? { verb: "Entrer", label: nearby.name }
               : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };

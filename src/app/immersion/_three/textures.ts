@@ -6,9 +6,9 @@ import { badgeLines, type BadgeFace } from "./badge-face";
 import { ZELLIGE, starPoints } from "../_lib/zellige";
 import type { Surface } from "./soundscape";
 
-const fontFamily = () => getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+export const fontFamily = () => getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
 
-function canvas(width: number, height: number) {
+export function canvas(width: number, height: number) {
   const element = document.createElement("canvas");
   element.width = width;
   element.height = height;
@@ -17,7 +17,7 @@ function canvas(width: number, height: number) {
   return { element, g: context };
 }
 
-function finish(element: HTMLCanvasElement, colour = true) {
+export function finish(element: HTMLCanvasElement, colour = true) {
   const texture = new THREE.CanvasTexture(element);
   // Bump maps are data, not colours: they must not be gamma-corrected.
   texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
