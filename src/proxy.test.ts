@@ -68,11 +68,8 @@ describe("one subdomain per challenge", () => {
     expect(response.status).toBe(307); // not permanent: easy to change later
   });
 
-  it("serves the empty « Interface » section at interface.", () => {
-    expect(route("interface.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/interface");
-    expect(route("interface.spiderverse-ndi.xyz", "/", CURL)).toBe("/interface");
-    expect(route("interface.spiderverse-ndi.xyz", "/salles", BROWSER)).toBe("next");
-    expect(subdomainOf("interface.spiderverse-ndi.xyz")).toBe(SUBDOMAINS.interface);
+  it("leaves interface. to the Interface's own Vercel project", () => {
+    expect(subdomainOf("interface.spiderverse-ndi.xyz")).toBeNull();
   });
 
   it("keeps the Jury Hub at jury.", () => {

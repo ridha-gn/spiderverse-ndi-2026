@@ -36,7 +36,6 @@ const FIRST_SEGMENTS = new Set([
   "jury",
   "cyber-escape",
   "un-cafe-deux-sucres",
-  "interface",
   "mentions-legales",
   "confidentialite",
   "statistiques",

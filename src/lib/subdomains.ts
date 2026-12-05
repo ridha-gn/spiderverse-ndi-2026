@@ -16,8 +16,6 @@ export const SUBDOMAINS: Record<string, Subdomain> = {
   "un-cafe-deux-sucres": { challenge: "Un café, deux sucres, trois erreurs dans les logs", home: "/un-cafe-deux-sucres" },
   // « Cyber Escape Challenge »: the challenge's own entry page, which leads to the mission.
   "cyber-escape": { challenge: "Cyber Escape Challenge", home: "/cyber-escape", pages: ["mission", "securite"] },
-  // A section kept empty for now, to be filled later (src/app/interface/README.md).
-  interface: { challenge: "Interface", home: "/interface" },
   // Not a challenge: the Jury Hub.
   jury: { challenge: "Jury Hub", home: "/jury" },
 };
