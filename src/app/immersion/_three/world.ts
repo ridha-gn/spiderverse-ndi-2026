@@ -44,6 +44,7 @@ import {
   rotundaCeiling,
   rotundaGround,
   upstairs,
+  UPSTAIRS_FEET,
 } from "./gallery-plan";
 import { ARCHIVE } from "./archive-plan";
 import { PASSAGE, inPassage, keepInPassage, passageCeiling, passageGloom, passageGround } from "./passage";
@@ -103,7 +104,11 @@ export type Target =
   | { kind: "archive"; room: string; name: string };
 
 /** What the visitor cannot walk through: a circle (a pillar, a person) or a box. */
-export type Collider = { x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number };
+/**
+ * Something solid, seen from above: a circle or a box. `below`: it only stops feet lower than that height (the
+ * rotunda's planters stand under the balcony's walkway, and must not be an invisible wall up there).
+ */
+export type Collider = ({ x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number }) & { below?: number };
 
 export type Station = {
   id: string;
@@ -183,9 +188,10 @@ function proxy(geometry: THREE.BufferGeometry, target: Target) {
   return mesh;
 }
 
-/** Pushes the visitor out of anything solid. */
-export function collide(p: THREE.Vector3, colliders: Collider[]) {
+/** Pushes the visitor, feet at height `feet`, out of anything solid at that height. */
+export function collide(p: THREE.Vector3, colliders: Collider[], feet = 0) {
   for (const c of colliders) {
+    if (c.below !== undefined && feet > c.below) continue;
     if ("r" in c) {
       const dx = p.x - c.x;
       const dz = p.z - c.z;
@@ -425,7 +431,7 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       }
       const rope = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.1, 8), std(0x8a2433, 0.8)), 0, 0.88, -(R - 0.9));
       rope.rotation.z = Math.PI / 2;
-      colliders.push({ x: door.dx * (R - 0.9), z: door.dz * (R - 0.9), r: 1.05 });
+      colliders.push({ x: door.dx * (R - 0.9), z: door.dz * (R - 0.9), r: 1.05, below: UPSTAIRS_FEET });
     }
     group.add(g);
   }

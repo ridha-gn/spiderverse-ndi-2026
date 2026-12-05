@@ -1452,9 +1452,9 @@ export function createMuseum(
       }
       position.x += velocity.x * dt;
       position.z += velocity.z * dt;
-      collide(position, area.colliders);
+      collide(position, area.colliders, body.y);
       area.constrain(position, body.y);
-      collide(position, area.colliders);
+      collide(position, area.colliders, body.y);
       // A rise taller than a step is a wall: give up the move, or keep the part of it that runs along the wall.
       const wall = (x: number, z: number) => !canStepOnto(body, area.ground(x, z, body.y));
       if (wall(position.x, position.z)) {
