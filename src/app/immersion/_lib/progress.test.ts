@@ -4,6 +4,7 @@ import {
   EMPTY,
   clearProgress,
   levelFor,
+  levelLine,
   loadProgress,
   merge,
   parseProgress,
@@ -39,6 +40,12 @@ describe("the badge's level", () => {
   it("counts a room once, and never the rotunda or the reception", () => {
     expect(levelFor(["sante", "sante", "rotonde"])).toBe(2);
     expect(levelFor(["accueil", "rotonde"])).toBe(1);
+  });
+});
+
+describe("the line that announces a new level", () => {
+  it("says the level and the room, with non-breaking spaces", () => {
+    expect(levelLine(4, "Salle Santé")).toBe("Niveau 4 · nouvelle salle : Salle Santé");
   });
 });
 

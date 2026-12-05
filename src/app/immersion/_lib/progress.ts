@@ -34,6 +34,11 @@ export function levelFor(rooms: readonly string[]): number {
   return 1 + counted(rooms).length;
 }
 
+/** What the visitor is told when a new room raises their level: « Niveau 4 · nouvelle salle : Salle Santé ». */
+export function levelLine(level: number, roomName: string): string {
+  return `Niveau ${level} · nouvelle salle : ${roomName}`;
+}
+
 /** The progress with this room entered: the same object when the room does not count or is already known. */
 export function withRoom(progress: Progress, id: string): Progress {
   if (!COUNTED_ROOMS.includes(id) || progress.rooms.includes(id)) return progress;
