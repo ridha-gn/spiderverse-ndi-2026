@@ -83,6 +83,34 @@ export function timelineNodes(): TimelineNode[] {
   return nodes;
 }
 
+/**
+ * The check-in's choices, drawn in the air between the visitor (standing at `RECEPTION.guest`, facing the
+ * desk) and the counter: glass panels stacked from the top, low enough that the receptionist's face stays
+ * visible above them, and the field (a name, a visitor ID) above the choices while one is asked for.
+ * `x` is how far into the hall they float (0.7 m in front of the visitor), `y` the middle of the top panel.
+ */
+export const DIALOGUE = {
+  x: 2.55,
+  y: 1.52,
+  z: 0,
+  spacing: 0.1,
+  width: 0.46,
+  height: 0.08,
+  field: { width: 0.46, height: 0.17 },
+  /** How far the visitor looks down at them (radians). */
+  pitch: -0.22,
+} as const;
+
+/** Where each of `count` choice panels floats, the first at the top. */
+export function dialogueSlots(count: number): { x: number; y: number; z: number }[] {
+  return Array.from({ length: count }, (_, i) => ({ x: DIALOGUE.x, y: DIALOGUE.y - i * DIALOGUE.spacing, z: DIALOGUE.z }));
+}
+
+/** The middle of the field panel: its bottom edge one spacing above the top choice's bottom edge. */
+export function dialogueField(): { x: number; y: number; z: number } {
+  return { x: DIALOGUE.x, y: DIALOGUE.y + DIALOGUE.spacing - DIALOGUE.height / 2 + DIALOGUE.field.height / 2, z: DIALOGUE.z };
+}
+
 type Box = { x0: number; x1: number; z0: number; z1: number };
 
 /** What stands on the floor and cannot be walked through. The scenery is built from the same list. */

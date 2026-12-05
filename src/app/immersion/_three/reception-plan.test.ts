@@ -2,10 +2,13 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { PLAYER_RADIUS } from "./plan";
 import {
+  DIALOGUE,
   RECEPTION,
   RECEPTION_COLLIDERS,
   TIMELINE,
   TOTEM,
+  dialogueField,
+  dialogueSlots,
   timelineNodes,
   timelinePoint,
   RECEPTION_SPAWN,
@@ -166,3 +169,28 @@ describe("the hall's timeline and badge totem", () => {
   });
 });
 
+
+describe("the check-in choices, drawn between the visitor and the desk", () => {
+  it("float in the visitor's line of sight, one under the other, without overlapping", () => {
+    expect(DIALOGUE.spacing).toBeGreaterThanOrEqual(DIALOGUE.height + 0.02);
+    for (const count of [1, 2, 3]) {
+      const slots = dialogueSlots(count);
+      expect(slots).toHaveLength(count);
+      for (const slot of slots) {
+        expect(slot.x).toBeGreaterThan(1.95);
+        expect(slot.x).toBeLessThan(2.6);
+        expect(Math.abs(slot.z)).toBeLessThanOrEqual(0.9);
+        expect(slot.y).toBeGreaterThanOrEqual(1.2);
+        expect(slot.y).toBeLessThanOrEqual(1.9);
+      }
+      for (let i = 1; i < count; i += 1) expect(slots[i].y).toBeLessThan(slots[i - 1].y);
+    }
+  });
+
+  it("leaves room for the field above the choices, under 2.1 m", () => {
+    const top = dialogueSlots(1)[0];
+    const fieldBottom = dialogueField().y - DIALOGUE.field.height / 2;
+    expect(fieldBottom).toBeGreaterThan(top.y + DIALOGUE.height / 2);
+    expect(fieldBottom + DIALOGUE.field.height).toBeLessThan(2.1);
+  });
+});

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clientLogger } from "@/lib/logger/client";
 import type { AudioSettings } from "../_three/sound";
+import type { Visitor } from "../_lib/visitor";
 
 // The visitor's settings for the immersive visit: sound volumes and how fast
 // the view turns. Kept in the browser only (localStorage), like the souvenirs.
@@ -59,6 +60,10 @@ type Props = {
   onClose: () => void;
   /** Opens « Aide et commandes ». */
   onHelp: () => void;
+  /** The visitor's own badge, when the register knows them. */
+  visitor: Visitor | null;
+  /** Deletes the visitor's profile from the register and this device: false when it could not be done. */
+  onDeleteProfile: () => Promise<boolean>;
   className?: string;
 };
 
@@ -68,8 +73,10 @@ const percent = (value: number) => `${Math.round(value * 100)} %`;
 export const voiceVolume = (settings: Settings): number => (settings.muted ? 0 : settings.master * settings.voice);
 
 /** The « Réglages » panel: sound on or off, the volumes (voice, atmosphere, effects), and the speed of the view. */
-export function Reglages({ settings, touch, onChange, onClose, onHelp, className = "" }: Props) {
+export function Reglages({ settings, touch, onChange, onClose, onHelp, visitor, onDeleteProfile, className = "" }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  /** « Supprimer mon profil »: asking to confirm, deleting, or what came of it. */
+  const [removal, setRemoval] = useState<"idle" | "confirm" | "busy" | "done" | "failed">("idle");
 
   useEffect(() => {
     box.current?.querySelector("button")?.focus({ preventScroll: true });
@@ -162,6 +169,70 @@ export function Reglages({ settings, touch, onChange, onClose, onHelp, className
         La voix est celle de votre appareil&nbsp;: elle lit les textes du musée tels qu’ils sont affichés, sans rien y
         ajouter. Les sous-titres restent visibles même sans le son.
       </p>
+
+      {(visitor || removal === "done") && (
+        <section aria-labelledby="reglages-badge" className="mt-3 border-t border-white/15 pt-3 text-sm">
+          <h3 id="reglages-badge" className="font-semibold">
+            Votre badge
+          </h3>
+          {visitor && (
+            <>
+              <p className="mt-1">
+                Au nom de <strong>{visitor.name}</strong>
+              </p>
+              <p className="mt-1 text-lavender">
+                Notez votre numéro : <strong className="font-mono tracking-wide text-white">{visitor.code}</strong>
+              </p>
+            </>
+          )}
+          {removal === "confirm" ? (
+            <div role="alertdialog" aria-labelledby="reglages-supprimer" className="mt-2 rounded-xl border border-white/25 p-3">
+              <p id="reglages-supprimer">Supprimer votre profil ? Votre badge et votre numéro seront effacés.</p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setRemoval("idle")}
+                  className="min-h-11 flex-1 rounded-lg border-2 border-white/40 px-3 font-semibold hover:bg-white/10"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setRemoval("busy");
+                    setRemoval((await onDeleteProfile()) ? "done" : "failed");
+                  }}
+                  data-track="3D : profil visiteur supprimé"
+                  className="min-h-11 flex-1 rounded-lg bg-[#fca5a5] px-3 font-semibold text-ink hover:bg-[#fecaca]"
+                >
+                  Supprimer
+                </button>
+              </div>
+            </div>
+          ) : removal === "done" ? (
+            <p role="status" className="mt-2 text-lavender">
+              Votre profil a été supprimé.
+            </p>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={removal === "busy"}
+                onClick={() => setRemoval("confirm")}
+                className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-white/40 px-4 font-semibold hover:bg-white/10 disabled:opacity-60"
+              >
+                {removal === "busy" ? "Suppression…" : "Supprimer mon profil"}
+              </button>
+              {removal === "failed" && (
+                <p role="alert" className="mt-2 text-[#ffc65c]">
+                  La suppression n’a pas abouti. Réessayez dans un moment.
+                </p>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       <button
         type="button"

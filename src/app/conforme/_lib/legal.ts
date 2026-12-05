@@ -8,7 +8,7 @@ export const SITE_NAME = "Le Musée qui s’efface";
 export const PRIVACY_EMAIL = "ridhagnounou.rg@gmail.com";
 export const REPOSITORY = "https://github.com/ridha-gn/spiderverse-ndi-2026";
 /** The date the documents were last brought in line with the code. */
-export const UPDATED = "4 décembre 2026";
+export const UPDATED = "5 décembre 2026";
 
 /** A member of the team that publishes the site. */
 export type Member = { firstName: string; lastName: string; lead?: true };
@@ -65,7 +65,7 @@ export const PROCESSORS = [
   },
   {
     name: "Neon, LLC (groupe Databricks)",
-    role: "Base de données du site : journal des erreurs et compteur de pages vues.",
+    role: "Base de données du site : journal des erreurs, compteur de pages vues et badges visiteurs de la visite en 3D.",
     where: "États-Unis (AWS us-east-1, Virginie du Nord)",
     safeguard: "Certifié au Data Privacy Framework UE–États-Unis (avec Databricks, Inc.), et clauses contractuelles types",
     url: "https://www.databricks.com/legal/privacynotice",
@@ -114,6 +114,18 @@ export const PROCESSINGS = [
     security: "Rien d’identifiant n’est enregistré ; requêtes acceptées seulement depuis nos propres pages, en nombre limité.",
   },
   {
+    id: "badge-visiteur",
+    name: "Badge visiteur de la visite en 3D",
+    purpose: "Imprimer votre badge personnel à l’accueil et vous reconnaître quand vous revenez, sur cet appareil ou un autre.",
+    data: "Le prénom ou le pseudonyme que vous choisissez, votre numéro de visiteur, votre niveau, la date de création de votre badge et celle de votre dernière visite.",
+    people: "Visiteurs qui créent un badge à l’accueil de la visite en 3D",
+    basis: "Exécution du service que vous demandez (art. 6.1.b RGPD) : un badge à votre nom. Vous pouvez le supprimer à tout moment dans les Réglages de la visite.",
+    recipients: "L’équipe Spiderverse ; Neon (base de données, sous-traitant) ; Vercel.",
+    transfer: "États-Unis (Neon, Vercel).",
+    retention: "12 mois après votre dernière visite, puis suppression automatique ; immédiatement avec « Supprimer mon profil ».",
+    security: "Numéro tiré au hasard, nombre d’essais limité, requêtes acceptées seulement depuis nos propres pages ; le numéro n’apparaît jamais dans une adresse ni dans les journaux.",
+  },
+  {
     id: "equipe",
     name: "Connexion de l’équipe au tableau de bord des erreurs",
     purpose: "Réserver le tableau de bord à l’équipe.",
@@ -150,6 +162,7 @@ export const STORAGE: readonly StorageItem[] = [
   { key: "musee-mur-v1", kind: "localStorage", what: "Vos réglages et records du Mur de l’Oubli.", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Mur de l’Oubli" },
   { key: "musee-3d-reglages-v1", kind: "localStorage", what: "Vos réglages de la visite en 3D (voix, sensibilité…).", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Visite en 3D" },
   { key: "musee-3d-accueil-v1", kind: "localStorage", what: "Que vous avez déjà vu l’accueil de la visite en 3D (pour ne pas le répéter).", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Visite en 3D" },
+  { key: "musee-visiteur-v1", kind: "localStorage", what: "Votre numéro de visiteur, pour vous reconnaître à l’accueil de la visite en 3D (votre prénom reste sur notre serveur).", why: NEEDED, duration: "Jusqu’à ce que vous l’effaciez ou supprimiez votre profil.", where: "Visite en 3D" },
   { key: "musee-3d-galerie-v1", kind: "sessionStorage", what: "Le balcon où reprendre la visite en 3D en revenant d’une page.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Visite en 3D" },
   { key: "cyber-escape-ui-v2", kind: "localStorage", what: "Vos préférences du jeu Cyber Escape (son, mode texte, carnet).", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Cyber Escape" },
   { key: "cyber-escape-terminal-v2", kind: "sessionStorage", what: "L’historique du terminal du jeu Cyber Escape.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Cyber Escape" },

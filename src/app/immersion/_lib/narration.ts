@@ -16,8 +16,8 @@ export const ROOM_WELCOMES: Readonly<Record<string, string>> = {
 };
 
 /**
- * What the receptionist says in the hall, in the order of the welcome. The badge is part of the
- * museum's game: nothing is asked of the visitor but to play along.
+ * What the receptionist says in the hall, in the order of the welcome. The check-in (CHECK_IN_LINES, below)
+ * comes between « welcome » and « badge »: the badge she asks for then carries the name the visitor chose.
  */
 export const HOST_LINES = {
   welcome: "Bonjour et bienvenue au musée ! Nous sommes ravis de vous accueillir.",
@@ -30,6 +30,28 @@ export type HostLine = keyof typeof HOST_LINES;
 
 /** One of the receptionist's lines, ready for the narrator. */
 export const hostLine = (key: HostLine) => ({ id: `accueil:${key}`, kind: "reception" as const, sentences: sentences(HOST_LINES[key]) });
+
+/**
+ * What the receptionist says while checking the visitor in (check-in.ts): first visit or not, the name to
+ * print on the badge, the visitor ID to type. The name itself is never said: it cannot be recorded in advance,
+ * so it is printed on the badge and shown on screen. Recorded with the same voice as HOST_LINES
+ * (scripts/voice-receptionist.mjs).
+ */
+export const CHECK_IN_LINES = {
+  first: "Est-ce votre première visite ?",
+  askName: "Avec plaisir ! Comment souhaitez-vous que l’on vous appelle ?",
+  created: "Enchantée ! Voici votre badge personnel.",
+  keepCode: "Gardez bien votre numéro de visiteur : il vous servira à revenir.",
+  askCode: "Bien sûr. Quel est votre numéro de visiteur ?",
+  found: "Je vous ai retrouvé dans notre registre !",
+  welcomeBack: "Quel plaisir de vous revoir !",
+  notFound: "Je ne trouve pas ce numéro. Voulez-vous réessayer ?",
+  guest: "Notre registre ne répond pas pour le moment. Je vous prête un badge visiteur pour aujourd’hui.",
+} as const;
+export type CheckInLine = keyof typeof CHECK_IN_LINES;
+
+/** One of the receptionist's check-in lines, ready for the narrator. */
+export const checkInLine = (key: CheckInLine) => ({ id: `accueil:${key}`, kind: "reception" as const, sentences: sentences(CHECK_IN_LINES[key]) });
 
 /** Cuts a text into sentences: each one is said, and shown as a subtitle, on its own. */
 export function sentences(text: string): string[] {

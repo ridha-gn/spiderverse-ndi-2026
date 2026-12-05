@@ -12,7 +12,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createDust } from "./dust";
 import { createFlashlight, type LightMode } from "./flashlight";
 import { createViewmodel, type Viewmodel } from "./viewmodel";
-import { createWornBadge } from "./badge";
+import { createWornBadge, printBadges } from "./badge";
+import type { BadgeFace } from "./badge-face";
 import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { galleryRoom, upstairs } from "./gallery-plan";
@@ -39,7 +40,8 @@ import {
   type Snacks,
 } from "../../cyber-escape/_lib/room-life";
 import { buildReception, type Reception } from "./reception";
-import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
+import { DIALOGUE, RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
+import type { DialogueView } from "./dialogue";
 import type { MouthShape } from "../_lib/recorded-voice";
 import type { Gesture } from "./receptionist";
 import type { Guard } from "./guard";
@@ -89,7 +91,7 @@ import {
   type AccessState,
 } from "./access-badges";
 
-export type { Exhibit3D, RoomInfo, Target };
+export type { DialogueView, Exhibit3D, RoomInfo, Target };
 
 export type MuseumContent = {
   rooms: RoomInfo[];
@@ -132,6 +134,10 @@ export type MuseumEvents = {
   /** The browser refuses to capture the mouse: the visitor must hold the button and drag to look around. */
   onLockRefused(): void;
   onFade(dark: boolean): void;
+  /** A choice of the check-in has been clicked or tapped (its index in the view shown; -1: the field). */
+  onChoice(index: number): void;
+  /** The crosshair or the mouse is over a choice of the check-in. */
+  onChoiceHover(index: number): void;
   /** The coffee machine of the security room changed (a cup started, is ready, was drunk) or the energy moved by a point. */
   onCoffee?(coffee: Coffee, drank: boolean): void;
   /** A snack of the security room was eaten (`ate`), or the health it gives moved by a point. */
@@ -268,6 +274,16 @@ export type MuseumApi = {
   guardSpeaks(on: boolean): void;
   /** The receptionist has asked for the badge: the visitor can take it out of their pocket. */
   askBadge(): void;
+  /** The visitor's badge says who they are (null: a guest's « VISITEUR »): the held, worn and printed cards are reprinted. */
+  setVisitor(face: BadgeFace | null): void;
+  /** The visitor's new badge slides out of the printer on the counter; taken when the badge is asked for. */
+  printBadge(): void;
+  /**
+   * The check-in's choices (and field) drawn between the visitor and the desk, or none (null). While shown
+   * the visitor stands at the desk facing the receptionist: movement keys are ignored, the mouse is free,
+   * and a click or a tap on a choice is `onChoice`. The page handles the keyboard meanwhile.
+   */
+  showDialogue(view: DialogueView | null): void;
   /** Once the reader has recognised the badge: its lanyard goes over the visitor's head. */
   wearBadge(): void;
   /** The doors of the hall open for whoever comes close. */
@@ -325,7 +341,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, access: 2.6, archive: 2.6 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, access: 2.6, archive: 2.6, choice: 2 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -391,6 +407,9 @@ export function createMuseum(
   let savedIds: readonly string[] = [];
   let questSteps: readonly string[] = [];
   let reading = false; // a paper or the journal is open over the scene
+  let talking = false; // the check-in's choices are shown at the desk
+  /** Seconds left to bring the visitor to the desk, facing the receptionist, when the choices appear. */
+  let talkGlide = 0;
   let pinSeen = false;
   /** The armoured door at work: the visitor stands still and their eyes go to it, for a few seconds. */
   let watch: { aim: THREE.Vector3; left: number } | null = null;
@@ -402,6 +421,8 @@ export function createMuseum(
   let greeted = false;
   /** The badge: asked for at the desk, taken out, read, then worn until the end of the visit. */
   let badgeStep: BadgeStep = "none";
+  /** Who the visitor's badge names (null: a guest). */
+  let visitorFace: BadgeFace | null = null;
   const worn = createWornBadge(options.reducedMotion);
   hand.scene.add(worn.group);
   const pocket: Target = { kind: "desk", id: "pocket", verb: "Prendre le badge" };
@@ -927,6 +948,8 @@ export function createMuseum(
       startInspect(found);
     } else if (target.kind === "access") {
       startAccess(target.id);
+    } else if (target.kind === "choice") {
+      if (talking) events.onChoice(target.index);
     } else if (target.kind === "desk") {
       if (!hall) return;
       if (target.id === "pocket" && badgeStep === "asked") {
@@ -1006,6 +1029,8 @@ export function createMuseum(
     const behindWall = area.quest?.way ? inPassage(position.x) : false;
     for (const hit of raycaster.intersectObjects(area.interactables, false)) {
       const target = hit.object.userData.target as Target;
+      // The check-in's panels answer only while they are shown.
+      if (target.kind === "choice" && !talking) continue;
       const hidden = target.kind === "quest" && target.id === "reader";
       const shared = target.kind === "quest" && target.id === "panel";
       if (!shared && hidden !== behindWall) continue;
@@ -1033,7 +1058,7 @@ export function createMuseum(
 
   // ---- Input ---------------------------------------------------------------
   function requestLock() {
-    if (options.touch || options.debug || inspectOn || lockRefused || access.phase !== "idle") return;
+    if (options.touch || options.debug || inspectOn || lockRefused || talking || access.phase !== "idle") return;
     try {
       // Some browsers return a promise that rejects when the lock is refused.
       const result = canvas.requestPointerLock() as unknown;
@@ -1241,7 +1266,7 @@ export function createMuseum(
 
   const onKeyDown = (event: KeyboardEvent) => {
     sound.unlock();
-    if (reading) return; // the paper on screen has its own keys
+    if (reading || talking) return; // the paper on screen, or the check-in, has its own keys
     if (event.code === "Escape" && inspectOn) {
       endInspect();
       return;
@@ -1533,10 +1558,21 @@ export function createMuseum(
       const up = Math.atan2(arcade.centre.y - (EYE + eyeLift), arcade.standZ - arcade.planeZ);
       pitch += (up - pitch) * ease;
     }
+    if (talking && talkGlide > 0) {
+      // The choices have appeared: the visitor steps up to the desk and faces the receptionist.
+      talkGlide = options.reducedMotion ? 0 : talkGlide - dt;
+      const ease = options.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
+      position.x += (RECEPTION.guest.x - position.x) * ease;
+      position.z += (RECEPTION.guest.z - position.z) * ease;
+      const towards = -Math.PI / 2 - yaw;
+      yaw += Math.atan2(Math.sin(towards), Math.cos(towards)) * ease;
+      pitch += (DIALOGUE.pitch - pitch) * ease;
+    }
     const exploring = !arcadeOn && !inspectOn && blend === 0 && !travelling && !reading && !watch && access.phase === "idle";
     if (exploring) {
-      const forward = (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0) + move.y;
-      const strafe = (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x;
+      // At the desk, during the check-in, the visitor stands still (they can still look around).
+      const forward = talking ? 0 : (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0) + move.y;
+      const strafe = talking ? 0 : (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x;
       const moving = forward !== 0 || strafe !== 0;
       const running = moving && (held("ShiftLeft", "ShiftRight") || sprintButton);
       // Speed changes gradually: you lean into a run and settle back into a walk.
@@ -1645,13 +1681,14 @@ export function createMuseum(
         pickTime = 0;
         const cursor = aimsWithCursor();
         // The badge is in the visitor's own pocket: it can be taken from anywhere in the hall.
-        const target = pick(cursor ? pointer : centre, cursor ? 1.3 : 1) ?? (area === hall && badgeStep === "asked" ? pocket : null);
+        const target = pick(cursor ? pointer : centre, cursor ? 1.3 : 1) ?? (area === hall && badgeStep === "asked" && !talking ? pocket : null);
         if (JSON.stringify(target) !== JSON.stringify(nearby)) {
           nearby = target;
           events.onNearby(target);
           // In the casino, the station the visitor stands near lights up.
           area.casino?.highlight(target?.kind === "casino" ? target.id : null);
           canvas.style.cursor = target && cursor ? "pointer" : "grab";
+          if (target?.kind === "choice") events.onChoiceHover(target.index);
         }
       }
     } else {
@@ -1865,6 +1902,30 @@ export function createMuseum(
     },
     askBadge() {
       if (badgeStep === "none") badgeStep = "asked";
+      hall?.takePrinted();
+    },
+    setVisitor(face) {
+      visitorFace = face;
+      printBadges(hand.scene, face);
+    },
+    printBadge() {
+      hall?.printOut(visitorFace);
+      sound.cue("paper");
+    },
+    showDialogue(view) {
+      const next = view !== null && hall !== null && area === hall;
+      hall?.dialogue(next ? view : null);
+      if (next === talking) return;
+      talking = next;
+      keys.clear();
+      move.x = 0;
+      move.y = 0;
+      nearby = null;
+      events.onNearby(null);
+      // Closed, the mouse stays free: the next click on the scene captures it again (asking now, without a
+      // click, would be refused by the browser).
+      talkGlide = talking ? 1.2 : 0;
+      if (talking && document.pointerLockElement === canvas) document.exitPointerLock();
     },
     wearBadge() {
       if (badgeStep !== "read") return;
@@ -2101,7 +2162,7 @@ export function createMuseum(
         light: { on: torch.lit(), mode: torch.mode(), beam: round(torch.level() * beamShown), uv: round(torch.uvLevel() * beamShown) },
         host: hall?.host.probe() ?? null,
         access: { phase: access.phase, badge: access.badge, away: round(accessAway) },
-        badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0) },
+        badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0), talking },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
         coffee: { phase: coffee.phase, energy: round(coffee.energy), cups: coffee.cups },

@@ -102,7 +102,9 @@ export type Target =
   /** The casino's wheel or Nova, its AI croupier: the camera comes close and the page opens its panel. */
   | { kind: "casino"; id: CasinoObject; name: string; verb: string }
   /** A cabinet of the archives in the brick room: its drawer holds the file cards of one room of the museum. */
-  | { kind: "archive"; room: string; name: string };
+  | { kind: "archive"; room: string; name: string }
+  /** One of the answers drawn in the air during the check-in at the reception desk (dialogue.ts). */
+  | { kind: "choice"; index: number; name: string };
 
 /** What the visitor cannot walk through: a circle (a pillar, a person) or a box. */
 /**
