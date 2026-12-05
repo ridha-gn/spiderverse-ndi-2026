@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { HOST_LINES, sentences } from "./narration";
+import { CHECK_IN_LINES, HOST_LINES, sentences } from "./narration";
 import type { VoiceEngine } from "./narrator";
 import { RECORDINGS, mouthAt, recordedVoice } from "./recorded-voice";
 
-const hostSentences = Object.values(HOST_LINES).flatMap((line) => sentences(line));
+// Her welcome and her check-in questions, all said with the same recorded voice.
+const hostSentences = [...Object.values(HOST_LINES), ...Object.values(CHECK_IN_LINES)].flatMap((line) => sentences(line));
 
 describe("the receptionist's recorded voice", () => {
   it("records only the receptionist's own sentences, every one of them once a voice is chosen, with its file", () => {
