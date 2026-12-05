@@ -1,0 +1,105 @@
+// The badge's level: every counted room the visitor enters for the first time raises it by one, and the
+// first entry into the Archives Oubliées (the end of the UV maze) turns the badge into the gold MVP card.
+//
+// Kept in the browser for everyone (localStorage, `musee-progres-v1`) and, for a visitor with a personal
+// badge, in the register too (src/app/api/visiteurs/progres/), so it follows their visitor ID. The rules
+// below are plain functions, shared by the page and the server.
+
+import { clientLogger } from "@/lib/logger/client";
+
+/** The rooms that raise the level, in visit order. The rotunda and the reception do not count. */
+export const COUNTED_ROOMS: readonly string[] = [
+  "espace",
+  "sante",
+  "planete",
+  "numerique",
+  "societe",
+  "galerie-archives",
+  "galerie-table",
+  "galerie-mur",
+  "couloir-garde",
+  "archives",
+];
+
+/** What the visitor has done; `owner` is the visitor ID it belongs to (null: a guest's). */
+export type Progress = { owner: string | null; rooms: string[]; mvp: boolean };
+export type Earned = { rooms: string[]; mvp: boolean };
+
+export const EMPTY: Progress = Object.freeze({ owner: null, rooms: [], mvp: false }) as Progress;
+
+const counted = (rooms: readonly unknown[]): string[] => COUNTED_ROOMS.filter((id) => rooms.includes(id));
+
+/** Niveau 1 with no room, plus one per distinct counted room: up to Niveau 11. */
+export function levelFor(rooms: readonly string[]): number {
+  return 1 + counted(rooms).length;
+}
+
+/** The progress with this room entered: the same object when the room does not count or is already known. */
+export function withRoom(progress: Progress, id: string): Progress {
+  if (!COUNTED_ROOMS.includes(id) || progress.rooms.includes(id)) return progress;
+  return { ...progress, rooms: counted([...progress.rooms, id]) };
+}
+
+/** Everything both records hold: a room is never lost, the MVP card never taken back. */
+export function merge(a: Earned, b: Earned): Earned {
+  return { rooms: counted([...a.rooms, ...b.rooms]), mvp: a.mvp || b.mvp };
+}
+
+/** What the browser kept, made safe: unknown rooms and bad shapes are dropped. Never throws. */
+export function parseProgress(raw: unknown): Progress {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return EMPTY;
+  const { owner, rooms, mvp } = raw as Record<string, unknown>;
+  if (!Array.isArray(rooms)) return EMPTY;
+  return { owner: typeof owner === "string" ? owner : null, rooms: counted(rooms), mvp: mvp === true };
+}
+
+/**
+ * The register has answered for this visitor: what the browser keeps now, and what to send to the register.
+ * - "new" (a badge just created): the guest's progress is taken over and sent once.
+ * - "existing" (typed, or recognised on this device): progress already owned by this visitor is merged with
+ *   theirs, and sent again if the register lacked part of it (an earlier failed send); anyone else's (a
+ *   guest's, or another visitor's on a shared computer) is replaced by the register's, and nothing is sent.
+ */
+export function reconcile(
+  local: Progress,
+  visitor: { code: string } & Earned,
+  how: "new" | "existing",
+): { progress: Progress; post: Earned | null } {
+  const owned = how === "new" || local.owner === visitor.code;
+  if (!owned) {
+    const theirs = merge(visitor, EMPTY);
+    return { progress: { owner: visitor.code, ...theirs }, post: null };
+  }
+  const both = merge(local, visitor);
+  const lacking = local.rooms.some((id) => !visitor.rooms.includes(id)) || (local.mvp && !visitor.mvp);
+  return { progress: { owner: visitor.code, ...both }, post: lacking ? both : null };
+}
+
+const KEY = "musee-progres-v1";
+const COMPONENT = "Musée · Badge visiteur";
+
+export function loadProgress(): Progress {
+  try {
+    const raw = window.localStorage.getItem(KEY);
+    return raw ? parseProgress(JSON.parse(raw)) : EMPTY;
+  } catch (error) {
+    clientLogger.exception(COMPONENT, error, { step: "lecture de la progression du badge" });
+    return EMPTY;
+  }
+}
+
+export function saveProgress(progress: Progress): void {
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(progress));
+  } catch (error) {
+    clientLogger.exception(COMPONENT, error, { step: "écriture de la progression du badge" });
+  }
+}
+
+export function clearProgress(): void {
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch (error) {
+    clientLogger.exception(COMPONENT, error, { step: "effacement de la progression du badge" });
+  }
+}
