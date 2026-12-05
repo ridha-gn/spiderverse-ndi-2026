@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   COUNTED_ROOMS,
   EMPTY,
-  clearProgress,
   levelFor,
   levelLine,
   loadProgress,
@@ -10,6 +9,8 @@ import {
   parseProgress,
   reconcile,
   saveProgress,
+  startingProgress,
+  storedProgress,
   withRoom,
 } from "./progress";
 import { clientLogger } from "@/lib/logger/client";
@@ -133,6 +134,19 @@ describe("when the register answers", () => {
   });
 });
 
+describe("the progress a visit starts from", () => {
+  it("gives a visitor who reached the archives before levels existed that room and the MVP card, quietly", () => {
+    expect(startingProgress(null, true)).toEqual({ owner: null, rooms: ["archives"], mvp: true });
+    expect(startingProgress(null, false)).toEqual(EMPTY);
+  });
+
+  it("never gives the card from the journal once this browser keeps progress (someone else's badge may be on it)", () => {
+    const someoneElse = { owner: CODE, rooms: ["sante"], mvp: false };
+    expect(startingProgress(someoneElse, true)).toBe(someoneElse);
+    expect(startingProgress(EMPTY, true)).toBe(EMPTY);
+  });
+});
+
 describe("the browser's copy", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -150,14 +164,15 @@ describe("the browser's copy", () => {
     return data;
   }
 
-  it("is saved, read back and cleared under musee-progres-v1", () => {
+  it("is saved and read back under musee-progres-v1, and says when nothing was ever kept", () => {
     const data = fakeStorage();
+    expect(storedProgress()).toBeNull();
     expect(loadProgress()).toEqual(EMPTY);
     saveProgress({ owner: CODE, rooms: ["sante"], mvp: true });
     expect(JSON.parse(data.get("musee-progres-v1") ?? "null")).toEqual({ owner: CODE, rooms: ["sante"], mvp: true });
     expect(loadProgress()).toEqual({ owner: CODE, rooms: ["sante"], mvp: true });
-    clearProgress();
-    expect(data.has("musee-progres-v1")).toBe(false);
+    saveProgress(EMPTY);
+    expect(storedProgress()).toEqual(EMPTY);
   });
 
   it("reads a broken copy as an empty record", () => {

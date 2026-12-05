@@ -83,14 +83,30 @@ export function reconcile(
 const KEY = "musee-progres-v1";
 const COMPONENT = "Musée · Badge visiteur";
 
-export function loadProgress(): Progress {
+/**
+ * The progress a visit starts from. A browser that has never kept any (`stored` null) but whose quest journal
+ * holds the archives belongs to a visitor who got there before levels existed: that room and the MVP card,
+ * quietly. Only then: once progress is kept, the journal (one per browser) must not give the card to whoever's
+ * badge comes next on a shared computer.
+ */
+export function startingProgress(stored: Progress | null, archivesInJournal: boolean): Progress {
+  if (stored) return stored;
+  return archivesInJournal ? { ...withRoom(EMPTY, "archives"), mvp: true } : EMPTY;
+}
+
+/** What this browser keeps, null if it has never kept anything (an unreadable copy counts as an empty one). */
+export function storedProgress(): Progress | null {
   try {
     const raw = window.localStorage.getItem(KEY);
-    return raw ? parseProgress(JSON.parse(raw)) : EMPTY;
+    return raw === null ? null : parseProgress(JSON.parse(raw));
   } catch (error) {
     clientLogger.exception(COMPONENT, error, { step: "lecture de la progression du badge" });
     return EMPTY;
   }
+}
+
+export function loadProgress(): Progress {
+  return storedProgress() ?? EMPTY;
 }
 
 export function saveProgress(progress: Progress): void {
@@ -98,13 +114,5 @@ export function saveProgress(progress: Progress): void {
     window.localStorage.setItem(KEY, JSON.stringify(progress));
   } catch (error) {
     clientLogger.exception(COMPONENT, error, { step: "écriture de la progression du badge" });
-  }
-}
-
-export function clearProgress(): void {
-  try {
-    window.localStorage.removeItem(KEY);
-  } catch (error) {
-    clientLogger.exception(COMPONENT, error, { step: "effacement de la progression du badge" });
   }
 }

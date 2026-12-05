@@ -45,13 +45,13 @@ import { NAME_MAX, type Visitor } from "../_lib/visitor";
 import { deleteVisitor, findVisitor, forgetCode, register, saveCode, savedCode, sendProgress, type Answer } from "../_lib/visitor-client";
 import {
   EMPTY,
-  clearProgress,
   levelFor,
   levelLine,
-  loadProgress,
   merge,
   reconcile,
   saveProgress,
+  startingProgress,
+  storedProgress,
   withRoom,
   type Earned,
   type Progress,
@@ -294,12 +294,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     api.current?.setVisitor(badgeFace());
   }
 
-  /** « Supprimer mon profil », or a badge the register no longer knows: back to a guest's badge, level 1. */
+  /**
+   * « Supprimer mon profil », or a badge the register no longer knows: back to a guest's badge, level 1. The
+   * empty progress is kept (not removed), so that the quest's journal never gives the MVP card back (startingProgress).
+   */
   function forgetProgress() {
-    clearProgress();
-    progressRef.current = EMPTY;
-    setProgress(EMPTY);
-    api.current?.setVisitor(badgeFace());
+    keepProgress(EMPTY);
   }
 
   /**
@@ -659,11 +659,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     setReturning(knowsTheWelcome());
     // The badge's progress, before the engine enters its first area (which may count a room). A visitor who
     // reached the archives before levels existed gets the MVP card quietly, without the cutscene.
-    let kept = loadProgress();
-    if (hasQuestStep("archives") && !kept.mvp) {
-      kept = { ...withRoom(kept, "archives"), mvp: true };
-      saveProgress(kept);
-    }
+    const stored = storedProgress();
+    const kept = startingProgress(stored, hasQuestStep("archives"));
+    if (kept !== stored) saveProgress(kept);
     progressRef.current = kept;
     setProgress(kept);
     try {
