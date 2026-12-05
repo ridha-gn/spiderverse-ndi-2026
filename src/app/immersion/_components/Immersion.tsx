@@ -719,6 +719,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   // choose, Entrée (or E) confirms the lit one, Échap goes back to the first question. A letter typed
   // while a name or a visitor ID is asked goes to the field.
   const asking = check.step === "ask" || check.step === "name" || check.step === "code" || check.step === "not-found";
+  /** The check-in's panels are drawn in the hall (also while the register is being asked). */
+  const talking = asking || check.step === "creating" || check.step === "finding";
   useEffect(() => {
     if (!asking) return;
     const onKey = (event: KeyboardEvent) => {
@@ -1121,7 +1123,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           )}
 
           {/* One click on the scene captures the mouse: say so in the middle of the view, where the click goes. */}
-          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && !arcade && !accessing && (
+          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && !arcade && !accessing && !talking && (
             <p className="pointer-events-none absolute left-1/2 top-[40%] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-black/70 px-6 py-4 text-center">
               <span className="block font-display text-xl font-extrabold">Cliquez pour explorer</span>
               <span className="mt-1 block text-sm text-lavender">

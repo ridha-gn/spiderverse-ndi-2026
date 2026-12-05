@@ -545,6 +545,11 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     },
     dialogue(view) {
       talking = view !== null;
+      // Put away at once, not at the next frame: nothing must point at a panel that is gone.
+      if (!talking) {
+        const kept = area.interactables.filter((object) => !dialogue.proxies.includes(object as THREE.Mesh));
+        area.interactables.splice(0, area.interactables.length, ...kept);
+      }
       dialogue.show(view);
     },
     scan() {

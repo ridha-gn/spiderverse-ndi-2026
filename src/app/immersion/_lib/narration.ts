@@ -16,8 +16,8 @@ export const ROOM_WELCOMES: Readonly<Record<string, string>> = {
 };
 
 /**
- * What the receptionist says in the hall, in the order of the welcome. The badge is part of the
- * museum's game: nothing is asked of the visitor but to play along.
+ * What the receptionist says in the hall, in the order of the welcome. The check-in (CHECK_IN_LINES, below)
+ * comes between « welcome » and « badge »: the badge she asks for then carries the name the visitor chose.
  */
 export const HOST_LINES = {
   welcome: "Bonjour et bienvenue au musée ! Nous sommes ravis de vous accueillir.",

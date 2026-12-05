@@ -921,6 +921,8 @@ export function createMuseum(
     const behindWall = area.quest?.way ? inPassage(position.x) : false;
     for (const hit of raycaster.intersectObjects(area.interactables, false)) {
       const target = hit.object.userData.target as Target;
+      // The check-in's panels answer only while they are shown.
+      if (target.kind === "choice" && !talking) continue;
       const hidden = target.kind === "quest" && target.id === "reader";
       const shared = target.kind === "quest" && target.id === "panel";
       if (!shared && hidden !== behindWall) continue;
@@ -1994,6 +1996,8 @@ export function createMuseum(
     state() {
       const game = area.arcade?.game();
       return {
+        dbgTargets: area.interactables.map((o) => { const t = o.userData.target as Target; return `${t.kind}:${'id' in t ? t.id : 'index' in t ? t.index : ''}:${o.visible}`; }),
+        dbgPick: (() => { raycaster.setFromCamera(centre, camera); return raycaster.intersectObjects(area.interactables, false).slice(0, 4).map((h) => `${(h.object.userData.target as Target).kind}@${h.distance.toFixed(2)}`); })(),
         arcade:
           arcadeOn && game
             ? {
@@ -2027,7 +2031,7 @@ export function createMuseum(
         light: { on: torch.lit(), mode: torch.mode(), beam: round(torch.level() * beamShown), uv: round(torch.uvLevel() * beamShown) },
         host: hall?.host.probe() ?? null,
         access: { phase: access.phase, badge: access.badge, away: round(accessAway) },
-        badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0) },
+        badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0), talking },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
         coffee: { phase: coffee.phase, energy: round(coffee.energy), cups: coffee.cups },
