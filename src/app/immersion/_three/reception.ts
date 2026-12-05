@@ -28,6 +28,8 @@ import {
 } from "./reception-plan";
 import { buildReceptionist, type Receptionist } from "./receptionist";
 import { buildAccessDesk } from "./access-desk";
+import { buildBadgeCard, printBadges } from "./badge";
+import type { BadgeFace } from "./badge-face";
 import { accessReader, type AccessBadgeId, type AccessState } from "./access-badges";
 import { gradientTexture, marbleTexture, portalTexture, signTexture } from "./textures";
 import { themeOf } from "./themes";
@@ -58,6 +60,10 @@ export type Reception = Area & {
   wide: { from: THREE.Vector3; at: THREE.Vector3 };
   /** How much the screen is lit in the access badge's colour (0 to 1): it starts up as the camera arrives. */
   setScreen(level: number): void;
+  /** The visitor's new badge slides out of the printer onto the counter, printed with `face`. */
+  printOut(face: BadgeFace | null): void;
+  /** The visitor takes the printed badge: it leaves the counter. */
+  takePrinted(): void;
 };
 
 const W = RECEPTION.width;
@@ -443,6 +449,22 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     group.add(fill);
   }
 
+  // ---- The badge printer, on the counter between the access badges and the reader ------------------------
+  // The visitor's new badge slides out of it towards them, face up, the right way round for whoever stands
+  // in front of the counter.
+  const PRINTER = { x: DESK.x1 - 0.24, z: 0.47, out: DESK.x0 + 0.24, seconds: 0.8 };
+  box(group, 0.2, 0.07, 0.2, darkMetal, PRINTER.x, DESK.height + 0.035, PRINTER.z);
+  box(group, 0.012, 0.008, 0.15, real, PRINTER.x - 0.1, DESK.height + 0.052, PRINTER.z).castShadow = false;
+  const printed = put(group, new THREE.Group(), PRINTER.x, DESK.height + 0.004, PRINTER.z);
+  printed.rotation.y = -Math.PI / 2;
+  const printedCard = buildBadgeCard();
+  printedCard.rotation.x = -Math.PI / 2;
+  printedCard.scale.setScalar(1.8);
+  printed.add(printedCard);
+  printed.visible = false;
+  /** Seconds since the badge started coming out; negative when there is none. */
+  let printing = -1;
+
   // ---- The receptionist, behind the counter, facing the visitor ------------------------------
   const host = buildReceptionist(reducedMotion);
   put(group, host.group, RECEPTION.host.x, 0, RECEPTION.host.z).rotation.y = -Math.PI / 2;
@@ -505,6 +527,15 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     setReader(on) {
       reader = on;
     },
+    printOut(face) {
+      printBadges(printed, face);
+      printed.visible = true;
+      printing = reducedMotion ? PRINTER.seconds : 0;
+    },
+    takePrinted() {
+      printed.visible = false;
+      printing = -1;
+    },
     scan() {
       if (!recognised) scanning = 0;
     },
@@ -537,6 +568,11 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
       if (reader) area.interactables.push(readerProxy);
       if (badges) area.interactables.push(...accessDesk.proxies);
       host.tick(time, dt, visitor.set(look.x, 1.62, look.z));
+      if (printing >= 0) {
+        printing = Math.min(PRINTER.seconds, printing + dt);
+        const k = THREE.MathUtils.smootherstep(printing / PRINTER.seconds, 0, 1);
+        printed.position.x = THREE.MathUtils.lerp(PRINTER.x - 0.02, PRINTER.out, k);
+      }
       signal.color.set(locked ? 0xffb347 : 0x7dffb4);
       // The reader: a slow breath while it waits (stronger once the badge is in the visitor's hand),
       // a sweeping bar while it reads, steady green once the badge is recognised.

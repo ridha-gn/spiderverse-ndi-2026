@@ -12,7 +12,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createDust } from "./dust";
 import { createFlashlight, type LightMode } from "./flashlight";
 import { createViewmodel, type Viewmodel } from "./viewmodel";
-import { createWornBadge } from "./badge";
+import { createWornBadge, printBadges } from "./badge";
+import type { BadgeFace } from "./badge-face";
 import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { galleryRoom, upstairs } from "./gallery-plan";
@@ -242,6 +243,10 @@ export type MuseumApi = {
   hostGesture(name: Gesture): void;
   /** The receptionist has asked for the badge: the visitor can take it out of their pocket. */
   askBadge(): void;
+  /** The visitor's badge says who they are (null: a guest's « VISITEUR »): the held, worn and printed cards are reprinted. */
+  setVisitor(face: BadgeFace | null): void;
+  /** The visitor's new badge slides out of the printer on the counter; taken when the badge is asked for. */
+  printBadge(): void;
   /** Once the reader has recognised the badge: its lanyard goes over the visitor's head. */
   wearBadge(): void;
   /** The doors of the hall open for whoever comes close. */
@@ -370,6 +375,8 @@ export function createMuseum(
   let greeted = false;
   /** The badge: asked for at the desk, taken out, read, then worn until the end of the visit. */
   let badgeStep: BadgeStep = "none";
+  /** Who the visitor's badge names (null: a guest). */
+  let visitorFace: BadgeFace | null = null;
   const worn = createWornBadge(options.reducedMotion);
   hand.scene.add(worn.group);
   const pocket: Target = { kind: "desk", id: "pocket", verb: "Prendre le badge" };
@@ -1744,6 +1751,15 @@ export function createMuseum(
     },
     askBadge() {
       if (badgeStep === "none") badgeStep = "asked";
+      hall?.takePrinted();
+    },
+    setVisitor(face) {
+      visitorFace = face;
+      printBadges(hand.scene, face);
+    },
+    printBadge() {
+      hall?.printOut(visitorFace);
+      sound.cue("paper");
     },
     wearBadge() {
       if (badgeStep !== "read") return;
