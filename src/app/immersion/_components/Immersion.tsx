@@ -427,13 +427,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
 
   /** « Passer l’accueil »: a returning visitor keeps their badge on and walks straight to the doors. */
   function skipReception() {
+    // No check-in: whatever was asked is put away first, because stopping the voice ends the welcome, and the
+    // end of the welcome must not ask anything any more. The visitor ID this device keeps, if any, is looked up.
+    checkRef.current = checkIn(checkRef.current, { type: "skip" });
+    setCheck(checkRef.current);
+    api.current?.showDialogue(null);
     api.current?.skipReception();
     narrator.current?.stop();
     api.current?.hostGesture("present");
-    // No check-in: whatever was asked is put away, and the visitor ID this device keeps, if any, is looked up.
-    checkRef.current = IDLE;
-    setCheck(IDLE);
-    api.current?.showDialogue(null);
     void recogniseQuietly();
   }
 

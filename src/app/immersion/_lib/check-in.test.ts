@@ -32,7 +32,32 @@ describe("the check-in at the desk", () => {
     expect(play(empty, { type: "type", value: "L" })).toEqual({ step: "name", value: "L", error: null });
     // The server refused it: back to the field with its reason.
     expect(checkIn({ step: "creating", name: "Lina" }, { type: "invalid", error: "Non." })).toEqual({ step: "name", value: "Lina", error: "Non." });
-    expect(checkIn({ step: "creating", name: "Lina" }, { type: "busy", error: "Trop." })).toEqual({ step: "name", value: "Lina", error: "Trop." });
+  });
+
+  it("lends a guest badge when too many badges were just made from here, instead of keeping the visitor at the desk", () => {
+    expect(checkIn({ step: "creating", name: "Lina" }, { type: "busy", error: "Trop." })).toEqual({ step: "guest" });
+  });
+
+  it("always offers a way back to the two choices while a name or an ID is asked (no Échap on a phone)", () => {
+    for (const state of [NAME, CODE, { step: "name", value: "Li", error: "Non." }] as CheckIn[]) {
+      expect(choicesOf(state).map((c) => [c.id, flat(c.label)])).toEqual([
+        ["validate", "Valider"],
+        ["back", "Retour"],
+      ]);
+      expect(checkIn(state, { type: "choose", id: "back" })).toEqual(ASK);
+    }
+  });
+
+  it("asks nothing once the visitor has skipped the welcome, even if the welcome ends afterwards", () => {
+    for (const from of [IDLE, ASK, NAME, { step: "lookup", code: "x" }, { step: "creating", name: "x" }] as CheckIn[]) {
+      const skipped = checkIn(from, { type: "skip" });
+      expect(skipped).toEqual({ step: "skipped" });
+      expect(checkIn(skipped, { type: "greet", saved: null })).toBe(skipped);
+      expect(checkIn(skipped, { type: "greet", saved: LINA.code })).toBe(skipped);
+      expect(checkIn(skipped, { type: "created", visitor: LINA })).toBe(skipped);
+      expect(choicesOf(skipped)).toEqual([]);
+      expect(lineOf(skipped, from)).toBeNull();
+    }
   });
 
   it("finds a badge from its typed ID", () => {
@@ -84,8 +109,8 @@ describe("what the visitor can choose", () => {
       ["first", "C’est ma première visite."],
       ["badge", "J’ai déjà un badge visiteur."],
     ]);
-    expect(choicesOf(NAME).map((c) => c.id)).toEqual(["validate"]);
-    expect(choicesOf(CODE).map((c) => c.id)).toEqual(["validate"]);
+    expect(choicesOf(NAME).map((c) => c.id)).toEqual(["validate", "back"]);
+    expect(choicesOf(CODE).map((c) => c.id)).toEqual(["validate", "back"]);
     expect(choicesOf({ step: "not-found" }).map((c) => [c.id, flat(c.label)])).toEqual([
       ["retry", "Réessayer"],
       ["first", "C’est ma première visite."],

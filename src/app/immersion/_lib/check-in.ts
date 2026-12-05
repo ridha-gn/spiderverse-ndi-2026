@@ -20,9 +20,11 @@ export type CheckIn =
   /** Done: the visitor's badge, and how it was found. */
   | { step: "badge"; visitor: Visitor; how: "new" | "saved" | "typed" }
   /** Done: the register did not answer, a guest badge is lent for today. */
-  | { step: "guest" };
+  | { step: "guest" }
+  /** Done: « Passer l’accueil »; nothing is asked any more, even if the welcome ends afterwards. */
+  | { step: "skipped" };
 
-export type ChoiceId = "first" | "badge" | "retry" | "validate";
+export type ChoiceId = "first" | "badge" | "retry" | "validate" | "back";
 
 export type CheckInEvent =
   | { type: "greet"; saved: string | null }
@@ -30,6 +32,8 @@ export type CheckInEvent =
   | { type: "type"; value: string }
   | { type: "submit" }
   | { type: "back" }
+  /** « Passer l’accueil »: whatever was asked is put away. */
+  | { type: "skip" }
   | { type: "found"; visitor: Visitor }
   | { type: "created"; visitor: Visitor }
   | { type: "not-found" }
@@ -48,6 +52,7 @@ const LABELS: Record<ChoiceId, string> = {
   badge: "J’ai déjà un badge visiteur.",
   retry: "Réessayer",
   validate: "Valider",
+  back: "Retour",
 };
 
 function submit(state: Extract<CheckIn, { step: "name" | "code" }>): CheckIn {
@@ -61,6 +66,7 @@ function submit(state: Extract<CheckIn, { step: "name" | "code" }>): CheckIn {
 
 /** The next step. An event that does not fit the step changes nothing (the same object comes back). */
 export function checkIn(state: CheckIn, event: CheckInEvent): CheckIn {
+  if (event.type === "skip") return state.step === "skipped" ? state : { step: "skipped" };
   switch (state.step) {
     case "idle":
       if (event.type === "greet") return event.saved ? { step: "lookup", code: event.saved } : { step: "ask" };
@@ -78,12 +84,13 @@ export function checkIn(state: CheckIn, event: CheckInEvent): CheckIn {
     case "code":
       if (event.type === "type") return { ...state, value: event.value, error: null };
       if (event.type === "submit" || (event.type === "choose" && event.id === "validate")) return submit(state);
-      if (event.type === "back") return { step: "ask" };
+      if (event.type === "back" || (event.type === "choose" && event.id === "back")) return { step: "ask" };
       return state;
     case "creating":
       if (event.type === "created") return { step: "badge", visitor: event.visitor, how: "new" };
-      if (event.type === "invalid" || event.type === "busy") return { step: "name", value: state.name, error: event.error };
-      if (event.type === "down") return { step: "guest" };
+      if (event.type === "invalid") return { step: "name", value: state.name, error: event.error };
+      // Too many badges made from here (a venue's shared connection): a guest badge rather than a wait at the desk.
+      if (event.type === "busy" || event.type === "down") return { step: "guest" };
       return state;
     case "finding":
       if (event.type === "found") return { step: "badge", visitor: event.visitor, how: "typed" };
@@ -103,7 +110,7 @@ export function checkIn(state: CheckIn, event: CheckInEvent): CheckIn {
 /** The choices drawn in the hall for this step, in order (the first is « 1 »). */
 export function choicesOf(state: CheckIn): { id: ChoiceId; label: string }[] {
   const ids: ChoiceId[] =
-    state.step === "ask" ? ["first", "badge"] : state.step === "not-found" ? ["retry", "first"] : state.step === "name" || state.step === "code" ? ["validate"] : [];
+    state.step === "ask" ? ["first", "badge"] : state.step === "not-found" ? ["retry", "first"] : state.step === "name" || state.step === "code" ? ["validate", "back"] : [];
   return ids.map((id) => ({ id, label: LABELS[id] }));
 }
 

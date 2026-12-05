@@ -382,7 +382,9 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   (`V-7K4Q-2P9X`: 8 characters without 0, 1, I or O) and « Niveau 1 »; the badge slides out of a printer
   on the counter. A returning visitor types their ID, or is recognised at once when this device kept it
   (« Quel plaisir de vous revoir ! »). An unknown ID offers « Réessayer » or a first visit. When the
-  register does not answer, a guest badge (« VISITEUR ») is lent for the day. The steps are a pure state
+  register does not answer, or too many badges were just made from the same connection, a guest badge
+  (« VISITEUR ») is lent for the day. While a name or an ID is asked, « Retour » (or Échap) goes back to
+  the two answers: nobody is held at the desk. The steps are a pure state
   machine (`_lib/check-in.ts`); the lines are `CHECK_IN_LINES` in `narration.ts`, recorded with the
   receptionist's ElevenLabs voice (`node scripts/voice-receptionist.mjs make same`). The name is never
   said (it cannot be recorded in advance): it is printed and shown on screen. Typing happens in a hidden
@@ -392,7 +394,8 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   the service asked for), in memory everywhere else. The API (`/api/visiteurs`, `/retrouver`,
   `/supprimer`) answers the museum's own pages only, takes the ID in the body (never in an address) and
   is rate-limited. « Réglages » shows the badge and « Supprimer mon profil ». « Passer l’accueil » and
-  arriving from a game skip the check-in and only look up the kept ID quietly.
+  arriving from a game skip the check-in and only look up the kept ID quietly; skipping during the welcome
+  asks nothing afterwards. Register errors reach the logs without the name or the ID.
 - **Badge:** a prop of the museum's game, built in code (`_three/badge.ts`): a card with the museum's
   name and « 2006 – 2046 », printed with the visitor's name, visitor ID and level (or « VISITEUR » for a
   guest), on an indigo lanyard. The engine keeps the step (`state().badge.step`):
