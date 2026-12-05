@@ -248,6 +248,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
   const interactables: THREE.Object3D[] = [
     exitProxy,
     ...(decor.cyber?.interactables ?? []),
+    ...(decor.guard?.interactables ?? []),
     ...(decor.casino?.interactables ?? []),
     ...(decor.archives?.interactables ?? []),
   ];

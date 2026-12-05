@@ -41,7 +41,9 @@ import { CYBER_ROOM, cyberSolved } from "../_lib/cyber";
 import { ROOM_WELCOMES, exhibitNarration, hostLine, sentences, type HostLine } from "../_lib/narration";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
-import { recordedVoice, type RecordedVoice } from "../_lib/recorded-voice";
+import { RECORDINGS, recordedVoice, type RecordedVoice } from "../_lib/recorded-voice";
+import { withGuardVoice } from "../_lib/guard-voice";
+import { guardLine } from "../_lib/guard-lines";
 import type { MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
 import { Aide } from "./Aide";
@@ -96,10 +98,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** The Cyber Escape game, kept by the server for this browser and shared with its own page: the security room of the 3D visit shows it. */
   const cyberGame = useEscape();
   const cyberRef = useRef(cyberGame.view);
+  /** The view above is the server's answer (the guard cheers only what is solved after it). */
+  const cyberLoaded = useRef(cyberGame.loaded);
   useEffect(() => {
     cyberRef.current = cyberGame.view;
-    api.current?.setCyber(cyberSolved(cyberGame.view.stage));
-  }, [cyberGame.view]);
+    cyberLoaded.current = cyberGame.loaded;
+    api.current?.setCyber(cyberSolved(cyberGame.view.stage), cyberGame.loaded);
+  }, [cyberGame.view, cyberGame.loaded]);
   useEffect(() => {
     void refreshCyber();
   }, []);
@@ -362,13 +367,14 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (!container.current) return;
     setPhase("loading");
     // Created on the visitor's click: browsers only let a page speak after one.
-    // The receptionist's lines are her own recorded voice; everything else is said by the device's voice.
-    hostVoice.current ??= recordedVoice(browserVoice());
+    // The receptionist's lines and the guard's are their own recorded voices; everything else is said by the device's voice.
+    hostVoice.current ??= recordedVoice(browserVoice(), withGuardVoice(RECORDINGS));
     narrator.current ??= createNarrator({ voice: hostVoice.current, silent: silentVoice() }, (state) => {
       setVoice(state);
       // The room's atmosphere steps back while the voice is heard.
       api.current?.setNarrating(state.status === "speaking" && state.voiced);
       api.current?.hostSpeaks(state.status === "speaking" && state.kind === "reception");
+      api.current?.guardSpeaks(state.status === "speaking" && state.kind === "guard");
     });
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     const params = new URLSearchParams(window.location.search);
@@ -442,6 +448,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             // After a cup, a line; the first one also says what the post-it on the cups says (the corner's tip).
             if (drank) say(next.cups === 1 ? `${coffeeLine(1)} ${DECOR.coffee.text}` : coffeeLine(next.cups));
           },
+          // The guard of the security room: his lines are said like the receptionist's (his recorded voice when there is one).
+          onGuardLine: (line) => narrator.current?.speak(guardLine(line)),
           onSnacks: (next, ate) => {
             setSnacks(next);
             // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
@@ -461,7 +469,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       setSettings(stored);
       museum.setSaved(saved, false);
       museum.setQuest(quest, false);
-      museum.setCyber(cyberSolved(cyberRef.current.stage));
+      museum.setCyber(cyberSolved(cyberRef.current.stage), cyberLoaded.current);
       museum.setCasino(roomViewRef.current);
       museum.setAudio(stored);
       museum.setSensitivity(stored.sensitivity);
@@ -979,6 +987,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 <p aria-live={voice.voiced ? "off" : "polite"} className="leading-snug">
                   {voice.status === "paused" && <span className="text-lavender">En pause · </span>}
                   {voice.kind === "reception" && <span className="text-lavender">Accueil · </span>}
+                  {voice.kind === "guard" && <span className="text-lavender">Agent de sécurité · </span>}
                   {subtitle}
                 </p>
                 <button

@@ -43,6 +43,8 @@ import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
 import type { MouthShape } from "../_lib/recorded-voice";
 import type { Gesture } from "./receptionist";
 import type { Guard } from "./guard";
+import { drinkHandedCup, type Request as GuardRequest } from "./guard-plan";
+import type { GuardLine } from "../_lib/guard-lines";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -122,6 +124,8 @@ export type MuseumEvents = {
   onCoffee?(coffee: Coffee, drank: boolean): void;
   /** A snack of the security room was eaten (`ate`), or the health it gives moved by a point. */
   onSnacks?(snacks: Snacks, ate: boolean): void;
+  /** The guard of the security room starts one of his lines: the page has the narrator say it. */
+  onGuardLine?(line: GuardLine): void;
 };
 
 export type QuestEvent =
@@ -210,8 +214,11 @@ export type MuseumApi = {
   setQuest(steps: readonly string[], animate: boolean): void;
   /** The page's buttons for the brick wall: launch the ball, pause, resume, or step back from the wall. */
   arcade(action: "launch" | "pause" | "resume" | "stop"): void;
-  /** The Cyber Escape mission's progress (the locks solved): the security room shows it. */
-  setCyber(solved: readonly string[]): void;
+  /**
+   * The Cyber Escape mission's progress (the locks solved): the security room shows it. `known`: the server's
+   * own answer (not the empty view before it), so that the guard cheers only what is solved from then on.
+   */
+  setCyber(solved: readonly string[], known?: boolean): void;
   /** What the casino room shows: where its wheel stops, and the card dealt (face down, then turned over). */
   setCasino(view: CasinoView): void;
   /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
@@ -240,6 +247,8 @@ export type MuseumApi = {
   hostSpeaks(on: boolean): void;
   /** The receptionist waves, or shows the way to the rotunda. */
   hostGesture(name: Gesture): void;
+  /** The guard of the security room is the one talking: he talks with his hands and his jaw follows his voice. */
+  guardSpeaks(on: boolean): void;
   /** The receptionist has asked for the badge: the visitor can take it out of their pocket. */
   askBadge(): void;
   /** Once the reader has recognised the badge: its lanyard goes over the visitor's head. */
@@ -287,9 +296,11 @@ export type MuseumApi = {
   hand(): ReturnType<Viewmodel["debug"]>;
   /**
    * Test helper: what the guard of the security room is doing and where he is (null until the room has been
-   * entered). `"break"` sends him for his coffee now, instead of after 40 to 90 seconds of work.
+   * entered). `"break"` sends him for his coffee now, instead of after 40 to 90 seconds of work; `"greet"`,
+   * `"first"`, `"second"` and `"serve"` ask him for his greeting, a cheer or the coffee now; `"take"` takes the
+   * cup he holds out, as the visitor's E would.
    */
-  guard(action?: "break"): ReturnType<Guard["probe"]> | null;
+  guard(action?: "break" | "take" | GuardRequest): ReturnType<Guard["probe"]> | null;
 };
 
 const EYE = 1.65;
@@ -389,6 +400,8 @@ export function createMuseum(
 
   /** The locks of the Cyber Escape mission already open, as the page last said. */
   let cyberSolved: readonly string[] = [];
+  /** The progress above is the server's answer, not the empty view before it. */
+  let cyberKnown = false;
   /** What the casino room shows, as the page last said. */
   let casinoView: CasinoView = emptyView;
 
@@ -422,8 +435,12 @@ export function createMuseum(
     setRestored(built, savedIds, false);
     built.quest?.setSteps(questSteps, false);
     built.cyber?.setProgress(cyberSolved);
-    // The guard's sips are heard from his mug.
+    // The guard's sips are heard from his mug, his cup filling from the machine; his lines are said by the narrator.
     built.guard?.onSip((at) => sound.cue("sip", at));
+    built.guard?.onPour(() => sound.cue("brew", built.cyber?.coffeeAt));
+    built.guard?.onLine((line) => events.onGuardLine?.(line));
+    if (options.lips) built.guard?.lips(options.lips);
+    if (cyberKnown) built.guard?.progress(cyberSolved);
     built.casino?.show(casinoView);
     scene.add(built.group);
     rooms.set(slug, built);
@@ -477,6 +494,13 @@ export function createMuseum(
     const drank = coffee.cups > before.cups;
     sound.cue(drank ? "sip" : "brew", area.cyber?.coffeeAt);
     showCoffee(drank);
+  };
+  /** The cup the guard brought: the same energy as one from the machine. */
+  const takeGuardCup = () => {
+    if (!area.guard?.takeCup()) return;
+    coffee = drinkHandedCup(coffee);
+    sound.cue("sip", area.guard.group.position.clone().setY(1.3));
+    showCoffee(true);
   };
   /** The fastest the coffee lets anyone go, in metres per second: quick, but still a museum. */
   const TOP_PACE = 7.5;
@@ -795,6 +819,9 @@ export function createMuseum(
     } else if (target.kind === "play") {
       sound.cue("door");
       events.onPlay(target);
+    } else if (target.kind === "verrou" && target.lock === "guard-cup") {
+      // The cup the guard holds out: taken from his hand and drunk at once.
+      takeGuardCup();
     } else if (target.kind === "verrou" && target.lock === "decor-coffee") {
       // The coffee machine is used where it stands: no close-up, no panel.
       brewOrDrink();
@@ -1739,6 +1766,9 @@ export function createMuseum(
     hostSpeaks(on) {
       hall?.host.speaking(on);
     },
+    guardSpeaks(on) {
+      for (const room of rooms.values()) room.guard?.speaking(on);
+    },
     hostGesture(name) {
       hall?.host.gesture(name);
     },
@@ -1815,6 +1845,8 @@ export function createMuseum(
     guard(action) {
       const guard = [...rooms.values()].find((room) => room.guard)?.guard;
       if (action === "break") guard?.takeBreak();
+      else if (action === "take") takeGuardCup();
+      else if (action) guard?.request(action);
       return guard?.probe() ?? null;
     },
     visit(slug) {
@@ -1863,9 +1895,13 @@ export function createMuseum(
       sound.cue("memory", chamber.coreCentre);
       return true;
     },
-    setCyber(solved) {
+    setCyber(solved, known = true) {
       cyberSolved = [...solved];
-      for (const room of rooms.values()) room.cyber?.setProgress(cyberSolved);
+      cyberKnown ||= known;
+      for (const room of rooms.values()) {
+        room.cyber?.setProgress(cyberSolved);
+        if (cyberKnown) room.guard?.progress(cyberSolved);
+      }
     },
     setCasino(view) {
       casinoView = view;
