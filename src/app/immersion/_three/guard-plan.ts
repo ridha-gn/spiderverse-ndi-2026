@@ -22,6 +22,7 @@
 // Room coordinates of soc-layout.ts: the desk is centred on (0, -9.3), the CCTV wall is at z = -13.75 and the
 // coffee counter along the east wall, from z = -3 to z = -1. Yaw 0 faces +z; a positive yaw turns towards +x.
 
+import { ENERGY_MAX, ENERGY_PER_CUP, type Coffee } from "../../cyber-escape/_lib/room-life";
 import type { GuardLine } from "../_lib/guard-lines";
 import { findPath, pathAt, pathLength, type Point } from "./guard-path";
 
@@ -637,3 +638,6 @@ export function guardLift(g: GuardState): number {
   if (g.phase === "sitting") return GUARD.seat.lift * clamp(g.t / GUARD_TIMES.sit, 0, 1);
   return 0;
 }
+
+/** The visitor drinks the cup he brought: the same energy as a cup from the machine, counted as a cup. */
+export const drinkHandedCup = (c: Coffee): Coffee => ({ ...c, energy: Math.min(ENERGY_MAX, c.energy + ENERGY_PER_CUP), cups: c.cups + 1 });

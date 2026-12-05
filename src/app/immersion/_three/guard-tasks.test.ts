@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GUARD_LINES, challengesSolved, guardLine, guardReaction, type GuardLine } from "../_lib/guard-lines";
+import { ENERGY_MAX, ENERGY_PER_CUP, newCoffee, pressCoffee } from "../../cyber-escape/_lib/room-life";
 import { standable } from "./guard-path";
 import {
   COFFEE_SPOT,
@@ -9,6 +10,7 @@ import {
   TASK_TIMES,
   assignTask,
   cupOffered,
+  drinkHandedCup,
   guardClip,
   guardGaze,
   guardReach,
@@ -197,6 +199,13 @@ describe("the coffee he brings after the third challenge", () => {
     const home = runUntil(g, (s) => s.phase === "seated", { visitor: FORENSICS_FRONT }, 90);
     expect(home.g.phase).toBe("seated");
     expect(home.g.task).toBeNull();
+  });
+
+  it("gives the same energy as a cup from the machine, counted as a cup", () => {
+    const machine = pressCoffee({ ...newCoffee(), phase: "ready" });
+    expect(drinkHandedCup(newCoffee())).toEqual(machine);
+    expect(drinkHandedCup(newCoffee()).energy).toBe(ENERGY_PER_CUP);
+    expect(drinkHandedCup({ ...newCoffee(), energy: 90, cups: 2 })).toMatchObject({ energy: ENERGY_MAX, cups: 3 });
   });
 
   it("is not interrupted by a greeting or a cheer", () => {
