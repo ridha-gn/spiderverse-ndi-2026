@@ -77,8 +77,10 @@ export function angleGap(a: number, b: number): number {
   return d;
 }
 
+/** Feet above this height are nearer the balcony's floor than the rotunda's. */
+export const UPSTAIRS_FEET = GALLERY.floor - 1.2;
 /** Feet nearer the balcony's floor than the rotunda's: the visitor is upstairs (or near the top of the stairs). */
-export const upstairs = (feet: number) => feet > GALLERY.floor - 1.2;
+export const upstairs = (feet: number) => feet > UPSTAIRS_FEET;
 
 /** On the stairs: which step the point is on (1 = the lowest, `steps` = level with the balcony), or 0 off them. */
 export function stairStep(x: number, z: number): number {

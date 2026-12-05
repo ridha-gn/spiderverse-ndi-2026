@@ -5,6 +5,16 @@ import { PLAYER_RADIUS, collide } from "./world";
 const at = (x: number, z: number) => new THREE.Vector3(x, 1.65, z);
 
 describe("collide (the visitor cannot walk through things)", () => {
+  it("lets feet that are above a floor-level obstacle pass over it", () => {
+    const pot = { x: 0, z: 0, r: 0.55, below: 2.8 };
+    const upstairs = at(0.3, 0);
+    collide(upstairs, [pot], 4);
+    expect(upstairs.x).toBeCloseTo(0.3, 9);
+    const downstairs = at(0.3, 0);
+    collide(downstairs, [pot], 0);
+    expect(downstairs.x).toBeCloseTo(0.55 + PLAYER_RADIUS, 9);
+  });
+
   it("pushes the visitor out of a column", () => {
     const p = at(0.3, 0);
     collide(p, [{ x: 0, z: 0, r: 0.6 }]);

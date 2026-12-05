@@ -5,10 +5,11 @@
 // builds it, and the tests check that nothing blocks a doorway, the stairs or
 // the way from the arrival to the podium.
 
-import { GALLERY, STAIRS_ANGLE, angleGap } from "./gallery-plan";
+import { GALLERY, STAIRS_ANGLE, UPSTAIRS_FEET, angleGap } from "./gallery-plan";
 import { COLUMN_RING, DOOR_W, H, PLAYER_RADIUS, R, doorAngle } from "./plan";
 
-export type Circle = { x: number; z: number; r: number };
+/** `below`: only feet lower than that height are stopped (see Collider in world.ts). */
+export type Circle = { x: number; z: number; r: number; below?: number };
 
 export type DecorPiece = {
   kind: "bench" | "planter" | "lamp";
@@ -81,5 +82,7 @@ export function rotundaDecor(roomCount: number): DecorPiece[] {
       pieces.push({ kind: "lamp", x: lamp.x, z: lamp.z, angle: lamp.angle, colliders: [{ x: lamp.x, z: lamp.z, r: 0.22 }] });
     }
   }
+  // All of it stands on the rotunda's floor: someone on the balcony above walks over it.
+  for (const piece of pieces) for (const c of piece.colliders) c.below = UPSTAIRS_FEET;
   return pieces;
 }

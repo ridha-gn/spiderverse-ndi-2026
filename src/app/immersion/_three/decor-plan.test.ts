@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ARRIVAL, COLUMN_RING, DOOR_W, H, PLAYER_RADIUS, PODIUM, R, STAIR_FOOT, doorAngle } from "./plan";
-import { GALLERY, STAIRS_ANGLE, angleGap } from "./gallery-plan";
+import { GALLERY, PARAPET_EDGE, STAIRS_ANGLE, angleGap } from "./gallery-plan";
+import { collide } from "./world";
+import * as THREE from "three";
 import { BANNER, columnSpots, rotundaDecor } from "./decor-plan";
 
 const ROOMS = 5;
@@ -88,3 +90,27 @@ describe("the rotunda's decor", () => {
     }
   });
 });
+
+describe("the rotunda's furniture and the balcony above it", () => {
+  it("never stands in the way of a visitor running round the balcony, 4 m above it", () => {
+    // The planters by the doors stand right under the balcony's walkway: they stop feet on the floor, not up there.
+    const limit = R - PLAYER_RADIUS - 0.05;
+    for (let deg = 0; deg < 360; deg += 0.5) {
+      for (let radius = PARAPET_EDGE; radius <= limit; radius += 0.1) {
+        const a = (deg * Math.PI) / 180;
+        const p = new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius);
+        collide(p, circles, GALLERY.floor);
+        expect(Math.hypot(p.x - Math.cos(a) * radius, p.z - Math.sin(a) * radius)).toBeLessThan(1e-9);
+      }
+    }
+  });
+
+  it("still stops a visitor on the floor", () => {
+    for (const c of circles) {
+      const p = new THREE.Vector3(c.x + 0.01, 0, c.z);
+      collide(p, circles, 0);
+      expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeGreaterThanOrEqual(c.r + PLAYER_RADIUS - 1e-9);
+    }
+  });
+});
+
