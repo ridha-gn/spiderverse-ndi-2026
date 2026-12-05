@@ -57,6 +57,22 @@ export function memoryStore(newCode: () => string = () => newVisitorCode()): Vis
   };
 }
 
+/**
+ * A failed query without what it was sent: drizzle-orm's error repeats the query's parameters (a name, a
+ * visitor ID) in its message and stack, and the logs must never hold either. Kept: which operation failed,
+ * and the driver's error code or kind.
+ */
+async function quietly<T>(op: keyof VisitorStore, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+    const code = (cause as { code?: unknown } | null)?.code;
+    const kind = typeof code === "string" ? code : cause instanceof Error ? cause.name : "unknown";
+    throw new Error(`visitors.${op} failed (${kind})`);
+  }
+}
+
 /** In the Neon database: production. */
 export function databaseStore(): VisitorStore {
   const db = getDb();
@@ -78,7 +94,7 @@ export function databaseStore(): VisitorStore {
       throw error;
     }));
 
-  return {
+  const store: VisitorStore = {
     async create(name, now) {
       await ensureTable();
       const at = now.toISOString();
@@ -113,6 +129,11 @@ export function databaseStore(): VisitorStore {
       const gone = await db.execute<{ code: string }>(sql`delete from visitors where code = ${code} returning code`);
       return gone.rows.length > 0;
     },
+  };
+  return {
+    create: (name, now) => quietly("create", () => store.create(name, now)),
+    find: (code, now) => quietly("find", () => store.find(code, now)),
+    remove: (code) => quietly("remove", () => store.remove(code)),
   };
 }
 
