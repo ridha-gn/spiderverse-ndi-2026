@@ -19,7 +19,10 @@
 //   node scripts/voice-guard.mjs sample <voice_id> [<public_owner_id>]
 //       One short line with that voice (about 120 characters), to hear it before recording everything.
 //   node scripts/voice-guard.mjs make <voice_id> [<public_owner_id>]
-//       Records every sentence of the guard's lines.
+//       Records every sentence of the guard's lines. With the voice already recorded in voix-garde.json, only
+//       the missing sentences are recorded, and the recordings of sentences he no longer says are dropped.
+//   node scripts/voice-guard.mjs make same
+//       The missing sentences only, with the voice already in voix-garde.json (after a line has changed).
 //
 // A voice of the shared library is first added to your account ("public_owner_id" comes from `voices`).
 
@@ -93,7 +96,7 @@ if (mode === "count") {
 }
 
 if (!["voices", "sample", "make"].includes(mode) || (mode !== "voices" && !voiceId)) {
-  console.log("Usage: node scripts/voice-guard.mjs count | voices | sample <voice_id> [<public_owner_id>] | make <voice_id> [<public_owner_id>]");
+  console.log("Usage: node scripts/voice-guard.mjs count | voices | sample <voice_id> [<public_owner_id>] | make <voice_id> [<public_owner_id>] | make same");
   process.exit(mode ? 1 : 0);
 }
 
@@ -178,15 +181,20 @@ if (mode === "voices") {
   console.log(`Sample → ${out}`);
   await subscription();
 } else if (mode === "make") {
-  const { id, name } = await ensureVoice(voiceId, ownerId);
+  const before = JSON.parse(await readFile(MANIFEST, "utf8").catch(() => '{"voice":null,"sentences":{}}'));
+  const asked = voiceId === "same" ? before.voice?.id : voiceId;
+  if (!asked) throw new Error("No voice recorded yet in voix-garde.json: give a voice_id.");
+  const { id, name } = await ensureVoice(asked, ownerId);
   const lines = await guardSentences();
   const all = lines.flatMap((l) => l.sentences);
   await mkdir(AUDIO_DIR, { recursive: true });
-  const manifest = { voice: { name, id, model: MODEL, recorded: new Date().toISOString().slice(0, 10) }, sentences: {} };
+  // Same voice: the recordings of sentences he still says are kept. Another voice: everything is recorded again.
+  const kept = before.voice?.id === id ? Object.fromEntries(Object.entries(before.sentences).filter(([sentence]) => all.includes(sentence))) : {};
+  const manifest = { voice: { name, id, model: MODEL, recorded: new Date().toISOString().slice(0, 10) }, sentences: kept };
   let n = 0;
   for (const line of lines) {
     for (const [i, sentence] of line.sentences.entries()) {
-      // A sentence two lines share is recorded once.
+      // A sentence already recorded, or that two lines share, is recorded once.
       if (manifest.sentences[sentence]) continue;
       // The sentences of the same line around it, so the voice keeps one tone through the line.
       const { audio, seconds, mouth } = await speak(id, sentence, line.sentences[i - 1], line.sentences[i + 1]);
