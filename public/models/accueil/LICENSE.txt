@@ -1,19 +1,22 @@
-receptionist.glb — the receptionist of the hall: the avatar "Business_Female_04" of the Microsoft
-Rocketbox Avatar Library, with five of the library's animations
+receptionist.glb — the receptionist of the hall: the avatar "Business_Female_01" of the Microsoft
+Rocketbox Avatar Library, with eleven of the library's animations
 Source   : https://github.com/microsoft/Microsoft-Rocketbox
-           Assets/Avatars/Professions/Business_Female_04/Export/Business_Female_04_facial.fbx
-           Assets/Avatars/Professions/Business_Female_04/Textures/f020_{body,head}_{color,normal}.tga, f020_opacity_color.tga
-           Assets/Animations/all_animations_max_motextr_static/f_idle_neutral_01, f_idle_breathe_01, f_wave_01,
-           f_gestic_talk_neutral_01, f_gestic_presentation_right_01 (.max.fbx)
+           Assets/Avatars/Professions/Business_Female_01/Export/Business_Female_01_facial.fbx
+           Assets/Avatars/Professions/Business_Female_01/Textures/f014_{body,head}_{color,normal}.tga, f014_opacity_color.tga
+           Assets/Animations/all_animations_max_motextr_static/f_idle_neutral_01, f_idle_breathe_01, f_wave_02,
+           f_gestic_talk_neutral_01, f_gestic_talk_relaxed_01, f_gestic_talk_neutral_02,
+           f_gestic_presentation_right_01, f_gestic_listen_accept_01, f_idle_look_around_01,
+           f_idle_touch_hair_01, f_work_table (.max.fbx)
 Credit   : Microsoft Rocketbox Avatar Library, © 2020 Microsoft
 Licence  : MIT (text below)
-Retrieved: 2 December 2026
+Retrieved: 4 December 2026 (replaces "Business_Female_04", retrieved 2 December 2026)
 Changes  : converted by the team to one glTF binary file with Blender 5.3 (scripts/convert-receptionist.py):
-           textures reduced from 2048 to 1024 pixels and saved as WebP, the specular maps left out, 14 of the
-           176 face shapes kept (mouth, blink, eyes, smile, brow), the five animations fitted to this
-           avatar's skeleton and sampled at 15 images per second. At display time our code blends the
-           animations, turns the head towards the visitor and moves the mouth while the voice speaks
-           (src/app/immersion/_three/receptionist.ts).
+           the face's colour texture kept at 2048 pixels and the other textures reduced from 2048 to 1024
+           pixels, saved as WebP, the specular maps left out, 14 of the face shapes kept (mouth, blink,
+           eyes, smile, brow), the animations fitted to this avatar's skeleton, the talking and working
+           ones cut to their first 12 and 15 seconds, sampled at 15 images per second. At display time our
+           code blends the animations, turns the head towards the visitor, moves the eyes, and shapes the
+           mouth from the timing of the recorded voice (src/app/immersion/_three/receptionist.ts).
 
 ----------------------------------------------------------------------------------------------------
 MIT License

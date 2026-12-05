@@ -349,22 +349,30 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   walnut panelling, street doors behind the visitor (scenery), the list of the open rooms and the dates
   the museum covers on the far wall, and two glass doors that slide open when the visitor comes close.
   Walking through them fades to the rotunda, where the visitor arrives facing the stairs. The hall has
-  its own atmosphere (`accueil` in `soundscape.ts`). The plan of the museum (M) only opens from the
+  its own atmosphere (`accueil` in `soundscape.ts`): the ventilation, a warm low note and « Le hall
+  s'éveille », a few slow bells over warm chords in C major that ring through the marble (`accueil-song.ts`,
+  same player as the Mur de l'Oubli's song), kept quieter than that song and lowered under the voice. The plan of the museum (M) only opens from the
   rotunda on. The doors are locked until the visitor's badge has been read (see « Badge »): their lamp
   is amber, then green, and a visitor who walks up to them too early is told why. There is no way back
   to the hall from the rotunda yet.
-- **Receptionist:** behind the desk stands a rigged character, the avatar « Business_Female_04 » of the
-  Microsoft Rocketbox library (MIT; `public/models/accueil/receptionist.glb`, 1.9 MB, made from the
-  library's files by `scripts/convert-receptionist.py`, credited in `CREDITS.md`). `_three/receptionist.ts`
-  blends the file's animations (standing, waving, talking, showing the way), turns chest, neck and head
-  towards the visitor, blinks, and moves the mouth while the voice speaks: the rhythm of speech, not true
-  lip-sync, because the device's voice does not say which sound it is making. The five lines are in
-  `_lib/narration.ts` (`HOST_LINES`) and go through the narrator like every other voice, with subtitles
-  marked « Accueil ». The receptionist waves and says the welcome when the visitor has walked a few
-  steps towards the desk (once per visit), then asks for the badge, and says the last three lines as
-  the badge is read and worn, showing the doors of the rotunda at the end. With reduced motion the
-  character keeps still (head and mouth only). A visitor who saves data, or whose download fails, has
-  the voice and the subtitles without the character.
+- **Receptionist:** behind the desk stands a rigged character, the avatar « Business_Female_01 » of the
+  Microsoft Rocketbox library (MIT; `public/models/accueil/receptionist.glb`, 3.3 MB, made from the
+  library's files by `scripts/convert-receptionist.py`, credited in `CREDITS.md`; the face keeps its
+  2048 px colours). `_three/receptionist.ts` chooses and blends the file's eleven animations: with
+  nobody near (beyond 7 m for 4 s) she works at her screen; when the visitor comes close she looks up,
+  smiles, and now and then makes a small gesture of her own (touches her hair, takes a breath); she
+  waves, talks in one of three ways (a new one for each line, brows lifting as she starts), nods when
+  the badge is read and shows the way at the end. Chest, neck and head turn towards the visitor, the
+  eyes follow and wander a little, she blinks (sometimes twice). Her lines are her own recorded voice
+  (see **Voice** below): the lips follow the letters being said (lips closed on p, b, m; open, spread or
+  round on the vowels). A sentence without a recording falls back to the device's voice and the mouth
+  to the rhythm of speech. The five lines are in `_lib/narration.ts` (`HOST_LINES`) and go through the
+  narrator like every other voice, with subtitles marked « Accueil ». The receptionist waves and says
+  the welcome when the visitor has walked a few steps towards the desk (once per visit), then asks for
+  the badge, and says the last three lines as the badge is read and worn, showing the doors of the
+  rotunda at the end. With reduced motion the character keeps still (head, eyes and mouth only). A
+  visitor who saves data, or whose download fails, has the voice and the subtitles without the
+  character.
 - **Badge:** a prop of the museum's game, built in code (`_three/badge.ts`): a card that says
   « VISITEUR », the museum's name and « 2006 – 2046 », on an indigo lanyard. No name, no number, and
   nothing is asked of the visitor. The engine keeps the step (`state().badge.step`):
@@ -386,8 +394,13 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   ends the one before) and the room's atmosphere drops to 45 % while the voice is heard. The narrator
   speaks through a "voice engine": today the browser's own French voice (`speechSynthesis`, free, no key,
   nothing sent by us; quality depends on the device), with a silent engine that keeps the subtitles
-  rolling when there is no French voice, when the sound is cut or when a sentence fails. Recorded files
-  or a speech service chosen by the team can replace the engine without touching the rest.
+  rolling when there is no French voice, when the sound is cut or when a sentence fails. The
+  receptionist's seven sentences are recorded files instead (`_lib/recorded-voice.ts`): recorded once by
+  the team with ElevenLabs (`scripts/voice-receptionist.mjs`, run by hand with a team member's own key,
+  which never reaches the site), committed in `public/voix/accueil/` with `_lib/voix-accueil.json` (file,
+  length and mouth shapes of each sentence) and served by the museum itself like a picture: nothing is
+  generated or sent anywhere during a visit. A recording that cannot play gives its sentence to the
+  device's voice.
   Pause is "stop and remember the sentence", resume says that sentence again: it works on phones whose
   browser cannot pause speech.
   - *« Écouter la description »* on every exhibit card: play, pause, resume, « Réécouter », « Arrêter ».
@@ -624,6 +637,19 @@ Cyber Escape mission (`docs/CYBER_ESCAPE_SPEC.md`) is played on its objects, wit
 - On arrival: the 02 h 14 alert and the object to start with (or where the mission stands). The top bar
   shows the **Jauge de l'Oubli** (100 % → 0 %, atmosphere only).
 - The open exit door: the incident report, then « Mission accomplie ».
+- **A guard works in the room** (museum only, not on the game's page): a security guard of the Microsoft
+  Rocketbox library (MIT; `public/models/cyber/guard.glb`, 2.2 MB, made by `scripts/convert-guard.py`, credited
+  in `CREDITS.md`). His routine (`_three/guard-plan.ts`, tested): seated at SOC-01 for 40 to 90 s, his eyes on
+  the monitors or the CCTV wall, now and then a look around, a thoughtful pause or a yawn; then he gets up,
+  walks around the desk's east end to the north end of the coffee counter, drinks for 10 to 15 s (a « sip »
+  heard from his mug) and walks back to sit. **SOC-01 stays free for the visitor**: when they come within
+  2.5 m of the desk or use it (close-up and panel), he gets up and goes for a coffee, or stays there; he comes
+  back 4 s after they have left the desk (and turns round if they come back meanwhile). He waits when the
+  visitor stands in his way, cannot be walked through while he stands (a circle of 0.3 m), and glances at a
+  visitor who comes near. With reduced motion he never walks: seated (breathing, head only) while the desk is
+  free, standing at the coffee corner while it is wanted. A visitor who saves data, or a missing file, has
+  the room without him. `__musee3d.guard()` says what he does and where; `guard("break")` sends him for his
+  coffee at once.
 - `/immersion?salle=cyber-escape` starts the visit inside the room (from the Cyber Escape page). A plaque
   on the south wall, left of the doorway, still leads to the game's own page.
 

@@ -40,7 +40,9 @@ import {
 } from "../../cyber-escape/_lib/room-life";
 import { buildReception, type Reception } from "./reception";
 import { RECEPTION, atReceptionDoors, hostGreets } from "./reception-plan";
+import type { MouthShape } from "../_lib/recorded-voice";
 import type { Gesture } from "./receptionist";
+import type { Guard } from "./guard";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -145,6 +147,8 @@ export type MuseumOptions = {
   balcony?: string | null;
   /** Start inside a room of the « Galerie haute » (`?salle=cyber-escape`: the security room; `?salle=casino`: the casino). */
   start?: string | null;
+  /** The shape of the receptionist's mouth while her recorded voice is heard (null otherwise): her lips follow it. */
+  lips?: () => MouthShape | null;
 };
 
 export type MuseumState = {
@@ -281,6 +285,11 @@ export type MuseumApi = {
   aim(x: number, y: number, z: number): void;
   /** Test helper: the hand's settings and parts, to adjust its pose by eye. */
   hand(): ReturnType<Viewmodel["debug"]>;
+  /**
+   * Test helper: what the guard of the security room is doing and where he is (null until the room has been
+   * entered). `"break"` sends him for his coffee now, instead of after 40 to 90 seconds of work.
+   */
+  guard(action?: "break"): ReturnType<Guard["probe"]> | null;
 };
 
 const EYE = 1.65;
@@ -390,6 +399,7 @@ export function createMuseum(
     let built: Area;
     if (slug === RECEPTION.id) {
       built = hall = buildReception(content.rooms, highQuality, options.reducedMotion);
+      if (options.lips) hall.host.lips(options.lips);
     } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
     } else if (galleryRoom(slug)) {
@@ -412,6 +422,8 @@ export function createMuseum(
     setRestored(built, savedIds, false);
     built.quest?.setSteps(questSteps, false);
     built.cyber?.setProgress(cyberSolved);
+    // The guard's sips are heard from his mug.
+    built.guard?.onSip((at) => sound.cue("sip", at));
     built.casino?.show(casinoView);
     scene.add(built.group);
     rooms.set(slug, built);
@@ -1800,6 +1812,11 @@ export function createMuseum(
       pitch = 0;
     },
     hand: () => hand.debug(),
+    guard(action) {
+      const guard = [...rooms.values()].find((room) => room.guard)?.guard;
+      if (action === "break") guard?.takeBreak();
+      return guard?.probe() ?? null;
+    },
     visit(slug) {
       const room = roomArea(slug);
       if (!room) return false;
