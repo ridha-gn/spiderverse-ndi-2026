@@ -117,7 +117,7 @@ export const PROCESSINGS = [
     id: "badge-visiteur",
     name: "Badge visiteur de la visite en 3D",
     purpose: "Imprimer votre badge personnel à l’accueil et vous reconnaître quand vous revenez, sur cet appareil ou un autre.",
-    data: "Le prénom ou le pseudonyme que vous choisissez, votre numéro de visiteur, votre niveau, la date de création de votre badge et celle de votre dernière visite.",
+    data: "Le prénom ou le pseudonyme que vous choisissez, votre numéro de visiteur, votre niveau, les salles que vous avez visitées et votre carte MVP, la date de création de votre badge et celle de votre dernière visite.",
     people: "Visiteurs qui créent un badge à l’accueil de la visite en 3D",
     basis: "Exécution du service que vous demandez (art. 6.1.b RGPD) : un badge à votre nom. Vous pouvez le supprimer à tout moment dans les Réglages de la visite.",
     recipients: "L’équipe Spiderverse ; Neon (base de données, sous-traitant) ; Vercel.",

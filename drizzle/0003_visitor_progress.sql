@@ -1,0 +1,2 @@
+ALTER TABLE "visitors" ADD COLUMN IF NOT EXISTS "rooms" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "visitors" ADD COLUMN IF NOT EXISTS "mvp" boolean DEFAULT false NOT NULL;

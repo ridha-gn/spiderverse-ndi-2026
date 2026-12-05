@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { POST as create } from "./route";
 import { POST as find } from "./retrouver/route";
 import { POST as remove } from "./supprimer/route";
+import { POST as progress } from "./progres/route";
 
-type Reply = { code?: string; name?: string; level?: number; error?: string };
+type Reply = { code?: string; name?: string; level?: number; rooms?: string[]; mvp?: boolean; error?: string };
 type Handler = (request: Request, context: undefined) => Promise<Response> | Response;
 
 const holder = globalThis as typeof globalThis & { __visitorStore?: unknown };
@@ -34,11 +35,11 @@ describe("API /visiteurs", () => {
   it("creates a visitor, finds them by the ID however it is typed, then deletes them", async () => {
     const created = await call(create, { name: "  Lina " });
     expect(created.status).toBe(201);
-    expect(created.reply).toEqual({ code: expect.stringMatching(/^V-/), name: "Lina", level: 1 });
+    expect(created.reply).toEqual({ code: expect.stringMatching(/^V-/), name: "Lina", level: 1, rooms: [], mvp: false });
     const code = created.reply.code!;
 
     const found = await call(find, { code: code.toLowerCase().replace(/-/g, " ") });
-    expect(found).toEqual({ status: 200, reply: { code, name: "Lina", level: 1 } });
+    expect(found).toEqual({ status: 200, reply: { code, name: "Lina", level: 1, rooms: [], mvp: false } });
 
     expect((await call(remove, { code })).status).toBe(204);
     const gone = await call(find, { code });
@@ -57,6 +58,31 @@ describe("API /visiteurs", () => {
     expect(code.status).toBe(400);
     expect(flat(code.reply.error)).toBe("Un numéro de visiteur s’écrit comme V-7K4Q-2P9X.");
     expect((await call(remove, { code: 42 })).status).toBe(400);
+  });
+
+  it("adds the rooms visited and the MVP card to a badge, ignoring rooms that do not count", async () => {
+    const { code } = (await call(create, { name: "Lina" })).reply;
+    const first = await call(progress, { code, rooms: ["sante", "cave", "rotonde"], mvp: false });
+    expect(first).toEqual({ status: 200, reply: { code, name: "Lina", level: 2, rooms: ["sante"], mvp: false } });
+    const second = await call(progress, { code: code!.toLowerCase(), rooms: ["archives"], mvp: true });
+    expect(second.reply).toMatchObject({ level: 3, rooms: ["sante", "archives"], mvp: true });
+    expect((await call(find, { code })).reply).toMatchObject({ level: 3, mvp: true });
+  });
+
+  it("refuses progress that cannot be read, and an unknown badge, in French", async () => {
+    const { code } = (await call(create, { name: "Lina" })).reply;
+    const rooms = await call(progress, { code, rooms: "sante", mvp: false });
+    expect(rooms.status).toBe(400);
+    expect(flat(rooms.reply.error)).toBe("Progression illisible.");
+    expect((await call(progress, { code, rooms: [1, 2], mvp: false })).status).toBe(400);
+    expect((await call(progress, { code, rooms: [], mvp: "yes" })).status).toBe(400);
+    expect((await call(progress, { code, rooms: [] })).status).toBe(400);
+    expect((await call(progress, { code: "V-7K4Q", rooms: [], mvp: false })).status).toBe(400);
+    const unknown = await call(progress, { code: "V-2222-2222", rooms: ["sante"], mvp: true });
+    expect(unknown.status).toBe(404);
+    expect(flat(unknown.reply.error)).toBe("Aucun badge ne porte ce numéro.");
+    // Nothing refused was stored.
+    expect((await call(find, { code })).reply).toMatchObject({ level: 1, rooms: [], mvp: false });
   });
 
   it("slows down whoever creates too many badges or tries too many IDs", async () => {
@@ -84,7 +110,7 @@ describe("API /visiteurs", () => {
     const broken = async () => {
       throw new Error("database down");
     };
-    holder.__visitorStore = { create: broken, find: broken, remove: broken };
+    holder.__visitorStore = { create: broken, find: broken, remove: broken, progress: broken };
     const reply = await call(create, { name: "Lina" });
     expect(reply.status).toBe(500);
     expect(reply.reply.error).toMatch(/Une erreur est survenue/);
