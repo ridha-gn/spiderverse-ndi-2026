@@ -5,5 +5,8 @@
   "serve": "Bravo, les trois défis sont résolus ! Attendez, je vous apporte un café pour la dernière étape.",
   "serveStill": "Bravo, les trois défis sont résolus ! Venez prendre un café au coin café, pour la dernière étape.",
   "offer": "Tenez, un café bien chaud pour reprendre des forces.",
-  "thanks": "Avec plaisir ! Bonne chance pour la porte de sortie."
+  "thanks": "Avec plaisir ! Bonne chance pour la porte de sortie.",
+  "glasses": "Bravo, la porte est ouverte ! Attendez, j’ai quelque chose pour vous.",
+  "glassesOffer": "Tenez, vous en aurez peut-être besoin sur votre chemin.",
+  "glassesThanks": "Ce sont des lunettes de vision nocturne : mettez-les, elles éclairent le couloir derrière la porte."
 }
