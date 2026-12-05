@@ -14,7 +14,10 @@
 //   node scripts/voice-receptionist.mjs sample <voice_id> [<public_owner_id>]
 //       One short sentence with that voice (about 60 characters), to hear it before recording everything.
 //   node scripts/voice-receptionist.mjs make <voice_id> [<public_owner_id>]
-//       Records the seven sentences of HOST_LINES (about 330 characters).
+//       Records the sentences of HOST_LINES and CHECK_IN_LINES (about 900 characters). With the voice already
+//       recorded in voix-accueil.json, only the missing sentences are recorded.
+//   node scripts/voice-receptionist.mjs make same
+//       The missing sentences only, with the voice already in voix-accueil.json (the new check-in lines).
 //   node scripts/voice-receptionist.mjs make auto
 //       The same, with the most used native French female voice of the library that suits a welcome desk.
 //
@@ -64,9 +67,14 @@ async function call(path, init = {}) {
 /** The receptionist's lines, read from narration.ts and cut into sentences exactly as the narrator does. */
 async function hostSentences() {
   const source = await readFile(join(ROOT, "src", "app", "immersion", "_lib", "narration.ts"), "utf8");
-  const block = source.slice(source.indexOf("export const HOST_LINES"), source.indexOf("} as const;"));
-  const lines = [...block.matchAll(/^\s*(\w+): "(.*)",\r?$/gm)].map(([, name, text]) => ({ name, text }));
-  if (lines.length !== 5) throw new Error(`Expected 5 HOST_LINES, found ${lines.length}`);
+  const read = (name, count) => {
+    const start = source.indexOf(`export const ${name}`);
+    const block = source.slice(start, source.indexOf("} as const;", start));
+    const found = [...block.matchAll(/^\s*(\w+): "(.*)",\r?$/gm)].map(([, key, text]) => ({ name: key, text }));
+    if (found.length !== count) throw new Error(`Expected ${count} ${name}, found ${found.length}`);
+    return found;
+  };
+  const lines = [...read("HOST_LINES", 5), ...read("CHECK_IN_LINES", 9)];
   const cut = (text) =>
     (text.match(/[^.!?…]+(?:[.!?…]+[")\]]*(?:[\s ]*[»”])?|$)/g) ?? []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
   return lines.map(({ name, text }) => ({ name, sentences: cut(text) }));
@@ -156,7 +164,11 @@ if (mode === "voices") {
 } else if (mode === "make" && voiceId) {
   let id = voiceId;
   let owner = ownerId;
-  if (voiceId === "auto") {
+  const before = JSON.parse(await readFile(MANIFEST, "utf8").catch(() => '{"voice":null,"sentences":{}}'));
+  if (voiceId === "same") {
+    id = before.voice?.id;
+    if (!id) throw new Error("No voice recorded yet in voix-accueil.json: give a voice_id.");
+  } else if (voiceId === "auto") {
     // The most used native French woman's voice of the library that suits a welcome desk.
     const shared = (await call("/v1/shared-voices?page_size=40&language=fr&gender=female&sort=usage_character_count_1y")).voices ?? [];
     const suits = (v) => /conversational|informative|narrative|social|entertainment/i.test(v.use_case ?? "") && !/old/i.test(v.age ?? "");
@@ -171,10 +183,13 @@ if (mode === "voices") {
   const lines = await hostSentences();
   const all = lines.flatMap((l) => l.sentences);
   await mkdir(AUDIO_DIR, { recursive: true });
-  const manifest = { voice: { name, id: voiceIdUsed, model: MODEL, recorded: new Date().toISOString().slice(0, 10) }, sentences: {} };
+  // Same voice: what is already recorded is kept. Another voice: everything is recorded again.
+  const kept = before.voice?.id === voiceIdUsed ? before.sentences : {};
+  const manifest = { voice: { name, id: voiceIdUsed, model: MODEL, recorded: new Date().toISOString().slice(0, 10) }, sentences: { ...kept } };
   let n = 0;
   for (const line of lines) {
     for (const [i, sentence] of line.sentences.entries()) {
+      if (manifest.sentences[sentence]) continue;
       const at = all.indexOf(sentence);
       const { audio, seconds, mouth } = await speak(voiceIdUsed, sentence, all[at - 1], all[at + 1]);
       const file = `${line.name}-${i + 1}.mp3`;
@@ -192,5 +207,5 @@ if (mode === "voices") {
   console.log(`${n} sentences → public/voix/accueil/, manifest → src/app/immersion/_lib/voix-accueil.json`);
   await subscription();
 } else {
-  console.log("Usage: node scripts/voice-receptionist.mjs voices | sample <voice_id> [<public_owner_id>] | make <voice_id> [<public_owner_id>] | make auto");
+  console.log("Usage: node scripts/voice-receptionist.mjs voices | sample <voice_id> [<public_owner_id>] | make <voice_id> [<public_owner_id>] | make auto | make same");
 }

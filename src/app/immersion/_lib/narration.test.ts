@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, QUESTIONS, openRooms } from "@/content/museum";
 import { sources } from "@/content/sources";
-import { HOST_LINES, ROOM_WELCOMES, exhibitNarration, hostLine, sentences } from "./narration";
+import { CHECK_IN_LINES, HOST_LINES, ROOM_WELCOMES, checkInLine, exhibitNarration, hostLine, sentences } from "./narration";
 
 const words = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -91,6 +91,40 @@ describe("what the receptionist says", () => {
       sentences: ["Bonjour et bienvenue au musée !", "Nous sommes ravis de vous accueillir."],
     });
     expect(hostLine("farewell").sentences).toHaveLength(2);
+  });
+});
+
+describe("what the receptionist says at the check-in", () => {
+  const flat = (text: string) => text.replace(/ /g, " ");
+
+  it("is the dialogue of the design, word for word, in French with « vous »", () => {
+    expect(Object.fromEntries(Object.entries(CHECK_IN_LINES).map(([key, text]) => [key, flat(text)]))).toEqual({
+      first: "Est-ce votre première visite ?",
+      askName: "Avec plaisir ! Comment souhaitez-vous que l’on vous appelle ?",
+      created: "Enchantée ! Voici votre badge personnel.",
+      keepCode: "Gardez bien votre numéro de visiteur : il vous servira à revenir.",
+      askCode: "Bien sûr. Quel est votre numéro de visiteur ?",
+      found: "Je vous ai retrouvé dans notre registre !",
+      welcomeBack: "Quel plaisir de vous revoir !",
+      notFound: "Je ne trouve pas ce numéro. Voulez-vous réessayer ?",
+      guest: "Notre registre ne répond pas pour le moment. Je vous prête un badge visiteur pour aujourd’hui.",
+    });
+    for (const text of Object.values(CHECK_IN_LINES)) expect(text).not.toMatch(/(tu|ton|ta|tes|toi)/i);
+  });
+
+  it("puts a non-breaking space before ! ? : and asks for nothing but how to call the visitor", () => {
+    for (const text of Object.values(CHECK_IN_LINES)) {
+      expect(text).not.toMatch(/[^ ][!?:;]/);
+      expect(text).not.toMatch(/nom|adresse|identité|date de naissance|courriel|téléphone/i);
+    }
+  });
+
+  it("gives the narrator each line cut into its sentences, as one of the receptionist's", () => {
+    expect(checkInLine("askCode")).toEqual({
+      id: "accueil:askCode",
+      kind: "reception",
+      sentences: ["Bien sûr.", "Quel est votre numéro de visiteur ?"],
+    });
   });
 });
 
