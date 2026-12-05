@@ -19,7 +19,6 @@ A museum of humanity's successes, 2006–2046: rooms of real, sourced successes,
 - **Logs** (« Un café, deux sucres, trois erreurs dans les logs »): the museum is the site being
   watched. Each part logs under its own name (`Musée · Salle`, `Musée · Souvenirs`, `Musée · Billet`,
   `API /expositions`…). The footer links to https://un-cafe-deux-sucres.spiderverse-ndi.xyz.
-- **curl-moi ça**: the same rooms and exhibits, as text for a terminal (`src/app/terminal/`).
 
 ## Git
 

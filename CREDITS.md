@@ -58,8 +58,6 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   tableau ci-dessous. La photo du trou noir est celle de l’EHT (`espace-04/m87-eht.jpg`, ci-dessous).
 - Icônes de l’interface (tasse de café, éclair, coche, croix, clé, étoile, chrono, lecture) — dessinées en code par
   l’équipe (`src/components/ui/Icon.tsx`), licence MIT. Elles remplacent les émojis.
-- Titre en grandes lettres et dessins des salles de la version terminal (fusée, cœur, planète, écran,
-  personnes) — dessinés en caractères par l’équipe (`src/app/terminal/art.ts`), licence MIT.
 
 - Maquettes 3D de la visite immersive (35 objets, décors, escalier, portail, musée en miniature, lampe torche et son faisceau, gant et manche du visiteur, objets de la quête secrète : feuillets pliés, vitrine à digicode, carte d’accès, établi, lampe d’atelier et plaque gravée, panneau du mur, escalier dérobé, porte blindée et son lecteur de carte, salle ronde des Archives Oubliées, Noyau de Mémoire, fragments de verre et anneau des années, textures) — modélisées en code par l’équipe
   (`src/app/immersion/_three/`), licence MIT. Dans seize vitrines, une partie de la maquette est remplacée par
