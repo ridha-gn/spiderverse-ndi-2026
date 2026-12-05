@@ -34,6 +34,55 @@ export const RECEPTION = {
 const HALF_W = RECEPTION.width / 2;
 const HALF_D = RECEPTION.depth / 2;
 
+/**
+ * The badge reader: a slim glass totem standing on the counter, its reading window turned towards the
+ * visitor (-x) and tilted back a little. A ring of light climbs it while it reads.
+ */
+export const TOTEM = {
+  /** Across the counter (z), through it (x), and its height above the counter's top. */
+  width: 0.2,
+  depth: 0.1,
+  height: 0.46,
+  /** The reading window on its face: the height of its middle, its size (w across, h up), how far it leans back (radians). */
+  window: { y: 0.3, w: 0.16, h: 0.12, tilt: 0.28 },
+} as const;
+
+/**
+ * « 2006 – 2046 » on the wall behind the receptionist: an arc of light, a point every five years. The real
+ * successes run up to today, at the top; the imagined souvenirs du futur come down the other side.
+ */
+export const TIMELINE = {
+  first: 2006,
+  today: 2026,
+  last: 2046,
+  step: 5,
+  /** Half its width (along z), the height of its two ends, and how much higher its top is. */
+  half: 2.5,
+  base: 1.75,
+  rise: 2.6,
+  /** The year written beside each point, towards the inside of the arc: how far, and half the width of its sign (the digits fill about a quarter of it). */
+  inset: 0.3,
+  label: 0.55,
+} as const;
+
+/** A point of the arc, from its first year (t = 0, the visitor's left as they face the wall) to its last (t = 1). */
+export function timelinePoint(t: number): { z: number; y: number } {
+  const angle = Math.PI * t;
+  return { z: -TIMELINE.half * Math.cos(angle), y: TIMELINE.base + TIMELINE.rise * Math.sin(angle) };
+}
+
+export type TimelineNode = { year: number; z: number; y: number; imagined: boolean; today: boolean };
+
+/** One point every five years, where it sits on the arc, and whether it is still to come. */
+export function timelineNodes(): TimelineNode[] {
+  const nodes: TimelineNode[] = [];
+  for (let year: number = TIMELINE.first; year <= TIMELINE.last; year += TIMELINE.step) {
+    const { z, y } = timelinePoint((year - TIMELINE.first) / (TIMELINE.last - TIMELINE.first));
+    nodes.push({ year, z, y, imagined: year > TIMELINE.today, today: year === TIMELINE.today });
+  }
+  return nodes;
+}
+
 type Box = { x0: number; x1: number; z0: number; z1: number };
 
 /** What stands on the floor and cannot be walked through. The scenery is built from the same list. */

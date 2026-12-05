@@ -98,6 +98,11 @@ export function signTexture(title: string, subtitle?: string) {
   if (subtitle) {
     g.fillStyle = "#cecbf6";
     g.font = `600 52px ${fontFamily()}`;
+    // A long subtitle shrinks to fit, like the title, instead of being cut at the edges.
+    for (let small = 52; g.measureText(subtitle).width > 980 && small > 30; ) {
+      small -= 4;
+      g.font = `600 ${small}px ${fontFamily()}`;
+    }
     g.fillText(subtitle, 512, 240);
   }
   return finish(element);

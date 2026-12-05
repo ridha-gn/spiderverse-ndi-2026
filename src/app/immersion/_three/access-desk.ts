@@ -32,7 +32,7 @@ export type AccessDesk = {
  */
 export function buildAccessDesk(pad: THREE.Vector3, padNormal: THREE.Vector3, reducedMotion: boolean): AccessDesk {
   const group = new THREE.Group();
-  const brass = mat(0xc9a25a, 0.32, 0.85);
+  const brass = mat(0xbcc4d0, 0.28, 0.9); // brushed steel, like the hall's trim
   const top = RECEPTION.desk.height;
   // The holder: a brass foot with a slot for each card.
   const length = HOLDER.spacing * (ACCESS_BADGES.length - 1) + CARD.width + 0.08;
