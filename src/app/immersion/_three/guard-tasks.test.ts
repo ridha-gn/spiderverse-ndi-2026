@@ -208,6 +208,16 @@ describe("the coffee he brings after the third challenge", () => {
     expect(drinkHandedCup({ ...newCoffee(), energy: 90, cups: 2 })).toMatchObject({ energy: ENERGY_MAX, cups: 3 });
   });
 
+  it("goes round a visitor who stays in his way instead of waiting for ever", () => {
+    // The visitor stands still on his way from the desk to the machine.
+    const inTheWay: Point = { x: 3.4, z: -5.4 };
+    const g = assignTask(newGuard(), "serve", { dt: DT, visitor: inTheWay, using: false, reduced: false });
+    const poured = runUntil(g, (s) => s.task?.kind === "serve" && s.task.step === "pour", { visitor: inTheWay }, 40);
+    expect(poured.g.task).toMatchObject({ kind: "serve", step: "pour" });
+    const offered = runUntil(poured.g, cupOffered, { visitor: inTheWay }, 40);
+    expect(cupOffered(offered.g)).toBe(true);
+  });
+
   it("is not interrupted by a greeting or a cheer", () => {
     const g = assignTask(newGuard(), "serve", { dt: DT, visitor: RACKS_FRONT, using: false, reduced: false });
     expect(assignTask(g, "greet", { dt: DT, visitor: RACKS_FRONT, using: false, reduced: false })).toBe(g);

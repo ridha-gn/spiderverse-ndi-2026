@@ -24,7 +24,8 @@
 
 import { ENERGY_MAX, ENERGY_PER_CUP, type Coffee } from "../../cyber-escape/_lib/room-life";
 import type { GuardLine } from "../_lib/guard-lines";
-import { findPath, pathAt, pathLength, type Point } from "./guard-path";
+import { CLEARANCE, findPath, pathAt, pathLength, type Point } from "./guard-path";
+import { SOC_COLLIDERS } from "./soc-layout";
 
 export type { Point };
 
@@ -93,6 +94,8 @@ export const TASK_TIMES = {
   thanks: 2.2,
   /** Following the visitor with the cup: how often the way is drawn again. */
   replan: 0.6,
+  /** How long he waits for a visitor standing in his way before he goes round them. */
+  around: 1.5,
   /** From the start of the greeting's talk: when he glances at the coffee corner, and for how long. */
   glanceFrom: 0.6,
   glanceTo: 3.4,
@@ -146,7 +149,10 @@ export type GuardState = {
   /** What he is busy with outside his routine, and for how long the present moment of it has lasted. */
   task: Task | null;
   taskT: number;
-  /** The way he walks in the `route` phase (`s` metres along it), and when he draws it again. */
+  /**
+   * The way he walks in the `route` phase (`s` metres along it), and when he draws it again (following the
+   * visitor with the cup, or going round a visitor who stays in his way).
+   */
   route: readonly Point[];
   replan: number;
   /** He stops to turn on the spot before walking on. */
@@ -476,13 +482,27 @@ function walkRoute(g: GuardState, next: GuardState, input: GuardInput): GuardSta
   const here = pathAt(g.route, g.s);
   const delta = wrap(here.heading - g.yaw);
   if (Math.abs(delta) > TURN_ON_SPOT) return { ...next, turning: true, paused: false, yaw: turnToward(g.yaw, here.heading, TURN_RATE * dt) };
-  if (!toVisitor && inTheWay(here, here.heading, visitor)) return { ...next, turning: false, paused: true, yaw: turnToward(g.yaw, here.heading, TURN_RATE * dt) };
+  if (!toVisitor && visitor && inTheWay(here, here.heading, visitor)) {
+    // The visitor is in his way: he waits a moment, then goes round them if they stay there.
+    const waited = g.paused ? g.replan - dt : TASK_TIMES.around;
+    if (waited <= 0) {
+      const way = findPath({ x: g.x, z: g.z }, g.route[g.route.length - 1], [...SOC_COLLIDERS, around(visitor)]);
+      if (way.length > 1) return { ...next, route: way, s: 0, paused: false, turning: false, replan: TASK_TIMES.around };
+    }
+    return { ...next, turning: false, paused: true, replan: waited > 0 ? waited : TASK_TIMES.around, yaw: turnToward(g.yaw, here.heading, TURN_RATE * dt) };
+  }
   const s = Math.min(length, g.s + GUARD.speed * dt);
   const there = pathAt(g.route, s);
   next = { ...next, s, x: there.x, z: there.z, turning: false, paused: false, yaw: turnToward(g.yaw, there.heading, TURN_RATE * dt) };
   if (s >= length) return arrive(next, input);
   return next;
 }
+
+/** The visitor as a piece of furniture to go round: wide enough that, on the new way, they are never in his way. */
+const around = (visitor: Point) => {
+  const half = BLOCK.distance + 0.1 - CLEARANCE; // the way keeps the path-finder's clearance beyond the box
+  return { x0: visitor.x - half, x1: visitor.x + half, z0: visitor.z - half, z1: visitor.z + half };
+};
 
 /** With reduced motion: a task never moves him. */
 function stillTask(g: GuardState, next: GuardState, input: GuardInput, wanted: boolean): GuardState {
