@@ -29,6 +29,7 @@ import {
 import { buildGallery } from "./gallery";
 import { columnSpots } from "./decor-plan";
 import { buildRotundaDecor } from "./rotunda-decor";
+import type { Hatch } from "./hatch";
 import type { CasinoRoom } from "./casino-room";
 import type { SocRoom } from "./soc-room";
 import type { Guard } from "./guard";
@@ -156,6 +157,8 @@ export type Area = {
   archives?: MurArchives;
   /** « Casino des Souvenirs — 2046 », in the « Galerie haute »: the wheel and Nova. */
   casino?: CasinoRoom;
+  /** The floor hatch of the brick room, down to « Le couloir sombre » (hatch.ts). */
+  hatch?: Hatch;
   ambient: THREE.HemisphereLight;
   ambientBase: number;
   /** `feet` is the height of the visitor's feet: in the rotunda, it says whether they are under the balcony or on it. */

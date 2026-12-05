@@ -22,6 +22,7 @@ import {
   GUARD_TIMES,
   MACHINE,
   assignTask,
+  carriedItem,
   cupOffered,
   guardClip,
   guardGaze,
@@ -33,6 +34,7 @@ import {
   takeCup,
   type Clip,
   type GuardState,
+  type Item,
   type Request,
 } from "./guard-plan";
 import type { Look, Target } from "./world";
@@ -62,8 +64,8 @@ export type Guard = {
   speaking(on: boolean): void;
   /** The shape of the mouth of his recorded voice, while it is heard. */
   lips(source: () => MouthShape | null): void;
-  /** The visitor takes the cup he holds out: true when there was one to take. */
-  takeCup(): boolean;
+  /** The visitor takes what he holds out: the cup or the night-vision glasses (null when he holds nothing out). */
+  take(): Item | null;
   /** Test helpers: sends him for his coffee now; asks him to greet, cheer or serve now. */
   takeBreak(): void;
   request(what: Request): void;
@@ -83,6 +85,8 @@ export type Guard = {
     solid: boolean;
     mug: boolean;
     carrying: boolean;
+    item: Item | null;
+    glasses: "waiting" | "given" | null;
     offered: boolean;
     reach: number;
     speaking: boolean;
@@ -96,6 +100,10 @@ export type Guard = {
 const DESK_SUBJECT = "verrou:web";
 /** What the visitor reads when pointing at the cup he holds out. */
 export const CUP_TARGET: Target = { kind: "verrou", lock: "guard-cup", name: "Le café de l’agent de sécurité", verb: "Prendre" };
+/** And at the night-vision glasses he hands over once the exit door is open. */
+export const GLASSES_TARGET: Target = { kind: "verrou", lock: "guard-glasses", name: "Les lunettes de vision nocturne", verb: "Prendre" };
+/** The lock of the exit door, in the mission's list of locks done. */
+const EXIT_LOCK = "door";
 /** A radius that no point is ever within. */
 const NOWHERE = -1;
 /** The visitor's eyes, for the head to look at (the room's floor is flat). */
@@ -162,6 +170,9 @@ export function buildGuard(reducedMotion: boolean): Guard {
   let solvedBefore: number | null = null;
   /** Asked while he could not act yet (not loaded, or the visitor away): done at the next frame in the room. */
   let pending: Request | null = null;
+  /** The exit door is open: he hands the visitor the night-vision glasses, once (`given` once they took them). */
+  let exitOpen = false;
+  let glassesGiven = false;
   let lastFrame = -Infinity;
   let lastFrameAt = -Infinity;
   let lastLook: Look | null = null;
@@ -172,6 +183,10 @@ export function buildGuard(reducedMotion: boolean): Guard {
   cupProxy.userData.target = CUP_TARGET;
   cupProxy.layers.set(31); // out of the pointer's reach until he offers the cup
   group.add(cupProxy);
+
+  // The night-vision glasses in his hand: drawn here (two green lenses, a bridge, the arms folded), held where the mug is held.
+  const glasses = buildGlasses();
+  glasses.visible = false;
 
   function play(next: Clip, seconds: number) {
     const action = actions.get(next);
@@ -209,6 +224,13 @@ export function buildGuard(reducedMotion: boolean): Guard {
     head = model.scene.getObjectByName("Bip01_Head") ?? null;
     mug = model.scene.getObjectByName("GuardMug") ?? null;
     if (mug) mug.visible = false;
+    // The glasses go in the same hand, where the mug's handle is.
+    if (mug?.parent) {
+      glasses.position.copy(mug.position);
+      glasses.quaternion.copy(mug.quaternion);
+      glasses.scale.copy(mug.scale);
+      mug.parent.add(glasses);
+    }
     const upper = model.scene.getObjectByName(ARM.upper);
     const fore = model.scene.getObjectByName(ARM.fore);
     const hand = model.scene.getObjectByName(ARM.hand);
@@ -344,6 +366,7 @@ export function buildGuard(reducedMotion: boolean): Guard {
       lineListeners.push(listener);
     },
     progress(solved) {
+      if (solved.includes(EXIT_LOCK)) exitOpen = true;
       const count = challengesSolved(solved);
       const reaction = guardReaction(solvedBefore, count);
       solvedBefore = count;
@@ -359,13 +382,15 @@ export function buildGuard(reducedMotion: boolean): Guard {
     lips(source) {
       mouth = source;
     },
-    takeCup() {
+    take() {
+      const item = carriedItem(state);
       const taken = takeCup(state);
-      if (!taken) return false;
+      if (!taken || !item) return null;
       state = taken;
+      if (item === "glasses") glassesGiven = true;
       emit(state.cue);
       state = { ...state, cue: null };
-      return true;
+      return item;
     },
     takeBreak() {
       if (state.phase === "seated" && !state.task) state = { ...state, left: 0 };
@@ -385,6 +410,11 @@ export function buildGuard(reducedMotion: boolean): Guard {
         greeted = true;
         if (!pending) pending = "greet";
       }
+      // The exit door open (now, or before the page was opened): once he is free of a greeting or a cheer, he
+      // brings the glasses, in place of a coffee not taken yet.
+      const task = state.task;
+      const handing = task?.kind === "serve" && task.item === "glasses";
+      if (exitOpen && !glassesGiven && !handing && !pending && task?.kind !== "greet" && task?.kind !== "praise") pending = "glasses";
       if (pending) {
         const what = pending;
         pending = null;
@@ -403,7 +433,9 @@ export function buildGuard(reducedMotion: boolean): Guard {
       const seconds = state.phase === "rising" ? GUARD_TIMES.rise : state.phase === "sitting" && next === "sit" ? GUARD_TIMES.sit : BLEND;
       play(next, reducedMotion ? 0 : seconds);
       mixer.update(dt);
-      if (mug) mug.visible = clip === "drink" || state.carrying;
+      const item = carriedItem(state);
+      if (mug) mug.visible = clip === "drink" || item === "cup";
+      glasses.visible = item === "glasses";
 
       group.position.set(state.x, guardLift(state), state.z);
       group.rotation.y = state.yaw;
@@ -419,6 +451,7 @@ export function buildGuard(reducedMotion: boolean): Guard {
       collider.r = solid && !ghost ? GUARD.radius : NOWHERE;
       // The cup can be pointed at only while he holds it out.
       cupProxy.layers.set(cupOffered(state) ? 0 : 31);
+      cupProxy.userData.target = item === "glasses" ? GLASSES_TARGET : CUP_TARGET;
 
       // A sip: the sound comes from his mug.
       if (clip === "drink" && mug && sipListeners.length) {
@@ -513,6 +546,8 @@ export function buildGuard(reducedMotion: boolean): Guard {
       solid: collider.r > 0,
       mug: mug?.visible ?? false,
       carrying: state.carrying,
+      item: carriedItem(state),
+      glasses: glassesGiven ? "given" : exitOpen ? "waiting" : null,
       offered: cupOffered(state),
       reach: Math.round(reach * 100) / 100,
       speaking: voiceOn,
@@ -521,4 +556,32 @@ export function buildGuard(reducedMotion: boolean): Guard {
       head: { yaw: Math.round(yaw * 100) / 100, pitch: Math.round(pitch * 100) / 100 },
     }),
   };
+}
+
+/**
+ * The night-vision glasses, about 15 cm wide, in the mug's own axes (metres, upright as the mug): two round lenses
+ * of a soft green glow in short black tubes, a bridge, and the arms folded behind.
+ */
+function buildGlasses(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "GuardGlasses";
+  const frame = new THREE.MeshStandardMaterial({ color: 0x1c1f26, roughness: 0.5, metalness: 0.4 });
+  const lens = new THREE.MeshStandardMaterial({ color: 0x1b4d2a, emissive: 0x3dff7a, emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.1 });
+  for (const side of [-1, 1]) {
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.032, 20), frame);
+    tube.rotation.x = Math.PI / 2;
+    tube.position.set(side * 0.036, 0, 0);
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.021, 20), lens);
+    glass.position.set(side * 0.036, 0, 0.0165);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.006, 0.09), frame);
+    arm.position.set(side * 0.06, 0.006, -0.04);
+    group.add(tube, glass, arm);
+  }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.01, 0.014), frame);
+  bridge.position.set(0, 0.012, 0);
+  group.add(bridge);
+  group.traverse((child) => {
+    if (child instanceof THREE.Mesh) child.castShadow = true;
+  });
+  return group;
 }

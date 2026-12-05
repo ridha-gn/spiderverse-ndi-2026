@@ -45,6 +45,18 @@ import type { Gesture } from "./receptionist";
 import type { Guard } from "./guard";
 import { drinkHandedCup, type Request as GuardRequest } from "./guard-plan";
 import type { GuardLine } from "../_lib/guard-lines";
+import { buildCouloir, type Couloir } from "./couloir";
+import {
+  COULOIR,
+  newPassage,
+  passageTarget,
+  takeGlasses,
+  takeKey,
+  toggleGlasses as switchGlasses,
+  tryHatchBelow,
+  type Passage,
+  type PassageNote,
+} from "./couloir-plan";
 import type { QuestItem, QuestSubject } from "./quest-world";
 import { createSound, type AudioSettings, type SoundProbe } from "./sound";
 import { surfaceOf } from "./soundscape";
@@ -126,6 +138,11 @@ export type MuseumEvents = {
   onSnacks?(snacks: Snacks, ate: boolean): void;
   /** The guard of the security room starts one of his lines: the page has the narrator say it. */
   onGuardLine?(line: GuardLine): void;
+  /**
+   * The passage behind the security room's exit door changed (the glasses, the key, the hatch), or the visitor went
+   * into the dark corridor or out of it; `note`: what to tell them, if anything (couloir-plan.ts, PASSAGE_NOTES).
+   */
+  onPassage?(view: { passage: Passage; inCorridor: boolean }, note: PassageNote | null): void;
 };
 
 export type QuestEvent =
@@ -301,6 +318,10 @@ export type MuseumApi = {
    * cup he holds out, as the visitor's E would.
    */
   guard(action?: "break" | "take" | GuardRequest): ReturnType<Guard["probe"]> | null;
+  /** G on a keyboard, or the page's button: puts the night-vision glasses on, or takes them off (once given). */
+  toggleGlasses(): void;
+  /** Test helper: the passage behind the exit door, for the visit (`"key"` takes the key, `"open"` opens the hatch). */
+  passage(action?: "key" | "open"): Passage;
 };
 
 const EYE = 1.65;
@@ -404,6 +425,9 @@ export function createMuseum(
   let cyberKnown = false;
   /** What the casino room shows, as the page last said. */
   let casinoView: CasinoView = emptyView;
+  /** The passage behind the exit door (couloir-plan.ts), for this visit only; the dark corridor once built. */
+  let passage: Passage = newPassage();
+  let corridor: Couloir | null = null;
 
   /** Rooms are built the first time they are entered (during the fade to black). The archives are one of them. */
   function roomArea(slug: string): Area | null {
@@ -415,6 +439,9 @@ export function createMuseum(
       if (options.lips) hall.host.lips(options.lips);
     } else if (slug === ARCHIVE.id) {
       built = vault = buildArchives(content.exhibits, highQuality, options.reducedMotion);
+    } else if (slug === COULOIR.id) {
+      built = corridor = buildCouloir(options.reducedMotion);
+      corridor.show(passage, false);
     } else if (galleryRoom(slug)) {
       // The brick wall is built from the museum itself: one level per open room, one display case per exhibit.
       const open = content.rooms.filter((r) => r.open);
@@ -442,6 +469,7 @@ export function createMuseum(
     if (options.lips) built.guard?.lips(options.lips);
     if (cyberKnown) built.guard?.progress(cyberSolved);
     built.casino?.show(casinoView);
+    built.hatch?.setOpen(passage.hatchOpen, false);
     scene.add(built.group);
     rooms.set(slug, built);
     return built;
@@ -495,12 +523,33 @@ export function createMuseum(
     sound.cue(drank ? "sip" : "brew", area.cyber?.coffeeAt);
     showCoffee(drank);
   };
-  /** The cup the guard brought: the same energy as one from the machine. */
-  const takeGuardCup = () => {
-    if (!area.guard?.takeCup()) return;
+  /** What the guard holds out: the cup (the same energy as one from the machine), or the night-vision glasses. */
+  const takeGuardItem = () => {
+    const guard = area.guard;
+    const item = guard?.take();
+    if (!guard || !item) return;
+    const at = guard.group.position.clone().setY(1.3);
+    if (item === "glasses") {
+      sound.cue("card", at);
+      setPassage(takeGlasses(passage), "glasses");
+      return;
+    }
     coffee = drinkHandedCup(coffee);
-    sound.cue("sip", area.guard.group.position.clone().setY(1.3));
+    sound.cue("sip", at);
     showCoffee(true);
+  };
+  /** The passage changed: the corridor and the hatches show it, and the page hears of it. */
+  const setPassage = (next: Passage, note: PassageNote | null, animate = true) => {
+    passage = next;
+    corridor?.show(passage, animate);
+    for (const room of rooms.values()) room.hatch?.setOpen(passage.hatchOpen, animate);
+    events.onPassage?.({ passage, inCorridor: area === corridor }, note);
+  };
+  const toggleGlasses = () => {
+    if (!passage.glasses || travelling) return;
+    sound.cue("select");
+    const next = switchGlasses(passage);
+    setPassage(next, next.wearing ? "glassesOn" : "glassesOff");
   };
   /** The fastest the coffee lets anyone go, in metres per second: quick, but still a museum. */
   const TOP_PACE = 7.5;
@@ -578,6 +627,18 @@ export function createMuseum(
     sound.area(next.id);
     heard = next.id;
     if (next === vault) events.onQuest({ type: "enter", what: "archives" });
+    // The dark corridor: no flashlight there, only the glasses. Out of it, the glasses come off.
+    if (next === corridor) {
+      if (torch.mode() !== "off" || (hand.ready() && hand.wanted() !== "off")) {
+        if (hand.ready()) hand.want("off");
+        else {
+          torch.set("off");
+          events.onLight("off");
+        }
+      }
+      setPassage(passage, passage.wearing ? null : "dark", false);
+    } else if (passage.wearing) setPassage({ ...passage, wearing: false }, "glassesOff", false);
+    else if (from === COULOIR.id) setPassage(passage, null, false);
   }
   // Every visit starts in the reception hall; the rotunda is behind its glass doors.
   // Back from one of the gallery's games, the visitor finds themselves on the balcony, where they left it.
@@ -819,9 +880,29 @@ export function createMuseum(
     } else if (target.kind === "play") {
       sound.cue("door");
       events.onPlay(target);
-    } else if (target.kind === "verrou" && target.lock === "guard-cup") {
-      // The cup the guard holds out: taken from his hand and drunk at once.
-      takeGuardCup();
+    } else if (target.kind === "verrou" && (target.lock === "guard-cup" || target.lock === "guard-glasses")) {
+      // The cup the guard holds out: taken from his hand and drunk at once. Or the night-vision glasses: kept.
+      takeGuardItem();
+    } else if (target.kind === "verrou" && target.lock === "couloir-key") {
+      // The key of the hatch, on its hook in the dark corridor.
+      if (passage.key) return;
+      sound.cue("key", corridor?.keyAt);
+      setPassage(takeKey(passage), "key");
+    } else if (target.kind === "verrou" && target.lock === "couloir-hatch") {
+      // The hatch in the landing's ceiling: the key opens it (once open, it is a way through: see pick()).
+      const tried = tryHatchBelow(passage);
+      const at = corridor?.hatch3d.centre;
+      if (tried.result === "locked") {
+        sound.cue("locked", at);
+        events.onPassage?.({ passage, inCorridor: true }, "belowLocked");
+      } else if (tried.result === "opened") {
+        sound.cue("unlatch", at);
+        setPassage(tried.passage, "opened");
+      }
+    } else if (target.kind === "verrou" && target.lock === "mur-hatch") {
+      // The hatch in the Mur room's floor: locked, and it does not open from this side.
+      sound.cue("locked", area.hatch?.centre);
+      events.onPassage?.({ passage, inCorridor: false }, "aboveLocked");
     } else if (target.kind === "verrou" && target.lock === "decor-coffee") {
       // The coffee machine is used where it stands: no close-up, no panel.
       brewOrDrink();
@@ -931,7 +1012,8 @@ export function createMuseum(
       // In the rotunda, a door is reached from its own floor: the rooms' from below, the games' from the balcony.
       const level = hit.object.userData.upstairs as boolean | undefined;
       if (level !== undefined && level !== upstairs(body.y)) continue;
-      return hit.distance <= REACH[target.kind] * reachScale ? target : null;
+      // The exit door, once the glasses are given, and an open hatch: ways through (couloir-plan.ts).
+      return hit.distance <= REACH[target.kind] * reachScale ? passageTarget(target, passage, cyberSolved) : null;
     }
     return null;
   }
@@ -1015,6 +1097,11 @@ export function createMuseum(
   function switchLight(key: "white" | "uv") {
     // Over the miniature museum the hand is lowered: nothing to switch. Around an object the light stays in the hand.
     if (travelling || reading || mapShown) return;
+    // In the dark corridor no light works: only the night-vision glasses show the way.
+    if (area === corridor) {
+      events.onPassage?.({ passage, inCorridor: true }, "noTorch");
+      return;
+    }
     // The hand is busy with the badge.
     if (hand.carried() === "badge" || badgeStep === "held" || badgeStep === "scanning" || badgeStep === "read" || badgeStep === "wearing") return;
     const current: LightMode = hand.ready() ? hand.wanted() : torch.mode();
@@ -1189,6 +1276,8 @@ export function createMuseum(
       toggleLight();
     } else if (event.code === "KeyV" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       toggleUv();
+    } else if (event.code === "KeyG" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      toggleGlasses();
     } else if ((event.code === "KeyE" || event.code === "Enter") && nearby) {
       activate(nearby);
     } else if (event.code === "ControlLeft" || event.code === "ControlRight" || event.code === "KeyC") {
@@ -1845,9 +1934,15 @@ export function createMuseum(
     guard(action) {
       const guard = [...rooms.values()].find((room) => room.guard)?.guard;
       if (action === "break") guard?.takeBreak();
-      else if (action === "take") takeGuardCup();
+      else if (action === "take") takeGuardItem();
       else if (action) guard?.request(action);
       return guard?.probe() ?? null;
+    },
+    toggleGlasses,
+    passage(action) {
+      if (action === "key") setPassage(takeKey(passage), "key");
+      else if (action === "open") setPassage({ ...takeKey(passage), hatchOpen: true }, "opened");
+      return passage;
     },
     visit(slug) {
       const room = roomArea(slug);

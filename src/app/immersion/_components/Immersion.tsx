@@ -46,6 +46,7 @@ import { withGuardVoice } from "../_lib/guard-voice";
 import { guardLine } from "../_lib/guard-lines";
 import type { MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
+import { PASSAGE_NOTES, type Passage } from "../_three/couloir-plan";
 import { Aide } from "./Aide";
 import { ArchivePanel } from "./ArchivePanel";
 import { archiveDrawer } from "../_lib/archive-drawer";
@@ -175,6 +176,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [help, setHelp] = useState(false);
   /** The flashlight (F, or « Lampe » on phones). */
   const [lightOn, setLightOn] = useState(false);
+  /** The passage behind the security room's exit door: the night-vision glasses, the key, the hatch (couloir-plan.ts). */
+  const [passage, setPassage] = useState<Passage | null>(null);
   /** Immersive mode: the scene fills the screen, the site's header and links are gone. */
   const [immersive, setImmersive] = useState(false);
   /** The interface over the scene (where you are, buttons, reminders) can be hidden with H. */
@@ -450,6 +453,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           },
           // The guard of the security room: his lines are said like the receptionist's (his recorded voice when there is one).
           onGuardLine: (line) => narrator.current?.speak(guardLine(line)),
+          // The glasses given, put on or off, the key taken, the hatch tried: what changed, and a line about it.
+          onPassage: (view, note) => {
+            setPassage(view.passage);
+            if (note) say(PASSAGE_NOTES[note]);
+          },
           onSnacks: (next, ate) => {
             setSnacks(next);
             // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
@@ -772,6 +780,18 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         className={`pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_42%,rgba(3,4,10,0.72)_100%)] transition-opacity duration-700 ${open || (prop && prop !== "core") ? "opacity-100" : "opacity-0"}`}
       />
 
+      {/* The night-vision glasses (the dark corridor behind the exit door): the view turns green, grainy lines,
+          dark edges. Nothing moves in it, so it needs nothing for reduced motion. */}
+      {phase === "running" && passage?.wearing && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <div className="absolute inset-0 bg-[#39ff6e] mix-blend-multiply" />
+          <div className="absolute inset-0 bg-[#0d3a1a] opacity-40 mix-blend-screen" />
+          <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.22)_0px,rgba(0,0,0,0.22)_1px,transparent_1px,transparent_3px)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_48%,rgba(0,8,2,0.92)_100%)]" />
+          <p className="absolute bottom-3 left-1/2 -translate-x-1/2 font-mono text-xs tracking-[0.3em] text-[#b9ffd0]/80">VISION NOCTURNE</p>
+        </div>
+      )}
+
       {/* Fade used when walking through a doorway. */}
       <div
         aria-hidden="true"
@@ -877,6 +897,18 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 </button>
               )}
               <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-lg bg-black/45">
+                {/* The night-vision glasses, once the guard has given them (G on a keyboard). */}
+                {passage?.glasses && !busy && !touch && (
+                  <button
+                    type="button"
+                    onClick={() => api.current?.toggleGlasses()}
+                    aria-pressed={passage.wearing}
+                    data-track={`3D : ${passage.wearing ? "retirer les lunettes" : "mettre les lunettes"}`}
+                    className={`${button} ${passage.wearing ? "bg-white text-ink hover:bg-white/85" : ""}`}
+                  >
+                    Lunettes <kbd className="ml-1 rounded bg-white/15 px-1.5 py-0.5 font-sans text-xs">G</kbd>
+                  </button>
+                )}
                 {/* The journal only exists once something has been found: until then nothing hints at a quest. */}
                 {quest.length > 0 && !busy && (
                   <button type="button" onClick={() => setJournal(true)} data-track="3D : carnet" className={button}>
@@ -1022,6 +1054,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   ["M", "plan du musée"],
                   ["F", "lampe torche"],
                   ["V", "lumière UV"],
+                  ...(passage?.glasses ? [["G", "lunettes de vision nocturne"]] : []),
                   ["P", "mode immersif"],
                   ["H", "interface"],
                   ["N", "son"],
@@ -1127,6 +1160,20 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               >
                 Lampe
               </button>
+              {passage?.glasses && (
+                <button
+                  type="button"
+                  onClick={() => api.current?.toggleGlasses()}
+                  aria-pressed={passage.wearing}
+                  aria-label="Lunettes de vision nocturne"
+                  data-track={`3D : ${passage.wearing ? "retirer les lunettes" : "mettre les lunettes"}`}
+                  className={`absolute bottom-[12.75rem] right-5 min-h-12 rounded-full border-2 px-4 font-semibold ${
+                    passage.wearing ? "border-white bg-white text-ink" : "border-white/80 bg-black/50"
+                  }`}
+                >
+                  Lunettes
+                </button>
+              )}
               {/* Beside « Sauter », within reach of the same thumb; the long hint stays in the middle of the screen. */}
               {prompt && nearby && (nearby.kind !== "door" || nearby.open) && (
                 <button
