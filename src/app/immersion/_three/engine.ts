@@ -1744,10 +1744,12 @@ export function createMuseum(
     // Behind the wall of Salle Santé: the stone of the passage underfoot, its own still air, and less and less
     // light from the museum (phones, which have no ultraviolet light, keep a little more).
     const way = area.quest?.way;
-    const deep = way ? passageGloom(position.x, position.z) : 0;
+    // In the dark corridor behind the exit door, the same: nothing shows but through the night-vision glasses.
+    const dark = area === corridor && !passage.wearing;
+    const deep = way ? passageGloom(position.x, position.z) : dark ? 1 : 0;
     under += (deep - under) * (1 - Math.exp(-dt * 3));
     if (under < 0.001) under = 0;
-    scene.environmentIntensity = 0.28 * (1 - (highQuality ? 0.92 : 0.5) * under);
+    scene.environmentIntensity = 0.28 * (1 - (area === corridor ? 0.97 : highQuality ? 0.92 : 0.5) * under);
     const hearing = way && inPassage(position.x) ? PASSAGE_SOUND : area.id;
     if (hearing !== heard) {
       heard = hearing;

@@ -65,21 +65,27 @@ export function buildHatch(options: { side: "floor" | "ceiling"; at: { x: number
   group.add(shaft);
   const depth = 0.7;
   const wallMat = std(0x2a2826, 0.9);
-  for (const sign of [-1, 1]) {
-    box(shaft, size, depth, 0.04, wallMat, 0, -up * depth / 2, sign * (half - 0.02));
-    box(shaft, 0.04, depth, size, wallMat, sign * (half - 0.02), -up * depth / 2, 0);
+  if (side === "ceiling") {
+    for (const sign of [-1, 1]) {
+      box(shaft, size, depth, 0.04, wallMat, 0, depth / 2, sign * (half - 0.02));
+      box(shaft, 0.04, depth, size, wallMat, sign * (half - 0.02), depth / 2, 0);
+    }
   }
+  // From below, the warm light of the room above. From above, the room's floor is one solid box: the hole is a
+  // black opening drawn just over it, with the top of the ladder that goes down standing out of it.
   const beyond = new THREE.Mesh(
     new THREE.PlaneGeometry(size, size),
-    new THREE.MeshBasicMaterial({ color: side === "floor" ? 0x020203 : 0x7a5440 }),
+    new THREE.MeshBasicMaterial({ color: side === "floor" ? 0x010101 : 0x7a5440 }),
   );
   beyond.rotation.x = up > 0 ? -Math.PI / 2 : Math.PI / 2;
-  beyond.position.y = -up * depth;
+  beyond.position.y = side === "floor" ? 0.006 : depth;
   shaft.add(beyond);
   if (side === "floor") {
-    // The top of the ladder that goes down.
-    for (const sign of [-1, 1]) box(shaft, 0.04, depth, 0.04, brass, sign * 0.22, -depth / 2 + 0.05, -half + 0.08);
-    for (let i = 0; i < 3; i += 1) box(shaft, 0.44, 0.03, 0.03, brass, 0, -0.12 - i * 0.25, -half + 0.08);
+    for (const sign of [-1, 1]) {
+      box(shaft, 0.04, 0.45, 0.04, brass, sign * 0.22, 0.225, -half + 0.12);
+      box(shaft, 0.04, 0.04, 0.16, brass, sign * 0.22, 0.45, -half + 0.2);
+    }
+    box(shaft, 0.44, 0.03, 0.03, brass, 0, 0.012, -half + 0.12);
   }
 
   // The lid, on its hinge along the far side: a steel plate, its diamond tread, a ring handle and the keyhole.
