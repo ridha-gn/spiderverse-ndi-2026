@@ -1,21 +1,28 @@
-// The receptionist's own voice: her lines recorded once by the team (scripts/voice-receptionist.mjs) and
-// served by the museum like any picture, from public/voix/accueil/. Nothing is generated or sent anywhere
-// while visiting. A sentence that has no recording is said by the engine underneath (the device's voice).
+// The museum's recorded voices: the receptionist's lines (scripts/voice-receptionist.mjs, public/voix/accueil/)
+// and the voice of the five rooms (scripts/voice-rooms.mjs, public/voix/salles/), recorded once by the team and
+// served by the museum like any picture. Nothing is generated or sent anywhere while visiting. A sentence that
+// has no recording is said by the engine underneath (the device's voice).
 //
-// Each recording comes with the shape of the mouth along it (the time each letter is said), so the
-// receptionist's lips follow what she says instead of a mere rhythm.
+// Each of the receptionist's recordings comes with the shape of the mouth along it (the time each letter is
+// said), so her lips follow what she says instead of a mere rhythm.
 
 import { clientLogger } from "@/lib/logger/client";
 import recordings from "./voix-accueil.json";
+import roomRecordings from "./voix-salles.json";
 import type { VoiceEngine } from "./narrator";
 
 /** P lips closed (p, b, m) · A open · E spread · O round · U small and round · _ a consonant · . closed. */
 export type MouthShape = "P" | "A" | "E" | "O" | "U" | "_" | ".";
-export type Recording = { file: string; seconds: number; mouth: [number, string][] };
+/** `mouth` only for the receptionist, whose lips follow it. */
+export type Recording = { file: string; seconds: number; mouth?: [number, string][] };
 export type RecordingSet = { voice: { name: string; id: string; model: string; recorded: string } | null; sentences: Record<string, Recording> };
 
 // JSON gives the mouth tracks as plain arrays: recorded-voice.test.ts checks their shape.
 export const RECORDINGS = recordings as unknown as RecordingSet;
+/** The rooms' voice: their welcomes and the exhibits' descriptions, as far as they have been recorded. */
+export const ROOM_RECORDINGS = roomRecordings as unknown as RecordingSet;
+/** Every recording the visit can play. */
+export const ALL_RECORDINGS: RecordingSet = { voice: RECORDINGS.voice, sentences: { ...ROOM_RECORDINGS.sentences, ...RECORDINGS.sentences } };
 
 const SHAPES = new Set<string>(["P", "A", "E", "O", "U", "_", "."]);
 
@@ -35,11 +42,11 @@ export type RecordedVoice = VoiceEngine & {
   mouth(): MouthShape | null;
 };
 
-export function recordedVoice(fallback: VoiceEngine, set: RecordingSet = RECORDINGS): RecordedVoice {
+export function recordedVoice(fallback: VoiceEngine, set: RecordingSet = ALL_RECORDINGS): RecordedVoice {
   const available = typeof window !== "undefined" && typeof Audio !== "undefined";
   /** One player per recording, made on first use and kept, so a line said again starts at once. */
   const players = new Map<string, HTMLAudioElement>();
-  let playing: { audio: HTMLAudioElement; track: Recording["mouth"] } | null = null;
+  let playing: { audio: HTMLAudioElement; track: [number, string][] } | null = null;
 
   const player = (recording: Recording) => {
     let audio = players.get(recording.file);
@@ -83,7 +90,7 @@ export function recordedVoice(fallback: VoiceEngine, set: RecordingSet = RECORDI
       audio.volume = Math.min(1, Math.max(0, volume));
       audio.onended = () => finish(true);
       audio.onerror = () => instead(audio.error?.message ?? "erreur de lecture");
-      playing = { audio, track: recording.mouth };
+      playing = { audio, track: recording.mouth ?? [] };
       audio.play().catch(instead);
       return () => {
         over = true;

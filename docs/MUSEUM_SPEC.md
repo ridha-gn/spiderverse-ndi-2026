@@ -400,7 +400,9 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   which never reaches the site), committed in `public/voix/accueil/` with `_lib/voix-accueil.json` (file,
   length and mouth shapes of each sentence) and served by the museum itself like a picture: nothing is
   generated or sent anywhere during a visit. A recording that cannot play gives its sentence to the
-  device's voice.
+  device's voice. The five rooms' voice (their welcomes, and every exhibit's « Écouter la description ») is
+  recorded the same way (`scripts/voice-rooms.mjs`, `public/voix/salles/`, `_lib/voix-salles.json`), as far
+  as the team has recorded it: any sentence not recorded is still said by the device's voice.
   Pause is "stop and remember the sentence", resume says that sentence again: it works on phones whose
   browser cannot pause speech.
   - *« Écouter la description »* on every exhibit card: play, pause, resume, « Réécouter », « Arrêter ».

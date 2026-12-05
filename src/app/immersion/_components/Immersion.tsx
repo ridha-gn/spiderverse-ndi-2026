@@ -362,7 +362,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (!container.current) return;
     setPhase("loading");
     // Created on the visitor's click: browsers only let a page speak after one.
-    // The receptionist's lines are her own recorded voice; everything else is said by the device's voice.
+    // The receptionist's lines and the rooms' voice are recordings; anything not recorded is said by the device's voice.
     hostVoice.current ??= recordedVoice(browserVoice());
     narrator.current ??= createNarrator({ voice: hostVoice.current, silent: silentVoice() }, (state) => {
       setVoice(state);
