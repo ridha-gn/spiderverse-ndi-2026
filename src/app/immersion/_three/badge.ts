@@ -2,7 +2,8 @@
 // pocket and presented to the reader, then around the neck for the rest of the
 // visit. A guest's badge says « VISITEUR »; once the visitor has checked in at
 // the reception (check-in.ts), it is reprinted with the name they chose, their
-// visitor ID and their level (printBadges).
+// visitor ID and their level (printBadges). Every counted room raises the
+// level, and the Archives Oubliées turn the card gold: the MVP card.
 //
 // Two shapes of the same card: the one the hand holds (it lives in the hand's
 // rig, viewmodel.ts) and the one worn on the chest. The worn one lives in the
@@ -152,7 +153,16 @@ export function createWornBadge(steady: boolean): WornBadge {
   };
 }
 
-/** Reprints every visitor's badge card found under `root` (held, worn, on the counter): a guest's, or `face`. */
+/** The card's finish: the gold MVP card is slightly metallic, every other card plain plastic. */
+export function finishCard(material: THREE.MeshStandardMaterial, mvp: boolean): void {
+  material.metalness = mvp ? 0.5 : 0;
+  material.roughness = mvp ? 0.3 : 0.42;
+}
+
+/**
+ * Reprints every visitor's badge card found under `root` (held, worn, on the counter): a guest's without a
+ * face, otherwise `face` (a guest's level, a visitor's badge, or the gold MVP card).
+ */
 export function printBadges(root: THREE.Object3D, face: BadgeFace | null): void {
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || !Array.isArray(object.material)) return;
@@ -160,6 +170,7 @@ export function printBadges(root: THREE.Object3D, face: BadgeFace | null): void 
       if (!(material instanceof THREE.MeshStandardMaterial) || material.userData.badgeTurned === undefined) continue;
       material.map?.dispose();
       material.map = print(face, material.userData.badgeTurned as boolean);
+      finishCard(material, face?.mvp === true);
       material.needsUpdate = true;
     }
   });

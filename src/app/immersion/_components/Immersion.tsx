@@ -341,7 +341,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   function handOver(found: Visitor, how: "new" | "saved" | "typed", line: CheckInLine) {
     saveCode(found.code);
     setProfile(found);
-    api.current?.setVisitor({ name: found.name, code: found.code, level: found.level });
+    api.current?.setVisitor({ name: found.name, code: found.code, level: found.level, mvp: false });
     api.current?.printBadge();
     // On screen only: the name and the visitor ID are never logged. Longer for a new number, to be noted.
     say(`Badge imprimé au nom de ${found.name} · numéro ${found.code}`, how === "new" ? 15 : 6);
@@ -382,7 +382,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     const reply = await findVisitor(code);
     if (reply.ok) {
       setProfile(reply.visitor);
-      api.current?.setVisitor({ name: reply.visitor.name, code: reply.visitor.code, level: reply.visitor.level });
+      api.current?.setVisitor({ name: reply.visitor.name, code: reply.visitor.code, level: reply.visitor.level, mvp: false });
     } else if (reply.reason === "not-found") forgetCode();
   }
 

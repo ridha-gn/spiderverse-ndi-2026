@@ -2,7 +2,7 @@
 // licences to track. Everything written here is real text from the museum.
 
 import * as THREE from "three";
-import { badgeLines, type BadgeFace } from "./badge-face";
+import { GOLD, badgeLines, type BadgeFace } from "./badge-face";
 import { ZELLIGE, starPoints } from "../_lib/zellige";
 import type { Surface } from "./soundscape";
 
@@ -111,11 +111,12 @@ export function signTexture(title: string, subtitle?: string) {
 
 /**
  * The face of the visitor's badge. Without `face` (a guest): the museum's name, « VISITEUR », the years it
- * covers. With it (a visitor who checked in at the reception): the name they chose, their visitor ID and
- * their level, on a modern card. Never a photo.
+ * covers; a guest face adds their level. With a name (a visitor who checked in at the reception): the name
+ * they chose, their visitor ID and their level, on a modern card. Once earned, the gold MVP card. Never a photo.
  */
 export function badgeTexture(face?: BadgeFace) {
-  if (face) return personalBadgeTexture(face);
+  if (face?.mvp) return goldBadgeTexture(face);
+  if (face?.name && face.code) return personalBadgeTexture(face);
   const { element, g } = canvas(512, 768);
   g.fillStyle = "#f6f7fb";
   g.fillRect(0, 0, 512, 768);
@@ -135,9 +136,22 @@ export function badgeTexture(face?: BadgeFace) {
   g.fillStyle = "#4f46e5";
   g.font = `700 44px ${fontFamily()}`;
   g.fillText("2006 – 2046", 256, 446);
-  g.fillStyle = "#4b5068";
-  g.font = `600 30px ${fontFamily()}`;
-  g.fillText("Laissez-passer · toutes les salles", 256, 524);
+  if (face) {
+    // The guest's level, on the same chip as the personal badge's: white on the museum's indigo (6.3:1).
+    const { level } = badgeLines(face);
+    g.font = `800 34px ${fontFamily()}`;
+    const chip = g.measureText(level).width + 56;
+    g.fillStyle = "#4f46e5";
+    g.beginPath();
+    g.roundRect(256 - chip / 2, 492, chip, 64, 32);
+    g.fill();
+    g.fillStyle = "#ffffff";
+    g.fillText(level, 256, 526);
+  } else {
+    g.fillStyle = "#4b5068";
+    g.font = `600 30px ${fontFamily()}`;
+    g.fillText("Laissez-passer · toutes les salles", 256, 524);
+  }
   // A row of bars, as on any pass: decoration, it encodes nothing.
   g.fillStyle = "#14172b";
   let x = 96;
@@ -194,7 +208,7 @@ function personalBadgeTexture(face: BadgeFace) {
   g.stroke();
   g.fillStyle = "#14172b";
   g.font = `800 46px ${fontFamily()}`;
-  g.fillText(lines.code, 256, 476);
+  g.fillText(lines.code ?? "", 256, 476);
   // The level: white on the museum's indigo (6.3:1).
   g.font = `800 34px ${fontFamily()}`;
   const chip = g.measureText(lines.level).width + 56;
@@ -212,6 +226,82 @@ function personalBadgeTexture(face: BadgeFace) {
     g.fillRect(x, 662, width, 62);
     x += width + 5 + ((i * 3) % 4) * 2;
   }
+  const texture = finish(element);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/**
+ * The gold MVP card, earned in the Archives Oubliées: a gold gradient, the « CARTE MVP » band, the name (or
+ * « VISITEUR »), the visitor ID when there is one, the level, and where it was earned. Dark brown ink on gold,
+ * gold on dark brown: ≥ 4.5:1 everywhere (GOLD, badge-face.test.ts).
+ */
+export function goldBadgeTexture(face: BadgeFace) {
+  const lines = badgeLines(face);
+  const { element, g } = canvas(512, 768);
+  const gradient = g.createLinearGradient(0, 0, 512, 768);
+  gradient.addColorStop(0, GOLD.light);
+  gradient.addColorStop(0.45, GOLD.mid);
+  gradient.addColorStop(0.62, GOLD.light);
+  gradient.addColorStop(1, GOLD.dark);
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, 512, 768);
+  // A thin inner frame, like an engraved card.
+  g.strokeStyle = GOLD.ink;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.roundRect(18, 18, 476, 732, 18);
+  g.stroke();
+  // The band: gold letters on dark brown.
+  g.fillStyle = GOLD.ink;
+  g.fillRect(0, 78, 512, 132);
+  g.fillRect(196, 26, 120, 24); // the slot the clip goes through
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = GOLD.light;
+  g.font = `900 64px ${fontFamily()}`;
+  g.fillText(lines.title ?? "CARTE MVP", 256, 132);
+  g.font = `600 24px ${fontFamily()}`;
+  g.fillText("Le Musée qui s’efface", 256, 182);
+  // The name, as large as fits.
+  g.fillStyle = GOLD.ink;
+  let size = 80;
+  g.font = `800 ${size}px ${fontFamily()}`;
+  while (g.measureText(lines.name).width > 440 && size > 40) {
+    size -= 4;
+    g.font = `800 ${size}px ${fontFamily()}`;
+  }
+  g.fillText(lines.name, 256, 300);
+  if (lines.code) {
+    g.strokeStyle = GOLD.ink;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect(70, 362, 372, 72, 14);
+    g.stroke();
+    g.font = `800 44px ${fontFamily()}`;
+    g.fillText(lines.code, 256, 400);
+  }
+  // The level: gold on dark brown.
+  g.font = `800 34px ${fontFamily()}`;
+  const chip = g.measureText(lines.level).width + 56;
+  g.fillStyle = GOLD.ink;
+  g.beginPath();
+  g.roundRect(256 - chip / 2, 478, chip, 64, 32);
+  g.fill();
+  g.fillStyle = GOLD.light;
+  g.fillText(lines.level, 256, 512);
+  g.fillStyle = GOLD.ink;
+  g.font = `700 30px ${fontFamily()}`;
+  g.fillText("Archives Oubliées · 2046", 256, 600);
+  // A five-pointed star, the card's seal: decoration.
+  g.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const r = i % 2 === 0 ? 34 : 14;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    g.lineTo(256 + r * Math.cos(a), 680 + r * Math.sin(a));
+  }
+  g.closePath();
+  g.fill();
   const texture = finish(element);
   texture.anisotropy = 8;
   return texture;
