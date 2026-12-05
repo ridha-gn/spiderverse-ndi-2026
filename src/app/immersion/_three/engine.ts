@@ -1996,8 +1996,6 @@ export function createMuseum(
     state() {
       const game = area.arcade?.game();
       return {
-        dbgTargets: area.interactables.map((o) => { const t = o.userData.target as Target; return `${t.kind}:${'id' in t ? t.id : 'index' in t ? t.index : ''}:${o.visible}`; }),
-        dbgPick: (() => { raycaster.setFromCamera(centre, camera); return raycaster.intersectObjects(area.interactables, false).slice(0, 4).map((h) => `${(h.object.userData.target as Target).kind}@${h.distance.toFixed(2)}`); })(),
         arcade:
           arcadeOn && game
             ? {

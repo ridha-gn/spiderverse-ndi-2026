@@ -545,9 +545,10 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
     },
     dialogue(view) {
       talking = view !== null;
-      // Put away at once, not at the next frame: nothing must point at a panel that is gone.
+      // Put away at once, not at the next frame: nothing must point at a panel that is gone, whichever
+      // panels were shown last (a step can change twice between two frames).
       if (!talking) {
-        const kept = area.interactables.filter((object) => !dialogue.proxies.includes(object as THREE.Mesh));
+        const kept = area.interactables.filter((object) => object.parent !== dialogue.group);
         area.interactables.splice(0, area.interactables.length, ...kept);
       }
       dialogue.show(view);
