@@ -32,7 +32,7 @@ type Props = {
   alert?: string | null;
   /** The screen's lesson, also written in the bar on a phone held upright, where the screen is too small to read it. */
   lesson?: string | null;
-  /** The credit of the table's model (its licence asks for it): small under the keys on a computer, in the words for screen readers. */
+  /** The credit of the table's model (its licence asks for it): small under the keys, and in the words for screen readers. */
   credit?: string | null;
 };
 
@@ -127,9 +127,10 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
           <span aria-hidden="true">←{NB}</span>Reculer
         </button>
         {!touch && <p className="rounded-lg bg-black/60 px-3 py-1.5 text-xs text-lavender max-sm:hidden">{keys}</p>}
-        {/* The model's credit, under the keys (screen readers have it in the words above); left out on a small screen. */}
-        {!touch && credit && (
-          <p aria-hidden="true" data-table-credit="" className="w-full max-sm:hidden">
+        {/* The model's credit, under the buttons and the keys on every screen, as its licence asks (screen readers have it in
+            the words above). */}
+        {credit && (
+          <p aria-hidden="true" data-table-credit="" className="w-full">
             <span className="inline-block rounded-md bg-black/60 px-2 py-0.5 text-[11px] text-lavender">{credit}</span>
           </p>
         )}
