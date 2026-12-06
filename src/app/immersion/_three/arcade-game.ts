@@ -48,6 +48,8 @@ export type Game = {
   level: number;
   mur: Mur;
   slow: boolean;
+  /** Reduced motion: the photos fall straight down. */
+  still: boolean;
   /** Cases opened, and photos caught, in the whole game. */
   opened: number;
   caught: number;
@@ -79,14 +81,14 @@ export const TIMES = { salle: 2.2, compte: 2.4, salleFinie: 2.8 } as const;
 /** A case on the screen's wall of years: its height, its widest, and the field's margins. */
 const CASE = { h: 60, w: 108, side: 24 } as const;
 
-function buildLevel(specs: readonly BrickSpec[], levels: Level[], index: number, slow: boolean, carry?: Mur): Mur {
+function buildLevel(specs: readonly BrickSpec[], levels: Level[], index: number, look: { slow: boolean; still: boolean }, carry?: Mur): Mur {
   const level = levels[index];
   // The finale stands on the last room's wall, all its cases already open.
   const room = level.boss ? levels[index - 1].room : level.room;
   const mur = createMur(
     specs.filter((s) => s.room === room),
     [room],
-    { slow, effaceur: level.boss === true },
+    { slow: look.slow, still: look.still, effaceur: level.boss === true },
   );
   // The room's own wall of years, across the whole field.
   placeOnTimeline(mur.bricks, [{ key: room, x: CASE.side, w: FIELD.w - 2 * CASE.side }], (b) => b.room, { h: CASE.h, maxLaneW: CASE.w });
@@ -105,7 +107,7 @@ function buildLevel(specs: readonly BrickSpec[], levels: Level[], index: number,
   return mur;
 }
 
-export function createGame(specs: readonly BrickSpec[], levels: readonly Level[], slow = false): Game {
+export function createGame(specs: readonly BrickSpec[], levels: readonly Level[], slow = false, still = false): Game {
   const rooms = levels.filter((l) => !l.boss && specs.some((s) => s.room === l.room));
   const playable = rooms.length > 0 ? [...rooms, BOSS_LEVEL] : rooms;
   return {
@@ -114,8 +116,9 @@ export function createGame(specs: readonly BrickSpec[], levels: readonly Level[]
     paused: false,
     levels: playable,
     level: 0,
-    mur: buildLevel(specs, playable, 0, slow),
+    mur: buildLevel(specs, playable, 0, { slow, still }),
     slow,
+    still,
     opened: 0,
     caught: 0,
     total: specs.filter((s) => rooms.some((l) => l.room === s.room)).length,
@@ -132,7 +135,7 @@ function show(game: Game, screen: Screen): void {
 export function begin(game: Game, specs: readonly BrickSpec[], best: number): ArcadeEvent[] {
   Object.assign(game, {
     level: 0,
-    mur: buildLevel(specs, game.levels, 0, game.slow),
+    mur: buildLevel(specs, game.levels, 0, game),
     opened: 0,
     caught: 0,
     bestBefore: best,
@@ -186,7 +189,7 @@ export function setPaused(game: Game, paused: boolean): void {
 
 function nextRoom(game: Game, specs: readonly BrickSpec[]): ArcadeEvent[] {
   game.level += 1;
-  game.mur = buildLevel(specs, game.levels, game.level, game.slow, game.mur);
+  game.mur = buildLevel(specs, game.levels, game.level, game, game.mur);
   show(game, "salle");
   const card: ArcadeEvent[] = [{ type: "salle", index: game.level, room: game.levels[game.level].room }];
   if (game.levels[game.level].boss) card.push(...startEffaceur(game.mur));

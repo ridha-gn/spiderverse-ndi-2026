@@ -80,7 +80,7 @@ export function buildArcade(
   options: ArcadeOptions,
 ): Arcade {
   const group = new THREE.Group();
-  const game = createGame(specs, levels);
+  const game = createGame(specs, levels, false, options.reducedMotion);
   const centreY = SCREEN.base + SCREEN.h / 2;
   const centre = new THREE.Vector3(0, centreY, planeZ);
 

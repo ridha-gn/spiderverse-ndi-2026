@@ -23,6 +23,7 @@ import {
   type Trail,
 } from "../../(app)/mur/_lib/art";
 import { loadPictures } from "../../(app)/mur/_lib/pictures";
+import { blows } from "../../(app)/mur/_lib/words";
 import { FIELD, POINTS, POWERS, POWER_TEXT, type MurBrick } from "../../(app)/mur/_lib/wall";
 import type { IconName } from "@/content/museum";
 import { countdown, freed, type ArcadeEvent, type Game } from "./arcade-game";
@@ -264,7 +265,7 @@ export function createPainter(
       text(boss ? "FINALE" : `SALLE ${game.level + 1} / ${roomsOf(game).length}`, 640, 270 - (1 - k) * 30, 22, boss ? "#f9a8d4" : "#fcd34d", 800);
       text(game.levels[game.level].name, 640, 330, 46, "#ffffff", 800);
       text(
-        boss ? `Il efface le passé. Touchez-le ${game.slow ? "cinq" : "huit"} fois.` : `${game.mur.bricks.length} vitrines à ouvrir`,
+        boss ? `Il efface le passé. Touchez-le ${blows(game.slow)} fois.` : `${game.mur.bricks.length} vitrines à ouvrir`,
         640,
         392,
         22,

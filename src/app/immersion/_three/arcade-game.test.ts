@@ -171,6 +171,19 @@ describe("Le Mur de l’Oubli on the museum screen: one game", () => {
     expect(game.mur.chain).toBe(0);
   });
 
+  it("lets the photos fall straight down in every room with reduced motion", () => {
+    const game = createGame(SPECS, LEVELS, false, true);
+    expect(game.mur.still).toBe(true);
+    wake(game, false);
+    press(game, SPECS, 0);
+    toPlay(game);
+    clearRoom(game);
+    run(game, TIMES.salleFinie + 0.05);
+    expect(game.level).toBe(1);
+    expect(game.mur.still).toBe(true);
+    expect(createGame(SPECS, LEVELS).mur.still).toBe(false);
+  });
+
   it("pauses during play only, and a visitor who walks away finds the game waiting", () => {
     const game = createGame(SPECS, LEVELS);
     wake(game, false);
