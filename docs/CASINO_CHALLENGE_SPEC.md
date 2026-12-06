@@ -179,6 +179,18 @@ rises to the screen after each result and comes back to the tray at the next thr
 appear when tabbed to. The other stations still open their panel; the roulette, the jackpot and the poker will
 move onto their tables in the next PRs.
 
+The room's look (same design, §9.2) is now that of a real casino hall, still about 70 % science fiction and 30 %
+Tunisian, its layout unchanged: a deep-navy carpet woven with a lattice of eight-pointed stars in muted gold and
+teal (the zellige's star, toned down) under the red runner; on the walls a walnut wainscot with a brass rail above
+the zellige band, and above it a deep-plum fabric with a faint star damask; brass sconces glowing warm between the
+columns; a coffered ceiling of dark walnut beams edged with a thin cyan cove line, so that the neon circuits read as
+part of a designed ceiling. The game tables share one set of materials (`src/app/immersion/_three/casino-materials.ts`):
+the dice table is now walnut with a padded oxblood leather edge, brass trim and a baize tray, and the poker table
+baize in a leather rail on a walnut and brass pedestal. A brass pendant lamp hangs over each game table and lights
+it with a warm pool (a spotlight on a computer; on a phone, no extra light but a soft glow laid on the table), so the
+eye goes to where one plays. Every texture is drawn in code; the floating screens, the sign and Nova's bubble keep
+their contrast.
+
 ## Rules kept
 
 - No real money, no purchase, no value: every page says so.
