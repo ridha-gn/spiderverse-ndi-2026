@@ -66,12 +66,28 @@ The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a sho
   The player's preferences (sound, text mode, notebook) are in `localStorage`, for comfort only.
 - Moves must come from the site (Origin / Sec-Fetch-Site), as JSON ≤ 600 bytes; rate limits per address:
   30 answers, 120 terminal commands, 240 reads per minute.
-- The terminal is a whitelist over a virtual filesystem: no shell, no eval, shell operators refused.
+- The terminal is a whitelist over a virtual filesystem: no shell, no eval, shell operators refused. The working folder
+  the page sends with each line is checked against the station's folders (else `~/cas-0417`).
 - The fake portal is real routes under `/escape/` (readable with curl; `src/proxy.ts` leaves them alone),
   isolated from the museum's data. The in-game browser only opens `/escape` paths and renders their HTML
   through a whitelist, never with `innerHTML`.
 - `photo.png` and its ZIP are built at build time (`npm run build` → `prebuild` → `.escape/`, git-ignored);
   without that folder the server builds them in memory.
+
+## The terminals
+
+- **forensic-01** feels like a pentester's Linux box: a two-line prompt `┌──(archiviste㉿forensic-01)-[~/cas-0417]`,
+  a blinking block cursor, a tmux-like status bar (night clock, meter), output that types itself (any key shows it all;
+  instant with reduced motion). The first time in a tab, the screen powers on and the login types itself (« Passer »
+  or any key skips it).
+  - Commands: the analysis tools (lsblk, mount, ls, cat, file, exiftool, binwalk, unzip) and the everyday ones (cd, pwd,
+    tree, grep, head, tail, less, wc, strings, whoami, id, hostname, uname, date, echo, man, neofetch, help); clear,
+    history, exit and `cd -` are the page's own. ping, ssh, nmap, rm, vim… answer with the lesson they illustrate.
+  - Keys: Tab completes (on an empty line it moves the focus, as anywhere), ↑ ↓, Ctrl+C, Ctrl+L, Ctrl+U, Ctrl+W,
+    Ctrl+A, Ctrl+E, Ctrl+R, Ctrl+D. Touch screens get a key bar above the keyboard.
+  - binwalk -e and unzip always extract into `~/cas-0417`, wherever the player stands, so the walkthrough holds.
+  - No new value: the new commands read the same files; strings and grep reach only what exiftool, binwalk and cat show.
+- **SOC-01** boots with systemd-style statuses and a typed login before its browser, once per tab; any key skips it.
 
 ## The room's life (game page and 3D museum)
 
@@ -106,7 +122,8 @@ The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a sho
 | `_components/EscapeRoom.tsx` | Briefing, HUD (meter, wall clock, sound, text mode, no timer, notebook), effects, keyboard (1–5, M, T, C), endings |
 | `_components/Workstation.tsx`, `FakeBrowser.tsx` | Web Security on SOC-01 |
 | `_components/LockerGate.tsx`, `_lib/lockers.ts` | The archive lockers of the north wall: 24 doors opened by hand, their file cards |
-| `_components/ForensicStation.tsx` | Digital Forensics: the dock and the terminal |
+| `_components/ForensicStation.tsx` | Digital Forensics: the dock, the useful commands, the evidence report |
+| `_components/Terminal.tsx`, `_lib/shell.ts` | forensic-01's shell: prompt, typed output, Tab, history, Ctrl keys, the login, the phone's key bar |
 | `_components/ServerRack.tsx` | Network Security: the 19" rack and the firewall console |
 | `_components/ExitDoor.tsx`, `Endings.tsx`, `RoomText.tsx`, `EquipmentShell.tsx` | The door, victory and failure, the text-only room, the equipment frame |
 | `_lib/game.ts`, `client.ts`, `sound.ts` | Client-safe data and naming plan, the store, Web Audio sounds |
