@@ -45,7 +45,7 @@ export function casinoMaterials(highQuality: boolean): CasinoMaterials {
     brass: new THREE.MeshStandardMaterial({ color: 0xb5893b, roughness: 0.35, metalness: 0.9 }),
     leather: new THREE.MeshStandardMaterial({ map: sharp(leatherTexture()), roughness: 0.6, metalness: 0 }),
     // The wainscot: the same walnut, darker.
-    wainscot: new THREE.MeshStandardMaterial({ map: walnutMap, color: 0x8a6a58, roughness: 0.55, metalness: 0 }),
+    wainscot: new THREE.MeshStandardMaterial({ map: walnutMap, color: 0xa88068, roughness: 0.55, metalness: 0 }),
   };
   made.set(highQuality, materials);
   return materials;

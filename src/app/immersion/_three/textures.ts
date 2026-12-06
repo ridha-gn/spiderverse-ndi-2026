@@ -2170,7 +2170,7 @@ export function casinoCarpetTexture() {
   const teal = "#1f6f78";
   // The lattice: diamonds from the middle of each side, and a fine square frame where the tiles meet.
   g.strokeStyle = gold;
-  g.globalAlpha = 0.5;
+  g.globalAlpha = 0.38;
   g.lineWidth = 5;
   g.beginPath();
   g.moveTo(S / 2, 0);
@@ -2187,9 +2187,9 @@ export function casinoCarpetTexture() {
   const star = (cx: number, cy: number, outer: number) => {
     starPath(g, cx, cy, outer, outer * 0.62);
     g.fillStyle = teal;
-    g.globalAlpha = 0.8;
+    g.globalAlpha = 0.55;
     g.fill();
-    g.globalAlpha = 0.9;
+    g.globalAlpha = 0.7;
     g.strokeStyle = gold;
     g.lineWidth = 7;
     g.stroke();
@@ -2230,10 +2230,10 @@ export function damaskTexture() {
   g.fillStyle = "#2a1233";
   g.fillRect(0, 0, S, S);
   const motif = (cx: number, cy: number, r: number) => {
-    g.fillStyle = "#38193f";
+    g.fillStyle = "#3b1a43";
     starPath(g, cx, cy, r, r * 0.6);
     g.fill();
-    g.strokeStyle = "#43204b";
+    g.strokeStyle = "#4a2453";
     g.lineWidth = 3;
     starPath(g, cx, cy, r * 1.25, r * 0.75);
     g.stroke();

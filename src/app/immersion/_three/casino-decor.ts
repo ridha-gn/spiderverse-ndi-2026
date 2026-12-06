@@ -239,13 +239,13 @@ export function buildCasinoDecor(group: THREE.Group, L: CasinoLayout, room: { w:
   // The sconces: a brass backplate and arm holding a warm glass, and the glow they throw on the fabric around them.
   // Three draw calls for all of them (instances of one geometry and one material each), and no real-time light.
   const sconceBrass = mergeGeometries([
-    new THREE.BoxGeometry(0.13, 0.3, 0.02).translate(0, 0, -0.09),
-    new THREE.BoxGeometry(0.03, 0.03, 0.1).translate(0, -0.1, -0.04),
-    new THREE.CylinderGeometry(0.06, 0.04, 0.05, 16).translate(0, -0.085, 0),
-    new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8).translate(0, 0.1, 0),
+    new THREE.BoxGeometry(0.16, 0.42, 0.02).translate(0, 0, -0.09),
+    new THREE.BoxGeometry(0.035, 0.035, 0.1).translate(0, -0.13, -0.04),
+    new THREE.CylinderGeometry(0.075, 0.05, 0.06, 16).translate(0, -0.115, 0),
+    new THREE.CylinderGeometry(0.015, 0.015, 0.06, 8).translate(0, 0.13, 0),
   ]);
-  const sconceGlass = new THREE.CylinderGeometry(0.045, 0.055, 0.14, 16).translate(0, 0, 0);
-  const sconceGlow = new THREE.PlaneGeometry(1.1, 1.5).translate(0, 0.12, -0.085);
+  const sconceGlass = new THREE.CylinderGeometry(0.055, 0.068, 0.18, 16);
+  const sconceGlow = new THREE.PlaneGeometry(1.6, 2.2).translate(0, 0.2, -0.085);
   const place = (i: number, o: THREE.Object3D) => {
     const s = L.sconces[i];
     o.position.set(s.x, SCONCE_Y, s.z);
@@ -257,7 +257,7 @@ export function buildCasinoDecor(group: THREE.Group, L: CasinoLayout, room: { w:
   copies(
     group,
     sconceGlow,
-    new THREE.MeshBasicMaterial({ map: glowTexture("255,190,120"), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ map: glowTexture("255,190,120"), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     n,
     place,
   );

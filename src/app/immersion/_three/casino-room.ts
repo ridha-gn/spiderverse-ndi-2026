@@ -529,7 +529,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   // ---- A warm pool of light over each game table ---------------------------------------------------------
   // Each hangs from a brass pendant lamp, 3.2 m above the table. On capable devices, one warm spotlight each, aimed
   // straight down, without shadows (four lights: the Roue's pool is the stage, lit by its own three spotlights); on a
-  // phone, no light at all, but a soft warm glow laid on the table instead.
+  // phone, no light at all, but a soft warm glow laid on the table instead. Both show the pool on the carpet.
   const LAMP_Y = 4.15;
   const pools = L.tablePools.filter((p) => p.id !== "roue");
   /** Where each table's playing surface is, how high, and how wide its glow on a phone (the jackpot's is the floor). */
@@ -552,24 +552,30 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     for (const p of pools) {
       const at = surface(p);
       const drop = LAMP_Y - Math.max(at.y, 0.8);
-      const light = new THREE.SpotLight(0xffd9a0, 16, 7, Math.atan(p.r / drop) + 0.08, 0.6, 1.6);
+      const light = new THREE.SpotLight(0xffd9a0, 45, 8, Math.atan(p.r / drop) + 0.08, 0.5, 1.5);
       light.position.set(at.x, LAMP_Y - 0.1, at.z);
       light.target.position.set(at.x, 0, at.z);
       group.add(light, light.target);
     }
-  } else {
-    copies(
-      group,
-      new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: glowTexture("255,214,160"), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
-      pools.length,
-      (i, o) => {
-        const at = surface(pools[i]);
-        o.position.set(at.x, at.y, at.z);
-        o.scale.set(at.r, 1, at.r);
-      },
-    );
   }
+  // The pool itself, soft and warm on the carpet round each table (on every device: the dark carpet shows a light
+  // poorly); on a phone, without the spotlights, a glow on the table's top too (the jackpot's is its floor already).
+  const glows = pools.flatMap((p) => {
+    const at = surface(p);
+    const floor = { x: p.x, z: p.z, y: 0.016, r: p.r + 0.3 };
+    return highQuality || at.y < 0.1 ? [floor] : [floor, at];
+  });
+  copies(
+    group,
+    new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: glowTexture("255,214,160"), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    glows.length,
+    (i, o) => {
+      const at = glows[i];
+      o.position.set(at.x, at.y, at.z);
+      o.scale.set(at.r, 1, at.r);
+    },
+  );
 
   // ---- The spotlights: violet, cyan and gold, on the stage ----------------------------------------------
   const beams: THREE.Mesh[] = [];
