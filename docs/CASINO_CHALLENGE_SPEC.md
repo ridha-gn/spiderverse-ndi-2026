@@ -160,6 +160,19 @@ chechia-red band at the stage's foot, a blue Sidi Bou Said door, two rows of cop
 holographic dust in the spotlights, and a colonnade along both long walls. The progress board hangs on the left
 wall.
 
+Since 6 December (design: `docs/superpowers/specs/2026-12-06-casino-tables-design.md`, first of four PRs) the
+« Dés du Futur » are played on their own table, not in a panel: E at the station brings the camera to a deep tray
+of copper and felt with two dice that show all six faces, and a big screen behind it (the last throw in large type,
+the histogram with theory as the dashed gold line, the number of throws, the lesson). The table's controls are on
+its rim: two brass plates « 1 dé » / « 2 dés » and three chips « ×1 », « ×10 », « ×100 », clicked or tapped, or
+played with the keys (← → to choose, Entrée or Espace to play, 1 and 2, T for ten throws, C for a hundred; E or
+Échap leaves). The server still throws the dice and now says which faces fell on the last throw (`faces`); the
+dice in the tray are thrown so that they land on those faces (a scripted arc with bounces, about 1.6 s, no physics
+engine), and nothing is told before they land: the screen, the chips and a live region for screen readers wait for
+the landing. With reduced motion the dice are placed at once. On a phone the controls are also a row of buttons
+at the bottom; on a computer they appear when tabbed to. The other stations still open their panel; the
+roulette, the jackpot and the poker will move onto their tables in the next PRs.
+
 ## Rules kept
 
 - No real money, no purchase, no value: every page says so.
