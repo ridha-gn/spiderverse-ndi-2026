@@ -220,7 +220,12 @@ type Colours = { floor: number; wall: number; accent: number; glow: string; tint
 
 const colours = (slug: string): Colours => {
   const upper = GALLERY_TINTS[slug];
-  if (upper) return { floor: 0x1d1f33, wall: 0x2e3150, accent: upper.accent, glow: upper.tint, tint: upper.tint };
+  if (upper) {
+    // The glow textures take "r,g,b", like the themes' `glow`.
+    const { r, g, b } = new THREE.Color(upper.tint);
+    const glowRgb = [r, g, b].map((channel) => Math.round(channel * 255)).join(",");
+    return { floor: 0x1d1f33, wall: 0x2e3150, accent: upper.accent, glow: glowRgb, tint: upper.tint };
+  }
   const theme = themeOf(slug);
   return { floor: theme.floor, wall: theme.wall, accent: theme.accent, glow: theme.glow, tint: theme.tint };
 };
@@ -452,7 +457,8 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
   ];
 
   // ---- The lever that changes floors, on the rim of the tray -----------------
-  const LEVER_ANGLE = (3 * Math.PI) / 4;
+  // In front, on the side the visitor looks from, where neither floor has a room.
+  const LEVER_ANGLE = Math.PI / 2;
   const lever = new THREE.Group();
   lever.position.set(Math.cos(LEVER_ANGLE) * (trayRadius - 0.06), 0, Math.sin(LEVER_ANGLE) * (trayRadius - 0.06));
   lever.rotation.y = -LEVER_ANGLE;
