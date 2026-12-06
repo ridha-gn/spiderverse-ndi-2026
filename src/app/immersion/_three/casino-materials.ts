@@ -8,6 +8,9 @@
 // Each map is one tile. On a small piece (a table's top, a rail) the geometry's own UVs are fine. On a large surface
 // (a wall, a long beam), give the geometry its tiles with `tileUvs(geometry, metresAcross, metresUp, CASINO_TILE.walnut)`
 // so the pattern keeps its size whatever the surface's size. Never change a shared material: clone it.
+// `tileUvs` scales every face alike, so it is exact on the face that measures across × up; a box's other faces get an
+// approximate grain. Never `dispose()` a shared material or its map either: the engine disposes them once, at teardown,
+// and a table that disposed its own would make the next one upload them again.
 
 import * as THREE from "three";
 import { baizeTexture, casinoCarpetTexture, damaskTexture, leatherTexture, walnutTexture } from "./textures";

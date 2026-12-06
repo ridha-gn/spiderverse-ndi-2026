@@ -533,8 +533,10 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   const LAMP_Y = 4.15;
   const pools = L.tablePools.filter((p) => p.id !== "roue");
   /** Where each table's playing surface is, how high, and how wide its glow on a phone (the jackpot's is the floor). */
+  // The heights are each table's as built today (the dice's glow stays inside its 0.8 × 0.5 m tray): a PR that rebuilds a
+  // table moves its entry here too. The pendants over the roulette and the jackpot hang 2 cm from a ceiling beam.
   const surface = (p: (typeof pools)[number]) =>
-    p.id === "des" ? { x: diceTray.x, z: diceTray.z, y: 0.862, r: 0.7 } : p.id === "poker" ? { x: p.x, z: p.z, y: 0.893, r: 0.6 } : p.id === "roulette" ? { x: p.x, z: p.z, y: 0.963, r: 0.5 } : { x: p.x, z: p.z, y: 0.016, r: p.r };
+    p.id === "des" ? { x: diceTray.x, z: diceTray.z, y: 0.862, r: 0.3 } : p.id === "poker" ? { x: p.x, z: p.z, y: 0.893, r: 0.6 } : p.id === "roulette" ? { x: p.x, z: p.z, y: 0.963, r: 0.5 } : { x: p.x, z: p.z, y: 0.016, r: p.r };
   // The pendant lamps: a brass rod and shade, and the warm glass under it (two draw calls for all four).
   const rod = high - LAMP_Y - 0.11;
   const lampGeometry = mergeGeometries([
