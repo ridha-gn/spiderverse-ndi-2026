@@ -33,6 +33,7 @@ describe("the visitor register, in the database, when a query fails", () => {
     ["create", () => databaseStore().create("Lina", NOW)],
     ["find", () => databaseStore().find("V-7K4Q-2P9X", NOW)],
     ["remove", () => databaseStore().remove("V-7K4Q-2P9X")],
+    ["progress", () => databaseStore().progress("V-7K4Q-2P9X", { rooms: ["sante"], mvp: true }, NOW)],
   ])("%s fails without a name or a visitor ID in what reaches the logs", async (op, run) => {
     const error = await run().then(
       () => null,
@@ -44,5 +45,29 @@ describe("the visitor register, in the database, when a query fails", () => {
     // Still enough to tell what failed.
     expect((error as Error).message).toContain(`visitors.${op}`);
     expect((error as Error).message).toContain("57P01");
+  });
+});
+
+describe("the visitor register, in the database, when it answers", () => {
+  beforeEach(() => {
+    execute.mockReset();
+  });
+
+  it("reads the rooms whether the driver gives an array or Postgres' text form, in visit order", async () => {
+    for (const rooms of [["archives", "sante"], "{archives,sante}"]) {
+      execute.mockResolvedValue({ rows: [{ code: "V-7K4Q-2P9X", name: "Lina", level: 3, rooms, mvp: true }] });
+      expect(await databaseStore().progress("V-7K4Q-2P9X", { rooms: ["sante"], mvp: true }, NOW)).toEqual({
+        code: "V-7K4Q-2P9X",
+        name: "Lina",
+        level: 3,
+        rooms: ["sante", "archives"],
+        mvp: true,
+      });
+    }
+  });
+
+  it("answers null for a visitor it does not know", async () => {
+    execute.mockResolvedValue({ rows: [] });
+    expect(await databaseStore().progress("V-2222-2222", { rooms: ["sante"], mvp: false }, NOW)).toBeNull();
   });
 });

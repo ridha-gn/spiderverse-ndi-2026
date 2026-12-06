@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { deleteVisitor, findVisitor, register } from "./visitor-client";
+import { deleteVisitor, findVisitor, register, sendProgress } from "./visitor-client";
 
 const flat = (text: string) => text.replace(/ /g, " ");
-const LINA = { code: "V-7K4Q-2P9X", name: "Lina", level: 1 };
+const LINA = { code: "V-7K4Q-2P9X", name: "Lina", level: 1, rooms: [], mvp: false };
 
 type Sent = { url: string; init: RequestInit };
 /** A fake server: answers with `status` and `body`, and remembers what was sent. */
@@ -54,6 +54,19 @@ describe("the visit's calls to the visitor register", () => {
       expect(answer).toMatchObject({ ok: false, reason: "down" });
       expect(answer.ok ? null : flat(answer.message)).toBe("Notre registre ne répond pas pour le moment.");
     }
+  });
+
+  it("sends the rooms visited and the MVP card, and reads them back", async () => {
+    const reply = { ...LINA, level: 3, rooms: ["espace", "sante"], mvp: true };
+    const { fetcher, sent } = server(200, reply);
+    expect(await sendProgress("V-7K4Q-2P9X", { rooms: ["sante"], mvp: true }, fetcher)).toEqual({ ok: true, visitor: reply });
+    expect(sent[0].url).toBe("/api/visiteurs/progres");
+    expect(JSON.parse(String(sent[0].init.body))).toEqual({ code: "V-7K4Q-2P9X", rooms: ["sante"], mvp: true });
+  });
+
+  it("reads a register that says nothing of rooms as none, and no MVP card", async () => {
+    const { fetcher } = server(200, { code: "V-7K4Q-2P9X", name: "Lina", level: 1, rooms: "x", mvp: "yes" });
+    expect(await findVisitor("V-7K4Q-2P9X", fetcher)).toEqual({ ok: true, visitor: LINA });
   });
 
   it("deletes a profile, and says whether it worked", async () => {

@@ -46,7 +46,22 @@ import { CYBER_ROOM, cyberSolved } from "../_lib/cyber";
 import { ROOM_WELCOMES, checkInLine, exhibitNarration, hostLine, sentences, type CheckInLine, type HostLine } from "../_lib/narration";
 import { checkIn, choicesOf, forgetsSaved, lineOf, type CheckIn, type CheckInEvent } from "../_lib/check-in";
 import { NAME_MAX, type Visitor } from "../_lib/visitor";
-import { deleteVisitor, findVisitor, forgetCode, register, saveCode, savedCode, type Answer } from "../_lib/visitor-client";
+import { deleteVisitor, findVisitor, forgetCode, register, saveCode, savedCode, sendProgress, type Answer } from "../_lib/visitor-client";
+import {
+  EMPTY,
+  levelFor,
+  levelLine,
+  merge,
+  reconcile,
+  saveProgress,
+  archivesEntry,
+  startingProgress,
+  storedProgress,
+  withRoom,
+  type Earned,
+  type Progress,
+} from "../_lib/progress";
+import type { BadgeFace } from "../_three/badge-face";
 import { balconyToReturnTo, knowsTheWelcome, rememberBalcony, rememberWelcome } from "../_lib/returning";
 import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type VoiceState } from "../_lib/narrator";
 import { RECORDINGS, recordedVoice, type RecordedVoice } from "../_lib/recorded-voice";
@@ -251,8 +266,19 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [selected, setSelected] = useState(0);
   /** The hidden field the name or the visitor ID is typed in (it opens a phone's keyboard). */
   const fieldInput = useRef<HTMLInputElement>(null);
-  /** The visitor's own badge, once the register knows them: shown in « Réglages ». */
+  /** The visitor's own badge, once the register knows them: shown in « Réglages ». In a ref too, for the engine's callbacks. */
   const [profile, setProfile] = useState<Visitor | null>(null);
+  const profileRef = useRef<Visitor | null>(null);
+  /** The badge's level and MVP card (progress.ts), kept on this device; in a ref, for the engine's callbacks. */
+  const progressRef = useRef<Progress>(EMPTY);
+  const [progress, setProgress] = useState<Progress>(EMPTY);
+  /** « Niveau N · nouvelle salle : … », shown on the badge chip for a few seconds: a room's welcome cannot cover it. */
+  const [levelNote, setLevelNote] = useState<string | null>(null);
+  const levelTimer = useRef<number | undefined>(undefined);
+  /** The MVP cutscene is playing: the page's keys wait, its caption is shown. */
+  const [mvpScene, setMvpScene] = useState(false);
+  /** The chip turns gold with the card: at the cutscene's end, not before. */
+  const gold = progress.mvp && !mvpScene;
   /** « Le Mur de l'Oubli » on the wall of its room: the game's state while the visitor plays it, and its last news. */
   const [arcade, setArcade] = useState<ArcadeState | null>(null);
   const [arcadeNote, setArcadeNote] = useState<string | null>(null);
@@ -269,15 +295,111 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (text) narrator.current?.speak({ id: `salle:${slug}`, kind: "room", sentences: sentences(text) });
   }
 
-  function enterArea(name: string) {
+  // ---- The badge's level and the MVP card (progress.ts; everything here reads refs) ----
+
+  function setVisitorProfile(visitor: Visitor | null) {
+    profileRef.current = visitor;
+    setProfile(visitor);
+  }
+
+  /** What the badge shows now: the visitor's name and ID (none for a guest), the level, the MVP card. */
+  function badgeFace(): BadgeFace {
+    const { rooms, mvp } = progressRef.current;
+    const visitor = profileRef.current;
+    return { name: visitor?.name ?? null, code: visitor?.code ?? null, level: levelFor(rooms), mvp };
+  }
+
+  /** The progress changed: kept on this device, and every badge card reprinted. */
+  function keepProgress(next: Progress) {
+    progressRef.current = next;
+    setProgress(next);
+    saveProgress(next);
+    api.current?.setVisitor(badgeFace());
+  }
+
+  /**
+   * « Supprimer mon profil », or a badge the register no longer knows: back to a guest's badge, level 1. The
+   * empty progress is kept (not removed), so that the quest's journal never gives the MVP card back (startingProgress).
+   */
+  function forgetProgress() {
+    keepProgress(EMPTY);
+  }
+
+  /**
+   * The register adds what this device holds (never removes anything). Everything is sent each time, so a send
+   * that failed is made good by the next one. A failure is logged without the visitor ID.
+   */
+  async function postProgress(code: string, add: Earned) {
+    const reply = await sendProgress(code, add);
+    if (!reply.ok) {
+      clientLogger.warn("Musée · Badge visiteur", "Progression du badge non enregistrée", { reason: reply.reason });
+      return;
+    }
+    if (profileRef.current?.code === code) setVisitorProfile(reply.visitor);
+    // Rooms visited on another device come back with the answer.
+    const local = progressRef.current;
+    if (local.owner !== code) return;
+    const both = merge(local, reply.visitor);
+    if (both.rooms.length !== local.rooms.length || both.mvp !== local.mvp) keepProgress({ owner: code, ...both });
+  }
+
+  /** Sends this device's progress, if it belongs to the visitor whose badge it is. */
+  function sendOwnProgress() {
+    const { owner, rooms, mvp } = progressRef.current;
+    const visitor = profileRef.current;
+    if (visitor && owner === visitor.code) void postProgress(visitor.code, { rooms, mvp });
+  }
+
+  /** The register has answered for this visitor: whose progress this device keeps now, and what to send (progress.ts). */
+  function reconcileWith(visitor: Visitor, how: "new" | "existing") {
+    const { progress: next, post } = reconcile(progressRef.current, visitor, how);
+    keepProgress(next);
+    if (post) void postProgress(visitor.code, post);
+  }
+
+  /** A counted room entered for the first time: the level rises. The line to say, if any. */
+  function countRoom(id: string, name: string): string | null {
+    const before = progressRef.current;
+    const next = withRoom(before, id);
+    if (next === before) return null;
+    keepProgress(next);
+    sendOwnProgress();
+    // The archives, the first time: the MVP cutscene's caption is the one message.
+    if (id === "archives" && !next.mvp) return null;
+    const line = levelLine(levelFor(next.rooms), name);
+    setLevelNote(line);
+    window.clearTimeout(levelTimer.current);
+    levelTimer.current = window.setTimeout(() => setLevelNote(null), 6000);
+    return line;
+  }
+
+  /** The UV mission is complete: the badge becomes the gold MVP card, in a cutscene. */
+  function earnMvp() {
+    setMvpScene(true);
+    // The cutscene first: the cards only turn gold at its end.
+    api.current?.playMvp();
+    keepProgress({ ...withRoom(progressRef.current, "archives"), mvp: true });
+    sendOwnProgress();
+    if (api.current?.state().cutscene !== "mvp") mvpDone();
+  }
+
+  function mvpDone() {
+    setMvpScene(false);
+    say("Vous avez trouvé les Archives Oubliées. Le musée lui-même ne s’en souvenait plus.");
+  }
+
+  function enterArea(name: string, id = "") {
     setAreaName(name);
     // What was being said belongs to the place the visitor has just left.
     narrator.current?.stop();
+    countRoom(id, name);
+    /** A room's own message, after the new level when there is one. */
+    const tell = (message: string) => say(message);
     if (name === CYBER_ROOM) {
       // The security room: where the mission stands, and the object to go to.
       const game = cyberRef.current;
       const next = EQUIPMENT[nextStep(game.stage)].name;
-      say(
+      tell(
         game.stage.exit
           ? "L’Effaceur est arrêté, la porte de sortie est ouverte. Le onzième souvenir est sauvé."
           : !game.started || solvedCount(game.stage) === 0
@@ -289,7 +411,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (name === CASINO_ROOM) {
       // The casino: Nova greets the visitor, with what fits their game so far; the rules on the first visit.
       const game = casinoRef.current.view;
-      if (game) say(novaLine({ ...game, owned: Object.keys(game.collection).length }, (slug) => tableRooms.find((r) => r.slug === slug)?.name ?? slug).text);
+      if (game) tell(novaLine({ ...game, owned: Object.keys(game.collection).length }, (slug) => tableRooms.find((r) => r.slug === slug)?.name ?? slug).text);
       if (game && !game.guideSeen) setCasinoGuide(true);
       return;
     }
@@ -347,8 +469,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   }
 
   /** The register's answer, as the check-in's next step. */
-  async function answered(request: Promise<Answer>, success: "found" | "created") {
+  async function answered(request: Promise<Answer>, success: "found" | "created", code?: string) {
     const reply = await request;
+    // A badge deleted on another device: the progress this device kept for it goes too.
+    if (!reply.ok && reply.reason === "not-found" && code && progressRef.current.owner === code) forgetProgress();
     if (reply.ok) checkInStep({ type: success, visitor: reply.visitor });
     else if (reply.reason === "not-found" || reply.reason === "down") checkInStep({ type: reply.reason });
     else checkInStep({ type: reply.reason, error: reply.message });
@@ -357,8 +481,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** The visitor's own badge comes out of the printer on the counter; then the welcome goes on. */
   function handOver(found: Visitor, how: "new" | "saved" | "typed", line: CheckInLine) {
     saveCode(found.code);
-    setProfile(found);
-    api.current?.setVisitor({ name: found.name, code: found.code, level: found.level });
+    setVisitorProfile(found);
+    // The badge's level and MVP card: a new badge takes over the guest's progress, an existing one has its own.
+    reconcileWith(found, how === "new" ? "new" : "existing");
     api.current?.printBadge();
     // On screen only: the name and the visitor ID are never logged. Longer for a new number, to be noted.
     say(`Badge imprimé au nom de ${found.name} · numéro ${found.code}`, how === "new" ? 15 : 6);
@@ -384,7 +509,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (forgetsSaved(previous, next)) forgetCode();
     drawCheckIn();
     const line = lineOf(next, previous);
-    if (next.step === "lookup" || next.step === "finding") void answered(findVisitor(next.code), "found");
+    if (next.step === "lookup" || next.step === "finding") void answered(findVisitor(next.code), "found", next.code);
     else if (next.step === "creating") void answered(register(next.name), "created");
     else if (next.step === "badge") return handOver(next.visitor, next.how, line ?? "found");
     else if (next.step === "guest") return checkInSays("guest", askForBadge);
@@ -398,9 +523,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (!code) return;
     const reply = await findVisitor(code);
     if (reply.ok) {
-      setProfile(reply.visitor);
-      api.current?.setVisitor({ name: reply.visitor.name, code: reply.visitor.code, level: reply.visitor.level });
-    } else if (reply.reason === "not-found") forgetCode();
+      setVisitorProfile(reply.visitor);
+      reconcileWith(reply.visitor, "existing");
+    } else if (reply.reason === "not-found") {
+      forgetCode();
+      // Deleted on another device: the progress this device kept for that badge goes too.
+      if (progressRef.current.owner === code) forgetProgress();
+    }
   }
 
   /**
@@ -442,11 +571,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
 
   /** « Supprimer mon profil » in « Réglages »: the register forgets the visitor, and so does this device. */
   async function deleteProfile(): Promise<boolean> {
-    const code = profile?.code ?? savedCode();
+    const code = profileRef.current?.code ?? savedCode();
     if (!code || !(await deleteVisitor(code))) return false;
     forgetCode();
-    setProfile(null);
-    api.current?.setVisitor(null);
+    setVisitorProfile(null);
+    forgetProgress();
     return true;
   }
 
@@ -596,6 +725,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     const start = salle === "cyber-escape" ? "galerie-archives" : salle === "casino" ? "galerie-table" : null;
     setTouch(isTouch);
     setReturning(knowsTheWelcome());
+    // The badge's progress, before the engine enters its first area (which may count a room). A visitor who
+    // reached the archives before levels existed gets the MVP card quietly, without the cutscene.
+    const stored = storedProgress();
+    const kept = startingProgress(stored, hasQuestStep("archives"), savedCode());
+    if (kept !== stored) saveProgress(kept);
+    progressRef.current = kept;
+    setProgress(kept);
     try {
       const { createMuseum } = await import("../_three/engine");
       const museum = createMuseum(
@@ -631,7 +767,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             } else if (event.type === "enter") {
               const first = !hasQuestStep("archives");
               addQuestStep("archives");
-              if (first) say("Vous avez trouvé les Archives Oubliées. Le musée lui-même ne s’en souvenait plus.");
+              // The UV mission is complete: the gold MVP card, in a cutscene; the line follows it (mvpDone).
+              const entry = archivesEntry(progressRef.current, first);
+              if (entry === "mvp") earnMvp();
+              else if (entry === "line") say("Vous avez trouvé les Archives Oubliées. Le musée lui-même ne s’en souvenait plus.");
             } else if (event.type === "read") {
               // The sheet beside the panel: read where it hangs, kept in the journal.
               addQuestStep(event.what);
@@ -671,6 +810,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             setPassage(view.passage);
             if (note) say(PASSAGE_NOTES[note]);
           },
+          onMvpDone: mvpDone,
           onSnacks: (next, ate) => {
             setSnacks(next);
             // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
@@ -699,6 +839,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       museum.setCasino(roomViewRef.current);
       museum.setAudio(stored);
       museum.setSensitivity(stored.sensitivity);
+      museum.setVisitor(badgeFace());
       narrator.current.setVolume(voiceVolume(stored));
       welcomesOn.current = stored.welcomes;
       api.current = museum;
@@ -788,6 +929,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
       if (doc || journal || help || askRestart) return; // the paper, the journal, the help and the question have their own keys
+      if (mvpScene) return; // the MVP cutscene: only Échap and E, which the engine hears, skip it
       if (atTable) return; // at a table, the keys are the game's (E and Échap still leave it: the engine's)
       const key = event.key.toLowerCase();
       if (key === "j" && quest.length > 0 && !busy) setJournal(true);
@@ -1157,13 +1299,29 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               )}
               {/* Kept narrow on a phone, so it shares a line with the buttons at 360 px instead of taking its own. */}
               {badge === "worn" && !busy && (
-                <p className="flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm max-sm:gap-1 max-sm:px-1.5 max-sm:text-xs">
+                <p
+                  className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm max-sm:gap-1 max-sm:px-1.5 max-sm:text-xs ${
+                    gold ? "bg-amber-300 font-semibold text-ink" : levelNote ? "bg-primary font-semibold" : "bg-black/55"
+                  }`}
+                >
                   <Icon name="valide" size={16} />
                   <span>
-                    Badge<span className="max-sm:sr-only"> visiteur</span>
+                    {gold ? "Carte MVP" : <>Badge<span className="max-sm:sr-only"> visiteur</span></>}
+                    {" · "}
+                    {levelNote ? (
+                      <>
+                        <span className="sm:hidden">Niveau{" "}{levelFor(progress.rooms)}</span>
+                        <span className="max-sm:hidden">{levelNote}</span>
+                      </>
+                    ) : (
+                      <>Niveau{" "}{levelFor(progress.rooms)}</>
+                    )}
                   </span>
                 </p>
               )}
+              <p role="status" className="sr-only">
+                {levelNote}
+              </p>
               {returning && badge !== "worn" && areaName === RECEPTION.name && !busy && (
                 <button
                   type="button"
@@ -1270,13 +1428,26 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           )}
 
           {/* One click on the scene captures the mouse: say so in the middle of the view, where the click goes. */}
-          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && !arcade && !accessing && !talking && (
+          {!touch && !locked && !dragOnly && !busy && !reading && !settingsOpen && !arcade && !accessing && !talking && !mvpScene && (
             <p className="pointer-events-none absolute left-1/2 top-[40%] w-max max-w-[90vw] -translate-x-1/2 rounded-2xl bg-black/70 px-6 py-4 text-center">
               <span className="block font-display text-xl font-extrabold">Cliquez pour explorer</span>
               <span className="mt-1 block text-sm text-lavender">
                 La souris dirige le regard · <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans">Échap</kbd> la libère
               </span>
             </p>
+          )}
+
+          {/* The MVP cutscene's caption (the engine draws the badge turning gold); screen readers hear the status below. */}
+          {mvpScene && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center max-sm:bottom-6 max-sm:gap-1.5 sm:top-[14%]">
+              <p className="rounded-2xl bg-black/75 px-6 py-3 font-display text-2xl font-extrabold tracking-wide text-[#fbe7a1] max-sm:py-2 sm:text-4xl">
+                Carte MVP
+              </p>
+              <p className="rounded-xl bg-black/70 px-4 py-2 font-medium">Vous avez trouvé les Archives Oubliées</p>
+              <p className="rounded-lg bg-black/60 px-3 py-1 text-sm text-lavender">
+                {touch ? "Touchez l’écran pour passer" : "Échap ou E pour passer"}
+              </p>
+            </div>
           )}
 
           {arcade && <ArcadePanel state={arcade} note={arcadeNote} touch={touch} api={api.current} visitMuted={settings.muted} />}
@@ -1291,8 +1462,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             {coffee.cups > 0 && (coffee.energy > 0 || areaName === CYBER_ROOM) && <EnergyMeter energy={coffee.energy} />}
             {snacks.eaten > 0 && (snacks.health > 0 || areaName === CYBER_ROOM) && <HealthMeter health={snacks.health} />}
             <div role="status" className="flex flex-col items-center gap-2">
-              {notice && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
-              {prompt && !busy && !reading && !arcade && (
+              {mvpScene && <p className="sr-only">Votre badge devient la carte MVP.</p>}
+              {notice && !mvpScene && <p className="rounded-xl bg-[#3a2e14] px-4 py-2 font-medium">{notice}</p>}
+              {prompt && !busy && !reading && !arcade && !mvpScene && (
                 <p className="rounded-xl bg-black/70 px-4 py-2">
                   {!touch && nearby?.kind !== "door" && <kbd className="mr-2 rounded bg-white/15 px-1.5 py-0.5 font-sans text-sm">E</kbd>}
                   {!touch && nearby?.kind === "door" && nearby.open && <span className="mr-2 text-sm text-lavender">Avancez ou</span>}
@@ -1342,7 +1514,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           </div>
 
           {/* Reminder of the keys: a few seconds at the start and when the interface comes back, then it fades. */}
-          {!touch && hud && !busy && !arcade && (
+          {!touch && hud && !busy && !arcade && !mvpScene && (
             <p
               aria-hidden={!tips}
               className={`pointer-events-none absolute inset-x-0 bottom-3 px-4 text-center text-xs text-lavender transition-opacity duration-700 ${
@@ -1406,7 +1578,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           )}
 
           {/* On a phone the flashlight keeps its button while an object is examined: some details need it. */}
-          {touch && turning && (
+          {touch && turning && !mvpScene && (
             <button
               type="button"
               onClick={() => api.current?.toggleLight()}
@@ -1421,7 +1593,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             </button>
           )}
 
-          {touch && !busy && !reading && !arcade && (
+          {touch && !busy && !reading && !arcade && !mvpScene && (
             <>
               <Joystick onMove={(x, y) => api.current?.setMove(x, y)} />
               <button
@@ -1900,6 +2072,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       {phase === "running" && hud && settingsOpen && (
         <Reglages
           visitor={profile}
+          progress={{ level: levelFor(progress.rooms), rooms: progress.rooms.length, mvp: progress.mvp }}
           onDeleteProfile={deleteProfile}
           settings={settings}
           touch={touch}

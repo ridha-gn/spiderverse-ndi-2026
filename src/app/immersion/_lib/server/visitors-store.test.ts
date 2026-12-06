@@ -8,7 +8,7 @@ describe("the visitor register, in memory", () => {
   it("creates a visitor at level 1 with a fresh visitor ID", async () => {
     const store = memoryStore();
     const visitor = await store.create("Lina", NOW);
-    expect(visitor).toEqual({ code: expect.stringMatching(/^V-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/), name: "Lina", level: 1 });
+    expect(visitor).toEqual({ code: expect.stringMatching(/^V-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/), name: "Lina", level: 1, rooms: [], mvp: false });
   });
 
   it("finds a visitor by their ID, and nobody else", async () => {
@@ -42,6 +42,27 @@ describe("the visitor register, in memory", () => {
     expect((await store.create("Lina", NOW)).code).toBe("V-AAAA-AAAA");
     expect((await store.create("Noé", NOW)).code).toBe("V-BBBB-BBBB");
     await expect(store.create("Sam", NOW)).rejects.toThrow();
+  });
+
+  it("adds the rooms visited and the MVP card, and never takes any back", async () => {
+    const store = memoryStore();
+    const lina = await store.create("Lina", NOW);
+    expect(await store.progress(lina.code, { rooms: ["sante"], mvp: false }, NOW)).toMatchObject({ rooms: ["sante"], level: 2, mvp: false });
+    expect(await store.progress(lina.code, { rooms: ["espace"], mvp: true }, NOW)).toMatchObject({
+      rooms: ["espace", "sante"],
+      level: 3,
+      mvp: true,
+    });
+    expect(await store.progress(lina.code, { rooms: [], mvp: false }, NOW)).toMatchObject({ rooms: ["espace", "sante"], level: 3, mvp: true });
+    expect(await store.find(lina.code, NOW)).toEqual({ code: lina.code, name: "Lina", level: 3, rooms: ["espace", "sante"], mvp: true });
+  });
+
+  it("ignores rooms that do not count, and answers null for an unknown or forgotten visitor", async () => {
+    const store = memoryStore();
+    const lina = await store.create("Lina", NOW);
+    expect(await store.progress(lina.code, { rooms: ["rotonde", "cave"], mvp: false }, NOW)).toMatchObject({ rooms: [], level: 1 });
+    expect(await store.progress("V-2222-2222", { rooms: ["sante"], mvp: true }, NOW)).toBeNull();
+    expect(await store.progress(lina.code, { rooms: ["sante"], mvp: false }, monthsLater(13))).toBeNull();
   });
 
   it("is the store used outside production", () => {

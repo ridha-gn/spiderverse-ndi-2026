@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkIn, choicesOf, forgetsSaved, lineOf, type CheckIn, type CheckInEvent } from "./check-in";
 
-const LINA = { code: "V-7K4Q-2P9X", name: "Lina", level: 1 };
+const LINA = { code: "V-7K4Q-2P9X", name: "Lina", level: 1, rooms: [], mvp: false };
 const flat = (text: string) => text.replace(/ /g, " ");
 
 /** Plays events from a state, as the visit would. */

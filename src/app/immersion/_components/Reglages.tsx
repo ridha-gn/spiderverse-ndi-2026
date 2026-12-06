@@ -62,6 +62,8 @@ type Props = {
   onHelp: () => void;
   /** The visitor's own badge, when the register knows them. */
   visitor: Visitor | null;
+  /** The badge's level, the counted rooms visited (out of 10) and the MVP card: a guest's too. */
+  progress: { level: number; rooms: number; mvp: boolean };
   /** Deletes the visitor's profile from the register and this device: false when it could not be done. */
   onDeleteProfile: () => Promise<boolean>;
   className?: string;
@@ -73,7 +75,7 @@ const percent = (value: number) => `${Math.round(value * 100)} %`;
 export const voiceVolume = (settings: Settings): number => (settings.muted ? 0 : settings.master * settings.voice);
 
 /** The « Réglages » panel: sound on or off, the volumes (voice, atmosphere, effects), and the speed of the view. */
-export function Reglages({ settings, touch, onChange, onClose, onHelp, visitor, onDeleteProfile, className = "" }: Props) {
+export function Reglages({ settings, touch, onChange, onClose, onHelp, visitor, progress, onDeleteProfile, className = "" }: Props) {
   const box = useRef<HTMLDivElement>(null);
   /** « Supprimer mon profil »: asking to confirm, deleting, or what came of it. */
   const [removal, setRemoval] = useState<"idle" | "confirm" | "busy" | "done" | "failed">("idle");
@@ -170,69 +172,80 @@ export function Reglages({ settings, touch, onChange, onClose, onHelp, visitor, 
         ajouter. Les sous-titres restent visibles même sans le son.
       </p>
 
-      {(visitor || removal === "done") && (
-        <section aria-labelledby="reglages-badge" className="mt-3 border-t border-white/15 pt-3 text-sm">
-          <h3 id="reglages-badge" className="font-semibold">
-            Votre badge
-          </h3>
-          {visitor && (
+      <section aria-labelledby="reglages-badge" className="mt-3 border-t border-white/15 pt-3 text-sm">
+        <h3 id="reglages-badge" className="font-semibold">
+          Votre badge
+        </h3>
+        <p className="mt-1">
+          <strong>Niveau&nbsp;{progress.level}</strong> · {progress.rooms} salle{progress.rooms > 1 ? "s" : ""} sur 10
+          {progress.mvp && (
             <>
-              <p className="mt-1">
-                Au nom de <strong>{visitor.name}</strong>
-              </p>
-              <p className="mt-1 text-lavender">
-                Notez votre numéro : <strong className="font-mono tracking-wide text-white">{visitor.code}</strong>
-              </p>
+              {" · "}
+              <strong className="text-[#fbe7a1]">Carte MVP</strong>
             </>
           )}
-          {removal === "confirm" ? (
-            <div role="alertdialog" aria-labelledby="reglages-supprimer" className="mt-2 rounded-xl border border-white/25 p-3">
-              <p id="reglages-supprimer">Supprimer votre profil ? Votre badge et votre numéro seront effacés.</p>
-              <div className="mt-2 flex gap-2">
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={() => setRemoval("idle")}
-                  className="min-h-11 flex-1 rounded-lg border-2 border-white/40 px-3 font-semibold hover:bg-white/10"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setRemoval("busy");
-                    setRemoval((await onDeleteProfile()) ? "done" : "failed");
-                  }}
-                  data-track="3D : profil visiteur supprimé"
-                  className="min-h-11 flex-1 rounded-lg bg-[#fca5a5] px-3 font-semibold text-ink hover:bg-[#fecaca]"
-                >
-                  Supprimer
-                </button>
-              </div>
-            </div>
-          ) : removal === "done" ? (
-            <p role="status" className="mt-2 text-lavender">
-              Votre profil a été supprimé.
-            </p>
-          ) : (
-            <>
-              <button
-                type="button"
-                disabled={removal === "busy"}
-                onClick={() => setRemoval("confirm")}
-                className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-white/40 px-4 font-semibold hover:bg-white/10 disabled:opacity-60"
-              >
-                {removal === "busy" ? "Suppression…" : "Supprimer mon profil"}
-              </button>
-              {removal === "failed" && (
-                <p role="alert" className="mt-2 text-[#ffc65c]">
-                  La suppression n’a pas abouti. Réessayez dans un moment.
+        </p>
+        {(visitor || removal === "done") && (
+          <>
+            {visitor && (
+              <>
+                <p className="mt-1">
+                  Au nom de <strong>{visitor.name}</strong>
                 </p>
-              )}
-            </>
-          )}
-        </section>
-      )}
+                <p className="mt-1 text-lavender">
+                  Notez votre numéro : <strong className="font-mono tracking-wide text-white">{visitor.code}</strong>
+                </p>
+              </>
+            )}
+            {removal === "confirm" ? (
+              <div role="alertdialog" aria-labelledby="reglages-supprimer" className="mt-2 rounded-xl border border-white/25 p-3">
+                <p id="reglages-supprimer">Supprimer votre profil ? Votre badge et votre numéro seront effacés.</p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setRemoval("idle")}
+                    className="min-h-11 flex-1 rounded-lg border-2 border-white/40 px-3 font-semibold hover:bg-white/10"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setRemoval("busy");
+                      setRemoval((await onDeleteProfile()) ? "done" : "failed");
+                    }}
+                    data-track="3D : profil visiteur supprimé"
+                    className="min-h-11 flex-1 rounded-lg bg-[#fca5a5] px-3 font-semibold text-ink hover:bg-[#fecaca]"
+                  >
+                    Supprimer
+                  </button>
+                </div>
+              </div>
+            ) : removal === "done" ? (
+              <p role="status" className="mt-2 text-lavender">
+                Votre profil a été supprimé.
+              </p>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={removal === "busy"}
+                  onClick={() => setRemoval("confirm")}
+                  className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-white/40 px-4 font-semibold hover:bg-white/10 disabled:opacity-60"
+                >
+                  {removal === "busy" ? "Suppression…" : "Supprimer mon profil"}
+                </button>
+                {removal === "failed" && (
+                  <p role="alert" className="mt-2 text-[#ffc65c]">
+                    La suppression n’a pas abouti. Réessayez dans un moment.
+                  </p>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </section>
 
       <button
         type="button"

@@ -412,6 +412,22 @@ visit, which stays the accessible version (screen readers, weak phones, reduced 
   **« Passer l’accueil »:** a browser that has been through the welcome once (one flag in
   `localStorage`, `_lib/returning.ts`) is offered this button in the hall: badge on, doors unlocked,
   no speech.
+- **Badge levels and the MVP card** (`docs/superpowers/specs/2026-12-05-badge-levels-mvp-design.md`):
+  every counted room entered for the first time raises the badge one level, from « Niveau 1 » to
+  « Niveau 11 ». Ten rooms count: the five themed rooms, the three rooms of the « Galerie haute », the
+  dark corridor and the Archives Oubliées (not the rotunda, not the hall); entering again never counts.
+  The badge is reprinted at once and the visitor reads « Niveau 4 · nouvelle salle : Salle Santé ».
+  Guests (« VISITEUR ») have a level too. The first entry into the Archives Oubliées (the end of the UV
+  maze) completes the UV mission: a cutscene (`_three/mvp-cutscene.ts`, about 4.5 s) brings the badge
+  up before the eyes, a band of light sweeps it gold, with sparkles and a chime, and the visitor then
+  wears the gold « CARTE MVP » for good. Échap, E or a tap skips it; with reduced motion the worn card
+  only fades to gold. Visitors who reached the archives before levels existed get the card quietly.
+  The rules are `_lib/progress.ts`. Progress is kept on the device (`musee-progres-v1`, with the visitor
+  ID it belongs to) and, with a personal badge, in the register (`rooms`, `mvp` columns,
+  `POST /api/visiteurs/progres`, never removing anything): a new badge takes over the guest's progress,
+  an existing badge typed on a device holding someone else's progress replaces it. « Supprimer mon
+  profil » resets the level; « Recommencer » the quest keeps the MVP card. « Réglages » shows
+  « Niveau N · X salles sur 10 » and « Carte MVP ».
 - **Voice (audioguide):** `_lib/narrator.ts` says a text one sentence at a time and tells the interface
   which sentence it is on: that sentence is the subtitle. Only one thing is ever said at once (a new line
   ends the one before) and the room's atmosphere drops to 45 % while the voice is heard. The narrator

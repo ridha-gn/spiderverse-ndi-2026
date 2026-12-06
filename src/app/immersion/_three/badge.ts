@@ -2,7 +2,8 @@
 // pocket and presented to the reader, then around the neck for the rest of the
 // visit. A guest's badge says « VISITEUR »; once the visitor has checked in at
 // the reception (check-in.ts), it is reprinted with the name they chose, their
-// visitor ID and their level (printBadges).
+// visitor ID and their level (printBadges). Every counted room raises the
+// level, and the Archives Oubliées turn the card gold: the MVP card.
 //
 // Two shapes of the same card: the one the hand holds (it lives in the hand's
 // rig, viewmodel.ts) and the one worn on the chest. The worn one lives in the
@@ -152,7 +153,16 @@ export function createWornBadge(steady: boolean): WornBadge {
   };
 }
 
-/** Reprints every visitor's badge card found under `root` (held, worn, on the counter): a guest's, or `face`. */
+/** The card's finish: the gold MVP card is slightly metallic, every other card plain plastic. */
+export function finishCard(material: THREE.MeshStandardMaterial, mvp: boolean): void {
+  material.metalness = mvp ? 0.5 : 0;
+  material.roughness = mvp ? 0.3 : 0.42;
+}
+
+/**
+ * Reprints every visitor's badge card found under `root` (held, worn, on the counter): a guest's without a
+ * face, otherwise `face` (a guest's level, a visitor's badge, or the gold MVP card).
+ */
 export function printBadges(root: THREE.Object3D, face: BadgeFace | null): void {
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || !Array.isArray(object.material)) return;
@@ -160,7 +170,108 @@ export function printBadges(root: THREE.Object3D, face: BadgeFace | null): void 
       if (!(material instanceof THREE.MeshStandardMaterial) || material.userData.badgeTurned === undefined) continue;
       material.map?.dispose();
       material.map = print(face, material.userData.badgeTurned as boolean);
+      finishCard(material, face?.mvp === true);
       material.needsUpdate = true;
     }
   });
+}
+
+/** The card under `root` printed this way up (`turned`: the worn one; otherwise the one the hand holds). */
+export function findCard(root: THREE.Object3D, turned: boolean): THREE.Mesh | null {
+  let found: THREE.Mesh | null = null;
+  root.traverse((object) => {
+    if (found || !(object instanceof THREE.Mesh) || !Array.isArray(object.material)) return;
+    if (object.material.some((m: THREE.Material) => m.userData.badgeTurned === turned)) found = object;
+  });
+  return found;
+}
+
+export type GoldOverlay = {
+  /** `gold`: how much of the card is gold (0 to 1); `sweep`: where the band of light is (null: none); `sparkle`: 0 to 1. */
+  set(gold: number, sweep: number | null, sparkle: number, time: number): void;
+  dispose(): void;
+};
+
+/** Where the sparkles shine around the card, in card units (−0.5 to 0.5 across, −0.5 to 0.5 up). */
+const SPARKLES: [number, number][] = [
+  [-0.56, 0.38],
+  [0.58, 0.44],
+  [0.6, -0.12],
+  [-0.6, -0.3],
+  [0.2, 0.56],
+  [-0.24, -0.56],
+  [0.5, -0.5],
+];
+
+/**
+ * The gold card laid over the printed face of `card`, for the MVP cutscene (mvp-cutscene.ts). `reveal`: the
+ * gold uncovers the card from left to right behind a band of light, with sparkles around it; otherwise
+ * (reduced motion) the gold face only fades in over the old one.
+ */
+export function goldOverlay(card: THREE.Mesh, face: BadgeFace, reveal: boolean): GoldOverlay {
+  const turned = (card.material as THREE.Material[]).some((m) => m.userData.badgeTurned === true);
+  const group = new THREE.Group();
+  group.position.z = 0.00085; // just over the card's face (it is 1.6 mm thick)
+  card.add(group);
+
+  const texture = print({ ...face, mvp: true }, turned);
+  const gold = new THREE.MeshStandardMaterial({ map: texture, transparent: !reveal, opacity: reveal ? 1 : 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  finishCard(gold, true);
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(BADGE.width, BADGE.height), gold);
+  sheet.visible = false;
+  group.add(sheet);
+
+  const glow = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 };
+  const bandMaterial = new THREE.MeshBasicMaterial({ color: 0xfff1c4, opacity: 0, ...glow });
+  const band = new THREE.Mesh(new THREE.PlaneGeometry(BADGE.width * 0.16, BADGE.height * 1.02), bandMaterial);
+  band.visible = false;
+  group.add(band);
+
+  const sparkMaterial = new THREE.MeshBasicMaterial({ color: 0xfff6d8, opacity: 0.95, ...glow });
+  const sparkGeometry = new THREE.PlaneGeometry(0.0035, 0.0035);
+  const sparks = SPARKLES.map(([x, y]) => {
+    const spark = new THREE.Mesh(sparkGeometry, sparkMaterial);
+    spark.position.set(x * BADGE.width, y * BADGE.height, 0.002);
+    spark.visible = false;
+    group.add(spark);
+    return spark;
+  });
+
+  return {
+    set(amount, sweep, sparkle, time) {
+      sheet.visible = amount > 0;
+      if (reveal) {
+        // Only the left part of the gold face, as far as the band has gone.
+        const k = Math.max(amount, 0.0001);
+        sheet.scale.x = k;
+        sheet.position.x = -BADGE.width / 2 + (k * BADGE.width) / 2;
+        texture.repeat.x = k;
+      } else {
+        gold.opacity = amount;
+      }
+      band.visible = sweep !== null;
+      if (sweep !== null) {
+        band.position.x = -BADGE.width / 2 + sweep * BADGE.width;
+        // Brightest over the card, fading out beyond its edges.
+        const outside = Math.max(0, -sweep, sweep - 1);
+        bandMaterial.opacity = 0.85 * Math.max(0, 1 - outside / 0.2);
+      }
+      sparks.forEach((spark, index) => {
+        spark.visible = sparkle > 0;
+        const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(time * 9 + index * 1.7));
+        spark.scale.setScalar(Math.max(0.0001, sparkle * twinkle));
+        spark.rotation.z = Math.PI / 4 + time * 2 + index;
+      });
+    },
+    dispose() {
+      card.remove(group);
+      texture.dispose();
+      gold.dispose();
+      sheet.geometry.dispose();
+      bandMaterial.dispose();
+      band.geometry.dispose();
+      sparkMaterial.dispose();
+      sparkGeometry.dispose();
+    },
+  };
 }

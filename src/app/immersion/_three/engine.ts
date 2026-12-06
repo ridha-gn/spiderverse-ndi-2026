@@ -12,7 +12,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createDust } from "./dust";
 import { createFlashlight, type LightMode } from "./flashlight";
 import { createViewmodel, type Viewmodel } from "./viewmodel";
-import { createWornBadge, printBadges } from "./badge";
+import { BADGE, buildBadgeCard, createWornBadge, findCard, goldOverlay, printBadges, type GoldOverlay } from "./badge";
+import { mvpFrame } from "./mvp-cutscene";
 import type { BadgeFace } from "./badge-face";
 import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
@@ -105,7 +106,8 @@ export type MuseumContent = {
 };
 
 export type MuseumEvents = {
-  onArea(name: string): void;
+  /** The visitor has entered an area: its name, and its id (a room's slug, "rotonde", "accueil", "archives"…). */
+  onArea(name: string, id: string): void;
   onNearby(target: Target | null): void;
   /** An access badge of the reception desk has been scanned: each step of the way to its challenge and back. */
   onAccess(phase: AccessPhase, badge: AccessBadgeId | null): void;
@@ -158,6 +160,8 @@ export type MuseumEvents = {
    * into the dark corridor or out of it; `note`: what to tell them, if anything (couloir-plan.ts, PASSAGE_NOTES).
    */
   onPassage?(view: { passage: Passage; inCorridor: boolean }, note: PassageNote | null): void;
+  /** The MVP cutscene is over (played to its end or skipped): the badge is worn gold, the visitor can move again. */
+  onMvpDone?(): void;
   /** At a table of the casino (setTable): a control of that table was clicked or tapped (its id, e.g. "x10"). */
   onTableControl(game: TableGame, control: string): void;
   /** The dice of a table have landed (a throw played out, or stopped). Can be called during `diceTable` itself. */
@@ -237,6 +241,8 @@ export type MuseumState = {
   arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
   /** The access badges of the reception desk: the step of the sequence, the badge scanned, how far the camera has left the visitor's eyes. */
   access: { phase: AccessPhase; badge: AccessBadgeId | null; away: number };
+  /** A cutscene playing (movement and look frozen): the badge turning into the gold MVP card. */
+  cutscene: "mvp" | null;
   /** The casino table being played (null: none), whether its dice are at rest, and what the camera looks at (tableFocus). */
   table: { game: TableGame | null; landed: boolean; focus: "table" | "screen" };
 };
@@ -347,6 +353,14 @@ export type MuseumApi = {
   /** Pixels of the view hidden by the information panel, so the object stays centred in what is left. */
   setPanel(right: number, bottom: number): void;
   state(): MuseumState;
+  /**
+   * The badge turns into the gold MVP card (mvp-cutscene.ts), once the fade into the room is over. Nothing if it
+   * is already gold or the cutscene has played: call it before `setVisitor` with `mvp: true`, which the cards
+   * only show at the cutscene's end. Échap, E or a tap skips to the end.
+   */
+  playMvp(): void;
+  /** Ends the MVP cutscene now, the badge gold (as Échap, E or a tap would). */
+  skipMvp(): void;
   /** Test helper: advance the simulation by `frames` steps of 1/60 s, then draw once. */
   step(frames: number): void;
   /** Test helper: go straight to an exhibit, in whichever room it is, and examine it. */
@@ -459,6 +473,93 @@ export function createMuseum(
   let visitorFace: BadgeFace | null = null;
   const worn = createWornBadge(options.reducedMotion);
   hand.scene.add(worn.group);
+  /**
+   * The MVP cutscene (mvp-cutscene.ts): its clock (it starts once the fade-in is over), and the gold laid over
+   * the card.
+   */
+  let cutscene: {
+    time: number;
+    reduced: boolean;
+    chimed: boolean;
+    overlay: GoldOverlay | null;
+    /** The card held up before the eyes, face on (null with reduced motion: the worn card turns gold instead). */
+    presented: THREE.Group | null;
+  } | null = null;
+  let mvpPlayed = false;
+  /** What the cards show: the gold card waits for the cutscene's end, whatever the page has said meanwhile. */
+  const shownFace = (): BadgeFace | null => (cutscene && visitorFace?.mvp ? { ...visitorFace, mvp: false } : visitorFace);
+
+  function playMvp() {
+    if (cutscene || mvpPlayed || visitorFace?.mvp) return;
+    mvpPlayed = true;
+    const reduced = options.reducedMotion;
+    const face = { ...(visitorFace ?? { name: null, code: null, level: 1 }), mvp: true };
+    // The visitor holds their badge up before their eyes, face on: a card of its own in the hand's scene (whose
+    // eye is at the origin, looking along -z), so that no finger hides it. The hand is put away meanwhile.
+    let presented: THREE.Group | null = null;
+    if (!reduced) {
+      presented = buildBadgeCard(false, shownFace() ?? { name: null, code: null, level: 1, mvp: false });
+      presented.position.set(0, -0.4, -0.215); // its distance is set each frame (tickCutscene)
+      hand.scene.add(presented);
+    }
+    const card = presented ? findCard(presented, false) : findCard(hand.scene, true);
+    cutscene = {
+      time: 0,
+      reduced,
+      chimed: false,
+      overlay: card ? goldOverlay(card, face, !reduced) : null,
+      presented,
+    };
+    keys.clear();
+  }
+
+  function tickCutscene(dt: number, time: number) {
+    const c = cutscene;
+    // It starts once the fade into the room is over.
+    if (!c || travelling) return;
+    c.time += dt;
+    const frame = mvpFrame(c.time, c.reduced);
+    if (c.presented) {
+      // Far enough for the card to take at most 55 % of the view's width (a phone held upright), never nearer
+      // than 21.5 cm (it would fill a wide screen).
+      const view = hand.camera;
+      const across = 2 * Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * view.aspect;
+      c.presented.position.z = -Math.max(0.215, BADGE.width / (0.55 * across));
+      // From below the view up to before the eyes, the card's centre a little under the middle of the view.
+      const up = THREE.MathUtils.smootherstep(frame.lift, 0, 1);
+      c.presented.position.y = THREE.MathUtils.lerp(-0.4, BADGE.height / 2 + 0.01 - 0.022, up);
+      c.presented.rotation.set(-0.08 * up, Math.sin(time * 0.9) * 0.06, Math.sin(time * 0.7) * 0.02);
+    }
+    if (!c.chimed && (c.reduced || frame.sweep !== null)) {
+      c.chimed = true;
+      sound.cue("gold");
+    }
+    c.overlay?.set(frame.gold, frame.sweep, frame.sparkle, time);
+    if (frame.done) endCutscene();
+  }
+
+  /** The end, played or skipped: the cards are reprinted gold, the hand takes back what it held. */
+  function endCutscene() {
+    const c = cutscene;
+    if (!c) return;
+    cutscene = null;
+    c.overlay?.dispose();
+    if (c.presented) {
+      hand.scene.remove(c.presented);
+      c.presented.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        for (const material of [object.material].flat()) {
+          (material as THREE.MeshStandardMaterial).map?.dispose();
+          material.dispose();
+        }
+      });
+    }
+    if (!c.chimed) sound.cue("gold");
+    visitorFace = { ...(visitorFace ?? { name: null, code: null, level: 1 }), mvp: true };
+    printBadges(hand.scene, visitorFace);
+    events.onMvpDone?.();
+  }
   const pocket: Target = { kind: "desk", id: "pocket", verb: "Prendre le badge" };
   /** Seconds the reader still needs; how far the hand holds the badge out; when the locked doors last said why. */
   let scanLeft = 0;
@@ -698,7 +799,7 @@ export function createMuseum(
     watch = null;
     nearby = null;
     events.onNearby(null);
-    events.onArea(next.name);
+    events.onArea(next.name, next.id);
     sound.area(next.id);
     heard = next.id;
     if (next === vault) events.onQuest({ type: "enter", what: "archives" });
@@ -1198,7 +1299,7 @@ export function createMuseum(
     }
   };
   const turn = (dx: number, dy: number, sensitivity: number) => {
-    if (watch) return;
+    if (watch || cutscene) return;
     yaw -= dx * sensitivity;
     pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.25, 1.25);
   };
@@ -1255,11 +1356,11 @@ export function createMuseum(
   const toggleLight = () => switchLight("white");
   const toggleUv = () => switchLight("uv");
   function tryJump() {
-    if (inspectOn || blend > 0 || travelling || reading || watch) return;
+    if (inspectOn || blend > 0 || travelling || reading || watch || cutscene) return;
     jumpWanted = JUMP.buffer;
   }
   function trySlide() {
-    if (inspectOn || blend > 0 || travelling || reading || !body.grounded) return;
+    if (inspectOn || blend > 0 || travelling || reading || cutscene || !body.grounded) return;
     if (startSlide(slide, velocity.x, velocity.z, slideReach(snacks.health))) sound.slide(1);
   }
 
@@ -1272,6 +1373,8 @@ export function createMuseum(
   };
   const onPointerDown = (event: PointerEvent) => {
     sound.unlock();
+    // A tap or a click skips the MVP cutscene.
+    if (cutscene) return endCutscene();
     if (reading) return;
     if (arcadeOn) {
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1408,6 +1511,14 @@ export function createMuseum(
 
   const onKeyDown = (event: KeyboardEvent) => {
     sound.unlock();
+    // During the MVP cutscene every key waits, except Échap and E, which skip to its end.
+    if (cutscene) {
+      if (!event.repeat && (event.code === "Escape" || event.code === "KeyE")) {
+        event.preventDefault();
+        endCutscene();
+      }
+      return;
+    }
     if (reading || talking) return; // the paper on screen, or the check-in, has its own keys
     if (event.code === "Escape" && inspectOn) {
       endInspect();
@@ -1748,8 +1859,9 @@ export function createMuseum(
     const exploring = !arcadeOn && !inspectOn && blend === 0 && !travelling && !reading && !watch && access.phase === "idle";
     if (exploring) {
       // At the desk, during the check-in, the visitor stands still (they can still look around).
-      const forward = talking ? 0 : (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0) + move.y;
-      const strafe = talking ? 0 : (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x;
+      const still = talking || cutscene !== null;
+      const forward = still ? 0 : (held("KeyW", "ArrowUp") ? 1 : 0) - (held("KeyS", "ArrowDown") ? 1 : 0) + move.y;
+      const strafe = still ? 0 : (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x;
       const moving = forward !== 0 || strafe !== 0;
       const running = moving && (held("ShiftLeft", "ShiftRight") || sprintButton);
       // Speed changes gradually: you lean into a run and settle back into a walk.
@@ -1950,6 +2062,7 @@ export function createMuseum(
     offer += ((badgeStep === "scanning" ? 1 : 0) - offer) * (options.reducedMotion ? 1 : 1 - Math.exp(-dt * 9));
     hand.flash(badgeStep === "scanning" ? 0x6fc6ff : 0x4dff9a, badgeStep === "scanning" ? 0.5 * offer : badgeStep === "read" ? 0.35 : 0);
     worn.tick(time, dt, { pitch, speed: Math.hypot(velocity.x, velocity.z), stride });
+    tickCutscene(dt, time);
     if (area === hall && badgeStep !== "worn" && time - lockedToldAt > 8 && atReceptionDoors(position.x, position.z)) {
       lockedToldAt = time;
       sound.cue("locked");
@@ -1984,7 +2097,7 @@ export function createMuseum(
     const holding = mapShown ? walking : 1;
     beamShown = mapShown ? walking : THREE.MathUtils.lerp(INSPECT_BEAM, 1, walking);
     hand.tick(time, dt, {
-      allowed: travelling ? 0 : holding * (1 - arcadeK) * (1 - accessAway),
+      allowed: travelling || cutscene?.presented ? 0 : holding * (1 - arcadeK) * (1 - accessAway),
       yaw,
       pitch,
       speed: Math.hypot(velocity.x, velocity.z),
@@ -1997,6 +2110,7 @@ export function createMuseum(
       daylight: area === rotunda || area.id === RECEPTION.id ? 1 : 0.62 * (1 - 0.7 * under),
       offer,
       // The hand lifts the badge while the lanyard comes up, and lets go as it passes over the head.
+      // During the MVP cutscene, it brings the badge up before the eyes.
       lift: badgeStep === "wearing" ? Math.sin(Math.min(1, worn.progress() / 0.8) * Math.PI * 0.5) : 0,
     });
     hand.glow(torch.level() * holding, torch.uvLevel() * holding);
@@ -2086,8 +2200,10 @@ export function createMuseum(
     },
     setVisitor(face) {
       visitorFace = face;
-      printBadges(hand.scene, face);
+      printBadges(hand.scene, shownFace());
     },
+    playMvp,
+    skipMvp: endCutscene,
     printBadge() {
       hall?.printOut(visitorFace);
       sound.cue("paper");
@@ -2148,6 +2264,8 @@ export function createMuseum(
     requestLock,
     interact() {
       sound.unlock();
+      // The page's E button, on a phone: it skips the MVP cutscene like E.
+      if (cutscene) return endCutscene();
       if (access.phase !== "idle") return;
       if (inspectOn) endInspect();
       else if (nearby) activate(nearby);
@@ -2368,8 +2486,17 @@ export function createMuseum(
         light: { on: torch.lit(), mode: torch.mode(), beam: round(torch.level() * beamShown), uv: round(torch.uvLevel() * beamShown) },
         host: hall?.host.probe() ?? null,
         access: { phase: access.phase, badge: access.badge, away: round(accessAway) },
+        badge: {
+          step: badgeStep,
+          carried: hand.carried(),
+          worn: worn.worn(),
+          doors: round(hall?.doorsOpen() ?? 0),
+          talking,
+          // The cards show the gold MVP card.
+          mvp: shownFace()?.mvp === true,
+        },
+        cutscene: cutscene ? ("mvp" as const) : null,
         table: { game: table, landed: tableLanded, focus: tableLook },
-        badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0), talking },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
         coffee: { phase: coffee.phase, energy: round(coffee.energy), cups: coffee.cups },

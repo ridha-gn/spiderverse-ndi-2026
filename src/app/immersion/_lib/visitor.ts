@@ -6,8 +6,11 @@
 export const VISITOR_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const NAME_MAX = 24;
 
-/** A visitor as the museum knows them. */
-export type Visitor = { code: string; name: string; level: number };
+/**
+ * A visitor as the museum knows them: `rooms` are the counted rooms visited (_lib/progress.ts), `level` is
+ * always `levelFor(rooms)`, and `mvp` is the gold card earned in the Archives Oubliées.
+ */
+export type Visitor = { code: string; name: string; level: number; rooms: string[]; mvp: boolean };
 
 type Checked<K extends string> = ({ ok: true } & Record<K, string>) | { ok: false; error: string };
 

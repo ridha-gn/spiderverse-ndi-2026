@@ -42,7 +42,7 @@ export function forgetCode(): void {
   }
 }
 
-async function ask(path: string, body: Record<string, string>, fetcher: typeof fetch): Promise<Response | null> {
+async function ask(path: string, body: Record<string, unknown>, fetcher: typeof fetch): Promise<Response | null> {
   try {
     return await fetcher(path, {
       method: "POST",
@@ -60,7 +60,11 @@ async function answer(response: Response | null): Promise<Answer> {
   if (!response) return { ok: false, reason: "down", message: DOWN };
   const reply = (await response.json().catch(() => ({}))) as Partial<Visitor> & { error?: string };
   if (response.ok && typeof reply.code === "string" && typeof reply.name === "string") {
-    return { ok: true, visitor: { code: reply.code, name: reply.name, level: Number(reply.level ?? 1) } };
+    const rooms = Array.isArray(reply.rooms) ? reply.rooms.filter((id): id is string => typeof id === "string") : [];
+    return {
+      ok: true,
+      visitor: { code: reply.code, name: reply.name, level: Number(reply.level ?? 1), rooms, mvp: reply.mvp === true },
+    };
   }
   if (response.status === 400) return { ok: false, reason: "invalid", message: reply.error ?? DOWN };
   if (response.status === 404) return { ok: false, reason: "not-found", message: reply.error ?? DOWN };
@@ -76,6 +80,15 @@ export async function register(name: string, fetcher: typeof fetch = fetch): Pro
 /** A returning visitor, by their ID. */
 export async function findVisitor(code: string, fetcher: typeof fetch = fetch): Promise<Answer> {
   return answer(await ask("/api/visiteurs/retrouver", { code }, fetcher));
+}
+
+/** The rooms just visited and the MVP card, added to the visitor's badge in the register (never removed). */
+export async function sendProgress(
+  code: string,
+  add: { rooms: string[]; mvp: boolean },
+  fetcher: typeof fetch = fetch,
+): Promise<Answer> {
+  return answer(await ask("/api/visiteurs/progres", { code, rooms: add.rooms, mvp: add.mvp }, fetcher));
 }
 
 /** « Supprimer mon profil »: true once the server has deleted it. */

@@ -1,4 +1,5 @@
-import { index, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export type LogLevel = "error" | "warning" | "info";
 
@@ -82,7 +83,7 @@ export const audienceHits = pgTable(
 
 /**
  * The visitors who chose a personal badge at the reception of the 3D visit (src/app/immersion/): the name
- * they gave, their visitor ID, their level. Kept 12 months after their last visit, or until they delete it.
+ * they gave, their visitor ID, their level, the rooms they visited and their MVP card. Kept 12 months after their last visit, or until they delete it.
  */
 export const visitors = pgTable(
   "visitors",
@@ -92,7 +93,12 @@ export const visitors = pgTable(
     code: text("code").notNull().unique(),
     /** A first name or a nickname, as the visitor typed it. */
     name: text("name").notNull(),
+    /** Always 1 + the number of rooms below (src/app/immersion/_lib/progress.ts). */
     level: smallint("level").notNull().default(1),
+    /** The counted rooms of the 3D visit this visitor has entered (ids such as `sante`), never removed. */
+    rooms: text("rooms").array().notNull().default(sql`'{}'::text[]`),
+    /** The gold MVP card, earned in the Archives Oubliées, never taken back. */
+    mvp: boolean("mvp").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -41,6 +41,8 @@ export type Cue =
   | "vault"
   // The archives: the last memory coming back (ten seconds, in step with what the chamber shows).
   | "memory"
+  // The badge turning into the gold MVP card: a bright rising chime and a shimmer.
+  | "gold"
   // The coffee machine of the security room: the cup brewing, the cup ready, a sip.
   | "brew"
   | "brewed"
@@ -778,6 +780,11 @@ export function createSound(alwaysOn = false): Sound {
         // A room is chosen on the miniature: two small bright notes.
         ping(g, out, 880, 0.3, 0.02);
         ping(g, out, 1318.5, 0.45, 0.014, { delay: 0.06 });
+      } else if (name === "gold") {
+        // The band of light crosses the card: a shimmer, then a rising chime that rings on.
+        burst(g, out, "highpass", 4200, 0.7, 1.4, 0.02, 0, 9000);
+        [784, 987.8, 1174.7, 1568, 1975.5].forEach((hz, index) => ping(g, out, hz, 1.6, 0.035, { delay: 0.1 + index * 0.11 }));
+        ping(g, out, 392, 2.2, 0.03, { delay: 0.1 });
       } else if (name === "complete") {
         [523.3, 659.3, 784, 1046.5, 1318.5].forEach((hz, index) => ping(g, out, hz, 1.8, 0.04, { delay: index * 0.12 }));
       } else if (name === "paper") {

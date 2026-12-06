@@ -1,4 +1,4 @@
-// Server only. What the three routes of the visitor register (src/app/api/visiteurs/) share: only the museum's
+// Server only. What the four routes of the visitor register (src/app/api/visiteurs/) share: only the museum's
 // own pages may call them, not too often, with a small JSON object. Every refusal is explained in French.
 
 import { allow, clientIp } from "@/lib/logger/rate-limit";
@@ -8,6 +8,8 @@ const LIMITS = {
   create: { calls: 5, windowMs: 10 * 60_000 },
   find: { calls: 10, windowMs: 60_000 },
   remove: { calls: 10, windowMs: 60_000 },
+  // One call per counted room entered (ten at most per visit), and a few retries.
+  progress: { calls: 60, windowMs: 60_000 },
 } as const;
 const BODY_MAX = 1024;
 
