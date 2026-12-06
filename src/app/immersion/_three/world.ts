@@ -6,7 +6,7 @@
 // Units are metres. The visitor's eyes are 1.65 m above the floor.
 
 import * as THREE from "three";
-import { buildMiniature } from "./miniature";
+import { buildMiniature, type Miniature } from "./miniature";
 import { makeObject, type ExhibitObject } from "./objects";
 import {
   ARRIVAL,
@@ -261,6 +261,7 @@ export type Overview = {
   pickables: THREE.Object3D[];
   setHover(slug: string | null): void;
   setSelected(slug: string | null): void;
+  setFloor: Miniature["setFloor"];
   setSaved(ids: readonly string[]): void;
   /** 0 = closed, 1 = the miniature museum is fully shown. */
   reveal(): number;
@@ -510,6 +511,7 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       pickables: miniature.pickables,
       setHover: miniature.setHover,
       setSelected: miniature.setSelected,
+      setFloor: miniature.setFloor,
       setSaved: miniature.setSaved,
       reveal: () => reveal,
     },

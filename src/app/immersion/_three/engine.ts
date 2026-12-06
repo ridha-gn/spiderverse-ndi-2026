@@ -17,6 +17,7 @@ import type { BadgeFace } from "./badge-face";
 import { ARCHIVE } from "./archive-plan";
 import { buildArchives, type Archives } from "./archives";
 import { galleryRoom, upstairs } from "./gallery-plan";
+import { FLOOR_SWITCH, type MiniFloor, floorOf } from "./miniature-floors";
 import { buildGalleryRoom } from "./gallery-rooms";
 import { emptyView, type CasinoView } from "../_lib/casino";
 import type { DiceControlId, DiceTableCommand, TableGame } from "../_lib/casino-tables";
@@ -114,6 +115,8 @@ export type MuseumEvents = {
   onOverview(open: boolean): void;
   /** A room has been chosen on the miniature museum, or the choice has been cleared (null). */
   onRoomPick(slug: string | null): void;
+  /** The miniature museum now shows its ground floor or the « Galerie haute » (the lever, or the plan's switch). */
+  onMapFloor(floor: MiniFloor): void;
   /** The visitor tried a door that does not lead anywhere yet. */
   onClosedDoor(name: string): void;
   /** « Jouer » on a console of the « Galerie haute »: the page opens the game. */
@@ -216,7 +219,7 @@ export type MuseumState = {
   orbit: { distance: number; azimuth: number; elevation: number } | null;
   inspecting: string | null;
   /** The miniature museum: shown or not, which room is chosen, and how far the opening has gone (0 to 1). */
-  overview: { open: boolean; room: string | null; reveal: number };
+  overview: { open: boolean; room: string | null; floor: MiniFloor; reveal: number };
   /**
    * The flashlight: switched on or not, which light (white or ultraviolet), how bright the white beam really is
    * (softer while examining an object, 0 over the miniature museum), and how bright the ultraviolet one is.
@@ -339,6 +342,8 @@ export type MuseumApi = {
   pickRoom(slug: string | null): void;
   /** Close the miniature museum and walk into one of its rooms. */
   enterRoom(slug: string): void;
+  /** Show the ground floor or the « Galerie haute » on the miniature museum. */
+  setMapFloor(floor: MiniFloor): void;
   /** Pixels of the view hidden by the information panel, so the object stays centred in what is left. */
   setPanel(right: number, bottom: number): void;
   state(): MuseumState;
@@ -657,6 +662,7 @@ export function createMuseum(
   let mapOn = false; // the visitor is looking at the miniature
   let mapShown = false; // ... or the camera is still coming back from it
   let mapRoom: string | null = null;
+  let mapFloor: MiniFloor = "bas";
   let hoverTime = 0;
   /** What the camera turns around: an exhibit, the miniature museum, or one of its rooms. */
   const orbitCentre = new THREE.Vector3();
@@ -855,6 +861,9 @@ export function createMuseum(
     mapOn = true;
     mapShown = true;
     mapRoom = null;
+    // The portal always opens on the ground floor.
+    mapFloor = "bas";
+    rotunda.overview.setFloor("bas", true);
     rotunda.overview.setSelected(null);
     rotunda.overview.setHover(null);
     rotunda.overview.centreOf(null, orbitCentre);
@@ -871,11 +880,30 @@ export function createMuseum(
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     sound.cue("portal", orbitCentre);
     events.onRoomPick(null);
+    events.onMapFloor("bas");
     events.onOverview(true);
   }
 
+  /** The rooms that can be chosen on the miniature: the rotunda's, and the games' upstairs. */
+  const onMiniature = (slug: string) => content.rooms.some((room) => room.slug === slug) || Boolean(galleryRoom(slug));
+
+  function setMapFloor(floor: MiniFloor) {
+    if (!mapOn || floor === mapFloor) return;
+    mapFloor = floor;
+    rotunda.overview.setFloor(floor, options.reducedMotion);
+    rotunda.overview.setHover(null);
+    // A room chosen on the other floor is let go: the camera looks at the whole museum again.
+    if (mapRoom) pickRoom(null);
+    sound.cue("panel");
+    events.onMapFloor(floor);
+  }
+
   function pickRoom(slug: string | null) {
-    const next = slug && content.rooms.some((room) => room.slug === slug) ? slug : null;
+    if (slug === FLOOR_SWITCH) {
+      setMapFloor(mapFloor === "bas" ? "haut" : "bas");
+      return;
+    }
+    const next = slug && onMiniature(slug) && floorOf(slug) === mapFloor ? slug : null;
     if (!mapOn || next === mapRoom) return;
     mapRoom = next;
     rotunda.overview.setSelected(next);
@@ -895,6 +923,13 @@ export function createMuseum(
   }
 
   function enterRoom(slug: string) {
+    if (galleryRoom(slug)) {
+      // Upstairs: straight into the game's room, as through its door on the balcony.
+      if (!mapOn || travelling) return;
+      endInspect();
+      travel(() => roomArea(slug), rotunda.id);
+      return;
+    }
     const info = content.rooms.find((room) => room.slug === slug);
     if (!mapOn || !info || travelling) return;
     if (!info.open) {
@@ -2129,6 +2164,7 @@ export function createMuseum(
     },
     pickRoom,
     enterRoom,
+    setMapFloor,
     moveTo(x, z, nextYaw, feet = 0) {
       position.set(x, EYE, z);
       body.y = eyeLift = area.ground(x, z, feet);
@@ -2328,7 +2364,7 @@ export function createMuseum(
         camera: { x: round(camera.position.x), y: round(camera.position.y), z: round(camera.position.z) },
         orbit: subject ? { distance: round(orbit.distance), azimuth: round(orbit.azimuth), elevation: round(orbit.elevation) } : null,
         inspecting: inspectOn && subject ? subject.id : null,
-        overview: { open: mapOn, room: mapRoom, reveal: round(rotunda.overview.reveal()) },
+        overview: { open: mapOn, room: mapRoom, floor: mapFloor, reveal: round(rotunda.overview.reveal()) },
         light: { on: torch.lit(), mode: torch.mode(), beam: round(torch.level() * beamShown), uv: round(torch.uvLevel() * beamShown) },
         host: hall?.host.probe() ?? null,
         access: { phase: access.phase, badge: access.badge, away: round(accessAway) },
