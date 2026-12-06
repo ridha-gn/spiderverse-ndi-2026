@@ -1,14 +1,42 @@
 // Server only. The forensic station's terminal: a SIMULATION, never a shell. A command line is split into
-// words and matched against a short whitelist (lsblk, mount, ls, cat, file, exiftool, binwalk, unzip, plus
-// help); anything else is refused, shell operators are refused, nothing is evaluated or executed, and the
-// « files » are entries of the table below. The outputs are computed from the real evidence file's bytes
-// (evidence.ts): the PNG's chunks, the archive's headers, the archive opened with the password typed.
+// words and matched against a whitelist (the analysis tools lsblk, mount, ls, cat, file, exiftool, binwalk,
+// unzip, and the everyday ones cd, pwd, tree, grep, head, tail, wc, strings, whoami…); anything else is
+// refused, shell operators are refused, nothing is evaluated or executed, and the « files » are entries of
+// the table below. The outputs are computed from the real evidence file's bytes (evidence.ts): the PNG's
+// chunks, the archive's headers, the archive opened with the password typed. The working folder is sent by
+// the page with every line and checked here: a folder that is not in the table means ~/cas-0417.
 
-import { DOMAIN, EVIDENCE_LABEL, HOSTS, type DockState } from "../game";
+import { DOMAIN, EVIDENCE_LABEL, HOSTS, wallClock, type DockState } from "../game";
 import { ARCHIVE_ENTRY, unzipEntry, type Evidence } from "./evidence";
 import type { Puzzle } from "./secrets";
 
-export const COMMANDS = ["help", "lsblk", "mount", "ls", "cat", "file", "exiftool", "binwalk", "unzip"] as const;
+/** The analysis tools: the station's purpose. */
+export const TOOLS = ["lsblk", "mount", "ls", "cat", "file", "exiftool", "binwalk", "unzip"] as const;
+/** Everything the station answers, for help and Tab completion (clear, history and exit are the page's own). */
+export const COMMANDS = [
+  ...TOOLS,
+  "cd",
+  "pwd",
+  "tree",
+  "grep",
+  "head",
+  "tail",
+  "less",
+  "wc",
+  "strings",
+  "whoami",
+  "id",
+  "hostname",
+  "uname",
+  "date",
+  "echo",
+  "man",
+  "help",
+  "neofetch",
+  "clear",
+  "history",
+  "exit",
+] as const;
 export const HOME = "/home/archiviste";
 export const CASE = `${HOME}/cas-0417`;
 export const PROMPT_HOST = `archiviste@${HOSTS.forensic.name}`;
@@ -22,9 +50,12 @@ export type TerminalResult = {
   wrong?: boolean;
   /** unzip asks for the password: the page asks for it without echoing it, then sends the command again with it. */
   prompt?: { kind: "password"; command: string; file: string };
+  /** The working folder after the line (cd changes it). */
+  cwd: string;
 };
 
-type Context = { puzzle: Puzzle; evidence: Evidence; dock: DockState };
+/** `elapsed`: seconds since the night started, for date (the room's clock). */
+type Context = { puzzle: Puzzle; evidence: Evidence; dock: DockState; elapsed?: number };
 
 const LISEZMOI = `Clé de preuve ${EVIDENCE_LABEL} — saisie au mur de l'Oubli, ${DOMAIN}
 Scellé n° 0417 · 2046-12-03 02:14
@@ -43,17 +74,28 @@ const PROCEDURE = `PROCÉDURE — station d'analyse ${HOSTS.forensic.name} (hors
 
 const HELP = `Station d'analyse ${HOSTS.forensic.name} — commandes autorisées (liste blanche) :
 
+  Analyse de la preuve
   lsblk [-f]                 lister les supports branchés
-  mount [-o ro] DEV DIR      monter un support (lecture seule\u00a0: -o ro)
+  mount [-o ro] DEV DIR      monter un support (lecture seule : -o ro)
   ls [-la] [CHEMIN]          lister un dossier
   cat FICHIER                afficher un fichier texte
   file FICHIER               deviner le type d'un fichier
   exiftool FICHIER           lire les métadonnées
   binwalk [-e] FICHIER       chercher (et extraire) des fichiers cachés
   unzip [-l] [-P MDP] ZIP    lister ou extraire une archive
-  clear                      effacer l'écran
 
-Exemples, dans l'ordre d'une analyse\u00a0:
+  Au quotidien
+  cd [DOSSIER]  pwd  tree    se déplacer, savoir où l'on est, voir l'arbre
+  grep [-inr] MOTIF FICHIER  chercher un mot dans des fichiers
+  head / tail [-n N] FICHIER le début ou la fin d'un fichier
+  wc  strings  man COMMANDE  compter, lire le texte d'un binaire, l'aide
+  whoami  id  hostname  uname -a  date  echo  neofetch
+  clear  history  exit       effacer, revoir ses commandes, quitter
+
+Clavier : Tab complète, ↑ ↓ l'historique, Ctrl+C annule, Ctrl+L efface,
+Ctrl+R cherche dans l'historique.
+
+Exemples, dans l'ordre d'une analyse :
 
   lsblk
   mount -o ro /dev/sdb1 /mnt/usb
@@ -64,7 +106,8 @@ Exemples, dans l'ordre d'une analyse\u00a0:
   unzip -P MOT_DE_PASSE _photo.png.extracted/FICHIER.zip
   cat journal_effaceur.log
 
-Pas de shell\u00a0: ni\u00a0; ni | ni & ni $ ni redirections. Le dossier de travail est ~/cas-0417.`;
+Pas de shell : ni ; ni | ni & ni $ ni redirections. Le dossier de travail est ~/cas-0417 :
+binwalk et unzip y extraient toujours.`;
 
 // ---- The files -------------------------------------------------------------------------------
 
@@ -116,8 +159,8 @@ function filesystem(ctx: Context): Map<string, Node> {
 }
 
 /** A path as typed, made absolute from the working folder (~ is the home folder). */
-export function resolve(path: string): string {
-  let full = path === "~" ? HOME : path.startsWith("~/") ? `${HOME}/${path.slice(2)}` : path.startsWith("/") ? path : `${CASE}/${path}`;
+export function resolve(path: string, cwd: string = CASE): string {
+  let full = path === "~" ? HOME : path.startsWith("~/") ? `${HOME}/${path.slice(2)}` : path.startsWith("/") ? path : `${cwd}/${path}`;
   const parts: string[] = [];
   for (const part of full.split("/")) {
     if (!part || part === ".") continue;
@@ -129,6 +172,16 @@ export function resolve(path: string): string {
 }
 
 const base = (path: string) => path.split("/").filter(Boolean).pop() ?? "/";
+
+/** The folder as the prompt shows it: ~ for the home folder. */
+export const tilde = (path: string) => (path === HOME ? "~" : path.startsWith(`${HOME}/`) ? `~${path.slice(HOME.length)}` : path);
+
+/** The working folder the page sent, if it is a folder of the station; ~/cas-0417 otherwise. */
+export function workingFolder(cwd: unknown, tree: Map<string, Node>): string {
+  if (typeof cwd !== "string" || !cwd.startsWith("/") || cwd.length > LINE_MAX) return CASE;
+  const path = resolve(cwd);
+  return tree.get(path)?.kind === "dir" ? path : CASE;
+}
 
 /** Words of a command line; quotes group words, nothing else is interpreted. */
 export function words(line: string): string[] | null {
@@ -180,7 +233,7 @@ function lsblk(args: string[], dock: DockState): string {
   ].join("\n");
 }
 
-function mount(args: string[], dock: DockState): { output: string; dock: DockState } {
+function mount(args: string[], dock: DockState, cwd: string): { output: string; dock: DockState } {
   const mounts = [
     "/dev/sda2 on / type ext4 (rw,relatime)",
     "/dev/sda1 on /boot/efi type vfat (rw,relatime,fmask=0077,dmask=0077)",
@@ -200,13 +253,13 @@ function mount(args: string[], dock: DockState): { output: string; dock: DockSta
   const readOnly = options.includes("ro");
   const remount = options.includes("remount");
   if (remount) {
-    const target = rest[0] ? resolve(rest[0]) : "";
+    const target = rest[0] ? resolve(rest[0], cwd) : "";
     if (!dock.mounted || (target !== MOUNT && target !== "/dev/sdb1")) return { output: `mount: ${rest[0] ?? ""}: pas monté.`, dock };
     const mounted = readOnly ? "ro" : "rw";
     return { output: mounted === "ro" ? "" : "mount: /mnt/usb: remonté en lecture-écriture.", dock: { ...dock, mounted } };
   }
   if (rest.length !== 2) return { output: "Usage\u00a0: mount [-o ro] PÉRIPHÉRIQUE DOSSIER", dock };
-  const [device, point] = [rest[0], resolve(rest[1])];
+  const [device, point] = [rest[0], resolve(rest[1], cwd)];
   if (!dock.plugged || !/^\/dev\/sdb1$/.test(device)) {
     if (device === "/dev/sdb" && dock.plugged) return { output: `mount: ${point}: wrong fs type, bad option, bad superblock on /dev/sdb, missing codepage or helper program, or other error.\n       (indice\u00a0: c'est la partition /dev/sdb1 qui contient les fichiers)`, dock };
     return { output: `mount: ${point}: special device ${device} does not exist.`, dock };
@@ -228,7 +281,7 @@ function listing(path: string, name: string, node: Node, long: boolean): string 
   return `${node.mode} 1 archiviste archiviste ${size} ${node.time} ${name}`;
 }
 
-function ls(args: string[], tree: Map<string, Node>): string {
+function ls(args: string[], tree: Map<string, Node>, cwd: string): string {
   const flags = args.filter((a) => a.startsWith("-")).join("");
   const bad = flags.replace(/-/g, "").replace(/[lahL1]/g, "");
   if (bad) return `ls: option invalide -- '${bad[0]}'`;
@@ -237,7 +290,7 @@ function ls(args: string[], tree: Map<string, Node>): string {
   const targets = args.filter((a) => !a.startsWith("-"));
   const blocks: string[] = [];
   for (const typed of targets.length ? targets : ["."]) {
-    const path = resolve(typed);
+    const path = resolve(typed, cwd);
     const node = tree.get(path);
     if (!node) {
       blocks.push(`ls: impossible d'accéder à '${typed}': Aucun fichier ou dossier de ce type`);
@@ -259,11 +312,11 @@ function ls(args: string[], tree: Map<string, Node>): string {
   return blocks.join("\n\n");
 }
 
-function cat(args: string[], tree: Map<string, Node>): string {
+function cat(args: string[], tree: Map<string, Node>, cwd: string): string {
   if (args.length === 0) return "cat\u00a0: il manque un fichier (cette station n'a pas d'entrée standard).";
   return args
     .map((typed) => {
-      const node = tree.get(resolve(typed));
+      const node = tree.get(resolve(typed, cwd));
       if (!node) return `cat: ${typed}: Aucun fichier ou dossier de ce type`;
       if (node.kind === "dir") return `cat: ${typed}: est un dossier`;
       if (node.type !== "text") {
@@ -295,26 +348,29 @@ function describe(node: Node, ev: Evidence): string {
   }
 }
 
-function fileCommand(args: string[], tree: Map<string, Node>, ev: Evidence): string {
+function fileCommand(args: string[], tree: Map<string, Node>, ev: Evidence, cwd: string): string {
   if (args.length === 0) return "Usage: file [-bchikLlNnprsSvzZ0] [--apple] [--extension] [--mime-encoding] [--mime-type] FILE...";
   return args
     .map((typed) => {
       if (typed === "/dev/sdb1" || typed === "/dev/sdb") return `${typed}: block special (8/${typed.endsWith("1") ? 17 : 16})`;
-      const node = tree.get(resolve(typed));
+      const node = tree.get(resolve(typed, cwd));
       return node ? `${typed}: ${describe(node, ev)}` : `${typed}: cannot open \`${typed}' (No such file or directory)`;
     })
     .join("\n");
 }
 
+/** binwalk and unzip always write into ~/cas-0417: said plainly when the player stands elsewhere. */
+const elsewhere = (cwd: string, name: string) => (cwd === CASE ? "" : `\n(écrit dans ~/cas-0417/${name} : la station extrait toujours dans le dossier du cas)`);
+
 const kB = (n: number) => (n < 1000 ? `${n} bytes` : `${(n / 1000).toFixed(1)} kB`);
 const field = (label: string, value: string | number) => `${label.padEnd(32)}: ${value}`;
 
-function exiftool(args: string[], tree: Map<string, Node>, ev: Evidence): string {
+function exiftool(args: string[], tree: Map<string, Node>, ev: Evidence, cwd: string): string {
   const targets = args.filter((a) => !a.startsWith("-"));
   if (targets.length === 0) return "Syntax:  exiftool [OPTIONS] FILE\n\nConsult the exiftool documentation for a full list of options.";
   return targets
     .map((typed) => {
-      const path = resolve(typed);
+      const path = resolve(typed, cwd);
       const node = tree.get(path);
       if (!node || node.kind === "dir") return `Error: File not found - ${typed}`;
       const bytes = node.bytes();
@@ -380,14 +436,14 @@ function exiftool(args: string[], tree: Map<string, Node>, ev: Evidence): string
     .join("\n========\n");
 }
 
-function binwalk(args: string[], tree: Map<string, Node>, ev: Evidence, dock: DockState): { output: string; dock: DockState } {
+function binwalk(args: string[], tree: Map<string, Node>, ev: Evidence, dock: DockState, cwd: string): { output: string; dock: DockState } {
   const extract = args.includes("-e") || args.includes("--extract");
   const unknown = args.find((a) => a.startsWith("-") && a !== "-e" && a !== "--extract");
   if (unknown) return { output: `binwalk: option non disponible sur cette station\u00a0: ${unknown}`, dock };
   const targets = args.filter((a) => !a.startsWith("-"));
   if (targets.length !== 1) return { output: "Usage: binwalk [-e] FILE", dock };
-  const node = tree.get(resolve(targets[0]));
-  if (!node) return { output: `General Error: Cannot open file ${targets[0]} (CWD: ${CASE}) : [Errno 2] No such file or directory: '${targets[0]}'`, dock };
+  const node = tree.get(resolve(targets[0], cwd));
+  if (!node) return { output: `General Error: Cannot open file ${targets[0]} (CWD: ${cwd}) : [Errno 2] No such file or directory: '${targets[0]}'`, dock };
   if (node.kind === "dir") return { output: `General Error: Cannot open file ${targets[0]} : [Errno 21] Is a directory`, dock };
   const row = (offset: number, text: string) => `${String(offset).padEnd(14)}${`0x${hex(offset)}`.padEnd(16)}${text}`;
   const header = ["", "DECIMAL       HEXADECIMAL     DESCRIPTION", "-".repeat(80)];
@@ -402,7 +458,7 @@ function binwalk(args: string[], tree: Map<string, Node>, ev: Evidence, dock: Do
       "",
     ];
     if (!extract) return { output: table.join("\n"), dock };
-    return { output: table.join("\n"), dock: { ...dock, extracted: true } };
+    return { output: table.join("\n") + elsewhere(cwd, "_photo.png.extracted"), dock: { ...dock, extracted: true } };
   }
   if (node.type === "zip") {
     return {
@@ -413,7 +469,7 @@ function binwalk(args: string[], tree: Map<string, Node>, ev: Evidence, dock: Do
   return { output: [...header, ""].join("\n"), dock };
 }
 
-function unzip(args: string[], tree: Map<string, Node>, ctx: Context, password: string | undefined): TerminalResult {
+function unzip(args: string[], tree: Map<string, Node>, ctx: Context, password: string | undefined, cwd: string): Omit<TerminalResult, "cwd"> {
   const { dock, evidence } = ctx;
   let list = false;
   let pass = password;
@@ -429,7 +485,7 @@ function unzip(args: string[], tree: Map<string, Node>, ctx: Context, password: 
   }
   if (files.length !== 1) return { output: "UnZip 6.00 of 20 April 2009.\nUsage: unzip [-l] [-P MOT_DE_PASSE] ARCHIVE.zip", dock };
   const typed = files[0];
-  const node = tree.get(resolve(typed));
+  const node = tree.get(resolve(typed, cwd));
   if (!node || node.kind === "dir") return { output: `unzip:  cannot find or open ${typed}, ${typed}.zip or ${typed}.ZIP.`, dock };
   const isPhoto = node.kind === "file" && node.type === "png";
   if (node.type !== "zip" && !isPhoto) {
@@ -447,7 +503,7 @@ function unzip(args: string[], tree: Map<string, Node>, ctx: Context, password: 
     return { output: `Archive:  ${typed}\n${offsetNote}   skipping: ${ARCHIVE_ENTRY}    incorrect password\n(indice\u00a0: le mot de passe est celui de c.verdier, écrit à l'envers, de la dernière lettre à la première)`, dock, wrong: true };
   }
   const replaced = dock.unzipped ? "replace journal_effaceur.log? [y]es: y\n" : "";
-  return { output: `Archive:  ${typed}\n${offsetNote}${replaced}  inflating: ${ARCHIVE_ENTRY}`, dock: { ...dock, unzipped: true } };
+  return { output: `Archive:  ${typed}\n${offsetNote}${replaced}  inflating: ${ARCHIVE_ENTRY}${elsewhere(cwd, ARCHIVE_ENTRY)}`, dock: { ...dock, unzipped: true } };
 }
 
 /** The lines printed when the key is plugged into the dock (the kernel's messages). */
@@ -462,45 +518,401 @@ export const PLUG_MESSAGES = [
   "[ 8043.319906] sd 6:0:0:0: [sdb] Attached SCSI removable disk",
 ].join("\n");
 
+
+// ---- The everyday commands --------------------------------------------------------------------
+
+const MISSING = "Aucun fichier ou dossier de ce type";
+type FileNode = Extract<Node, { kind: "file" }>;
+
+const childPath = (dir: string, name: string) => `${dir === "/" ? "" : dir}/${name}`;
+const byName = (a: string, b: string) => a.replace(/^[._]/, "").localeCompare(b.replace(/^[._]/, ""));
+
+function cd(args: string[], tree: Map<string, Node>, cwd: string): { output: string; cwd: string } {
+  if (args.length > 1) return { output: "cd: trop d'arguments", cwd };
+  const typed = args[0] ?? "~";
+  const path = resolve(typed, cwd);
+  const node = tree.get(path);
+  if (!node) return { output: `cd: ${typed}: ${MISSING}`, cwd };
+  if (node.kind !== "dir") return { output: `cd: ${typed}: N'est pas un dossier`, cwd };
+  return { output: "", cwd: path };
+}
+
+function treeCommand(args: string[], tree: Map<string, Node>, cwd: string): string {
+  const unknown = args.find((a) => a.startsWith("-") && a !== "-a");
+  if (unknown) return `tree: option non disponible sur cette station : ${unknown}`;
+  const all = args.includes("-a");
+  const typed = args.find((a) => !a.startsWith("-")) ?? ".";
+  const root = resolve(typed, cwd);
+  if (tree.get(root)?.kind !== "dir") return `${typed}  [error opening dir]\n\n0 directories, 0 files`;
+  const lines = [typed];
+  let dirs = 0;
+  let files = 0;
+  const walk = (path: string, prefix: string, depth: number) => {
+    const node = tree.get(path);
+    if (node?.kind !== "dir") return;
+    const names = node.entries().filter((n) => all || !n.startsWith(".")).sort(byName);
+    names.forEach((name, i) => {
+      const last = i === names.length - 1;
+      const child = childPath(path, name);
+      lines.push(`${prefix}${last ? "└── " : "├── "}${name}`);
+      if (tree.get(child)?.kind === "dir") {
+        dirs += 1;
+        if (depth < 8) walk(child, `${prefix}${last ? "    " : "│   "}`, depth + 1);
+      } else files += 1;
+    });
+  };
+  walk(root, "", 1);
+  return [...lines, "", `${dirs} directories, ${files} files`].join("\n");
+}
+
+/** The files under a folder, with the name grep shows for each. */
+function filesUnder(tree: Map<string, Node>, path: string, shown: string): { shown: string; node: FileNode }[] {
+  const node = tree.get(path);
+  if (!node) return [];
+  if (node.kind === "file") return [{ shown, node }];
+  return node
+    .entries()
+    .sort(byName)
+    .flatMap((name) => filesUnder(tree, childPath(path, name), shown === "." ? name : `${shown.replace(/\/$/, "")}/${name}`));
+}
+
+function grep(args: string[], tree: Map<string, Node>, cwd: string): string {
+  let ignore = false;
+  let numbers = false;
+  let recursive = false;
+  let invert = false;
+  const rest: string[] = [];
+  for (const a of args) {
+    if (/^-[inrRv]+$/.test(a)) {
+      for (const flag of a.slice(1)) {
+        if (flag === "i") ignore = true;
+        else if (flag === "n") numbers = true;
+        else if (flag === "v") invert = true;
+        else recursive = true;
+      }
+    } else if (a.startsWith("-") && a.length > 1) return `grep: option non disponible sur cette station : ${a}`;
+    else rest.push(a);
+  }
+  const [pattern, ...typed] = rest;
+  if (pattern === undefined) return "Usage : grep [-inrv] MOTIF FICHIER…";
+  if (typed.length === 0 && !recursive) return "grep : il manque un fichier (cette station n'a pas d'entrée standard).";
+  const needle = ignore ? pattern.toLowerCase() : pattern;
+  const has = (text: string) => (ignore ? text.toLowerCase() : text).includes(needle);
+  const errors: string[] = [];
+  const found: { shown: string; node: FileNode }[] = [];
+  for (const t of typed.length ? typed : ["."]) {
+    const path = resolve(t, cwd);
+    const node = tree.get(path);
+    if (!node) errors.push(`grep: ${t}: ${MISSING}`);
+    else if (node.kind === "dir" && !recursive) errors.push(`grep: ${t}: est un dossier`);
+    else found.push(...filesUnder(tree, path, t));
+  }
+  const named = found.length > 1 || recursive;
+  const out: string[] = [];
+  for (const { shown, node } of found) {
+    if (node.type !== "text") {
+      if (has(node.bytes().toString("latin1"))) out.push(`grep: ${shown} : fichiers binaires correspondent`);
+      continue;
+    }
+    node
+      .bytes()
+      .toString("utf8")
+      .replace(/\n$/, "")
+      .split("\n")
+      .forEach((line, i) => {
+        if (has(line) !== invert) out.push(`${named ? `${shown}:` : ""}${numbers ? `${i + 1}:` : ""}${line}`);
+      });
+  }
+  return [...errors, ...out].join("\n");
+}
+
+function headTail(which: "head" | "tail", args: string[], tree: Map<string, Node>, cwd: string): string {
+  let n = 10;
+  const files: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === "-n") n = Number(args[++i]);
+    else if (/^-n\d+$/.test(a)) n = Number(a.slice(2));
+    else if (/^-\d+$/.test(a)) n = Number(a.slice(1));
+    else if (a.startsWith("-") && a.length > 1) return `${which}: option non disponible sur cette station : ${a}`;
+    else files.push(a);
+  }
+  if (!Number.isInteger(n) || n < 0) return `${which}: nombre de lignes incorrect`;
+  if (files.length === 0) return `${which} : il manque un fichier (cette station n'a pas d'entrée standard).`;
+  return files
+    .map((t) => {
+      const node = tree.get(resolve(t, cwd));
+      const header = files.length > 1 ? `==> ${t} <==\n` : "";
+      if (!node) return `${which}: impossible d'ouvrir '${t}' en lecture: ${MISSING}`;
+      if (node.kind === "dir") return `${which}: erreur de lecture de '${t}': est un dossier`;
+      if (node.type !== "text") return `${header}[${t} : fichier binaire — utilisez file, exiftool, binwalk ou strings]`;
+      const lines = node.bytes().toString("utf8").replace(/\n$/, "").split("\n");
+      const picked = which === "head" ? lines.slice(0, n) : n === 0 ? [] : lines.slice(-n);
+      return header + picked.join("\n");
+    })
+    .join("\n\n");
+}
+
+function wc(args: string[], tree: Map<string, Node>, cwd: string): string {
+  const flags = args.filter((a) => a.startsWith("-") && a.length > 1).join("").replace(/-/g, "");
+  const bad = flags.replace(/[lwc]/g, "");
+  if (bad) return `wc: option non disponible sur cette station : -${bad[0]}`;
+  const files = args.filter((a) => !a.startsWith("-") || a === "-");
+  if (files.length === 0) return "wc : il manque un fichier (cette station n'a pas d'entrée standard).";
+  const pick = flags ? [flags.includes("l"), flags.includes("w"), flags.includes("c")] : [true, true, true];
+  const totals = [0, 0, 0];
+  const rows: string[] = [];
+  for (const t of files) {
+    const node = tree.get(resolve(t, cwd));
+    if (!node) {
+      rows.push(`wc: ${t}: ${MISSING}`);
+      continue;
+    }
+    if (node.kind === "dir") {
+      rows.push(`wc: ${t}: est un dossier`);
+      continue;
+    }
+    const bytes = node.bytes();
+    const text = bytes.toString(node.type === "text" ? "utf8" : "latin1");
+    const counts = [text.split("\n").length - 1, text.split(/\s+/).filter(Boolean).length, bytes.length];
+    counts.forEach((c, i) => (totals[i] += c));
+    rows.push(`${counts.filter((_, i) => pick[i]).map((c) => String(c).padStart(7)).join(" ")} ${t}`);
+  }
+  if (files.length > 1) rows.push(`${totals.filter((_, i) => pick[i]).map((c) => String(c).padStart(7)).join(" ")} total`);
+  return rows.join("\n");
+}
+
+function strings(args: string[], tree: Map<string, Node>, cwd: string): string {
+  let min = 4;
+  const files: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === "-n") min = Number(args[++i]);
+    else if (/^-n?\d+$/.test(a)) min = Number(a.replace(/^-n?/, ""));
+    else if (a.startsWith("-") && a.length > 1) return `strings: option non disponible sur cette station : ${a}`;
+    else files.push(a);
+  }
+  if (!Number.isInteger(min) || min < 1) return "strings: longueur minimale incorrecte";
+  min = Math.min(Math.max(min, 2), 64);
+  if (files.length === 0) return "strings : il manque un fichier (cette station n'a pas d'entrée standard).";
+  return files
+    .map((t) => {
+      const node = tree.get(resolve(t, cwd));
+      if (!node) return `strings: '${t}': ${MISSING}`;
+      if (node.kind === "dir") return `strings: Avertissement : '${t}' est un dossier`;
+      const runs = node.bytes().toString("latin1").match(new RegExp(`[\\x20-\\x7e\\t]{${min},}`, "g")) ?? [];
+      if (runs.length <= 80) return runs.join("\n");
+      return [...runs.slice(0, 40), `[… ${runs.length - 80} lignes masquées : essayez strings -n 8 ${t}]`, ...runs.slice(-40)].join("\n");
+    })
+    .join("\n");
+}
+
+/** man's pages: the synopsis and one sentence each. */
+const MANUAL: Record<string, [string, string]> = {
+  lsblk: ["lsblk [-f]", "liste les supports de stockage branchés et leurs partitions. -f ajoute le système de fichiers et l'étiquette."],
+  mount: ["mount [-o ro] PÉRIPHÉRIQUE DOSSIER", "rattache une partition à un dossier. Avec -o ro, en lecture seule : la règle d'or pour une preuve."],
+  ls: ["ls [-la] [CHEMIN…]", "liste un dossier. -l en détail, -a avec les fichiers cachés (ceux dont le nom commence par un point)."],
+  cat: ["cat FICHIER…", "affiche un fichier texte en entier."],
+  less: ["less FICHIER…", "sur cette station, affiche le fichier en entier, comme cat."],
+  file: ["file FICHIER…", "devine le type d'un fichier d'après son contenu, pas d'après son extension."],
+  exiftool: ["exiftool FICHIER", "lit les métadonnées d'un fichier : dimensions, dates, auteur, description…"],
+  binwalk: ["binwalk [-e] FICHIER", "cherche des signatures de fichiers à l'intérieur d'un fichier. -e extrait ce qu'il trouve dans ~/cas-0417."],
+  unzip: ["unzip [-l] [-P MOT_DE_PASSE] ARCHIVE", "liste (-l) ou extrait une archive ZIP dans ~/cas-0417. Sans -P, le mot de passe est demandé sans écho."],
+  cd: ["cd [DOSSIER]", "change de dossier. Seul, revient au dossier personnel (~). cd .. remonte d'un cran, cd - revient au dossier précédent."],
+  pwd: ["pwd", "affiche le chemin du dossier courant."],
+  tree: ["tree [-a] [DOSSIER]", "dessine l'arbre des dossiers et des fichiers."],
+  grep: ["grep [-i] [-n] [-r] [-v] MOTIF FICHIER…", "affiche les lignes qui contiennent le motif. -i ignore les majuscules, -n numérote, -r fouille tout un dossier, -v garde les autres lignes."],
+  head: ["head [-n N] FICHIER…", "affiche les N premières lignes (10 par défaut)."],
+  tail: ["tail [-n N] FICHIER…", "affiche les N dernières lignes (10 par défaut)."],
+  wc: ["wc [-l] [-w] [-c] FICHIER…", "compte les lignes, les mots et les octets."],
+  strings: ["strings [-n N] FICHIER", "extrait les suites de caractères lisibles d'un fichier binaire (4 au moins, ou N)."],
+  whoami: ["whoami", "affiche le nom de l'utilisateur connecté."],
+  id: ["id", "affiche l'utilisateur, son groupe principal et ses groupes."],
+  hostname: ["hostname", "affiche le nom de la machine."],
+  uname: ["uname [-a]", "affiche le système. -a ajoute la machine, le noyau et l'architecture."],
+  date: ["date", "affiche la date et l'heure de la station."],
+  echo: ["echo TEXTE…", "affiche le texte."],
+  man: ["man COMMANDE", "affiche la page d'aide d'une commande."],
+  help: ["help", "liste toutes les commandes autorisées."],
+  neofetch: ["neofetch", "présente la station."],
+  clear: ["clear", "efface l'écran (aussi Ctrl+L)."],
+  history: ["history", "liste les commandes déjà tapées. ↑ et ↓ les rappellent, Ctrl+R les cherche."],
+  exit: ["exit", "quitte la station et revient dans la salle."],
+};
+
+function man(args: string[]): string {
+  const name = args.find((a) => !a.startsWith("-"));
+  if (!name) return "Quelle page de manuel voulez-vous ? Par exemple : man binwalk";
+  const page = MANUAL[name];
+  if (!page) return `Il n'y a pas de page de manuel pour ${name.slice(0, 40)}.`;
+  const title = `${name.toUpperCase()}(1)`;
+  const middle = `Station ${HOSTS.forensic.name}`;
+  const gap = Math.max(2, Math.floor((72 - title.length * 2 - middle.length) / 2));
+  return [
+    `${title}${" ".repeat(gap)}${middle}${" ".repeat(gap)}${title}`,
+    "",
+    "NOM",
+    `       ${name} — ${page[1]}`,
+    "",
+    "SYNOPSIS",
+    `       ${page[0]}`,
+    "",
+    "VOIR AUSSI",
+    "       help",
+  ].join("\n");
+}
+
+/** neofetch: our own drawing, an archive box of the museum. */
+function neofetch(dock: DockState, elapsed: number): string {
+  const art = [
+    "    .-------------.   ",
+    "   /  ARCHIVES   /|   ",
+    "  +-------------+ |   ",
+    "  | [] [] [] [] | |   ",
+    "  | [] [] [] [] | |   ",
+    "  | [] [] [] [] | +   ",
+    "  |   MUSÉE     |/    ",
+    "  +-------------+     ",
+    "                      ",
+    "                      ",
+  ];
+  const user = `archiviste@${HOSTS.forensic.name}`;
+  const info = [
+    user,
+    "-".repeat(user.length),
+    "OS : archiviste-os 46.04 LTS x86_64",
+    `Hôte : ${HOSTS.forensic.role}`,
+    "Noyau : 9.2.0-soc",
+    "Shell : zsh 5.9 (simulé, liste blanche)",
+    "Réseau : aucun — station isolée",
+    `Preuve : ${dock.plugged ? `${EVIDENCE_LABEL} (sdb${dock.mounted ? `, montée ${dock.mounted === "ro" ? "en lecture seule" : "en LECTURE-ÉCRITURE"}` : ""})` : "dock USB vide"}`,
+    `Heure : ${wallClock(elapsed)}, nuit du 3 décembre 2046`,
+    `Domaine : ${DOMAIN}`,
+  ];
+  return art.map((line, i) => `${line}${info[i] ?? ""}`.trimEnd()).join("\n");
+}
+
+const UNREACHABLE = (command: string) =>
+  `${command}: connect: Network is unreachable\n(${HOSTS.forensic.name} n'a aucune interface réseau, et c'est voulu : une preuve s'analyse sur une machine isolée, pour que rien ne la modifie ni ne la fasse fuir.)`;
+const NETWORK = new Set(["ping", "ssh", "nmap", "curl", "wget", "nc", "netcat", "telnet", "ftp", "scp", "traceroute", "ip", "ifconfig"]);
+const WRITERS = new Set(["rm", "shred", "dd", "mv", "cp", "touch", "mkdir", "rmdir", "chmod", "chown", "truncate"]);
+const EDITORS = new Set(["vim", "vi", "nano", "emacs", "nvim"]);
+const SHELLS = new Set(["bash", "sh", "zsh", "python", "python3", "perl", "node", "php", "ruby"]);
+
 /** Runs one line. `password` is the answer to unzip's question, sent apart so the page never echoes it. */
-export function run(line: string, ctx: Context, password?: string): TerminalResult {
+export function run(line: string, ctx: Context, password?: string, cwd?: string): TerminalResult {
   const { dock } = ctx;
-  if (!dock.plugged) return { output: "Aucune clé dans le dock USB\u00a0: branchez d'abord la clé de preuve.", dock };
+  const tree = filesystem(ctx);
+  const here = workingFolder(cwd, tree);
+  const say = (output: string): TerminalResult => ({ output, dock, cwd: here });
   const trimmed = line.trim();
-  if (!trimmed) return { output: "", dock };
-  if (trimmed.length > LINE_MAX) return { output: "bash: ligne trop longue", dock };
+  if (!trimmed) return say("");
+  if (trimmed.length > LINE_MAX) return say("zsh: ligne trop longue");
   if (/[;&|`$<>\\(){}]|\n/.test(trimmed)) {
-    return { output: "Opérateurs de shell désactivés sur cette station d'analyse (; | & $ > < `). Une commande à la fois.", dock };
+    return say("Opérateurs de shell désactivés sur cette station d'analyse (; | & $ > < `). Une commande à la fois.");
   }
   const parts = words(trimmed);
-  if (!parts || parts.length === 0) return { output: "bash: guillemet non fermé", dock };
+  if (!parts || parts.length === 0) return say("zsh: guillemet non fermé");
   const [command, ...args] = parts;
-  const tree = filesystem(ctx);
+  const elapsed = ctx.elapsed ?? 0;
   switch (command) {
     case "help":
-      return { output: HELP, dock };
+      return say(HELP);
     case "lsblk":
-      return { output: lsblk(args, dock), dock };
+      return say(lsblk(args, dock));
     case "mount":
-      return mount(args, dock);
+      return { ...mount(args, dock, here), cwd: here };
     case "ls":
-      return { output: ls(args, tree), dock };
+      return say(ls(args, tree, here));
     case "cat":
-      return { output: cat(args, tree), dock };
+    case "less":
+    case "more":
+      return say(cat(args, tree, here));
     case "file":
-      return { output: fileCommand(args, tree, ctx.evidence), dock };
+      return say(fileCommand(args, tree, ctx.evidence, here));
     case "exiftool":
-      return { output: exiftool(args, tree, ctx.evidence), dock };
+      return say(exiftool(args, tree, ctx.evidence, here));
     case "binwalk":
-      return binwalk(args, tree, ctx.evidence, dock);
+      return { ...binwalk(args, tree, ctx.evidence, dock, here), cwd: here };
     case "unzip":
-      return unzip(args, tree, ctx, password);
+      return { ...unzip(args, tree, ctx, password, here), cwd: here };
+    case "cd": {
+      const moved = cd(args, tree, here);
+      return { output: moved.output, dock, cwd: moved.cwd };
+    }
+    case "pwd":
+      return say(here);
+    case "tree":
+      return say(treeCommand(args, tree, here));
+    case "grep":
+      return say(grep(args, tree, here));
+    case "head":
+    case "tail":
+      return say(headTail(command, args, tree, here));
+    case "wc":
+      return say(wc(args, tree, here));
+    case "strings":
+      return say(strings(args, tree, here));
+    case "whoami":
+      return say("archiviste");
+    case "id":
+      return say("uid=1000(archiviste) gid=1000(archiviste) groupes=1000(archiviste),24(cdrom),46(plugdev),100(users)");
+    case "hostname":
+      return say(HOSTS.forensic.name);
+    case "uname":
+      return say(args.includes("-a") ? `Linux ${HOSTS.forensic.name} 9.2.0-soc #1 SMP PREEMPT_DYNAMIC archiviste-os 46.04 x86_64 GNU/Linux` : "Linux");
+    case "date":
+      return say(`lun. 03 déc. 2046 ${wallClock(elapsed)} CET`);
+    case "echo":
+      return say(args.join(" "));
+    case "man":
+      return say(man(args));
+    case "neofetch":
+      return say(neofetch(dock, elapsed));
+    case "clear":
+    case "history":
+    case "exit":
+      return say("");
     case "sudo":
-      return { output: "archiviste n'est pas dans le fichier sudoers. Cet incident sera signalé. (Et aucune commande n'en a besoin ici.)", dock };
+      return say("archiviste n'est pas dans le fichier sudoers. Cet incident sera signalé. (Et aucune commande n'en a besoin ici.)");
+    case "apt":
+    case "apt-get":
+    case "pip":
+      return say(`E: Impossible de joindre le dépôt : ${HOSTS.forensic.name} est hors réseau. Tous les outils utiles sont déjà installés (tapez help).`);
     default:
-      return {
-        output: `bash: ${command.slice(0, 40)} : commande introuvable sur cette station (liste blanche\u00a0: ${COMMANDS.join(", ")}). Tapez help.`,
-        dock,
-      };
+      if (NETWORK.has(command)) return say(UNREACHABLE(command));
+      if (WRITERS.has(command)) {
+        return say(`${command}: refusé. Sur une station d'analyse, on ne modifie ni ne supprime rien : la preuve doit rester intacte pour valoir quelque chose.`);
+      }
+      if (EDITORS.has(command)) return say(`${command}: pas d'éditeur sur cette station : une preuve ne se modifie pas. Pour lire : cat, less, head, tail.`);
+      if (SHELLS.has(command)) return say(`${command}: pas d'interpréteur sur cette station d'analyse, seulement une liste blanche de commandes. Tapez help.`);
+      return say(`zsh: commande introuvable : ${command.slice(0, 40)} (cette station n'accepte qu'une liste blanche de commandes, tapez help)`);
   }
+}
+
+/** Tab: what the last word can become. Command names first; then the entries of the folder the word points to. */
+export function complete(line: string, ctx: Context, cwd?: string): string[] {
+  if (!line.trim() || line.length > LINE_MAX || /[;&|`$<>\\(){}]|\n/.test(line)) return [];
+  const parts = words(line);
+  if (!parts || parts.length === 0) return [];
+  const fresh = /\s$/.test(line);
+  const word = fresh ? "" : parts[parts.length - 1];
+  const position = fresh ? parts.length : parts.length - 1;
+  const commands = (prefix: string) => [...new Set<string>(COMMANDS)].filter((c) => c.startsWith(prefix)).sort();
+  if (position === 0) return commands(word);
+  if (position === 1 && (parts[0] === "man" || parts[0] === "sudo")) return commands(word);
+  const tree = filesystem(ctx);
+  const here = workingFolder(cwd, tree);
+  const slash = word.lastIndexOf("/");
+  const folderPart = slash >= 0 ? word.slice(0, slash + 1) : "";
+  const prefix = word.slice(slash + 1);
+  const folder = resolve(folderPart || ".", here);
+  const node = tree.get(folder);
+  if (node?.kind !== "dir") return [];
+  return node
+    .entries()
+    .filter((name) => name.startsWith(prefix) && (prefix.startsWith(".") || !name.startsWith(".")))
+    .sort(byName)
+    .slice(0, 60)
+    .map((name) => `${folderPart}${name}${tree.get(childPath(folder, name))?.kind === "dir" ? "/" : ""}`);
 }

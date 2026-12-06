@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RULES } from "../game";
 import * as act from "./actions";
+import { CASE, HOME } from "./terminal";
 import { buildEvidence, crc32, inspectEvidence, readPng, unzipEntry } from "./evidence";
 import { connections, legitimate, logs } from "./firewall";
 import { hintTexts } from "./hints";
@@ -188,7 +189,8 @@ describe("a whole night, in order", () => {
     const s = { ...act.jury(P, T0).state, dock: { plugged: true, mounted: "ro" as const, extracted: false, unzipped: false } };
     const run = (line: string) => act.terminal(s, T0, P, EVIDENCE, line).output ?? "";
     for (const line of ["ls; cat /etc/passwd", "cat $(whoami)", "ls | sh", "ls > x", "`id`"]) expect(run(line), line).toContain("désactivés");
-    expect(run("rm -rf /")).toContain("commande introuvable");
+    expect(run("rm -rf /")).toContain("la preuve doit rester intacte");
+    expect(run("hack-the-planet")).toContain("commande introuvable");
     expect(run("cat /etc/shadow")).toMatch(/Aucun fichier|No such file/);
   });
 
@@ -283,5 +285,104 @@ describe("plainer clues and step-by-step hints", () => {
     const last = hintTexts().forensics.at(-1)!;
     expect(last).toContain("unzip -P");
     expect(last).toContain("-P suivi du mot de passe");
+  });
+});
+
+describe("the shell at forensic-01", () => {
+  const base = { ...act.jury(P, T0).state, dock: { plugged: false, mounted: null, extracted: false, unzipped: false } };
+  const plugged = { ...base, dock: { plugged: true, mounted: "ro" as const, extracted: false, unzipped: false } };
+  const at = (cwd: string | undefined, line: string, s: State = plugged) => act.terminal(s, T0, P, EVIDENCE, line, undefined, cwd);
+  const out = (cwd: string | undefined, line: string, s: State = plugged) => at(cwd, line, s).output ?? "";
+
+  it("moves between folders with cd and tells where with pwd", () => {
+    expect(at(undefined, "cd /mnt").cwd).toBe("/mnt");
+    expect(out("/mnt", "pwd")).toBe("/mnt");
+    expect(at(CASE, "cd ..").cwd).toBe(HOME);
+    expect(at(CASE, "cd").cwd).toBe(HOME);
+    expect(at("/mnt/usb", "cd ~/cas-0417").cwd).toBe(CASE);
+    const lost = at(CASE, "cd nowhere");
+    expect(lost.output).toContain("Aucun fichier ou dossier");
+    expect(lost.cwd).toBe(CASE);
+    expect(out(CASE, "cd /mnt/usb/LISEZMOI.txt")).toContain("N'est pas un dossier");
+    expect(out("/mnt/usb", "ls")).toContain("photo.png");
+  });
+
+  it("falls back to the case folder for a working folder that is not one", () => {
+    for (const cwd of ["../../../etc", "/etc/../../nowhere", "x".repeat(500), "/mnt/usb/photo.png", ""]) {
+      expect(out(cwd, "pwd"), cwd).toBe(CASE);
+    }
+    const unmounted = { ...plugged, dock: { ...plugged.dock, mounted: null } };
+    expect(out("/mnt/usb", "pwd", unmounted)).toBe("/mnt/usb");
+    expect(out("/mnt/usb/.Trash-1000", "pwd", unmounted)).toBe(CASE);
+  });
+
+  it("answers the everyday commands", () => {
+    expect(out(CASE, "whoami")).toBe("archiviste");
+    expect(out(CASE, "hostname")).toBe("forensic-01");
+    expect(out(CASE, "uname -a")).toContain("Linux forensic-01");
+    expect(out(CASE, "date")).toMatch(/2046 02:\d\d:\d\d CET$/);
+    expect(out(CASE, "echo bonjour   la nuit")).toBe("bonjour la nuit");
+    expect(out(CASE, "man binwalk")).toContain("SYNOPSIS");
+    expect(out(CASE, "man nimportequoi")).toContain("pas de page de manuel");
+    expect(out(CASE, "neofetch")).toContain("archiviste@forensic-01");
+    expect(out(CASE, "tree ~")).toMatch(/cas-0417[\s\S]*PROCEDURE\.txt/);
+    expect(out(CASE, "head -n 2 PROCEDURE.txt").split("\n")).toHaveLength(2);
+    expect(out(CASE, "tail -1 PROCEDURE.txt")).toContain("Noter");
+    expect(out(CASE, "wc -l PROCEDURE.txt")).toMatch(/^\s+\d+ PROCEDURE\.txt$/);
+  });
+
+  it("greps text files, and only says « binary » for the picture", () => {
+    expect(out(CASE, "grep -i procédure PROCEDURE.txt")).toContain("PROCÉDURE");
+    expect(out(CASE, "grep -n lsblk PROCEDURE.txt")).toMatch(/^\d+:/);
+    expect(out(CASE, "grep -ri lecture /mnt/usb")).toContain("/mnt/usb/LISEZMOI.txt:");
+    expect(out(CASE, "grep PNG /mnt/usb/photo.png")).toContain("fichiers binaires correspondent");
+    expect(out(CASE, "grep motif")).toContain("il manque un fichier");
+  });
+
+  it("shows nothing new: strings and grep only reach what exiftool, binwalk and cat already show", () => {
+    const shown = [out(CASE, "strings /mnt/usb/photo.png"), out(CASE, "grep -r a /"), out(CASE, "strings -n 2 /mnt/usb/photo.png")].join("\n");
+    for (const value of [P.curatorPassword, P.zipPassword, P.eraserIp, P.sessionKey, P.shutdownCode]) expect(shown).not.toContain(value);
+  });
+
+  it("teaches with its refusals: no network, nothing written, no interpreter", () => {
+    for (const line of ["ping 10.20.46.1", "ssh root@10.20.46.1", "nmap 10.20.46.0/24", "curl http://x"]) expect(out(CASE, line), line).toContain("Network is unreachable");
+    expect(out(CASE, "rm -rf /")).toContain("refusé");
+    expect(out(CASE, "vim PROCEDURE.txt")).toContain("pas d'éditeur");
+    expect(out(CASE, "python3")).toContain("pas d'interpréteur");
+  });
+
+  it("works before the key is plugged, without the key's disk", () => {
+    expect(out(undefined, "pwd", base)).toBe(CASE);
+    expect(out(undefined, "lsblk", base)).not.toContain("sdb");
+    expect(out(undefined, "mount -o ro /dev/sdb1 /mnt/usb", base)).toContain("does not exist");
+  });
+
+  it("completes commands and paths on Tab", () => {
+    const tab = (line: string, cwd = CASE) => act.completeLine(plugged, T0, P, EVIDENCE, line, cwd).candidates ?? [];
+    expect(tab("ex")).toEqual(["exiftool", "exit"]);
+    expect(tab("ls /mnt/u")).toEqual(["/mnt/usb/"]);
+    expect(tab("cat /mnt/usb/")).toEqual(["/mnt/usb/LISEZMOI.txt", "/mnt/usb/photo.png"]);
+    expect(tab("cat /mnt/usb/.")).toEqual(["/mnt/usb/.Trash-1000/"]);
+    expect(tab("cat P")).toEqual(["PROCEDURE.txt"]);
+    expect(tab("ls ", "/mnt")).toEqual(["usb/"]);
+    expect(tab("man bin")).toEqual(["binwalk"]);
+    expect(tab("")).toEqual([]);
+    expect(tab("ls | x")).toEqual([]);
+    expect(tab("cat nothing/")).toEqual([]);
+  });
+
+  it("still solves from another folder, and extracts into the case folder", () => {
+    let s: State = plugged;
+    const step = (line: string, password?: string) => {
+      const r = act.terminal(s, T0, P, EVIDENCE, line, password, "/mnt/usb");
+      s = r.state;
+      return r.output ?? "";
+    };
+    expect(step("binwalk -e photo.png")).toContain("~/cas-0417/_photo.png.extracted");
+    const zip = step("ls ~/cas-0417/_photo.png.extracted").split(/\s+/).find((name) => name.endsWith(".zip"))!;
+    expect(step(`unzip ~/cas-0417/_photo.png.extracted/${zip}`, P.zipPassword)).toContain("inflating");
+    expect(s.dock.unzipped).toBe(true);
+    expect(step("cat ~/cas-0417/journal_effaceur.log")).toContain(P.sessionKey);
+    expect(act.evidenceAnswer(s, T0, P, P.sessionKey).ok).toBe(true);
   });
 });
