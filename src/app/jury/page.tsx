@@ -15,17 +15,17 @@ import { MISSION_URL, SECURITY_URL } from "./cyber-escape/guide";
 
 export const metadata: Metadata = {
   title: "Espace jury",
-  description: "Tout pour évaluer le projet Spiderverse : application, démo, défi logs, rapport et équipe.",
+  description: "Tout pour évaluer le projet Spiderverse : application, défis, coulisses et équipe.",
 };
 
 const REPO_URL = "https://github.com/ridha-gn/spiderverse-ndi-2026";
 const DEMO_PASSWORD = process.env.ADMIN_PASSWORD ?? "« à définir »";
 
 const NAV = [
-  { href: "#demo", label: "Démo" },
+  { href: "#demo", label: "Tester" },
   { href: "#defi-logs", label: "Défi logs" },
   { href: "#cyber-escape", label: "Cyber Escape" },
-  { href: "#rapport", label: "Rapport" },
+  { href: "#coulisses", label: "Coulisses" },
   { href: "#equipe", label: "Équipe" },
 ];
 
@@ -131,7 +131,7 @@ export default function JuryHubPage() {
                   Lancer l’application
                 </Link>
                 <a href="#demo" className="rounded-xl border border-line bg-white px-5 py-3 font-semibold hover:bg-surface">
-                  Voir la démo (90&nbsp;s)
+                  Tester en 30&nbsp;secondes
                 </a>
               </div>
               <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-4">
@@ -170,24 +170,14 @@ export default function JuryHubPage() {
           </div>
         </section>
 
-        {/* 2 — Demo video + 30-second path */}
-        <section id="demo" aria-labelledby="demo-title" className="mx-auto grid max-w-6xl gap-8 px-4 py-16 lg:grid-cols-[3fr_2fr]">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-widest text-primary-700">Vidéo de démonstration</p>
-            <h2 id="demo-title" className="mt-1 text-3xl font-extrabold tracking-tight">Tout comprendre en 90&nbsp;secondes</h2>
-            <div className="mt-5 flex aspect-video items-center justify-center rounded-2xl bg-gradient-to-br from-[#1e1b4b] via-[#312e81] to-[#0f6b63] p-6 text-center text-white">
-              <p>
-                <span className="block text-lg font-semibold">Vidéo bientôt en ligne</span>
-                <span className="text-sm text-white/80">Muette, sous-titrée en français, avec chapitres — publiée le 4&nbsp;décembre.</span>
-              </p>
-            </div>
-          </div>
+        {/* 2 — 30-second path */}
+        <section id="demo" aria-labelledby="demo-title" className="mx-auto max-w-3xl px-4 py-16">
           <div className="rounded-2xl border border-line p-6">
             <p className="inline-block rounded-full bg-warning-50 px-3 py-1 text-sm font-bold text-warning-700">
               <Icon name="chrono" className="mr-1.5" />
               30 secondes
             </p>
-            <h3 className="mt-3 text-2xl font-extrabold">Tester en 30&nbsp;secondes</h3>
+            <h2 id="demo-title" className="mt-3 text-2xl font-extrabold">Tester en 30&nbsp;secondes</h2>
             <p className="text-sm text-ink-muted">Le chemin le plus court vers nos meilleures fonctionnalités.</p>
             <ol className="mt-5 space-y-4">
               {STEPS.map((s, i) => (
@@ -274,16 +264,8 @@ export default function JuryHubPage() {
           </ul>
         </section>
 
-        {/* 4 + 5 + 6 — Report, slides, behind the scenes, team */}
-        <section id="rapport" aria-label="Rapport, présentation, coulisses et équipe" className="mx-auto grid max-w-6xl gap-5 px-4 py-16 md:grid-cols-2">
-          <Card kicker="Rapport" title="Rapport technique (2 à 4 pages)">
-            <p className="text-ink-muted">Problème · Solution · Choix de conception · Architecture · Défi logs · Sources</p>
-            <p className="mt-3 text-sm font-semibold">Disponible le 4&nbsp;décembre (lecture en ligne et PDF).</p>
-          </Card>
-          <Card kicker="Présentation" title="Slides de présentation">
-            <p className="text-ink-muted">5 à 8 slides, intégrées ici et en PDF.</p>
-            <p className="mt-3 text-sm font-semibold">Disponibles le 4&nbsp;décembre.</p>
-          </Card>
+        {/* 4 — Behind the scenes and team */}
+        <section id="coulisses" aria-label="Coulisses et équipe" className="mx-auto grid max-w-6xl gap-5 px-4 py-16 md:grid-cols-2">
           <Card kicker="Coulisses" title="Architecture & transparence">
             <ul className="flex flex-wrap gap-2">
               {STACK.map((s) => (
