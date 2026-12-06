@@ -41,7 +41,13 @@ export type CasinoLayout = {
   corridor: Footprint;
   /** Where Nova stops on its round, in walking order: by the stage, the dice, the poker, the board, the roulette, the jackpot. */
   posts: Spot[];
+  /** The brass sconces on the long walls, one between each pair of columns, 0.1 m from the wall, turned to the room. */
+  sconces: (Spot & { turn: number })[];
+  /** A warm pool of light over each game table: centred on it, `r` covering the table and 0.4 m around it. */
+  tablePools: (Spot & { id: TablePoolId; r: number })[];
 };
+
+export type TablePoolId = "des" | "poker" | "roulette" | "jackpot" | "roue";
 
 const box = (x: number, z: number, hx: number, hz: number): Footprint => ({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz });
 
@@ -59,6 +65,21 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
   ]);
   /** The left column by the stage, where the golden die hides. */
   const byStage = columns[2];
+  const board = { x: -w / 2 + 0.05, z: -0.25 * d, turn: Math.PI / 2 };
+  const door = { x: w / 2 - 0.05, z: -0.22 * d, turn: -Math.PI / 2 };
+  // What hangs on or leans against each long wall, with its half-width along the wall: a sconce stays 1 m clear of it.
+  const onWall = [
+    { side: -1, z: board.z, half: 0.8 },
+    { side: -1, z: console.z, half: 0.75 },
+    { side: 1, z: door.z, half: 0.8 },
+    { side: 1, z: caseAt.z, half: 0.9 },
+  ];
+  const sconces = [-1, 1].flatMap((side) =>
+    COLONNADE.slice(1)
+      .map((share, i) => -((COLONNADE[i] + share) / 2) * d)
+      .filter((z) => onWall.every((o) => o.side !== side || Math.abs(z - o.z) >= o.half + 1))
+      .map((z) => ({ x: side * (w / 2 - 0.1), z, turn: -side * (Math.PI / 2) })),
+  );
   const footprints = [
     { id: "stage", box: box(stage.x, stage.z, stage.r, stage.r), onWall: false },
     { id: "poker", box: box(poker.x, poker.z, 0.65, 0.65), onWall: false },
@@ -78,8 +99,8 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
     jackpot,
     caseAt,
     console,
-    board: { x: -w / 2 + 0.05, z: -0.25 * d, turn: Math.PI / 2 },
-    door: { x: w / 2 - 0.05, z: -0.22 * d, turn: -Math.PI / 2 },
+    board,
+    door,
     // A row of lanterns each side of the aisle, from the welcome screen to the stage.
     lanterns: [0.2, 0.32, 0.44].flatMap((share) => [
       { x: -0.12 * w, z: -share * d, y: 5.2 },
@@ -97,6 +118,16 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
       { x: -0.31 * w, z: -0.4 * d },
       { x: -0.25 * w, z: -0.86 * d },
       { x: 0.26 * w, z: -0.86 * d },
+    ],
+    sconces,
+    // Each radius: the table's half-width (the dice table's half-diagonal, the poker's rail, the roulette's bowl, the
+    // jackpot's cabinet, the stage) and 0.4 m. The Roue's pool is the stage, lit by its own spotlights.
+    tablePools: [
+      { id: "des", x: dice.x, z: dice.z, r: 0.77 + 0.4 },
+      { id: "poker", x: poker.x, z: poker.z, r: 0.67 + 0.4 },
+      { id: "roulette", x: roulette.x, z: roulette.z, r: 0.58 + 0.4 },
+      { id: "jackpot", x: jackpot.x, z: jackpot.z, r: 0.5 + 0.4 },
+      { id: "roue", x: stage.x, z: stage.z, r: stage.r + 0.4 },
     ],
   };
 }

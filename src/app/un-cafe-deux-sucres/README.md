@@ -15,6 +15,19 @@ under five minutes.
 | `src/app/api/logs/` | Receives the browser's errors; `demo/` triggers a harmless real error |
 | `src/app/admin/logs/` | Dashboard (behind its login), incident pages, timed jury scenario |
 
+## What is captured
+
+Matching the défi's « plusieurs niveaux » (code, database, SQL, web server or API):
+
+- **Code:** uncaught errors and rejected promises in the browser (`src/instrumentation-client.ts`), the React
+  error boundaries, and uncaught server errors (`src/instrumentation.ts`).
+- **Database and SQL:** a failed query is stored with the Postgres reason, not only Drizzle's wrapper.
+- **API:** `withLogging` stores a crash as an error and a clean 500; an error answer the route gives itself is
+  stored too: 4xx as a warning (« Requête refusée (429) : … ») and 5xx as an error, with the reason the API gave.
+  The Cyber Escape's fake portal is left out: its 403 and 404 pages are part of the game.
+- **Web server:** the 404 page reports the missing address as a warning (`NotFoundReport`), with the same-site
+  page that linked to it; missing images, scripts and styles are reported by the browser.
+
 ## Design
 
 The dashboard has its own dark « toile » look: colour tokens live in `src/app/admin/logs/_lib/theme.ts`

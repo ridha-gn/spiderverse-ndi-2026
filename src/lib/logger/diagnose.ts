@@ -12,6 +12,8 @@ export type Diagnosis = {
 export type DiagnosisKey =
   | "empty-response"
   | "timeout"
+  | "rate-limit"
+  | "forbidden"
   | "missing-resource"
   | "validation"
   | "database"
@@ -35,6 +37,18 @@ const RULES: Rule[] = [
     action: "Vérifier la charge et la disponibilité du service, puis alléger ou mettre en cache la requête.",
   },
   {
+    key: "rate-limit",
+    test: /\(429\)|trop d.essais|trop de coups|too many requests/i,
+    cause: "Le même visiteur a envoyé trop de requêtes en peu de temps : la limite anti-abus l’a freiné.",
+    action: "Rien à corriger si c’est ponctuel. Si cela se répète, vérifier s’il s’agit d’un robot et ajuster la limite.",
+  },
+  {
+    key: "forbidden",
+    test: /\((401|403)\)|accès refusé|non autorisé|forbidden|unauthorized/i,
+    cause: "Une requête a été refusée faute de droits (session absente ou expirée, étape pas encore débloquée).",
+    action: "Vérifier la session de l’utilisateur. Si les refus se multiplient, chercher une tentative d’intrusion.",
+  },
+  {
     key: "missing-resource",
     test: /\b404\b|introuvable|not found|ressource/i,
     cause: "Une ressource demandée (image, fichier ou page) est introuvable.",
@@ -42,7 +56,7 @@ const RULES: Rule[] = [
   },
   {
     key: "validation",
-    test: /validation|invalide|invalid|format attendu|required field|champ obligatoire/i,
+    test: /validation|invalide|invalid|illisible|format attendu|required field|champ obligatoire/i,
     cause: "Des données reçues ne respectent pas le format attendu.",
     action: "Vérifier le formulaire et la validation côté serveur.",
   },

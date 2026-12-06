@@ -2114,3 +2114,262 @@ export function sidiBouSaidDoorTexture() {
   g.stroke();
   return finish(element);
 }
+
+// ---- The casino hall's materials (casino-materials.ts): each texture is one tile, drawn the same on every visit --------
+
+/** A seeded pseudo-random generator (mulberry32): the same grain and nap on every visit. */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Adds a fine noise to every pixel (fibres, nap, grain): `amount` is the spread of the brightness, ± in 0–255. */
+function grain(g: CanvasRenderingContext2D, width: number, height: number, amount: number, seed: number) {
+  const random = seeded(seed);
+  const image = g.getImageData(0, 0, width, height);
+  const data = image.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const n = (random() - 0.5) * 2 * amount;
+    data[i] = Math.max(0, Math.min(255, data[i] + n));
+    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
+    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n));
+  }
+  g.putImageData(image, 0, 0);
+}
+
+function tile(element: HTMLCanvasElement, anisotropy = 8) {
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = anisotropy;
+  return texture;
+}
+
+/** An eight-pointed star outline on the canvas path (zellige's star), ready to fill or stroke. */
+function starPath(g: CanvasRenderingContext2D, cx: number, cy: number, outer: number, inner: number) {
+  g.beginPath();
+  starPoints(cx, cy, outer, inner).forEach(([x, y], i) => (i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
+  g.closePath();
+}
+
+/**
+ * The casino's carpet, one tile (about 1.2 m): deep navy, a lattice of thin muted-gold lines, an eight-pointed star in
+ * teal ringed with gold at the middle and a quarter of one at each corner (they join into whole stars), and the fibres.
+ */
+export function casinoCarpetTexture() {
+  const S = 1024;
+  const { element, g } = canvas(S, S);
+  g.fillStyle = "#0d1530";
+  g.fillRect(0, 0, S, S);
+  const gold = "#b8933a";
+  const teal = "#1f6f78";
+  // The lattice: diamonds from the middle of each side, and a fine square frame where the tiles meet.
+  g.strokeStyle = gold;
+  g.globalAlpha = 0.38;
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(S / 2, 0);
+  g.lineTo(S, S / 2);
+  g.lineTo(S / 2, S);
+  g.lineTo(0, S / 2);
+  g.closePath();
+  g.stroke();
+  g.globalAlpha = 0.35;
+  g.lineWidth = 3;
+  g.strokeRect(0, 0, S, S);
+  g.globalAlpha = 1;
+  // The stars: the middle one, and the corners' quarters.
+  const star = (cx: number, cy: number, outer: number) => {
+    starPath(g, cx, cy, outer, outer * 0.62);
+    g.fillStyle = teal;
+    g.globalAlpha = 0.55;
+    g.fill();
+    g.globalAlpha = 0.7;
+    g.strokeStyle = gold;
+    g.lineWidth = 7;
+    g.stroke();
+    starPath(g, cx, cy, outer * 0.42, outer * 0.26);
+    g.fillStyle = "#0d1530";
+    g.fill();
+    g.lineWidth = 4;
+    g.stroke();
+    g.globalAlpha = 1;
+    g.fillStyle = gold;
+    g.beginPath();
+    g.arc(cx, cy, outer * 0.07, 0, Math.PI * 2);
+    g.fill();
+  };
+  star(S / 2, S / 2, 220);
+  for (const [x, y] of [[0, 0], [S, 0], [0, S], [S, S]]) star(x, y, 120);
+  // Small gold diamonds where the lattice crosses the sides.
+  g.fillStyle = gold;
+  g.globalAlpha = 0.75;
+  for (const [x, y] of [[S / 2, 0], [S, S / 2], [S / 2, S], [0, S / 2]]) {
+    g.beginPath();
+    g.moveTo(x, y - 22);
+    g.lineTo(x + 22, y);
+    g.lineTo(x, y + 22);
+    g.lineTo(x - 22, y);
+    g.closePath();
+    g.fill();
+  }
+  g.globalAlpha = 1;
+  grain(g, S, S, 9, 11);
+  return tile(element);
+}
+
+/** The fabric of the walls, one tile (about 1.5 m): deep plum, and a damask of stars a few shades lighter, woven in. */
+export function damaskTexture() {
+  const S = 512;
+  const { element, g } = canvas(S, S);
+  g.fillStyle = "#2a1233";
+  g.fillRect(0, 0, S, S);
+  const motif = (cx: number, cy: number, r: number) => {
+    g.fillStyle = "#3b1a43";
+    starPath(g, cx, cy, r, r * 0.6);
+    g.fill();
+    g.strokeStyle = "#4a2453";
+    g.lineWidth = 3;
+    starPath(g, cx, cy, r * 1.25, r * 0.75);
+    g.stroke();
+    g.fillStyle = "#2a1233";
+    starPath(g, cx, cy, r * 0.35, r * 0.2);
+    g.fill();
+    // A ring of small dots around it, like a woven medallion.
+    g.fillStyle = "#3d1c45";
+    for (let i = 0; i < 16; i += 1) {
+      const a = (i / 16) * Math.PI * 2;
+      g.beginPath();
+      g.arc(cx + Math.cos(a) * r * 1.55, cy + Math.sin(a) * r * 1.55, r * 0.05, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+  motif(S / 2, S / 2, 92);
+  for (const [x, y] of [[0, 0], [S, 0], [0, S], [S, S]]) motif(x, y, 60);
+  // The weave: fine vertical threads.
+  g.globalAlpha = 0.06;
+  g.fillStyle = "#000";
+  for (let x = 0; x < S; x += 4) g.fillRect(x, 0, 1, S);
+  g.globalAlpha = 1;
+  grain(g, S, S, 4, 23);
+  return tile(element);
+}
+
+/** Walnut, one tile 4 times as long as high (about 2 m by 0.5 m): warm brown with a wavy grain along its length. */
+export function walnutTexture() {
+  const W = 1024;
+  const H = 256;
+  const { element, g } = canvas(W, H);
+  const random = seeded(37);
+  g.fillStyle = "#5a3820";
+  g.fillRect(0, 0, W, H);
+  // Broad bands of lighter and darker wood, then the fine lines of the grain. Every wave has a whole number of periods
+  // along the width, so the tile joins its neighbours without a seam.
+  const wave = (y0: number, amplitude: number, periods: number, phase: number) => (x: number) => y0 + amplitude * Math.sin((x / W) * Math.PI * 2 * periods + phase);
+  const line = (y: (x: number) => number, width: number, colour: string) => {
+    g.strokeStyle = colour;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(0, y(0));
+    for (let x = 8; x <= W; x += 8) g.lineTo(x, y(x));
+    g.stroke();
+  };
+  for (let i = 0; i < 9; i += 1) {
+    const dark = i % 2 === 0;
+    line(wave(random() * H, 6 + random() * 14, 1 + Math.floor(random() * 2), random() * 6), 14 + random() * 26, dark ? "rgba(40,22,10,0.35)" : "rgba(130,86,50,0.25)");
+  }
+  for (let i = 0; i < 140; i += 1) {
+    const dark = random() < 0.65;
+    const alpha = 0.12 + random() * 0.3;
+    line(wave(random() * H, 2 + random() * 9, 1 + Math.floor(random() * 3), random() * 6), 0.8 + random() * 2.2, dark ? `rgba(28,14,6,${alpha})` : `rgba(160,110,64,${alpha * 0.6})`);
+  }
+  grain(g, W, H, 6, 41);
+  return tile(element);
+}
+
+/** Green baize, one tile (about 0.6 m): `#0f5a43` with a fine nap and a faint mottling. */
+export function baizeTexture() {
+  const S = 512;
+  const { element, g } = canvas(S, S);
+  const random = seeded(53);
+  g.fillStyle = "#0f5a43";
+  g.fillRect(0, 0, S, S);
+  // Soft patches, drawn three times over so they wrap at the edges.
+  for (let i = 0; i < 40; i += 1) {
+    const x = random() * S;
+    const y = random() * S;
+    const r = 30 + random() * 70;
+    const light = random() < 0.5;
+    for (const dx of [-S, 0, S]) {
+      for (const dy of [-S, 0, S]) {
+        const patch = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        patch.addColorStop(0, light ? "rgba(40,130,96,0.10)" : "rgba(0,30,20,0.12)");
+        patch.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = patch;
+        g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+  }
+  grain(g, S, S, 10, 59);
+  return tile(element);
+}
+
+/** Padded oxblood leather, one tile (about 0.3 m): diamond pads, each lit at its middle, soft seams and stitches. */
+export function leatherTexture() {
+  const S = 512;
+  const { element, g } = canvas(S, S);
+  g.fillStyle = "#4a1414";
+  g.fillRect(0, 0, S, S);
+  // The seams run along both diagonals: the pads are the diamonds between them, centred on the middle of each side.
+  const pads: [number, number][] = [[S / 2, 0], [0, S / 2], [S, S / 2], [S / 2, S]];
+  for (const [cx, cy] of pads) {
+    const shine = g.createRadialGradient(cx, cy - 30, 10, cx, cy, S / 2);
+    shine.addColorStop(0, "rgba(140,52,44,0.55)");
+    shine.addColorStop(0.7, "rgba(74,20,20,0)");
+    g.fillStyle = shine;
+    g.beginPath();
+    g.moveTo(cx, cy - S / 2);
+    g.lineTo(cx + S / 2, cy);
+    g.lineTo(cx, cy + S / 2);
+    g.lineTo(cx - S / 2, cy);
+    g.closePath();
+    g.fill();
+  }
+  // The seams between the pads, and a line of stitches beside each.
+  g.strokeStyle = "rgba(20,4,4,0.75)";
+  g.lineWidth = 6;
+  const seams = () => {
+    g.beginPath();
+    for (const k of [-S, 0, S]) {
+      g.moveTo(k, 0);
+      g.lineTo(k + S, S);
+      g.moveTo(k + S, 0);
+      g.lineTo(k, S);
+    }
+  };
+  seams();
+  g.stroke();
+  g.strokeStyle = "rgba(200,150,120,0.22)";
+  g.lineWidth = 2;
+  g.setLineDash([9, 7]);
+  g.save();
+  g.translate(0, 12);
+  seams();
+  g.stroke();
+  g.restore();
+  g.setLineDash([]);
+  // The buttons where the seams cross.
+  for (const [x, y] of [[0, 0], [S, 0], [0, S], [S, S], [S / 2, S / 2]]) {
+    g.fillStyle = "rgba(18,4,4,0.9)";
+    g.beginPath();
+    g.arc(x, y, 10, 0, Math.PI * 2);
+    g.fill();
+  }
+  grain(g, S, S, 7, 67);
+  return tile(element);
+}

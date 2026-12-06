@@ -1,6 +1,7 @@
 // The jury scenario's fictional "yesterday": one real crash hidden among noise.
 // Each variant is plain data so anyone can read, tweak or add one.
-// Times are "yesterday" in Paris time.
+// Times are "yesterday" in Paris time. As in the défi's story, the admin left at 15:45 yesterday,
+// so every crash happens after that (DEPARTURE).
 
 import type { LogLevel } from "@/db/schema";
 import type { DiagnosisKey } from "@/lib/logger/diagnose";
@@ -23,6 +24,9 @@ export type SeedIncident = {
 };
 
 export type Option = { value: string; label: string };
+
+/** When the admin left the office yesterday, in the défi's story (Paris time). */
+export const DEPARTURE: [hours: number, minutes: number] = [15, 45];
 
 export type Variant = {
   key: string;
@@ -52,7 +56,7 @@ export const VARIANTS: Variant[] = [
       component: "Musée · Souvenirs",
       message: "Réponse vide de l’API : impossible d’afficher la question du souvenir",
       level: "error",
-      at: [2, 13],
+      at: [20, 13],
       spreadMinutes: 2,
       occurrences: 40,
       sessions: 26,
@@ -62,7 +66,7 @@ export const VARIANTS: Variant[] = [
       path: VISIT_PATH,
     },
     noise: [
-      { component: "API /expositions", message: "Temps de réponse > 3 s", level: "warning", at: [2, 11], spreadMinutes: 2, occurrences: 6, sessions: 6, route: "GET /api/expositions", source: "server", cause: "timeout" },
+      { component: "API /expositions", message: "Temps de réponse > 3 s", level: "warning", at: [20, 11], spreadMinutes: 2, occurrences: 6, sessions: 6, route: "GET /api/expositions", source: "server", cause: "timeout" },
       { component: "Musée · Billet", message: "Image introuvable (404) : /images/billet-or.png", level: "error", at: [18, 42], spreadMinutes: 0, occurrences: 1, sessions: 1, route: "/billet", source: "client", cause: "missing-resource" },
       { component: "Musée · Plan", message: "Lien de salle invalide", level: "warning", at: [10, 5], spreadMinutes: 40, occurrences: 3, sessions: 3, route: "/salles", source: "client", cause: "validation" },
       { component: "Serveur", message: "Déploiement terminé", level: "info", at: [7, 30], spreadMinutes: 0, occurrences: 1, sessions: 0, route: "—", source: "server", cause: "unknown" },
@@ -70,7 +74,7 @@ export const VARIANTS: Variant[] = [
     questions: {
       time: [
         { value: "18:42", label: "18:42" },
-        { value: "02:13", label: "02:13" },
+        { value: "20:13", label: "20:13" },
         { value: "07:30", label: "07:30" },
       ],
       component: [
@@ -136,7 +140,7 @@ export const VARIANTS: Variant[] = [
       component: "API /expositions",
       message: "Délai dépassé : la requête des œuvres a pris plus de 10000 ms",
       level: "error",
-      at: [0, 48],
+      at: [22, 48],
       spreadMinutes: 9,
       occurrences: 31,
       sessions: 22,
@@ -153,13 +157,13 @@ export const VARIANTS: Variant[] = [
     noise: [
       { component: "Musée · Billet", message: "Image introuvable (404) : /images/podium.png", level: "error", at: [19, 58], spreadMinutes: 1, occurrences: 2, sessions: 2, route: "/billet", source: "client", cause: "missing-resource" },
       { component: "Musée · Souvenirs", message: "Réponse invalide : aucun choix sélectionné", level: "warning", at: [16, 31], spreadMinutes: 20, occurrences: 3, sessions: 3, route: "/salles/sante", source: "client", cause: "validation" },
-      { component: "Musée · Salle", message: "Temps de réponse > 3 s", level: "warning", at: [0, 45], spreadMinutes: 3, occurrences: 4, sessions: 4, route: "/salles/planete", source: "client", cause: "timeout" },
+      { component: "Musée · Salle", message: "Temps de réponse > 3 s", level: "warning", at: [22, 45], spreadMinutes: 3, occurrences: 4, sessions: 4, route: "/salles/planete", source: "client", cause: "timeout" },
     ],
     questions: {
       time: [
         { value: "16:31", label: "16:31" },
         { value: "19:58", label: "19:58" },
-        { value: "00:48", label: "00:48" },
+        { value: "22:48", label: "22:48" },
       ],
       component: [
         { value: "API /expositions", label: "API /expositions" },

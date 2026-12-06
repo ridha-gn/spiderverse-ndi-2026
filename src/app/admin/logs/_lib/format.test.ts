@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAgo, formatTime, parisDateAt, startOfParisDay } from "./format";
+import { formatAgo, formatDateTimeSec, formatTime, parisDateAt, startOfParisDay } from "./format";
 
 describe("parisDateAt", () => {
   it("uses UTC+1 in winter", () => {
@@ -42,3 +42,8 @@ describe("formatAgo", () => {
   });
 });
 
+describe("formatDateTimeSec", () => {
+  it("gives the Paris day and the time to the second", () => {
+    expect(formatDateTimeSec(new Date("2026-11-30T19:13:07Z"))).toBe("lun. 30 nov., 20:13:07");
+  });
+});
