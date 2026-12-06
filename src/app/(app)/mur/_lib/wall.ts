@@ -36,7 +36,7 @@ const MAX_BALLS = 6;
 const FALL_SPEED = 170;
 const PADDLE_SPEED = 720;
 
-export const POINTS = { touche: 10, casse: 50, rangee: 200, bonus: 25, souvenir: 100 } as const;
+export const POINTS = { touche: 10, casse: 50, rangee: 200, bonus: 25, souvenir: 100, effaceur: 100, vaincu: 1000, brouillard: 10 } as const;
 /** The highest combo multiplier. */
 export const MAX_COMBO = 5;
 
@@ -96,6 +96,29 @@ export type Falling = Rect & { power: Power; from: string };
 export const MEMORY = { size: 56, fall: 110, sway: 18, rate: 2.2 } as const;
 /** `x0`: where it would be without swaying; `age`: seconds since it began to fall; `seed`: its own sway (0–1). */
 export type Memory = Rect & { id: string; x0: number; age: number; seed: number };
+/**
+ * L'Effaceur, the final fight of the /mur page: its size and height (centre), its strength (normal, slow mode),
+ * how often it brings back a brick as fog (seconds, at most `fogMax` at once), how often it drops an eraser and how
+ * fast that falls, and how long and how much an eraser shrinks the paddle.
+ */
+export const EFFACEUR = {
+  w: 130,
+  h: 64,
+  y: 44,
+  hp: 8,
+  hpSlow: 5,
+  fogEvery: 4,
+  fogEverySlow: 6,
+  fogMax: 6,
+  eraserEvery: 3,
+  eraserEverySlow: 5,
+  eraserFall: 200,
+  shrink: 5,
+  shrinkTo: 0.6,
+} as const;
+/** L'Effaceur on the field: `t` its clock, `fog` / `eraser` seconds since its last fog / eraser, `hurt` its flash. */
+export type Effaceur = Target & { hp: number; max: number; t: number; fog: number; eraser: number; hurt: number; fogs: number };
+
 /** The wall's acts: its bricks, then the wall empty while the last photos fall, then L'Effaceur. */
 export type Stage = "mur" | "vide" | "effaceur";
 export type Phase = "pret" | "jeu" | "perdu" | "gagne";
@@ -114,6 +137,11 @@ export type Mur = {
   stage: Stage;
   /** Whether L'Effaceur comes once the wall is empty (else the game is won then). */
   finale: boolean;
+  slow: boolean;
+  effaceur: Effaceur | null;
+  /** Erasers dropped by L'Effaceur, falling; seconds the paddle stays small after catching one. */
+  erasers: Rect[];
+  shrink: number;
   /** Seconds of « Vue large » left. */
   wide: number;
   /** « Fusée réutilisable » caught: the next lost ball is sent back up. */
@@ -142,6 +170,15 @@ export type MurEvent =
   | { type: "souvenir"; id: string }
   /** A photo nobody caught: it fell below the wall. */
   | { type: "oublie"; id: string }
+  | { type: "effaceur-arrive" }
+  /** L'Effaceur came to a player with one ball left: they get a second one. */
+  | { type: "renfort" }
+  | { type: "effaceur-touche"; hp: number }
+  /** A broken brick back as fog. */
+  | { type: "brouillard"; id: string }
+  /** An eraser caught: the paddle shrinks for a while. */
+  | { type: "gomme" }
+  | { type: "effaceur-vaincu" }
   | { type: "filet" }
   | { type: "raquette" }
   | { type: "bord" }
@@ -201,6 +238,10 @@ export function createMur(specs: readonly BrickSpec[], rooms: readonly string[],
     memories: [],
     stage: "mur",
     finale: options.effaceur === true,
+    slow: options.slow,
+    effaceur: null,
+    erasers: [],
+    shrink: 0,
     wide: 0,
     net: false,
     phase: "pret",
@@ -231,7 +272,7 @@ export function launch(mur: Mur): void {
 }
 
 function movePaddle(mur: Mur, dt: number, input: Input): void {
-  const target = mur.wide > 0 ? Math.round(mur.paddle.base * 1.6) : mur.paddle.base;
+  const target = Math.round(mur.paddle.base * (mur.wide > 0 ? 1.6 : 1) * (mur.shrink > 0 ? EFFACEUR.shrinkTo : 1));
   const centre = mur.paddle.x + mur.paddle.w / 2;
   mur.paddle.w = target;
   let x = input.aim !== null ? input.aim : centre + input.move * PADDLE_SPEED * dt;
@@ -254,8 +295,8 @@ function catchPower(mur: Mur, power: Power, events: MurEvent[], from: string): v
   }
 }
 
-/** A fixed sway for each photo, from its id (no randomness: the same photo always sways the same way). */
-function swayOf(id: string): number {
+/** A fixed number in [0, 1) for a text (no randomness: the same text always gives the same number). */
+function hash01(id: string): number {
   let h = 2166136261;
   for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   return (h >>> 0) / 4294967296;
@@ -288,12 +329,76 @@ function fall(mur: Mur, dt: number, events: MurEvent[]): void {
   mur.memories = memories;
 }
 
+/**
+ * The wall is empty and its photos are gone: L'Effaceur comes down. The ball waits on the paddle again, and a
+ * player with one ball left gets a second one.
+ */
+export function startEffaceur(mur: Mur): MurEvent[] {
+  const events: MurEvent[] = [{ type: "effaceur-arrive" }];
+  const hp = mur.slow ? EFFACEUR.hpSlow : EFFACEUR.hp;
+  mur.stage = "effaceur";
+  mur.effaceur = { x: 0, y: 0, w: EFFACEUR.w, h: EFFACEUR.h, alive: true, hp, max: hp, t: 0, fog: 0, eraser: 0, hurt: 0, fogs: 0 };
+  placeEffaceur(mur.effaceur);
+  if (mur.lives < 2) {
+    mur.lives = 2;
+    events.push({ type: "renfort" });
+  }
+  mur.memories = [];
+  mur.falling = [];
+  mur.erasers = [];
+  mur.phase = "pret";
+  mur.balls = [restingBall(mur)];
+  return events;
+}
+
+/** L'Effaceur sweeps the band above the wall, bobbing a little. */
+function placeEffaceur(boss: Effaceur): void {
+  boss.x = FIELD.w / 2 - boss.w / 2 + Math.sin(boss.t * 0.7) * (FIELD.w / 2 - boss.w / 2 - 20);
+  boss.y = EFFACEUR.y - boss.h / 2 + Math.sin(boss.t * 1.9) * 8;
+}
+
+/** L'Effaceur's turn: it moves, brings back a broken brick as fog, drops erasers; the erasers fall. */
+function effaceurTurn(mur: Mur, boss: Effaceur, dt: number, events: MurEvent[]): void {
+  boss.t += dt;
+  boss.hurt = Math.max(0, boss.hurt - dt);
+  placeEffaceur(boss);
+
+  boss.fog += dt;
+  if (boss.fog >= (mur.slow ? EFFACEUR.fogEverySlow : EFFACEUR.fogEvery)) {
+    boss.fog = 0;
+    const dead = mur.bricks.filter((b) => !b.alive);
+    if (mur.bricks.filter((b) => b.alive && b.fog).length < EFFACEUR.fogMax && dead.length > 0) {
+      // A fixed pseudo-random brick: the same game always fogs the same bricks, in the same order.
+      const pick = dead.reduce((best, b) => (hash01(`${b.id}:${boss.fogs}`) < hash01(`${best.id}:${boss.fogs}`) ? b : best));
+      boss.fogs += 1;
+      Object.assign(pick, { alive: true, fog: true, left: 1, max: 1 });
+      events.push({ type: "brouillard", id: pick.id });
+    }
+  }
+
+  boss.eraser += dt;
+  if (boss.eraser >= (mur.slow ? EFFACEUR.eraserEverySlow : EFFACEUR.eraserEvery)) {
+    boss.eraser = 0;
+    mur.erasers.push({ x: boss.x + boss.w / 2 - 12, y: boss.y + boss.h, w: 24, h: 16 });
+  }
+  const kept: Rect[] = [];
+  for (const eraser of mur.erasers) {
+    eraser.y += EFFACEUR.eraserFall * dt;
+    if (touches(eraser, mur.paddle)) {
+      mur.shrink = EFFACEUR.shrink;
+      events.push({ type: "gomme" });
+    } else if (eraser.y < FIELD.h) kept.push(eraser);
+  }
+  mur.erasers = kept;
+}
+
 /** One frame: dt seconds (the page keeps it under 1/30 s). Returns what happened, in order. */
 export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
   const events: MurEvent[] = [];
   if (mur.phase === "perdu" || mur.phase === "gagne") return events;
 
   mur.wide = Math.max(0, mur.wide - dt);
+  mur.shrink = Math.max(0, mur.shrink - dt);
   movePaddle(mur, dt, input);
   fall(mur, dt, events);
 
@@ -305,11 +410,40 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
     return events;
   }
 
-  const world = { w: FIELD.w, h: FIELD.h, top: TOP, paddle: mur.paddle, targets: mur.bricks };
+  const boss = mur.stage === "effaceur" ? mur.effaceur : null;
+  if (boss) effaceurTurn(mur, boss, dt, events);
+  // L'Effaceur is the last target, after the bricks (and their fog).
+  const world = { w: FIELD.w, h: FIELD.h, top: TOP, paddle: mur.paddle, targets: boss ? [...mur.bricks, boss] : mur.bricks };
   const survivors: Ball[] = [];
   for (const ball of mur.balls) {
+    let struck = false;
     const moved = advance(ball, dt, world, (i) => {
+      if (boss && i === mur.bricks.length) {
+        // Each ball wounds it once a frame, however it bounces.
+        if (struck || boss.hp <= 0) return;
+        struck = true;
+        boss.hp -= 1;
+        boss.hurt = 0.3;
+        mur.score += POINTS.effaceur;
+        events.push({ type: "effaceur-touche", hp: boss.hp });
+        if (boss.hp === 0) {
+          boss.alive = false;
+          mur.score += POINTS.vaincu;
+          mur.erasers = [];
+          for (const b of mur.bricks) if (b.fog) b.alive = false;
+          events.push({ type: "effaceur-vaincu" });
+        }
+        return;
+      }
       const brick = mur.bricks[i];
+      if (brick.fog) {
+        // Fog is gone in one blow: a few points, no photo, no note, no combo.
+        brick.alive = false;
+        brick.left = 0;
+        mur.score += POINTS.brouillard;
+        events.push({ type: "touche", id: brick.id });
+        return;
+      }
       brick.left -= 1;
       mur.score += POINTS.touche;
       events.push({ type: "touche", id: brick.id });
@@ -333,10 +467,10 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
         // The exhibit's photo comes out of the wall and falls, for the paddle to catch.
         const x0 = brick.x + brick.w / 2 - MEMORY.size / 2;
         const y = brick.y + brick.h / 2 - MEMORY.size / 2;
-        mur.memories.push({ id: brick.id, x: x0, y, w: MEMORY.size, h: MEMORY.size, x0, age: 0, seed: swayOf(brick.id) });
+        mur.memories.push({ id: brick.id, x: x0, y, w: MEMORY.size, h: MEMORY.size, x0, age: 0, seed: hash01(brick.id) });
       }
       const row = mur.bricks.filter((b) => b.room === brick.room);
-      if (row.every((b) => !b.alive)) {
+      if (row.every((b) => !b.alive) && !mur.cleared.includes(brick.room)) {
         mur.cleared.push(brick.room);
         mur.score += POINTS.rangee;
         mur.speed = Math.min(mur.speed * 1.04, 520);
@@ -361,6 +495,12 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
   }
   mur.balls = survivors;
 
+  if (boss && boss.hp === 0) {
+    mur.phase = "gagne";
+    events.push({ type: "gagne" });
+    return events;
+  }
+
   // The wall is empty: no more balls, the last photos fall, then the finale or the win.
   if (mur.stage === "mur" && mur.bricks.every((b) => !b.alive || b.fog)) {
     mur.stage = "vide";
@@ -368,8 +508,11 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
   }
   if (mur.stage === "vide") {
     if (mur.memories.length === 0 && mur.falling.length === 0) {
-      mur.phase = "gagne";
-      events.push({ type: "gagne" });
+      if (mur.finale) events.push(...startEffaceur(mur));
+      else {
+        mur.phase = "gagne";
+        events.push({ type: "gagne" });
+      }
     }
     return events;
   }
@@ -379,6 +522,8 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
     mur.chain = 0;
     mur.falling = [];
     mur.wide = 0;
+    mur.erasers = [];
+    mur.shrink = 0;
     if (mur.lives <= 0) {
       mur.phase = "perdu";
       events.push({ type: "balle-perdue", lives: 0 }, { type: "perdu" });

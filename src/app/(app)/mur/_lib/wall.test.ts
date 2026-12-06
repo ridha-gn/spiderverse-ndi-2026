@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EXHIBITS, findExhibit, openRooms } from "@/content/museum";
 import { yearAt } from "./art";
 import {
+  EFFACEUR,
   FIELD,
   LIVES,
   MEMORY,
@@ -376,5 +377,118 @@ describe("catch the memory", () => {
     expect(forgot).toBeGreaterThanOrEqual(0);
     expect(won).toBeGreaterThan(forgot);
     expect(mur.phase).toBe("gagne");
+  });
+});
+
+describe("L’Effaceur", () => {
+  /** A wall of the /mur page with its finale, every brick already broken: one step brings L'Effaceur. */
+  function toEffaceur(slow = false, lives = LIVES): { mur: Mur; events: MurEvent[] } {
+    const mur = createMur(SPECS, ROOMS, { slow, effaceur: true });
+    mur.lives = lives;
+    for (const b of mur.bricks) b.alive = false;
+    launch(mur);
+    return { mur, events: step(mur, 0.02, still) };
+  }
+  /** Sends a ball straight up into L'Effaceur from just below it, and returns the frame's events. */
+  function strike(mur: Mur): MurEvent[] {
+    const boss = mur.effaceur!;
+    mur.phase = "jeu";
+    mur.balls = [{ x: boss.x + boss.w / 2, y: boss.y + boss.h + 9, vx: 0, vy: -mur.speed, r: 8 }];
+    return step(mur, 0.02, still);
+  }
+  /** A ball standing still in the empty middle of the field: the fight goes on without anything hit. */
+  const waiting = (mur: Mur) => {
+    mur.phase = "jeu";
+    mur.balls = [{ x: 400, y: 520, vx: 0, vy: 0, r: 8 }];
+  };
+
+  it("comes once the wall is empty and its photos are gone", () => {
+    const { mur, events } = toEffaceur();
+    expect(events).toContainEqual({ type: "effaceur-arrive" });
+    expect(events).not.toContainEqual({ type: "gagne" });
+    expect(mur.stage).toBe("effaceur");
+    expect(mur.phase).toBe("pret");
+    expect(mur.balls).toHaveLength(1);
+    expect(mur.effaceur!.hp).toBe(EFFACEUR.hp);
+  });
+
+  it("gives a second ball to a player down to the last one", () => {
+    const { mur, events } = toEffaceur(false, 1);
+    expect(events).toContainEqual({ type: "renfort" });
+    expect(mur.lives).toBe(2);
+    expect(toEffaceur(false, 3).events).not.toContainEqual({ type: "renfort" });
+  });
+
+  it("is beaten in 8 blows (5 in slow mode), for its points", () => {
+    const { mur } = toEffaceur();
+    const before = mur.score;
+    const events: MurEvent[] = [];
+    for (let blow = 0; blow < EFFACEUR.hp; blow += 1) events.push(...strike(mur));
+    const hits = events.filter((e) => e.type === "effaceur-touche").map((e) => (e as { hp: number }).hp);
+    expect(hits).toEqual([7, 6, 5, 4, 3, 2, 1, 0]);
+    expect(events).toContainEqual({ type: "effaceur-vaincu" });
+    expect(events.findIndex((e) => e.type === "gagne")).toBeGreaterThan(events.findIndex((e) => e.type === "effaceur-vaincu"));
+    expect(mur.phase).toBe("gagne");
+    expect(mur.score - before).toBe(EFFACEUR.hp * POINTS.effaceur + POINTS.vaincu);
+    expect(toEffaceur(true).mur.effaceur!.hp).toBe(EFFACEUR.hpSlow);
+  });
+
+  it("takes one blow from each ball that hits it in the same frame", () => {
+    const { mur } = toEffaceur();
+    const boss = mur.effaceur!;
+    mur.phase = "jeu";
+    mur.balls = [
+      { x: boss.x + 20, y: boss.y + boss.h + 9, vx: 0, vy: -mur.speed, r: 8 },
+      { x: boss.x + boss.w - 20, y: boss.y + boss.h + 9, vx: 0, vy: -mur.speed, r: 8 },
+    ];
+    step(mur, 0.02, still);
+    expect(mur.effaceur!.hp).toBe(EFFACEUR.hp - 2);
+  });
+
+  it("brings a broken brick back as fog, worth little: no photo, no room", () => {
+    const { mur } = toEffaceur();
+    waiting(mur);
+    const events: MurEvent[] = [];
+    for (let t = 0; t < EFFACEUR.fogEvery + 0.1; t += 0.02) events.push(...step(mur, 0.02, still));
+    const fog = mur.bricks.filter((b) => b.alive);
+    expect(fog).toHaveLength(1);
+    expect(fog[0].fog).toBe(true);
+    expect(events).toContainEqual({ type: "brouillard", id: fog[0].id });
+    mur.erasers = [];
+    const before = mur.score;
+    const broken = shoot(mur, fog[0].id);
+    expect(fog[0].alive).toBe(false);
+    expect(mur.memories).toHaveLength(0);
+    expect(broken.some((e) => e.type === "rangee" || e.type === "combo")).toBe(false);
+    expect(mur.score - before).toBe(POINTS.brouillard);
+  });
+
+  it("drops erasers that shrink the paddle", () => {
+    const { mur } = toEffaceur();
+    waiting(mur);
+    mur.erasers = [{ x: mur.paddle.x + 10, y: mur.paddle.y - 10, w: 24, h: 16 }];
+    expect(step(mur, 0.02, still)).toContainEqual({ type: "gomme" });
+    step(mur, 0.02, still);
+    expect(mur.paddle.w).toBe(Math.round(mur.paddle.base * EFFACEUR.shrinkTo));
+  });
+
+  it("drops an eraser from itself every few seconds", () => {
+    const { mur } = toEffaceur();
+    waiting(mur);
+    mur.paddle.x = 0;
+    for (let t = 0; t < EFFACEUR.eraserEvery + 0.1; t += 0.02) step(mur, 0.02, { move: 0, aim: 40 });
+    expect(mur.erasers.length).toBeGreaterThan(0);
+  });
+
+  it("keeps its wounds when a ball is lost, but the erasers and the small paddle go", () => {
+    const { mur } = toEffaceur();
+    strike(mur);
+    mur.shrink = 3;
+    mur.erasers = [{ x: 100, y: 200, w: 24, h: 16 }];
+    mur.balls = [{ x: 400, y: FIELD.h + 20, vx: 0, vy: 300, r: 8 }];
+    expect(step(mur, 0.02, still)).toContainEqual({ type: "balle-perdue", lives: LIVES - 1 });
+    expect(mur.effaceur!.hp).toBe(EFFACEUR.hp - 1);
+    expect(mur.erasers).toEqual([]);
+    expect(mur.shrink).toBe(0);
   });
 });
