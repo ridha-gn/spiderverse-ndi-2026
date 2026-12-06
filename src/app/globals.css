@@ -136,6 +136,28 @@ html {
   }
 }
 
+/* Glass surfaces of the logs (opacities mirrored and contrast-checked in src/app/admin/logs/_lib/theme.ts). */
+.logs-glass {
+  background-color: color-mix(in srgb, var(--color-panel) 85%, transparent);
+  border: 1px solid var(--color-thread);
+  backdrop-filter: blur(6px);
+}
+.logs-glass-card {
+  background-color: color-mix(in srgb, var(--color-panel) 60%, transparent);
+  border: 1px solid var(--color-thread);
+  backdrop-filter: blur(6px);
+}
+/* A quiet, static web behind the logs pages: a few long threads from a hub off the top-left corner and two
+   faint rings, never brighter than the thread colour, never animated. */
+.logs-backdrop {
+  background-color: var(--color-night);
+  background-image:
+    radial-gradient(circle at -8% -12%, transparent 0 34rem, var(--color-thread) 34rem 34.07rem, transparent 34.07rem),
+    radial-gradient(circle at -8% -12%, transparent 0 58rem, var(--color-thread) 58rem 58.07rem, transparent 58.07rem),
+    repeating-conic-gradient(from 100deg at -8% -12%, transparent 0 8.6deg, color-mix(in srgb, var(--color-thread) 45%, transparent) 8.6deg 8.75deg);
+  background-attachment: fixed;
+}
+
 /* The logs' main buttons: a soft light on hover and keyboard focus. */
 .logs-cta:hover,
 .logs-cta:focus-visible {

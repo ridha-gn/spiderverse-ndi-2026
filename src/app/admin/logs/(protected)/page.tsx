@@ -104,7 +104,7 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
         </div>
       )}
 
-      <div className="mt-8 grid overflow-hidden rounded-[12px] border border-thread bg-panel lg:grid-cols-[1fr_17rem]">
+      <div className="logs-glass mt-8 grid overflow-hidden rounded-[12px] lg:grid-cols-[1fr_17rem]">
         <section aria-labelledby="web-heading" className="p-4 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
             <h2 id="web-heading" className="font-display text-lg font-extrabold text-silk">
@@ -237,7 +237,7 @@ function period(i: IncidentRow) {
 function IncidentTable({ incidents, highlight }: { incidents: IncidentRow[]; highlight?: string }) {
   const head = "px-4 py-2.5 text-left text-sm font-normal text-mist";
   return (
-    <div className="mt-3 overflow-hidden rounded-[12px] border border-thread bg-panel">
+    <div className="logs-glass mt-3 overflow-hidden rounded-[12px]">
       <table className="w-full border-collapse">
         <thead className="max-sm:sr-only">
           <tr className="border-b border-thread">

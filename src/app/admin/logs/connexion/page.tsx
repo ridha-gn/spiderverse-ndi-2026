@@ -22,7 +22,7 @@ export default async function LoginPage() {
         <LoginWebScene />
       </div>
       <div className="flex items-start justify-center px-4 pb-12 pt-2 lg:items-center lg:py-12">
-        <div className="w-full max-w-sm rounded-[12px] border border-thread bg-panel/60 p-6 backdrop-blur-sm sm:p-8">
+        <div className="logs-glass-card w-full max-w-sm rounded-[12px] p-6 sm:p-8">
           <Logo size={40} className="mb-4" />
           <p className="text-sm text-mist">
             <Icon name="cafe" className="mr-1.5 text-crema" />

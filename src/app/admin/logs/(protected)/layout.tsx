@@ -23,7 +23,7 @@ export default async function AdminLogsLayout({ children }: { children: ReactNod
   const { scenarioId } = await getScope();
 
   return (
-    <div className={`theme-toile theme-logs ${displayFont.variable} min-h-dvh bg-night text-silk md:flex`}>
+    <div className={`theme-toile theme-logs ${displayFont.variable} logs-backdrop min-h-dvh text-silk md:flex`}>
       <aside className="border-b border-thread md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
         <div className="flex flex-1 flex-col px-3 py-3 md:px-4 md:py-6">
           <p className="flex items-center gap-2.5 px-1 font-display text-lg font-extrabold whitespace-nowrap text-silk">
