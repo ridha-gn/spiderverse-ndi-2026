@@ -19,6 +19,8 @@ import type { Look } from "./world";
 import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
 import type { Target } from "./world";
 import { casinoLayout } from "../_lib/casino-layout";
+import { buildDiceTable, type DiceTable } from "./casino-dice-table";
+import type { TableGame } from "../_lib/casino-tables";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
 
 export type CasinoRoom = {
@@ -32,6 +34,10 @@ export type CasinoRoom = {
   highlight(id: CasinoObject | null): void;
   /** `look`: where the visitor stands and what they examine; Nova walks around them. */
   tick(time: number, dt: number, look?: Look): void;
+  /** The dice table, played in the room (casino-dice-table.ts). */
+  dice: DiceTable;
+  /** Told when a throw on a table has landed; the engine sets it. */
+  onTableLanded: (game: TableGame) => void;
 };
 
 const NB = " ";
@@ -317,30 +323,30 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   subject("poker", [poker.x, 1.0, poker.z], 2.0, towardCentre(poker.x, poker.z), 0.35, 3.2);
   station("poker", poker.x, poker.z, 0.78, 0xf43f5e, { title: "Poker des Souvenirs", line: "Nova dit vrai, ou bluffe ?".replace(" ?", `${NB}?`), y: 2.35, turn: towardCentre(poker.x, poker.z) });
 
-  // The Dés du Futur: a tray of felt and two big dice.
+  // The Dés du Futur: a real table, turned to the middle of the room, played where it stands (casino-dice-table.ts).
   const dice = L.dice;
-  mesh(group, new THREE.BoxGeometry(1.0, 0.8, 0.7), std(0x1a1225, 0.5, 0.4), dice.x, 0.4, dice.z);
-  mesh(group, new THREE.BoxGeometry(0.92, 0.04, 0.62), felt, dice.x, 0.82, dice.z);
-  const pips: Record<number, [number, number][]> = { 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]] };
-  const dieMats = { body: std(0xfaf7ef, 0.35, 0.05), pip: std(0x14172b, 0.6) };
-  const dicePieces: THREE.Group[] = [];
-  ([[-0.17, 5, 0.3], [0.18, 3, -0.5]] as const).forEach(([dx, face, turn]) => {
-    const die = new THREE.Group();
-    die.position.set(dice.x + dx, 0.93, dice.z + 0.02);
-    die.rotation.y = turn;
-    group.add(die);
-    mesh(die, new THREE.BoxGeometry(0.18, 0.18, 0.18), dieMats.body);
-    for (const [px, pz] of pips[face]) {
-      const pip = new THREE.Mesh(new THREE.CircleGeometry(0.017, 12), dieMats.pip);
-      pip.rotation.x = -Math.PI / 2;
-      pip.position.set(px * 0.05, 0.0905, pz * 0.05);
-      die.add(pip);
-    }
-    dicePieces.push(die);
+  const diceTurn = towardCentre(dice.x, dice.z);
+  /** A point of the dice table's own frame (the visitor at +z), in the room. */
+  const onDiceTable = (x: number, z: number) => ({ x: dice.x + x * Math.cos(diceTurn) + z * Math.sin(diceTurn), z: dice.z - x * Math.sin(diceTurn) + z * Math.cos(diceTurn) });
+  const diceTable = buildDiceTable(group, dice, diceTurn, { reduced: reducedMotion, onLanded: () => room.onTableLanded("des") });
+  interactables.push(...diceTable.interactables);
+  // The station's own target covers the table behind its controls, so that at the table the controls are pointed at first.
+  const diceBody = onDiceTable(0, -0.14);
+  const diceProxy = proxy(group, [1.3, 1.3, 0.66], [diceBody.x, 0.65, diceBody.z], target("des"));
+  diceProxy.rotation.y = diceTurn;
+  interactables.push(diceProxy);
+  // The camera takes in the tray and the big screen behind it.
+  const diceView = onDiceTable(0, -0.2);
+  subject("des", [diceView.x, 1.2, diceView.z], 2.3, diceTurn, 0.3, 3.2);
+  // The station's small title screen floats above the big one.
+  const diceTitle = onDiceTable(0, -0.6);
+  station("des", dice.x, dice.z, 0.9, 0x22d3ee, {
+    title: "Dés du Futur",
+    line: "La théorie face au hasard observé",
+    y: 2.65,
+    turn: diceTurn,
+    offset: [diceTitle.x - dice.x, diceTitle.z - dice.z],
   });
-  interactables.push(proxy(group, [1.3, 1.3, 1.1], [dice.x, 0.65, dice.z], target("des")));
-  subject("des", [dice.x, 0.95, dice.z], 1.9, towardCentre(dice.x, dice.z), 0.4, 3.2);
-  station("des", dice.x, dice.z, 0.72, 0x22d3ee, { title: "Dés du Futur", line: "La théorie face au hasard observé", y: 2.35, turn: towardCentre(dice.x, dice.z) });
 
   // The Roulette Souvenir: a bowl on a pedestal, its wheel of violet and night turning slowly.
   const roulette = L.roulette;
@@ -538,9 +544,11 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   };
   const ease = (from: number, to: number, dt: number) => (reducedMotion ? to : from + (to - from) * (1 - Math.exp(-dt * 4)));
 
-  return {
+  const room: CasinoRoom = {
     interactables,
     subjects,
+    dice: diceTable,
+    onTableLanded: () => {},
     // The console is the room builder's (gallery-rooms.ts), with its own collider. Nova has none: it walks, and stops for the visitor.
     colliders: L.footprints.filter((f) => f.id !== "console").map((f) => f.box),
     highlight(id) {
@@ -643,6 +651,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       flipNow = ease(flipNow, flipGoal, dt);
       novaFigure.tick(time, dt, moving);
       decor.tick(time, dt);
+      diceTable.tick(dt);
       flip.rotation.y = flipNow;
       // The station near the visitor: its ring and its screen light up.
       for (const s of stationRings) {
@@ -670,7 +679,6 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       if (flight >= 1) cardGroup.position.y = cardHome.y + Math.sin(time * 1.3) * 0.03;
       rouletteDisc.rotation.y = time * 0.35;
       ball.position.set(roulette.x + Math.cos(-time * 0.9) * 0.4, 0.99, roulette.z + Math.sin(-time * 0.9) * 0.4);
-      dicePieces[0].rotation.y = 0.3 + Math.sin(time * 0.4) * 0.05;
       (topLight.material as THREE.MeshBasicMaterial).color.setHSL(0.12, 1, 0.55 + 0.15 * Math.sin(time * 2.4));
       (dieGlint.material as THREE.SpriteMaterial).opacity = 0.25 + 0.2 * Math.sin(time * 1.7);
       for (const st of stations) if (st.screen) st.screen.position.y = st.base + Math.sin(time * 0.8 + st.base * 7) * 0.03;
@@ -679,4 +687,5 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       for (const beam of beams) (beam.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.02 * Math.sin(time * 0.9 + beam.position.x);
     },
   };
+  return room;
 }

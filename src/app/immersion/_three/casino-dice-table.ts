@@ -1,0 +1,305 @@
+// « Dés du Futur », played on its table in the casino room: a deep tray with walls of copper over felt, two dice
+// with rounded edges and all six faces, a copper cup on the rim where the second die waits when one die is played,
+// the controls on the visitor's rim (two brass plates « 1 dé » / « 2 dés », three chips « ×1 », « ×10 », « ×100 »)
+// and a big screen behind the tray. The page drives it with commands (DiceTableCommand): the faces come from the
+// server, and each throw is planned to land on them (dice-throw.ts). The table is built in its own frame: the
+// visitor stands at +z, and the group is turned by `turn` to face them.
+
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { FACE_NORMALS, THROW_SECONDS, planThrow, poseAt, restingQuaternion, type DieFace, type DieThrow, type Tray } from "./dice-throw";
+import { chipLabel, chipTexture, diceScreenTexture, plateLabel, plateTexture } from "./casino-screens";
+import { diceControls, diceScreen, type DiceControlId, type DiceTableCommand, type DiceScreen } from "../_lib/casino-tables";
+import { emptyDice, type DiceCount } from "../../(app)/table/_lib/games/dice";
+import type { Target } from "./world";
+
+export type DiceTable = {
+  /** The controls' invisible targets, of kind `casino-control`. */
+  interactables: THREE.Object3D[];
+  command(c: DiceTableCommand): void;
+  /** The control under the pointer, lit; null for none. */
+  hover(control: DiceControlId | null): void;
+  /** Puts a throw in flight at its final pose and calls `onLanded` once; does nothing with no throw in flight. */
+  stop(): void;
+  /** True when no throw is in flight. */
+  landed(): boolean;
+  tick(dt: number): void;
+};
+
+/** The station's colour (its ring in casino-room.ts), for the screen's frame and bars. */
+const COLOUR = "#22d3ee";
+/** A die's side, in metres. */
+const SIZE = 0.09;
+/** The inside of the tray, in the table's frame: 0.8 × 0.5 m, its felt floor 0.86 m high. */
+const TRAY: Tray = { x0: -0.4, x1: 0.4, z0: -0.37, z1: 0.13, floor: 0.86 };
+/** The tray given to the throw: 0.3 die narrower on each side, so that a turning cube's corners never cross the walls. */
+const THROW_TRAY: Tray = { x0: TRAY.x0 + 0.3 * SIZE, x1: TRAY.x1 - 0.3 * SIZE, z0: TRAY.z0 + 0.3 * SIZE, z1: TRAY.z1 - 0.3 * SIZE, floor: TRAY.floor };
+const WALL = { thick: 0.05, pad: 0.012, top: 0.98 };
+/** The table's top, around the tray. */
+const TOP = 0.84;
+/** Where each die lies at rest in the tray, and the turn it lies at. */
+const REST = [
+  { x: -0.17, z: -0.08, yaw: 0.3 },
+  { x: 0.17, z: -0.16, yaw: -0.5 },
+];
+/** The copper cup on the left rim, where the second die waits with « un dé ». */
+const CUP = { x: -0.54, z: -0.12, bottom: TOP + 0.005 };
+/** The faces shown before any throw. */
+const IDLE_FACES: DieFace[] = [5, 3];
+
+/** The controls on the visitor's rim, left to right: the plates choose the number of dice, the chips throw. */
+const CONTROLS: { id: DiceControlId; x: number; kind: "plate" | "chip"; label: string; colour: string }[] = [
+  { id: "un-de", x: -0.42, kind: "plate", label: plateLabel(1), colour: "#d9a93a" },
+  { id: "deux-des", x: -0.23, kind: "plate", label: plateLabel(2), colour: "#d9a93a" },
+  { id: "x1", x: 0.02, kind: "chip", label: chipLabel(1), colour: "#b91c1c" },
+  { id: "x10", x: 0.2, kind: "chip", label: chipLabel(10), colour: "#6d28d9" },
+  { id: "x100", x: 0.38, kind: "chip", label: chipLabel(100), colour: "#1e3a8a" },
+];
+const CONTROLS_Z = 0.33;
+
+/** The French names of the controls, as the page and the screen readers say them (« Lancer 10 fois »). */
+const CONTROL_NAMES = new Map(diceControls(2, false).map((c) => [c.id, c.label]));
+
+/** The faces of a command, if they make a throw: one or two whole numbers from 1 to 6. */
+export function toFaces(raw: readonly number[]): DieFace[] | null {
+  if (raw.length !== 1 && raw.length !== 2) return null;
+  return raw.every((f) => Number.isInteger(f) && f >= 1 && f <= 6) ? (raw as DieFace[]) : null;
+}
+
+const std = (color: number, roughness: number, metalness = 0, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+
+function mesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/** Where the pips sit on a face, in steps of a third of the face: the usual patterns of a die. */
+const PIPS: Record<DieFace, [number, number][]> = {
+  1: [[0, 0]],
+  2: [[-1, -1], [1, 1]],
+  3: [[-1, -1], [0, 0], [1, 1]],
+  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+  5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
+  6: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]],
+};
+
+/** All the pips of a die as one geometry: dark discs set in each face, which way each face points (FACE_NORMALS). */
+function pipsGeometry(): THREE.BufferGeometry {
+  const step = SIZE * 0.25;
+  const disc = new THREE.CircleGeometry(SIZE * 0.095, 14);
+  const fromFront = new THREE.Vector3(0, 0, 1);
+  const parts = ([1, 2, 3, 4, 5, 6] as const).flatMap((face) => {
+    const turn = new THREE.Quaternion().setFromUnitVectors(fromFront, new THREE.Vector3(...FACE_NORMALS[face]));
+    return PIPS[face].map(([u, v]) => disc.clone().translate(u * step, v * step, SIZE / 2 + 0.0004).applyQuaternion(turn));
+  });
+  disc.dispose();
+  return mergeGeometries(parts);
+}
+
+export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }, turn: number, options: { reduced: boolean; onLanded: () => void }): DiceTable {
+  const table = new THREE.Group();
+  table.position.set(at.x, 0, at.z);
+  table.rotation.y = turn;
+  parent.add(table);
+
+  // ---- The table and its tray -------------------------------------------------------------------------
+  const felt = std(0x0f4a3a, 0.85, 0);
+  const copper = std(0xb8693a, 0.3, 0.85);
+  const wood = std(0x3a2414, 0.45, 0.2);
+  // The body, from the back of the tray to the visitor's rim, with a wooden top.
+  const depth = { back: TRAY.z0 - WALL.pad - WALL.thick - 0.02, front: 0.47 };
+  const width = 1.24;
+  const long = depth.front - depth.back;
+  const middle = (depth.front + depth.back) / 2;
+  mesh(table, new THREE.BoxGeometry(width, TOP - 0.02, long), std(0x1a1225, 0.5, 0.4), 0, (TOP - 0.02) / 2, middle);
+  mesh(table, new THREE.BoxGeometry(width, 0.02, long), wood, 0, TOP - 0.01, middle);
+  // The felt floor of the tray.
+  const inside = { w: TRAY.x1 - TRAY.x0, d: TRAY.z1 - TRAY.z0, x: (TRAY.x0 + TRAY.x1) / 2, z: (TRAY.z0 + TRAY.z1) / 2 };
+  mesh(table, new THREE.BoxGeometry(inside.w, TRAY.floor - TOP, inside.d), felt, inside.x, (TOP + TRAY.floor) / 2, inside.z);
+  // Four walls of copper, padded with felt on the inside.
+  const high = WALL.top - TOP;
+  const y = (WALL.top + TOP) / 2;
+  const out = WALL.pad + WALL.thick / 2;
+  const across = inside.w + 2 * (WALL.pad + WALL.thick);
+  for (const side of [-1, 1]) {
+    // Back and front.
+    const z = side < 0 ? TRAY.z0 - out : TRAY.z1 + out;
+    mesh(table, new THREE.BoxGeometry(across, high, WALL.thick), copper, inside.x, y, z);
+    mesh(table, new THREE.BoxGeometry(inside.w, high, WALL.pad), felt, inside.x, y, side < 0 ? TRAY.z0 - WALL.pad / 2 : TRAY.z1 + WALL.pad / 2);
+    // Left and right.
+    const x = side < 0 ? TRAY.x0 - out : TRAY.x1 + out;
+    mesh(table, new THREE.BoxGeometry(WALL.thick, high, inside.d + 2 * WALL.pad), copper, x, y, inside.z);
+    mesh(table, new THREE.BoxGeometry(WALL.pad, high, inside.d), felt, side < 0 ? TRAY.x0 - WALL.pad / 2 : TRAY.x1 + WALL.pad / 2, y, inside.z);
+  }
+
+  // ---- The cup on the left rim ---------------------------------------------------------------------------
+  const cupHigh = 0.06;
+  const cup = mesh(table, new THREE.CylinderGeometry(0.075, 0.068, cupHigh, 28, 1, true), std(0xb8693a, 0.3, 0.85, { side: THREE.DoubleSide }), CUP.x, CUP.bottom + cupHigh / 2, CUP.z);
+  cup.castShadow = false;
+  const cupFloor = mesh(table, new THREE.CircleGeometry(0.068, 28), copper, CUP.x, CUP.bottom, CUP.z);
+  cupFloor.rotation.x = -Math.PI / 2;
+
+  // ---- The dice ------------------------------------------------------------------------------------------
+  const bodyGeometry = new RoundedBoxGeometry(SIZE, SIZE, SIZE, 3, SIZE * 0.14);
+  const pipGeometry = pipsGeometry();
+  const ivory = std(0xfaf7ef, 0.35, 0.05);
+  const ink = std(0x14172b, 0.6);
+  const dice = [0, 1].map(() => {
+    const die = new THREE.Group();
+    mesh(die, bodyGeometry, ivory);
+    mesh(die, pipGeometry, ink).castShadow = false;
+    table.add(die);
+    return die;
+  });
+  /** How many dice are played; with one, the second waits in the cup. */
+  let count: DiceCount = 2;
+  let inCup = false;
+  const restY = TRAY.floor + SIZE / 2;
+  /** Lays die `i` flat with `face` up, at its rest spot (the second one in the cup if it waits there). */
+  function lay(i: number, face: DieFace) {
+    const spot = REST[i];
+    const die = dice[i];
+    if (i === 1 && inCup) die.position.set(CUP.x, CUP.bottom + SIZE / 2, CUP.z);
+    else die.position.set(spot.x, restY, spot.z);
+    die.quaternion.copy(restingQuaternion(face, spot.yaw));
+  }
+  IDLE_FACES.forEach((face, i) => lay(i, face));
+
+  // ---- The throw -----------------------------------------------------------------------------------------
+  let flight: { plans: DieThrow[]; t: number } | null = null;
+  /** Ends the throw in flight: every die at its final pose, then the page is told, once. */
+  function stop() {
+    if (!flight) return;
+    flight.plans.forEach((plan, i) => poseAt(plan, THROW_SECONDS, dice[i]));
+    flight = null;
+    options.onLanded();
+  }
+  function throwDice(faces: DieFace[]) {
+    stop(); // a throw still in the air lands first
+    if (faces.length === 2) inCup = false; // the second die is thrown from the cup too
+    // The faces are the server's; the seed only chooses how the throw looks.
+    const plans = planThrow(faces, THROW_TRAY, SIZE, Math.floor(Math.random() * 2 ** 31));
+    flight = { plans, t: 0 };
+    plans.forEach((plan, i) => poseAt(plan, 0, dice[i]));
+    if (options.reduced) stop();
+  }
+  /** One die or two: with one, the second goes to its cup (leaving any throw it was in); with two, back to the tray. */
+  function setCount(n: DiceCount) {
+    count = n;
+    const second = dice[1];
+    if (n === 1) {
+      if (flight) flight.plans = flight.plans.slice(0, 1);
+      inCup = true;
+      second.position.set(CUP.x, CUP.bottom + SIZE / 2, CUP.z);
+    } else if (inCup) {
+      inCup = false;
+      second.position.set(REST[1].x, restY, REST[1].z);
+    }
+  }
+
+  // ---- The controls on the visitor's rim -----------------------------------------------------------------
+  let busy = false;
+  let focus: DiceControlId | null = null;
+  let hovered: DiceControlId | null = null;
+  const interactables: THREE.Object3D[] = [];
+  const controls = CONTROLS.map((c) => {
+    const plate = c.kind === "plate";
+    const map = plate ? plateTexture(c.label) : chipTexture(c.label, c.colour);
+    // The face carries the label and glows with it; the edge (brass, or the chip's colour) glows a little too.
+    const face = new THREE.MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, roughness: 0.45, metalness: plate ? 0.5 : 0.1 });
+    const edge = std(new THREE.Color(c.colour).getHex(), 0.35, plate ? 0.85 : 0.1, { emissive: new THREE.Color(c.colour) });
+    const thick = plate ? 0.015 : 0.02;
+    const body = plate
+      ? mesh(table, new THREE.BoxGeometry(0.16, thick, 0.08), edge, c.x, TOP + thick / 2, CONTROLS_Z)
+      : mesh(table, new THREE.CylinderGeometry(0.055, 0.055, thick, 28), edge, c.x, TOP + thick / 2, CONTROLS_Z);
+    body.castShadow = false;
+    const top = mesh(table, plate ? new THREE.PlaneGeometry(0.16, 0.08) : new THREE.CircleGeometry(0.055, 28), face, c.x, TOP + thick + 0.0006, CONTROLS_Z);
+    top.rotation.x = -Math.PI / 2; // lying flat, its text upright for the visitor at +z
+    top.castShadow = false;
+    // The invisible target, a little bigger than the piece (at least 8 cm across).
+    const proxy = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.08, 0.12), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    proxy.position.set(c.x, TOP + 0.03, CONTROLS_Z);
+    const target: Target = { kind: "casino-control", game: "des", control: c.id, name: CONTROL_NAMES.get(c.id) ?? c.label };
+    proxy.userData.target = target;
+    table.add(proxy);
+    interactables.push(proxy);
+    return { id: c.id, face, edge };
+  });
+  /** The pointed or focused control glows; the plate of the number of dice played stays lit; all dim while busy. */
+  function light() {
+    const pressed: DiceControlId = count === 1 ? "un-de" : "deux-des";
+    for (const c of controls) {
+      const level = c.id === hovered || c.id === focus ? 1 : c.id === pressed ? 0.6 : busy ? 0.04 : 0.15;
+      c.face.emissiveIntensity = level;
+      c.edge.emissiveIntensity = level * 0.5;
+    }
+  }
+  light();
+
+  // ---- The screen behind the tray, at eye height ---------------------------------------------------------
+  const screenMaterial = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, side: THREE.DoubleSide });
+  const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.0), screenMaterial);
+  screenPlane.position.set(0, 1.75, depth.back - 0.15);
+  table.add(screenPlane);
+  function draw(screen: DiceScreen) {
+    screenMaterial.map?.dispose();
+    screenMaterial.map = diceScreenTexture(screen, COLOUR);
+    screenMaterial.needsUpdate = true;
+  }
+  // Before the page speaks: no throw yet, two dice.
+  draw(diceScreen(emptyDice(), 2, null));
+
+  return {
+    interactables,
+    command(c) {
+      switch (c.type) {
+        case "set":
+          setCount(c.dice);
+          busy = c.busy;
+          focus = c.focus;
+          light();
+          return;
+        case "throw": {
+          const faces = toFaces(c.faces);
+          if (faces) throwDice(faces);
+          return;
+        }
+        case "rest": {
+          const faces = c.faces === null ? IDLE_FACES : toFaces(c.faces);
+          if (!faces) return;
+          stop();
+          faces.forEach((face, i) => lay(i, face));
+          return;
+        }
+        case "screen":
+          draw(c.screen);
+          return;
+      }
+    },
+    hover(control) {
+      hovered = control;
+      light();
+    },
+    stop,
+    landed: () => flight === null,
+    tick(dt) {
+      if (!flight) return;
+      flight.t += dt;
+      const t = flight.t;
+      let settled = true;
+      flight.plans.forEach((plan, i) => {
+        if (!poseAt(plan, t, dice[i])) settled = false;
+      });
+      if (settled) {
+        flight = null;
+        options.onLanded();
+      }
+    },
+  };
+}

@@ -341,7 +341,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, access: 2.6, archive: 2.6, choice: 2 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, "casino-control": 3, access: 2.6, archive: 2.6, choice: 2 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -1009,7 +1009,7 @@ export function createMuseum(
         const item = target.id;
         if (quest.collect(item, camera, () => events.onQuest({ type: "collect", item }))) sound.cue(item === "card" ? "card" : "paper");
       }
-    } else {
+    } else if (target.kind === "exhibit") {
       const found = area.stations.find((s) => s.id === target.id);
       if (found) startInspect(found);
     }
@@ -1031,6 +1031,8 @@ export function createMuseum(
       const target = hit.object.userData.target as Target;
       // The check-in's panels answer only while they are shown.
       if (target.kind === "choice" && !talking) continue;
+      // A table's controls are played only while that table is open (the table mode, still to come).
+      if (target.kind === "casino-control") continue;
       const hidden = target.kind === "quest" && target.id === "reader";
       const shared = target.kind === "quest" && target.id === "panel";
       if (!shared && hidden !== behindWall) continue;

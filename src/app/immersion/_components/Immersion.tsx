@@ -844,6 +844,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   ? { verb: "Scanner pour entrer", label: nearby.name, joiner: " – " }
                 : nearby.kind === "choice"
                   ? { verb: nearby.index < 0 ? "Écrire" : "Choisir", label: nearby.name }
+                : nearby.kind === "casino-control"
+                  ? { verb: nearby.name }
               : nearby.open
               ? { verb: "Entrer", label: nearby.name }
               : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
