@@ -1,0 +1,23 @@
+{
+  "principal": {
+    "title": "Le Musée qui s’efface — la visite en 3D (sujet national)",
+    "lines": {
+      "v01": "En 2046, les souvenirs du futur s’effacent. Pour les sauver, entrez dans le Musée qui s’efface, en trois dimensions.",
+      "v02": "On s’y déplace comme dans un jeu : on marche, on court, on glisse en pleine course, on saute… et la touche F allume la lampe torche.",
+      "v03": "À l’accueil, la réceptionniste vous reçoit. Pour une première visite, un prénom ou un pseudonyme suffit.",
+      "v04": "Le registre vous attribue un numéro de visiteur, imprimé sur votre badge avec votre nom. Gardez-le : il vous permet de revenir.",
+      "v05": "Présentez le badge au lecteur : il est reconnu, vous le passez autour du cou, et la visite commence au niveau 1.",
+      "v06": "Au centre de la rotonde, une table dévoile tout le musée en miniature : cinq salles d’exposition au rez-de-chaussée…",
+      "v07": "… et, à l’étage, les salles des trois défis.",
+      "v08": "Le Cyber Escape, le Casino des Souvenirs et le Mur de l’Oubli ont chacun leur propre aventure. Aujourd’hui, on reste devant la porte.",
+      "v09": "Place à la quête principale : les Archives Oubliées. Tout commence par un feuillet plié, caché derrière un socle de la salle Numérique.",
+      "v10": "Chaque nouvelle salle fait monter le niveau du badge. En salle Santé, la lampe torche révèle un code gravé sous le microscope.",
+      "v11": "Ce code ouvre la vitrine verrouillée : à l’intérieur, une carte d’accès et un second feuillet.",
+      "v12": "Au fond de la salle Santé, une feuille épinglée prévient : seule la lumière ultraviolette montre le chemin.",
+      "v13": "Sous les UV, des empreintes, des mains et des flèches apparaissent, et guident à travers le labyrinthe jusqu’à la porte blindée.",
+      "v14": "La carte d’accès l’ouvre. Première entrée aux Archives : le badge se transforme en carte MVP, en or.",
+      "v15": "Au centre, le Noyau de Mémoire se réveille et restaure le dernier souvenir. Quête accomplie !",
+      "v16": "Le passé réel sauve le futur imaginé. Le Musée qui s’efface, par l’équipe Spiderverse."
+    }
+  }
+}
