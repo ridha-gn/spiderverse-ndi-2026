@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { LogLevel } from "@/db/schema";
 import { diagnose } from "@/lib/logger/diagnose";
 import { LOG_LEVELS } from "@/lib/logger/shared";
 import { AutoRefresh } from "../_components/AutoRefresh";
 import { CountUp } from "../_components/CountUp";
+import { ErrorSparkline } from "../_components/ErrorSparkline";
 import { FilterDisclosure } from "../_components/FilterDisclosure";
 import { HourStrip } from "../_components/HourStrip";
 import { IncidentWeb } from "../_components/IncidentWeb";
 import { LevelBadge } from "../_components/LevelBadge";
 import { TriggerErrorButton } from "../_components/TriggerErrorButton";
-import { LEVEL_LABEL, formatAgo, formatDateTime, formatTime } from "../_lib/format";
+import { LEVEL_LABEL, formatAgo, formatDateTime, formatTime, parisClock } from "../_lib/format";
+import { lastDayBars } from "../_lib/hours";
 import {
   PERIODS,
   getKpis,
@@ -60,11 +63,13 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
   const filters = readFilters(await searchParams, inScenario);
   const filtering = Boolean(filters.q || filters.component || filters.level);
 
-  const [kpis, incidents, components, hours] = await Promise.all([
+  // The sparkline under « Erreurs (24 h) » always shows the last 24 hours of errors, whatever the filters.
+  const [kpis, incidents, components, hours, errorHours] = await Promise.all([
     getKpis(scope),
     listIncidents(scope, filters),
     listComponents(scope),
     hourlyCounts(scope, filters),
+    inScenario ? null : hourlyCounts(scope, { period: "24h", level: "error" }),
   ]);
 
   const worst = worstIncident(incidents);
@@ -131,7 +136,9 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
 
         <section aria-label="Chiffres clés" className="border-t border-thread lg:border-l lg:border-t-0">
           <dl className="grid grid-cols-2 lg:grid-cols-1 [&>div]:border-thread [&>div:nth-child(n+3)]:border-t [&>div:nth-child(odd)]:border-r lg:[&>div:nth-child(odd)]:border-r-0 lg:[&>div:nth-child(n+2)]:border-t">
-            <Figure label={inScenario ? "Erreurs (partie)" : "Erreurs (24 h)"} value={kpis.errors} />
+            <Figure label={inScenario ? "Erreurs (partie)" : "Erreurs (24 h)"} value={kpis.errors}>
+              {errorHours && <ErrorSparkline bars={lastDayBars(errorHours, Math.floor(parisClock(new Date())))} />}
+            </Figure>
             <Figure label="Incidents groupés" value={kpis.incidents} />
             <Figure label="Composant le plus touché" value={kpis.topComponent ?? "—"} small />
             <div className="px-5 py-4">
@@ -186,12 +193,23 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
   );
 }
 
-function Figure({ label, value, small }: { label: string; value: string | number; small?: boolean }) {
+function Figure({
+  label,
+  value,
+  small,
+  children,
+}: {
+  label: string;
+  value: string | number;
+  small?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <div className="px-5 py-4">
       <dt className="text-sm text-mist">{label}</dt>
       <dd className={`mt-1 break-words font-display font-extrabold tabular-nums text-silk ${small ? "text-xl" : "text-4xl"}`}>
         {typeof value === "number" ? <CountUp value={value} /> : value}
+        {children}
       </dd>
     </div>
   );

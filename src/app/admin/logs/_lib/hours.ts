@@ -24,3 +24,12 @@ export function busiestHour(hours: HourBucket[]): HourBucket | null {
   for (const h of hours) if (hourTotal(h) > (best ? hourTotal(best) : 0)) best = h;
   return best;
 }
+
+/**
+ * The last 24 hours of errors, oldest first, the last bar being `currentHour` (Paris time). `hours` is the
+ * fold of a 24-hour period, so each hour of the day appears exactly once.
+ */
+export function lastDayBars(hours: HourBucket[], currentHour: number): number[] {
+  const errorsAt = new Map(hours.map((b) => [b.hour, b.error]));
+  return Array.from({ length: 24 }, (_, i) => errorsAt.get((currentHour + 1 + i) % 24) ?? 0);
+}

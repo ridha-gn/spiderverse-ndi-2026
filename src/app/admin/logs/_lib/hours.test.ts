@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busiestHour, foldHours, hourTotal } from "./hours";
+import { busiestHour, foldHours, hourTotal, lastDayBars } from "./hours";
 
 describe("foldHours", () => {
   it("always gives the 24 hours of the day, in order", () => {
@@ -47,5 +47,35 @@ describe("busiestHour", () => {
 
   it("is null when nothing happened", () => {
     expect(busiestHour(foldHours([]))).toBeNull();
+  });
+});
+
+describe("lastDayBars", () => {
+  const h = foldHours([
+    { hour: 3, level: "error", n: 5 },
+    { hour: 14, level: "error", n: 2 },
+    { hour: 3, level: "warning", n: 9 },
+    { hour: 14, level: "info", n: 7 },
+  ]);
+
+  it("gives 24 error counts ending with the current hour", () => {
+    const bars = lastDayBars(h, 14);
+    expect(bars).toHaveLength(24);
+    expect(bars[23]).toBe(2);
+    expect(bars[23 - (14 - 3)]).toBe(5);
+  });
+
+  it("starts the day just after the current hour", () => {
+    const bars = lastDayBars(foldHours([{ hour: 0, level: "error", n: 4 }, { hour: 1, level: "error", n: 6 }]), 0);
+    expect(bars[23]).toBe(4);
+    expect(bars[0]).toBe(6);
+  });
+
+  it("counts errors only", () => {
+    expect(lastDayBars(h, 14).reduce((a, b) => a + b, 0)).toBe(7);
+  });
+
+  it("is flat when nothing happened", () => {
+    expect(lastDayBars(foldHours([]), 9)).toEqual(Array(24).fill(0));
   });
 });
