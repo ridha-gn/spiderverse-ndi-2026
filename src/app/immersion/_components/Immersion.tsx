@@ -255,8 +255,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** The badge's level and MVP card (progress.ts), kept on this device; in a ref, for the engine's callbacks. */
   const progressRef = useRef<Progress>(EMPTY);
   const [progress, setProgress] = useState<Progress>(EMPTY);
+  /** « Niveau N · nouvelle salle : … », shown on the badge chip for a few seconds: a room's welcome cannot cover it. */
+  const [levelNote, setLevelNote] = useState<string | null>(null);
+  const levelTimer = useRef<number | undefined>(undefined);
   /** The MVP cutscene is playing: the page's keys wait, its caption is shown. */
   const [mvpScene, setMvpScene] = useState(false);
+  /** The chip turns gold with the card: at the cutscene's end, not before. */
+  const gold = progress.mvp && !mvpScene;
   /** « Le Mur de l'Oubli » on the wall of its room: the game's state while the visitor plays it, and its last news. */
   const [arcade, setArcade] = useState<ArcadeState | null>(null);
   const [arcadeNote, setArcadeNote] = useState<string | null>(null);
@@ -344,7 +349,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     sendOwnProgress();
     // The archives, the first time: the MVP cutscene's caption is the one message.
     if (id === "archives" && !next.mvp) return null;
-    return levelLine(levelFor(next.rooms), name);
+    const line = levelLine(levelFor(next.rooms), name);
+    setLevelNote(line);
+    window.clearTimeout(levelTimer.current);
+    levelTimer.current = window.setTimeout(() => setLevelNote(null), 6000);
+    return line;
   }
 
   /** The UV mission is complete: the badge becomes the gold MVP card, in a cutscene. */
@@ -366,9 +375,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     setAreaName(name);
     // What was being said belongs to the place the visitor has just left.
     narrator.current?.stop();
-    const levelUp = countRoom(id, name);
+    countRoom(id, name);
     /** A room's own message, after the new level when there is one. */
-    const tell = (message: string) => say(levelUp ? `${levelUp}. ${message}` : message);
+    const tell = (message: string) => say(message);
     if (name === CYBER_ROOM) {
       // The security room: where the mission stands, and the object to go to.
       const game = cyberRef.current;
@@ -386,11 +395,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       // The casino: Nova greets the visitor, with what fits their game so far; the rules on the first visit.
       const game = casinoRef.current.view;
       if (game) tell(novaLine({ ...game, owned: Object.keys(game.collection).length }, (slug) => tableRooms.find((r) => r.slug === slug)?.name ?? slug).text);
-      else if (levelUp) say(levelUp);
       if (game && !game.guideSeen) setCasinoGuide(true);
       return;
     }
-    if (levelUp) say(levelUp);
     const room = rooms.find((r) => r.name === name);
     if (!room || !welcomesOn.current || welcomed.current.has(room.slug)) return;
     welcomed.current.add(room.slug);
@@ -1204,13 +1211,29 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               )}
               {/* Kept narrow on a phone, so it shares a line with the buttons at 360 px instead of taking its own. */}
               {badge === "worn" && !busy && (
-                <p className="flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm max-sm:gap-1 max-sm:px-1.5 max-sm:text-xs">
+                <p
+                  className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm max-sm:gap-1 max-sm:px-1.5 max-sm:text-xs ${
+                    gold ? "bg-amber-300 font-semibold text-ink" : levelNote ? "bg-primary font-semibold" : "bg-black/55"
+                  }`}
+                >
                   <Icon name="valide" size={16} />
                   <span>
-                    Badge<span className="max-sm:sr-only"> visiteur</span>
+                    {gold ? "Carte MVP" : <>Badge<span className="max-sm:sr-only"> visiteur</span></>}
+                    {" · "}
+                    {levelNote ? (
+                      <>
+                        <span className="sm:hidden">Niveau{" "}{levelFor(progress.rooms)}</span>
+                        <span className="max-sm:hidden">{levelNote}</span>
+                      </>
+                    ) : (
+                      <>Niveau{" "}{levelFor(progress.rooms)}</>
+                    )}
                   </span>
                 </p>
               )}
+              <p role="status" className="sr-only">
+                {levelNote}
+              </p>
               {returning && badge !== "worn" && areaName === RECEPTION.name && !busy && (
                 <button
                   type="button"
@@ -1310,8 +1333,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
 
           {/* The MVP cutscene's caption (the engine draws the badge turning gold); screen readers hear the status below. */}
           {mvpScene && (
-            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[14%] flex flex-col items-center gap-2 px-4 text-center">
-              <p className="rounded-2xl bg-black/75 px-6 py-3 font-display text-3xl font-extrabold tracking-wide text-[#fbe7a1] sm:text-4xl">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center max-sm:bottom-6 max-sm:gap-1.5 sm:top-[14%]">
+              <p className="rounded-2xl bg-black/75 px-6 py-3 font-display text-2xl font-extrabold tracking-wide text-[#fbe7a1] max-sm:py-2 sm:text-4xl">
                 Carte MVP
               </p>
               <p className="rounded-xl bg-black/70 px-4 py-2 font-medium">Vous avez trouvé les Archives Oubliées</p>
@@ -1448,7 +1471,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           )}
 
           {/* On a phone the flashlight keeps its button while an object is examined: some details need it. */}
-          {touch && turning && (
+          {touch && turning && !mvpScene && (
             <button
               type="button"
               onClick={() => api.current?.toggleLight()}
@@ -1463,7 +1486,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             </button>
           )}
 
-          {touch && !busy && !reading && !arcade && (
+          {touch && !busy && !reading && !arcade && !mvpScene && (
             <>
               <Joystick onMove={(x, y) => api.current?.setMove(x, y)} />
               <button

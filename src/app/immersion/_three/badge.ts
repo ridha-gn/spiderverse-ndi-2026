@@ -228,7 +228,7 @@ export function goldOverlay(card: THREE.Mesh, face: BadgeFace, reveal: boolean):
   group.add(band);
 
   const sparkMaterial = new THREE.MeshBasicMaterial({ color: 0xfff6d8, opacity: 0.95, ...glow });
-  const sparkGeometry = new THREE.PlaneGeometry(0.007, 0.007);
+  const sparkGeometry = new THREE.PlaneGeometry(0.0035, 0.0035);
   const sparks = SPARKLES.map(([x, y]) => {
     const spark = new THREE.Mesh(sparkGeometry, sparkMaterial);
     spark.position.set(x * BADGE.width, y * BADGE.height, 0.002);

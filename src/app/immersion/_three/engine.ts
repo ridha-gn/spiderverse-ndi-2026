@@ -11,8 +11,8 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createDust } from "./dust";
 import { createFlashlight, type LightMode } from "./flashlight";
-import { createViewmodel, type Carried, type Viewmodel } from "./viewmodel";
-import { createWornBadge, findCard, goldOverlay, printBadges, type GoldOverlay } from "./badge";
+import { createViewmodel, type Viewmodel } from "./viewmodel";
+import { BADGE, buildBadgeCard, createWornBadge, findCard, goldOverlay, printBadges, type GoldOverlay } from "./badge";
 import { mvpFrame } from "./mvp-cutscene";
 import type { BadgeFace } from "./badge-face";
 import { ARCHIVE } from "./archive-plan";
@@ -440,66 +440,66 @@ export function createMuseum(
   const worn = createWornBadge(options.reducedMotion);
   hand.scene.add(worn.group);
   /**
-   * The MVP cutscene (mvp-cutscene.ts): its clock (it starts once the fade-in is over and, unless reduced, the
-   * badge is in the hand), what the hand held before, and the gold laid over the card.
+   * The MVP cutscene (mvp-cutscene.ts): its clock (it starts once the fade-in is over), and the gold laid over
+   * the card.
    */
   let cutscene: {
     time: number;
-    started: boolean;
-    wait: number;
     reduced: boolean;
     chimed: boolean;
-    previous: Carried;
-    light: LightMode;
     overlay: GoldOverlay | null;
+    /** The card held up before the eyes, face on (null with reduced motion: the worn card turns gold instead). */
+    presented: THREE.Group | null;
   } | null = null;
   let mvpPlayed = false;
-  /** How far the hand lifts the badge towards the eyes during the cutscene (0 to 1). */
-  let mvpLift = 0;
   /** What the cards show: the gold card waits for the cutscene's end, whatever the page has said meanwhile. */
   const shownFace = (): BadgeFace | null => (cutscene && visitorFace?.mvp ? { ...visitorFace, mvp: false } : visitorFace);
 
   function playMvp() {
     if (cutscene || mvpPlayed || visitorFace?.mvp) return;
     mvpPlayed = true;
-    // Without the hand's model (not arrived, or not wanted), the worn card turns gold, as with reduced motion.
-    const reduced = options.reducedMotion || !hand.ready();
-    const card = findCard(hand.scene, reduced);
+    const reduced = options.reducedMotion;
     const face = { ...(visitorFace ?? { name: null, code: null, level: 1 }), mvp: true };
+    // The visitor holds their badge up before their eyes, face on: a card of its own in the hand's scene (whose
+    // eye is at the origin, looking along -z), so that no finger hides it. The hand is put away meanwhile.
+    let presented: THREE.Group | null = null;
+    if (!reduced) {
+      presented = buildBadgeCard(false, shownFace() ?? { name: null, code: null, level: 1, mvp: false });
+      presented.position.set(0, -0.4, -0.215); // its distance is set each frame (tickCutscene)
+      hand.scene.add(presented);
+    }
+    const card = presented ? findCard(presented, false) : findCard(hand.scene, true);
     cutscene = {
       time: 0,
-      started: false,
-      wait: 0,
       reduced,
       chimed: false,
-      previous: hand.carried(),
-      light: hand.ready() ? hand.wanted() : torch.mode(),
       overlay: card ? goldOverlay(card, face, !reduced) : null,
+      presented,
     };
     keys.clear();
-    if (!reduced) hand.carry("badge");
   }
 
   function tickCutscene(dt: number, time: number) {
     const c = cutscene;
     // It starts once the fade into the room is over.
     if (!c || travelling) return;
-    if (!c.started) {
-      // The badge first comes into the hand (the light goes off, the hand swaps): a few seconds at most.
-      const inHand = hand.carried() === "badge" && hand.raised() > 0.9;
-      if (!c.reduced && !inHand && c.wait < 3) {
-        c.wait += dt;
-        return;
-      }
-      c.started = true;
-    }
     c.time += dt;
     const frame = mvpFrame(c.time, c.reduced);
+    if (c.presented) {
+      // Far enough for the card to take at most 55 % of the view's width (a phone held upright), never nearer
+      // than 21.5 cm (it would fill a wide screen).
+      const view = hand.camera;
+      const across = 2 * Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * view.aspect;
+      c.presented.position.z = -Math.max(0.215, BADGE.width / (0.55 * across));
+      // From below the view up to before the eyes, the card's centre a little under the middle of the view.
+      const up = THREE.MathUtils.smootherstep(frame.lift, 0, 1);
+      c.presented.position.y = THREE.MathUtils.lerp(-0.4, BADGE.height / 2 + 0.01 - 0.022, up);
+      c.presented.rotation.set(-0.08 * up, Math.sin(time * 0.9) * 0.06, Math.sin(time * 0.7) * 0.02);
+    }
     if (!c.chimed && (c.reduced || frame.sweep !== null)) {
       c.chimed = true;
       sound.cue("gold");
     }
-    mvpLift = frame.lift;
     c.overlay?.set(frame.gold, frame.sweep, frame.sparkle, time);
     if (frame.done) endCutscene();
   }
@@ -509,15 +509,21 @@ export function createMuseum(
     const c = cutscene;
     if (!c) return;
     cutscene = null;
-    mvpLift = 0;
     c.overlay?.dispose();
+    if (c.presented) {
+      hand.scene.remove(c.presented);
+      c.presented.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        for (const material of [object.material].flat()) {
+          (material as THREE.MeshStandardMaterial).map?.dispose();
+          material.dispose();
+        }
+      });
+    }
     if (!c.chimed) sound.cue("gold");
     visitorFace = { ...(visitorFace ?? { name: null, code: null, level: 1 }), mvp: true };
     printBadges(hand.scene, visitorFace);
-    if (!c.reduced) {
-      hand.carry(c.previous);
-      if (c.previous === "torch" && c.light !== "off") hand.want(c.light);
-    }
     events.onMvpDone?.();
   }
   const pocket: Target = { kind: "desk", id: "pocket", verb: "Prendre le badge" };
@@ -1914,7 +1920,7 @@ export function createMuseum(
     const holding = mapShown ? walking : 1;
     beamShown = mapShown ? walking : THREE.MathUtils.lerp(INSPECT_BEAM, 1, walking);
     hand.tick(time, dt, {
-      allowed: travelling ? 0 : holding * (1 - arcadeK) * (1 - accessAway),
+      allowed: travelling || cutscene?.presented ? 0 : holding * (1 - arcadeK) * (1 - accessAway),
       yaw,
       pitch,
       speed: Math.hypot(velocity.x, velocity.z),
@@ -1928,7 +1934,7 @@ export function createMuseum(
       offer,
       // The hand lifts the badge while the lanyard comes up, and lets go as it passes over the head.
       // During the MVP cutscene, it brings the badge up before the eyes.
-      lift: badgeStep === "wearing" ? Math.sin(Math.min(1, worn.progress() / 0.8) * Math.PI * 0.5) : mvpLift,
+      lift: badgeStep === "wearing" ? Math.sin(Math.min(1, worn.progress() / 0.8) * Math.PI * 0.5) : 0,
     });
     hand.glow(torch.level() * holding, torch.uvLevel() * holding);
     torch.tick(time, dt, camera, beamShown, canvas.height, hand.visible() ? hand : null);
