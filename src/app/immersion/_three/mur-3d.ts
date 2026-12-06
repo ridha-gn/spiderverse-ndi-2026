@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { currentPrefs } from "../../(app)/mur/_lib/prefs";
-import type { BrickSpec, Input } from "../../(app)/mur/_lib/wall";
+import { lastBrickNear, type BrickSpec, type Input } from "../../(app)/mur/_lib/wall";
 import {
   advanceGame,
   arcadeState,
@@ -80,7 +80,7 @@ export function buildArcade(
   options: ArcadeOptions,
 ): Arcade {
   const group = new THREE.Group();
-  const game = createGame(specs, levels);
+  const game = createGame(specs, levels, false, options.reducedMotion);
   const centreY = SCREEN.base + SCREEN.h / 2;
   const centre = new THREE.Vector3(0, centreY, planeZ);
 
@@ -183,6 +183,8 @@ export function buildArcade(
 
   let flash = 0;
   let since = 1;
+  /** Slow motion for a room's last case, as on /mur: 1.2 s at most per case, then a 0.5 s rest. */
+  const slowmo = { on: false, used: 0, rest: 0, spentAt: -1 };
   const feed = (events: ArcadeEvent[]) => {
     painter?.feed(events, game);
     for (const e of events) if (e.type === "casse" || e.type === "combo" || e.type === "salle-libre") flash = Math.min(1, flash + 0.35);
@@ -205,13 +207,26 @@ export function buildArcade(
       setPaused(game, paused);
     },
     paused: () => game.paused,
-    step: (dt, input) => feed(advanceGame(game, dt, input, specs)),
-    state: () => arcadeState(game),
+    step(dt, input) {
+      const mur = game.mur;
+      slowmo.rest = Math.max(0, slowmo.rest - dt);
+      const near = !options.reducedMotion && game.screen === "jeu" && !game.paused && lastBrickNear(mur);
+      slowmo.on = near && slowmo.rest === 0 && slowmo.spentAt !== mur.notes && slowmo.used < 1.2;
+      if (slowmo.on) slowmo.used += dt;
+      else if (slowmo.used > 0) {
+        if (near) slowmo.spentAt = mur.notes;
+        slowmo.used = 0;
+        slowmo.rest = 0.5;
+      }
+      return feed(advanceGame(game, slowmo.on ? dt * 0.3 : dt, input, specs));
+    },
+    state: () => ({ ...arcadeState(game), album: currentPrefs().album.length }),
     tick(time, dt) {
       since += dt;
       const busy = game.screen !== "veille";
       if (painter && (busy || since >= 1 / 12)) {
-        painter.draw(game, { time, dt: busy ? dt : since, best: currentPrefs().best, touch: options.touch });
+        const prefs = currentPrefs();
+        painter.draw(game, { time, dt: busy ? dt : since, best: prefs.best, touch: options.touch, slow: slowmo.on, album: prefs.album.length });
         picture.needsUpdate = true;
         since = 0;
       }

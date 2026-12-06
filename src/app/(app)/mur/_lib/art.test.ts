@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, openRooms, type IconName } from "@/content/museum";
-import { PIECES, TRAIL, YEARS, createTrail, drawMoon, drawPhoto, drawPiece, followBall, pieceFor, yearAt } from "./art";
-import { BALL_R, FIELD, PADDLE_Y, createMur } from "./wall";
+import {
+  PIECES,
+  TRAIL,
+  YEARS,
+  createTrail,
+  drawEffaceur,
+  drawHealth,
+  drawMoon,
+  drawPhoto,
+  drawPiece,
+  drawTimeScale,
+  followBall,
+  pieceFor,
+  yearAt,
+} from "./art";
+import { BALL_R, EFFACEUR, FIELD, PADDLE_Y, TIME, createMur, yearY, type Effaceur } from "./wall";
 
 /** A canvas that draws nothing but remembers every point it was asked to reach, and every text. */
 function recorder() {
@@ -53,26 +67,24 @@ function recorder() {
 const ICONS = [...new Set(EXHIBITS.map((e) => e.icon))] as IconName[];
 
 describe("the year that follows the ball", () => {
-  it("is 2006 at the paddle and 2046 at the top of the field", () => {
-    expect(yearAt(PADDLE_Y - BALL_R)).toBe(YEARS.from);
-    expect(yearAt(BALL_R)).toBe(YEARS.to);
+  it("follows the wall of years: 2006 at its foot, 2046 at its top, the year each brick stands at", () => {
+    expect(yearAt(TIME.bottom)).toBe(YEARS.from);
+    expect(yearAt(TIME.top)).toBe(YEARS.to);
     expect(YEARS).toEqual({ from: 2006, to: 2046 });
+    for (const year of [2006, 2012, 2026, 2038, 2046]) expect(yearAt(yearY(year))).toBe(year);
   });
 
   it("goes up evenly in between, rounded to a whole year", () => {
-    const low = PADDLE_Y - BALL_R;
-    const middle = (low + BALL_R) / 2;
-    expect(yearAt(middle)).toBe(2026);
-    expect(yearAt(low - (low - BALL_R) / 4)).toBe(2016);
-    for (let y = low; y >= BALL_R; y -= 7) expect(Number.isInteger(yearAt(y))).toBe(true);
+    expect(yearAt((TIME.top + TIME.bottom) / 2)).toBe(2026);
+    for (let y = TIME.bottom; y >= TIME.top; y -= 7) expect(Number.isInteger(yearAt(y))).toBe(true);
     // Higher on the screen, never an earlier year.
-    for (let y = low; y > BALL_R; y -= 3) expect(yearAt(y - 3)).toBeGreaterThanOrEqual(yearAt(y));
+    for (let y = FIELD.h; y > 0; y -= 3) expect(yearAt(y - 3)).toBeGreaterThanOrEqual(yearAt(y));
   });
 
-  it("stays between 2006 and 2046 when the ball is below the paddle or touching the top", () => {
+  it("stays 2006 below the wall (down to the paddle) and 2046 above it", () => {
     expect(yearAt(FIELD.h + 40)).toBe(2006);
-    expect(yearAt(PADDLE_Y + 5)).toBe(2006);
-    expect(yearAt(0)).toBe(2046);
+    expect(yearAt(PADDLE_Y - BALL_R)).toBe(2006);
+    expect(yearAt(BALL_R)).toBe(2046);
     expect(yearAt(-50)).toBe(2046);
   });
 
@@ -130,7 +142,7 @@ describe("the bricks drawn as museum pieces", () => {
     const before = mur.bricks.map(({ x, y, w, h }) => ({ x, y, w, h }));
     for (const b of mur.bricks) drawPiece(recorder().ctx, "fusee", b, { time: 0, flash: 0.5 });
     expect(mur.bricks.map(({ x, y, w, h }) => ({ x, y, w, h }))).toEqual(before);
-    expect(before[0].h).toBe(34);
+    expect(before[0].h).toBe(TIME.brick);
   });
 });
 
@@ -149,5 +161,70 @@ describe("the moon and the photo", () => {
     const futur = recorder();
     drawPhoto(futur.ctx, null, { x: 300, y: 200, size: 160 }, { year: 2038, futur: true }, 1);
     expect(futur.texts).toEqual(["2038", "Souvenir du futur — imaginé"]);
+  });
+});
+
+describe("the scale of years and L’Effaceur", () => {
+  const boss = (over: Partial<Effaceur> = {}): Effaceur => ({
+    x: 300,
+    y: 12,
+    w: EFFACEUR.w,
+    h: EFFACEUR.h,
+    alive: true,
+    hp: 8,
+    max: 8,
+    t: 0,
+    fog: 0,
+    eraser: 0,
+    hurt: 0,
+    fogs: 0,
+    ...over,
+  });
+
+  it("draws L’Effaceur inside its own box, however it wobbles", () => {
+    for (const time of [0, 0.4, 1.3, 7.9]) {
+      for (const hurt of [0, 0.2]) {
+        const e = boss({ hurt, t: time });
+        const { ctx, points } = recorder();
+        drawEffaceur(ctx, e, { time, reduced: false });
+        expect(points.length).toBeGreaterThan(10);
+        const mx = e.w * 0.15;
+        const my = e.h * 0.15;
+        for (const pt of points) {
+          expect(pt.x).toBeGreaterThanOrEqual(e.x - mx);
+          expect(pt.x).toBeLessThanOrEqual(e.x + e.w + mx);
+          expect(pt.y).toBeGreaterThanOrEqual(e.y - my);
+          expect(pt.y).toBeLessThanOrEqual(e.y + e.h + my);
+        }
+      }
+    }
+  });
+
+  it("writes the scale of years and the line of today", () => {
+    const { ctx, texts } = recorder();
+    drawTimeScale(ctx, { x: 22, size: 11 });
+    for (const text of ["2006", "2016", "2026", "2036", "2046", "aujourd’hui", "↑ imaginé · réel ↓"]) expect(texts).toContain(text);
+  });
+
+  it("greys out a forgotten photo, and says so instead of its year", () => {
+    const { ctx, texts } = recorder();
+    drawPhoto(ctx, null, { x: 100, y: 100, size: 56 }, { year: 2015, futur: false, forgotten: true }, 1);
+    expect(texts).toContain("oublié");
+    expect(texts).not.toContain("2015");
+  });
+
+  it("shows L’Effaceur's strength as pips, the lost ones dark", () => {
+    const { ctx, texts } = recorder();
+    const arcs: number[][] = [];
+    const counted = new Proxy(ctx, {
+      get(target, key) {
+        const value = (target as unknown as Record<string | symbol, unknown>)[key];
+        if (key === "arc") return (...a: number[]) => (arcs.push(a), (value as (...a: number[]) => void)(...a));
+        return value;
+      },
+    });
+    drawHealth(counted, boss({ hp: 3 }), { x: 20, y: 20 });
+    expect(texts).toContain("L’EFFACEUR");
+    expect(arcs).toHaveLength(8);
   });
 });
