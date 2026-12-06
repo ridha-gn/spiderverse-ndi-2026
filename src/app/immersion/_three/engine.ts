@@ -230,8 +230,8 @@ export type MuseumState = {
   arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
   /** The access badges of the reception desk: the step of the sequence, the badge scanned, how far the camera has left the visitor's eyes. */
   access: { phase: AccessPhase; badge: AccessBadgeId | null; away: number };
-  /** The casino table being played (null: none), and whether its dice are at rest. */
-  table: { game: TableGame | null; landed: boolean };
+  /** The casino table being played (null: none), whether its dice are at rest, and what the camera looks at (tableFocus). */
+  table: { game: TableGame | null; landed: boolean; focus: "table" | "screen" };
 };
 
 export type ReceptionEvent = "greet" | "taken" | "presented" | "read" | "worn" | "locked";
@@ -259,6 +259,11 @@ export type MuseumApi = {
   setTable(game: TableGame | null): void;
   /** Drives the dice table of the casino room (its dice, its controls' light, its screen). */
   diceTable(command: DiceTableCommand): void;
+  /**
+   * At the dice table: the camera glides up to its screen (`screen`: on a phone, once a result is in, so that it can be
+   * read) or back down to the table (`table`). Leaving the table brings it back to `table`. At once with reduced motion.
+   */
+  tableFocus(on: "table" | "screen"): void;
   /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
   setReading(on: boolean): void;
   /** The keypad's own sounds: a key pressed, a wrong code. */
@@ -465,6 +470,8 @@ export function createMuseum(
   let table: TableGame | null = null;
   let tableLanded = true;
   let tableHover: DiceControlId | null = null;
+  /** What the camera looks at, at the table: the table itself, or its screen (tableFocus). */
+  let tableLook: "table" | "screen" = "table";
   /** The passage behind the exit door (couloir-plan.ts), for this visit only; the dark corridor once built. */
   let passage: Passage = newPassage();
   let corridor: Couloir | null = null;
@@ -799,6 +806,7 @@ export function createMuseum(
     // The page's own setTable(null) comes after this and then finds nothing to do: the cursor is reset here, as it does.
     if (table) canvas.style.cursor = "grab";
     table = null;
+    tableLook = "table";
     hoverControl(null);
     sound.cue("close");
     area.archives?.open(null);
@@ -1611,8 +1619,16 @@ export function createMuseum(
       // The miniature museum is heavier than an exhibit: the camera moves around it more slowly.
       const ease = 1 - Math.exp(-dt * (mapShown ? 4.5 : 11));
       if (mapShown) orbitCentre.lerp(orbitCentreGoal, ease);
+      let rise = ease;
+      if (table && subject && !("object" in subject)) {
+        // At the dice table: the camera looks at the table, or glides up to its screen (tableFocus), and back.
+        const screen = tableLook === "screen" ? area.casino?.diceScreen : undefined;
+        if (screen) orbitGoal.elevation = screen.elevation;
+        rise = options.reducedMotion ? 1 : 1 - Math.exp(-dt * 3.5);
+        orbitCentre.lerp(screen?.centre ?? subject.centre, rise);
+      }
       orbit.azimuth += (orbitGoal.azimuth - orbit.azimuth) * ease;
-      orbit.elevation += (orbitGoal.elevation - orbit.elevation) * ease;
+      orbit.elevation += (orbitGoal.elevation - orbit.elevation) * rise;
       orbit.distance += (orbitGoal.distance - orbit.distance) * ease;
     }
 
@@ -2153,6 +2169,7 @@ export function createMuseum(
     setTable(game) {
       if (table === game) return;
       table = game;
+      tableLook = "table";
       // A movement key held when the table opened would otherwise stay held: its keyup is the page's no more than its keydown.
       keys.clear();
       if (!game) {
@@ -2166,6 +2183,9 @@ export function createMuseum(
       for (const room of rooms.values()) room.casino?.dice.command(command);
       // A throw refused by the table (faces it cannot show) leaves the dice as they were: read them back.
       if (command.type === "throw") tableLanded = [...rooms.values()].every((room) => room.casino?.dice.landed() ?? true);
+    },
+    tableFocus(on) {
+      if (table) tableLook = on;
     },
     setReading(on) {
       if (reading === on) return;
@@ -2264,7 +2284,7 @@ export function createMuseum(
         light: { on: torch.lit(), mode: torch.mode(), beam: round(torch.level() * beamShown), uv: round(torch.uvLevel() * beamShown) },
         host: hall?.host.probe() ?? null,
         access: { phase: access.phase, badge: access.badge, away: round(accessAway) },
-        table: { game: table, landed: tableLanded },
+        table: { game: table, landed: tableLanded, focus: tableLook },
         badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0), talking },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },

@@ -21,6 +21,9 @@ const REFUSED = "Le casino n’a pas compris ce coup.";
 
 const isDiceControl = (id: string): id is DiceControlId => diceControls(2, false).some((c) => c.id === id);
 
+/** A phone held upright: the table's screen is too small to read with the tray, so the camera rises to it after a throw. */
+const PHONE_UPRIGHT = "(orientation: portrait) and (max-width: 639px)";
+
 /** Keys typed in a field are the field's. Entrée and Espace are the table's only when nothing that takes them has
  *  the focus: the page itself, the 3D view, or the table's bar (not one of its buttons). A focused button or link,
  *  in the bar or elsewhere in the visit, keeps them. */
@@ -59,6 +62,8 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
   const [restOn, setRestOn] = useState<TableView | null>(view);
   /** A throw of this bar is on its way to the server. */
   const [asking, setAsking] = useState(false);
+  /** How many results this bar has told (each one, on a phone, sends the camera up to the screen). */
+  const [told, setTold] = useState(0);
   // Read by the throw itself and by a landing that comes back during `diceTable` (before React renders again).
   const pendingRef = useRef<TableView | null>(null);
   const throwing = useRef(false);
@@ -86,6 +91,7 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
       setPending(null);
       setShown(pending);
       setStatus(diceWords(pending.dice, dice, pending.diceLast));
+      setTold((n) => n + 1);
     }
   }
   useEffect(() => {
@@ -108,12 +114,17 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
   useEffect(() => {
     if (shown) api?.diceTable({ type: "screen", screen: diceScreen(shown.dice, dice, shown.diceLast) });
   }, [api, shown, dice]);
+  // A result is in: on a phone held upright, the camera rises to the screen to read it (back to the table at the next throw).
+  useEffect(() => {
+    if (told > 0 && window.matchMedia(PHONE_UPRIGHT).matches) api?.tableFocus("screen");
+  }, [api, told]);
 
   function land(next: TableView) {
     pendingRef.current = null;
     setPending(null);
     setShown(next);
     setStatus(diceWords(next.dice, dice, next.diceLast));
+    setTold((n) => n + 1);
   }
 
   async function throwDice(rolls: DiceRolls) {
@@ -140,6 +151,8 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
       // Kept before the throw: with less motion, the dice land during `diceTable` itself.
       pendingRef.current = result.view;
       setPending(result.view);
+      // The dice are thrown in the tray: the camera comes back down to it (a refused move leaves it where it is).
+      api.tableFocus("table");
       api.diceTable({ type: "throw", faces });
       sound(GAME_SOUND.des);
       // Faces the table cannot show, or a landing already told: nothing is in the air, so the result is told now.

@@ -19,7 +19,7 @@ import type { Look } from "./world";
 import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
 import type { Target } from "./world";
 import { casinoLayout } from "../_lib/casino-layout";
-import { buildDiceTable, type DiceTable } from "./casino-dice-table";
+import { DICE_SCREEN_AT, buildDiceTable, type DiceTable } from "./casino-dice-table";
 import type { TableGame } from "../_lib/casino-tables";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
 
@@ -36,6 +36,8 @@ export type CasinoRoom = {
   tick(time: number, dt: number, look?: Look): void;
   /** The dice table, played in the room (casino-dice-table.ts). */
   dice: DiceTable;
+  /** The middle of the dice table's big screen, and the camera's elevation to read it (on a phone, after a landing). */
+  diceScreen: { centre: THREE.Vector3; elevation: number };
   /** Told when a throw on a table has landed; the engine sets it. */
   onTableLanded: (game: TableGame) => void;
 };
@@ -338,6 +340,9 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   // The camera takes in the tray and the big screen behind it.
   const diceView = onDiceTable(0, -0.2);
   subject("des", [diceView.x, 1.2, diceView.z], 2.3, diceTurn, 0.3, 3.2);
+  // ... and, on a phone, its screen alone, seen almost straight on.
+  const diceScreenAt = onDiceTable(0, DICE_SCREEN_AT.z);
+  const diceScreen = { centre: new THREE.Vector3(diceScreenAt.x, DICE_SCREEN_AT.y, diceScreenAt.z), elevation: 0.05 };
   // The station's small title screen floats above the big one.
   const diceTitle = onDiceTable(0, -0.6);
   station("des", dice.x, dice.z, 0.9, 0x22d3ee, {
@@ -548,6 +553,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     interactables,
     subjects,
     dice: diceTable,
+    diceScreen,
     onTableLanded: () => {},
     // The console is the room builder's (gallery-rooms.ts), with its own collider. Nova has none: it walks, and stops for the visitor.
     colliders: L.footprints.filter((f) => f.id !== "console").map((f) => f.box),

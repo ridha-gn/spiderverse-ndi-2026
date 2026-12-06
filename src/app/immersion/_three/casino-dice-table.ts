@@ -36,6 +36,10 @@ const TRAY: Tray = { x0: -0.4, x1: 0.4, z0: -0.37, z1: 0.13, floor: 0.86 };
 /** The tray given to the throw: 0.3 die narrower on each side, so that a turning cube's corners never cross the walls. */
 const THROW_TRAY: Tray = { x0: TRAY.x0 + 0.3 * SIZE, x1: TRAY.x1 - 0.3 * SIZE, z0: TRAY.z0 + 0.3 * SIZE, z1: TRAY.z1 - 0.3 * SIZE, floor: TRAY.floor };
 const WALL = { thick: 0.05, pad: 0.012, top: 0.98 };
+/** The back of the table's body, in the table's frame. */
+const BACK = TRAY.z0 - WALL.pad - WALL.thick - 0.02;
+/** The middle of the big screen behind the tray, in the table's frame (z towards the visitor): the camera rises to it on a phone. */
+export const DICE_SCREEN_AT = { y: 1.75, z: BACK - 0.15 };
 /** The table's top, around the tray. */
 const TOP = 0.84;
 /** Where each die lies at rest in the tray, and the turn it lies at. */
@@ -113,7 +117,7 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
   const copper = std(0xb8693a, 0.3, 0.85);
   const wood = std(0x3a2414, 0.45, 0.2);
   // The body, from the back of the tray to the visitor's rim, with a wooden top.
-  const depth = { back: TRAY.z0 - WALL.pad - WALL.thick - 0.02, front: 0.47 };
+  const depth = { back: BACK, front: 0.47 };
   const width = 1.24;
   const long = depth.front - depth.back;
   const middle = (depth.front + depth.back) / 2;
@@ -245,7 +249,7 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
   // ---- The screen behind the tray, at eye height ---------------------------------------------------------
   const screenMaterial = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, side: THREE.DoubleSide });
   const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.0), screenMaterial);
-  screenPlane.position.set(0, 1.75, depth.back - 0.15);
+  screenPlane.position.set(0, DICE_SCREEN_AT.y, DICE_SCREEN_AT.z);
   table.add(screenPlane);
   function draw(screen: DiceScreen) {
     screenMaterial.map?.dispose();

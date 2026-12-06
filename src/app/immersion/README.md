@@ -98,9 +98,10 @@ The access badges: `scanBadge("logs" | "conforme")` (false when refused: during 
 visitor's own badge is in hand), `accessSkip()`, `accessBack()`, and `state().access` (`phase`, `badge`,
 `away`: how far the camera has left the visitor's eyes). Drive the sequence with `step(frames)`.
 The casino's dice table: `/immersion?debug=1&salle=casino`, stand by « Dés du Futur » (`nearby` is `casino:des`) and
-press E; `state().table` says which table is played (`game`, `"des"` or null) and whether its dice have landed
-(`landed`). The page's keys then play (1, 2, ← →, Entrée or Espace, T, C), and `diceTable(command)` drives the table
-directly.
+press E; `state().table` says which table is played (`game`, `"des"` or null), whether its dice have landed
+(`landed`) and what the camera looks at (`focus`: `"table"`, or `"screen"` after a result on a phone held upright,
+narrower than 640 px). The page's keys then play (1, 2, ← →, Entrée or Espace, T, C), `diceTable(command)` drives the
+table directly and `tableFocus("table" | "screen")` moves the camera.
 
 Mouse capture, full screen, real sound, the voice (which one the device offers, how it sounds, whether
 it starts on a phone) and frame rate must be checked by hand on a real computer and a real phone: a
