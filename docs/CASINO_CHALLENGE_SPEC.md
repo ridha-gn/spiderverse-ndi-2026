@@ -187,7 +187,7 @@ columns; a coffered ceiling of dark walnut beams edged with a thin cyan cove lin
 part of a designed ceiling. The game tables share one set of materials (`src/app/immersion/_three/casino-materials.ts`):
 the dice table is now walnut with a padded oxblood leather edge, brass trim and a baize tray, and the poker table
 baize in a leather rail on a walnut and brass pedestal. A brass pendant lamp hangs over each game table and lights
-it with a warm pool (a spotlight on a computer; on a phone, no extra light but a soft glow laid on the table), so the
+it with a warm pool (a spotlight on a computer with a standard screen; on a high-density screen or a phone, no extra light but a soft glow laid on the table), so the
 eye goes to where one plays. Every texture is drawn in code; the floating screens, the sign and Nova's bubble keep
 their contrast.
 

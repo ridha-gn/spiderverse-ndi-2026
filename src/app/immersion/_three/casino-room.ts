@@ -527,12 +527,14 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   group.add(welcome);
 
   // ---- A warm pool of light over each game table ---------------------------------------------------------
-  // Each hangs from a brass pendant lamp, 3.2 m above the table. On capable devices, one warm spotlight each, aimed
-  // straight down, without shadows (four lights: the Roue's pool is the stage, lit by its own three spotlights); on a
-  // phone, no light at all, but a soft warm glow laid on the table instead. Both show the pool on the carpet.
+  // Each hangs from a brass pendant lamp, 3.2 m above the table, with a soft warm glow on the carpet round it (the Roue's
+  // pool is the stage, lit by its own spotlights). On a computer with a standard screen, one warm spotlight per table,
+  // aimed straight down, without shadows: four lights cost a laptop's integrated GPU about 4 ms a frame there. On a
+  // high-density screen they cost twice the pixels (about 10 ms, measured), and a phone has no light to spare: there,
+  // no light but a glow laid on the table's top too.
   const LAMP_Y = 4.15;
   const pools = L.tablePools.filter((p) => p.id !== "roue");
-  /** Where each table's playing surface is, how high, and how wide its glow on a phone (the jackpot's is the floor). */
+  /** Where each table's playing surface is, how high, and how wide its glow (the jackpot's is the floor). */
   // The heights are each table's as built today (the dice's glow stays inside its 0.8 × 0.5 m tray): a PR that rebuilds a
   // table moves its entry here too. The pendants over the roulette and the jackpot hang 2 cm from a ceiling beam.
   const surface = (p: (typeof pools)[number]) =>
@@ -550,7 +552,8 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   };
   copies(group, lampGeometry, hall.brass, pools.length, placeLamp);
   copies(group, lampGlass, new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }), pools.length, placeLamp);
-  if (highQuality) {
+  const spotlit = highQuality && (typeof window === "undefined" ? 1 : window.devicePixelRatio || 1) <= 1.25;
+  if (spotlit) {
     for (const p of pools) {
       const at = surface(p);
       const drop = LAMP_Y - Math.max(at.y, 0.8);
@@ -560,12 +563,12 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       group.add(light, light.target);
     }
   }
-  // The pool itself, soft and warm on the carpet round each table (on every device: the dark carpet shows a light
-  // poorly); on a phone, without the spotlights, a glow on the table's top too (the jackpot's is its floor already).
+  // The pool itself, soft and warm on the carpet round each table (everywhere: the dark carpet shows a light poorly);
+  // without the spotlights, a glow on the table's top too (the jackpot's top is its floor already).
   const glows = pools.flatMap((p) => {
     const at = surface(p);
     const floor = { x: p.x, z: p.z, y: 0.016, r: p.r + 0.3 };
-    return highQuality || at.y < 0.1 ? [floor] : [floor, at];
+    return spotlit || at.y < 0.1 ? [floor] : [floor, at];
   });
   copies(
     group,

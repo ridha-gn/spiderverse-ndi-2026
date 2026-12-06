@@ -305,6 +305,8 @@ gains the materials of a real casino hall, all drawn in code (canvas textures in
   fine nap, brass, a padded leather rail. The dice table, which is a plain dark box today, is re-dressed in
   them; the roulette, poker and Roue tables are built with them.
 - **Light**: a warm pool of light over each game table (one shared spotlight per table on high quality, an
-  emissive disc on the felt otherwise), so the eye goes to where one plays.
+  emissive disc on the felt otherwise), so the eye goes to where one plays. *Built as: the spotlights only on a
+  standard-density screen (pixel ratio ≤ 1.25), where they cost about 4 ms a frame on a laptop's integrated GPU;
+  on a high-density screen they cost about 10 ms, so there, as on a phone, the warm disc is laid on the table.*
 - Budget: textures 512–1024 px, made once and shared; nothing new when `highQuality` is off but the
   textures; the room's frame time is checked in the headless proof against today's.
