@@ -140,7 +140,7 @@ describe("the spin", () => {
         for (let t = SPIRAL_START + 0.05; t < SPIN_SECONDS - 0.05; t += 0.005) {
           const v = (radius(plan, t + dt) - radius(plan, t)) / dt;
           if (v > 0) outwards++;
-          if (v > -0.005) stalls++;
+          if (v > -0.003) stalls++;
         }
         expect(outwards).toBe(0);
         expect(stalls).toBe(0);

@@ -310,7 +310,8 @@ export const HOP_START = SPIN_SECONDS - HOP_SECONDS;
 const DROP_SECONDS = HOP_START - SPIRAL_START; // off the rim and down onto the ring
 
 const ROTOR_SPEED = 2.6; // rad/s at the launch (about 0.4 turns a second)
-const ROTOR_IDLE = 0.5; // rad/s once the ball is in: the slow turn the wheel keeps
+/** The rotor's speed once the ball is in (rad/s): the slow turn the wheel keeps, and its idle turn between spins. */
+export const ROTOR_IDLE = 0.5;
 const MIN_TRAVEL = 26; // radians the ball travels round the rotor, at least (about 4 turns, plus up to one more)
 const SPEED_KEPT = 0.35; // the share of its speed on the rotor that the ball still has when it leaves the track
 const HOP_HEIGHTS = [0.18, 0.08, 0.035]; // each hop's height, as a share of the drop from the rim to the pockets

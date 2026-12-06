@@ -22,6 +22,7 @@ import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
 import type { Target } from "./world";
 import { casinoLayout } from "../_lib/casino-layout";
 import { DICE_SCREEN_AT, buildDiceTable, type DiceTable } from "./casino-dice-table";
+import { ROULETTE_SCREEN_AT, ROULETTE_TABLE_BOX, buildRouletteTable, type RouletteTable } from "./casino-roulette-table";
 import type { TableGame } from "../_lib/casino-tables";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
 
@@ -47,7 +48,14 @@ export type CasinoRoom = {
     upright: { centre: THREE.Vector3; distance: number; elevation: number };
     screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
   };
-  /** Told when a throw on a table has landed; the engine sets it. */
+  /** The roulette table, played in the room (casino-roulette-table.ts). */
+  roulette: RouletteTable;
+  /** The same two framings as `diceViews`, for the roulette table: the table alone on a phone held upright, and its screen. */
+  rouletteViews: {
+    upright: { centre: THREE.Vector3; distance: number; elevation: number };
+    screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
+  };
+  /** Told when a throw or a spin on a table has landed; the engine sets it. */
   onTableLanded: (game: TableGame) => void;
 };
 
@@ -303,7 +311,6 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   /** The angle (0 = from +z) from which the camera looks at something at x, z: from the middle of the room. */
   const towardCentre = (x: number, z: number) => Math.atan2(centreOfRoom.x - x, centreOfRoom.z - z);
   const hall = casinoMaterials(highQuality);
-  const rimWood = std(0x3a2414, 0.45, 0.2);
   const chipColours = [0xf59e0b, 0x8b5cf6, 0x22d3ee, 0xf43f5e];
   function station(id: CasinoObject, x: number, z: number, radius: number, colour: number, screen: { title: string; line: string; y: number; turn: number; offset?: [number, number] } | null) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 0.06, 64), glow(colour, 0.35));
@@ -388,27 +395,28 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     offset: [diceTitle.x - dice.x, diceTitle.z - dice.z],
   });
 
-  // The Roulette Souvenir: a bowl on a pedestal, its wheel of violet and night turning slowly.
+  // The Roulette Souvenir: a real table, played where it stands (casino-roulette-table.ts). It faces the entrance (turn
+  // 0, the visitor at +z): turned to the middle of the room like the dice, its corner would come within 1.2 m of the
+  // column behind it.
   const roulette = L.roulette;
-  mesh(group, new THREE.CylinderGeometry(0.22, 0.32, 0.82, 20), std(0x1a1225, 0.5, 0.4), roulette.x, 0.41, roulette.z);
-  mesh(group, new THREE.CylinderGeometry(0.58, 0.5, 0.14, 48), rimWood, roulette.x, 0.88, roulette.z);
-  const rouletteDisc = new THREE.Group();
-  rouletteDisc.position.set(roulette.x, 0.96, roulette.z);
-  group.add(rouletteDisc);
-  const POCKETS = 18;
-  for (let i = 0; i < POCKETS; i += 1) {
-    const seg = new THREE.Mesh(
-      new THREE.CircleGeometry(0.46, 4, (i / POCKETS) * Math.PI * 2, (Math.PI * 2) / POCKETS),
-      std(i === 0 ? 0xd9a93a : i % 2 ? 0x6d28d9 : 0x14172b, 0.4, 0.2),
-    );
-    seg.rotation.x = -Math.PI / 2;
-    rouletteDisc.add(seg);
-  }
-  mesh(rouletteDisc, new THREE.CylinderGeometry(0.08, 0.1, 0.08, 16), std(0xd9a93a, 0.3, 0.9), 0, 0.04, 0);
-  const ball = mesh(group, new THREE.SphereGeometry(0.025, 12, 8), std(0xffffff, 0.2, 0.1), roulette.x + 0.4, 0.99, roulette.z);
-  interactables.push(proxy(group, [1.3, 1.3, 1.3], [roulette.x, 0.65, roulette.z], target("roulette")));
-  subject("roulette", [roulette.x, 0.95, roulette.z], 1.9, 0, 0.45, 3);
-  station("roulette", roulette.x, roulette.z, 0.68, 0x8b5cf6, { title: "Roulette Souvenir", line: "Choisissez une période", y: 2.3, turn: 0 });
+  const rouletteTable = buildRouletteTable(group, roulette, 0, { reduced: reducedMotion, highQuality, onLanded: () => room.onTableLanded("roulette") });
+  interactables.push(...rouletteTable.interactables);
+  // The station's own targets: the table's body under its top (the controls lie on the top, so at the table they are
+  // pointed at first), and its big screen.
+  const rouletteBody = { w: ROULETTE_TABLE_BOX.x1 - ROULETTE_TABLE_BOX.x0, d: 0.98 };
+  interactables.push(proxy(group, [rouletteBody.w, 0.84, rouletteBody.d], [roulette.x, 0.42, roulette.z], target("roulette")));
+  interactables.push(proxy(group, [ROULETTE_SCREEN_AT.w, ROULETTE_SCREEN_AT.h, 0.1], [roulette.x, ROULETTE_SCREEN_AT.y, roulette.z + ROULETTE_SCREEN_AT.z], target("roulette")));
+  // The camera takes in the wheel, the felt and the big screen behind them.
+  subject("roulette", [roulette.x, 1.35, roulette.z - 0.2], 2.6, 0, 0.3, 4.5);
+  const rouletteViews = {
+    upright: { centre: new THREE.Vector3(roulette.x, 0.8, roulette.z + 0.05), distance: 2.2, elevation: 0.5 },
+    screen: {
+      centre: new THREE.Vector3(roulette.x, ROULETTE_SCREEN_AT.y, roulette.z + ROULETTE_SCREEN_AT.z),
+      elevation: 0.05,
+      size: { w: ROULETTE_SCREEN_AT.w, h: ROULETTE_SCREEN_AT.h },
+    },
+  };
+  station("roulette", roulette.x, roulette.z, 1.05, 0x8b5cf6, { title: "Roulette Souvenir", line: "Choisissez une période", y: 2.65, turn: 0, offset: [0, ROULETTE_SCREEN_AT.z] });
 
   // The Jackpot Souvenir: a cabinet with three reels (Salle, Année, Impact) and its lever.
   const jackpot = L.jackpot;
@@ -535,10 +543,11 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   const LAMP_Y = 4.15;
   const pools = L.tablePools.filter((p) => p.id !== "roue");
   /** Where each table's playing surface is, how high, and how wide its glow (the jackpot's is the floor). */
-  // The heights are each table's as built today (the dice's glow stays inside its 0.8 × 0.5 m tray): a PR that rebuilds a
-  // table moves its entry here too. The pendants over the roulette and the jackpot hang 2 cm from a ceiling beam.
+  // The heights are each table's as built today (the dice's glow stays inside its 0.8 × 0.5 m tray, the roulette's inside
+  // its 0.92 m deep top, centred under its lamp): a PR that rebuilds a table moves its entry here too. The pendants over
+  // the roulette and the jackpot hang 2 cm from a ceiling beam.
   const surface = (p: (typeof pools)[number]) =>
-    p.id === "des" ? { x: diceTray.x, z: diceTray.z, y: 0.862, r: 0.3 } : p.id === "poker" ? { x: p.x, z: p.z, y: 0.893, r: 0.6 } : p.id === "roulette" ? { x: p.x, z: p.z, y: 0.963, r: 0.5 } : { x: p.x, z: p.z, y: 0.016, r: p.r };
+    p.id === "des" ? { x: diceTray.x, z: diceTray.z, y: 0.862, r: 0.3 } : p.id === "poker" ? { x: p.x, z: p.z, y: 0.893, r: 0.6 } : p.id === "roulette" ? { x: p.x, z: p.z, y: 0.845, r: 0.45 } : { x: p.x, z: p.z, y: 0.016, r: p.r };
   // The pendant lamps: a brass rod and shade, and the warm glass under it (two draw calls for all four).
   const rod = high - LAMP_Y - 0.11;
   const lampGeometry = mergeGeometries([
@@ -645,6 +654,8 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     subjects,
     dice: diceTable,
     diceViews,
+    roulette: rouletteTable,
+    rouletteViews,
     onTableLanded: () => {},
     // The console is the room builder's (gallery-rooms.ts), with its own collider. Nova has none: it walks, and stops for the visitor.
     colliders: L.footprints.filter((f) => f.id !== "console").map((f) => f.box),
@@ -749,6 +760,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       novaFigure.tick(time, dt, moving);
       decor.tick(time, dt);
       diceTable.tick(dt);
+      rouletteTable.tick(dt);
       flip.rotation.y = flipNow;
       // The station near the visitor: its ring and its screen light up.
       for (const s of stationRings) {
@@ -774,8 +786,6 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       }
       if (reducedMotion) return;
       if (flight >= 1) cardGroup.position.y = cardHome.y + Math.sin(time * 1.3) * 0.03;
-      rouletteDisc.rotation.y = time * 0.35;
-      ball.position.set(roulette.x + Math.cos(-time * 0.9) * 0.4, 0.99, roulette.z + Math.sin(-time * 0.9) * 0.4);
       (topLight.material as THREE.MeshBasicMaterial).color.setHSL(0.12, 1, 0.55 + 0.15 * Math.sin(time * 2.4));
       (dieGlint.material as THREE.SpriteMaterial).opacity = 0.25 + 0.2 * Math.sin(time * 1.7);
       for (const st of stations) if (st.screen) st.screen.position.y = st.base + Math.sin(time * 0.8 + st.base * 7) * 0.03;
