@@ -77,6 +77,28 @@ function crack(ctx: AudioContext, start: number, length: number, band: number, v
   source.start(start);
 }
 
+/** One note of the lullaby as a small bell (a tone and its bright partial), and a quiet echo of it. */
+export function playBell(frequency: number): void {
+  const ctx = audio();
+  if (!ctx) return;
+  const t = ctx.currentTime + 0.005;
+  for (const [at, volume] of [
+    [0, 0.12],
+    [0.36, 0.04],
+  ] as const) {
+    note(ctx, frequency, t + at, 1.6, "sine", volume);
+    note(ctx, frequency * 2.01, t + at, 0.7, "sine", volume * 0.35);
+  }
+}
+
+/** A room cleared: the chord of the tune's bar, soft and held. */
+export function playChord(frequencies: readonly number[]): void {
+  const ctx = audio();
+  if (!ctx) return;
+  const t = ctx.currentTime + 0.005;
+  frequencies.forEach((hz, i) => note(ctx, hz, t + i * 0.04, 1.2, "sine", 0.05));
+}
+
 export function playSound(name: MurSound): void {
   const ctx = audio();
   if (!ctx) return;
