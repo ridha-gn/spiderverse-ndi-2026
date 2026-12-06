@@ -62,7 +62,8 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
   const footprints = [
     { id: "stage", box: box(stage.x, stage.z, stage.r, stage.r), onWall: false },
     { id: "poker", box: box(poker.x, poker.z, 0.65, 0.65), onWall: false },
-    { id: "dice", box: box(dice.x, dice.z, 0.5, 0.35), onWall: false },
+    // The dice table turns to face the middle of the room, its big screen behind it: a box for any turn.
+    { id: "dice", box: box(dice.x, dice.z, 1.1, 1.1), onWall: false },
     { id: "roulette", box: box(roulette.x, roulette.z, 0.58, 0.58), onWall: false },
     { id: "jackpot", box: box(jackpot.x, jackpot.z, 0.42, 0.32), onWall: false },
     { id: "case", box: { x0: caseAt.x - 0.3, x1: w / 2, z0: caseAt.z - 0.9, z1: caseAt.z + 0.9 }, onWall: true },

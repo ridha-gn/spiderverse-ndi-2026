@@ -1,0 +1,268 @@
+# Casino tables played in 3D — design
+
+Date: 2026-12-06 · Modules: `src/app/immersion/` (3D visit) and `src/app/(app)/table/` (the casino's server
+game, dice only) · Label `casino` · Status: draft for approval
+
+## 1. Intent
+
+In the casino room of the 3D visit, the four games are played **on their tables**, with pieces that really
+move: the dice are thrown into the tray, the ball runs round a real roulette wheel, the jackpot's lever is
+pulled and its reels spin, the poker card is dealt and the chips are pushed. Today pressing E at a station
+opens a side panel with the same game as the casino's web pages; the 3D tables are decoration.
+
+Why: the casino challenge (CGI, « All in sur l’expérience utilisateur ») is judged on the casino mechanic
+and the quality of the experience. A jury member walking into the room should play where they stand, not
+read a form beside a static table. The result still teaches the same thing: the screen over each table
+explains it.
+
+## 2. Goals, non-goals, anti-goals
+
+Goals
+- Dice, roulette, jackpot and poker played on their 3D tables, with no side panel.
+- Realistic moving pieces: dice that tumble, bounce off the tray's walls and settle on the server's faces;
+  a ball that runs round the wheel's track and drops into a pocket; reels that spin and stop one after the
+  other; a card slid out of a shoe and turned over; chips that slide to where they are bet.
+- Each station's floating screen shows the odds before, and the result and its explanation after.
+- Mouse, touch, keyboard and screen reader can all play every game, from start to finish.
+- Ready-made models for the roulette wheel and the slot machine; everything else built in code.
+
+Non-goals
+- The wheel (« Roue des Connaissances »), Nova, the collection case, the progress board and the golden die
+  keep their panel as today.
+- The casino's own pages (`/table/des`, `/table/roulette`, `/table/jackpot`, `/table/poker`) do not change.
+- No physics engine: the motion is scripted (see §5.3).
+- No change to the games' rules, odds, costs or server checks, except that the dice tell which faces fell
+  (§5.2).
+
+Anti-goals (a failure even if it works)
+- The browser decides or reveals a result: a die face, a pocket or a reel the server did not choose.
+- A piece lands on something other than what the screen then announces.
+- A game a keyboard-only or screen-reader visitor cannot finish, or a reduced-motion visitor has to watch.
+- A slower room for everyone: models over budget, textures at full size, three.js loaded outside the visit.
+- Unreadable at 360 px: the screen's text too small to read on a phone in portrait.
+
+## 3. Constraints (from CLAUDE.md, the brief and the code)
+
+- French UI with accents, « guillemets », a non-breaking space before ; : ! ? (written ` `). Code,
+  comments and commits in English. Files written with LF.
+- No new dependency. Three.js stays lazy-loaded inside `src/app/immersion/`; models load through
+  `_three/assets.ts` (`GLTFLoader` + Draco) and the code-built piece shows until the file arrives, and stays if
+  it never does (the rule of `assets.ts`).
+- Works at 360 px wide; every animation is cut short or skipped with `prefers-reduced-motion`.
+- Errors go through `logger` / `clientLogger` (`Musée · Immersion 3D`, `Musée · Casino des Souvenirs`).
+- The server decides every result, as today (`(app)/table/_lib/games`, `POST /api/casino`). The browser
+  sends only the visitor's choice.
+- Assets credited in `CREDITS.md` (both models are CC BY) with a `LICENSE.txt` beside the file.
+- One PR per table: dice first, then roulette, jackpot, poker. Each PR leaves the room working. The dice PR
+  brings the shared pieces (`CasinoTableBar`, the `casino-control` target, the screen drawing, the
+  page ↔ room messages, the dice's `faces`); a later PR starts from `main` once the earlier one is merged,
+  or is stacked on its branch while it waits, and is moved onto `main` after the merge (*builder's call*).
+  Until its own PR lands, a table still opens today's panel.
+
+## 4. Approaches (decided with the user)
+
+How the games are played in the room
+- A. Keep the side panel, animate the table behind it. Least work; the table is still decoration.
+- **B. Play on the table, no panel (chosen, « B, play on table »).** The pieces are the controls; a thin
+  accessible layer gives the same moves to keys, touch buttons and screen readers.
+- C. A full-screen game view per table. Breaks the walk-around feel of the room.
+
+Where the result and its explanation show
+- In a panel or a toast over the view.
+- **On the station's floating screen (chosen, « Floating screen »).** Redrawn for each state; the same text
+  goes to a live region for screen readers.
+
+Where the roulette wheel and the slot machine come from
+- Built in code, like today's.
+- **Ready-made models (chosen, « 2 »)**: « Roulette Wheel » by sipulitrader and « Slot-machine » by
+  nermin, both CC BY, from Sketchfab. The roulette becomes a full-size wheel, about 80 cm across, on its own
+  wooden table (« make it a bit bigger like the roulette you know »). The slot machine's textures are shrunk;
+  its reels and lever are split out of the model, or rebuilt in code if they are fused into it.
+- Built in code: the dice, the chips, the cards and the poker table.
+
+## 5. The design
+
+### 5.1 Playing at a table
+
+- The visitor walks up to a station and presses E (or clicks / taps it), as today. The camera moves to the
+  table's close view (the existing `subject` of each station, re-aimed so the playing surface and the
+  floating screen are both in frame). Movement keys are paused and the pointer is free, as in the existing
+  inspection mode. E or Échap leaves.
+- Instead of `CasinoPanel`, the page shows `CasinoTableBar` (pattern of `ArcadePanel.tsx`): no panel, only
+  - for screen readers, a visually hidden block that says the table's state in words and an
+    `aria-live="polite"` status with each result and its explanation;
+  - the table's moves as real `<button>`s, in order. On touch screens they are visible as a row of
+    44 px buttons at the bottom; on a computer they are visually hidden until focused (visible focus when
+    tabbed to), and a one-line keys reminder shows instead;
+  - the chip count already in the visit's bar.
+- The pieces on the table are clickable targets (a new target kind `casino-control`: `{ game, control }`,
+  raycast only while that table is open). Pointing at one lights it, as a station's ring lights today.
+- Keys, the same idea at every table: ← → (or Tab in the hidden buttons) move the highlight between the
+  table's controls, Entrée or Espace activates it, and each game keeps short keys (below).
+- While a move is on its way the controls are disabled (`busy`), as the panels do today. A refused move
+  (not enough chips…) shows the server's French message on the screen and in the live region.
+- **Nothing is told before the piece lands** (*builder's call*): the table keeps the view it is showing until
+  its motion ends, then shows the new one. The chip count in the visit's bar, the screen and the live region
+  all wait for the landing, so the chips cannot give the poker verdict away before the card turns. With
+  reduced motion the landing is immediate.
+- **Phones in portrait** (*builder's call*): the close view frames the table and its screen together. If the
+  screen's text is too small at 360 × 740, the camera may glide up to the screen once the result is in, and
+  back to the table at the next move. The headless proof checks it at that size.
+- The four game components stay for the web pages. `CasinoPanel` stays for `roue`, `nova`, `collection`,
+  `progression`, `de-dore`.
+
+### 5.2 The server: dice tell their faces
+
+`diceLast` gains `faces`, the faces of the **last throw** of the series: `[a]` with one die, `[a, b]` with
+two. The dice are drawn exactly as today (same calls to the random source, so results and seeded tests do
+not change); only the pair is kept. Older tokens without `faces` still open: the 3D tray then shows the dice
+at rest without a throw. Nothing else changes on the server.
+
+### 5.3 How the pieces move (scripted, no physics engine)
+
+The server's result is known before the animation starts, so each motion is planned to end on it:
+- **Dice**: the final orientation is the one that puts the server's face up, with a random turn about the
+  vertical. The throw starts from the visitor's side of the tray; the die follows an arc with two or three
+  bounces of decreasing height, glances off a wall of the tray, and its spin decays to zero exactly at the
+  final orientation (the rotation is « final orientation × a shrinking extra turn »), then a short settle
+  wobble. About 1.6 s. Throw sound: the existing dice rattle (`GAME_SOUND.des`).
+- **Roulette**: the wheel's rotor spins one way, the ball the other along the outer track, slows, drops
+  onto the cone, hops over two or three frets and settles in a pocket of the period played; the rotor keeps
+  turning slowly with the ball in it. The pocket is chosen among the period's pockets so that the ball's
+  path is smooth. About 5 s.
+- **Jackpot**: the lever is pulled down and springs back; the three reels spin with motion blur (a
+  faster-scrolling strip), and stop left to right on the server's Salle, Année, Impact, with a small
+  overshoot. About 3 s.
+- **Poker**: the card slides out of the shoe to the middle of the felt, face up as far as the statement
+  needs (title and room); the chips bet slide from the visitor's stack onto the zone chosen; on the verdict
+  the card turns over to show its year and kind, and the chips slide to the house or back to the visitor
+  with their gain.
+- **Reduced motion**: every piece is placed at its final state at once; the screen and the live region say
+  the result as usual.
+- The idle motion of today (the roulette disc turning, the ball circling) stops: the pieces move only when
+  played.
+
+### 5.4 The floating screens
+
+Each game's screen is redrawn on a canvas when its state changes (not every frame), bigger than today's
+(builder's call, about 1.8 × 1.0 m, at eye height behind the table while it is played), with the colour of
+its station. Text is the casino's own, from `(app)/table/_lib/games` (`lesson`, `periodOdds`,
+`jackpotExplain`, `statement`, `pokerExplain`), so the 3D room and the web pages always say the same thing.
+The same words go to the live region. At 360 px the close view frames the screen large enough to read
+(checked in the headless proof at 360 × 740).
+
+### 5.5 The dice table (PR 1)
+
+- Built in code: the tray of today, made deeper with padded walls of copper and felt; two dice with rounded
+  edges and inset pips (the six faces drawn, unlike today's two). With « un dé », the second die waits in a
+  small cup on the rim.
+- Controls on the table: two brass plates « 1 dé » / « 2 dés », and three chips on the rim « ×1 », « ×10 »,
+  « ×100 ». Clicking a chip throws. Keys: 1 and 2 choose the number of dice; Espace or Entrée throws once,
+  T throws ten times, C a hundred times.
+- With ×10 and ×100 the dice are thrown once in the tray (the last throw of the series, `faces`) while the
+  screen's histogram fills bar by bar.
+- The screen: the last result in large type, the histogram (observed frequency as bars, theory as the
+  dashed gold line, as on `/table/des`), the number of throws, and `lesson()` underneath.
+- Hidden words: « Deux dés. 37 lancers. Dernier lancer : 4 et 3, total 7. » then the lesson.
+- The golden die at the foot of the column is not touched.
+
+### 5.6 The roulette table (PR 2)
+
+- The model « Roulette Wheel » set into a wooden table about 1.6 × 0.9 m, the wheel about 80 cm across at
+  one end, a felt betting layout at the other with three zones: 2006–2016, 2017–2026, and 2027–2046 shown
+  apart with a dashed frame and the « SCÉNARIO FICTIF » stamp, as on `/table/roulette`.
+- The pockets are repainted in the three period colours. The model's number ring is an American wheel:
+  38 pockets, « 0 » and « 00 » (§5.9). Its texture is replaced by one drawn in code (`textures.ts`, same
+  top-down layout as the original): 36 pockets, 12 per period, alternating round the wheel so each colour
+  has pockets all round, each marked with its period's short label (« 06–16 », « 17–26 », « 27–46 ») so
+  colour is never alone; « 0 » and « 00 » become the two gold house pockets, where the ball never lands
+  (the game draws a card of the period, not a number). The three period colours are the builder's call
+  (contrast ≥ 4.5:1 for the labels).
+- Controls: click a zone to place the two chips there (they slide across), then click the wheel (or its
+  « Lancer la bille » plate) to launch. Keys: 1, 2, 3 choose the period; Espace or Entrée launches.
+- The screen before: the odds of the chosen period (`periodOdds`: cards, chance of each, chance of a new card,
+  share of each room) and the cost (2 jetons). After: the card the ball landed on, its rarity, whether it is
+  new, its room.
+
+### 5.7 The jackpot (PR 3)
+
+- The model « Slot-machine », first of its two machines only, textures shrunk (§5.9). Its sign, its front
+  panels and its button labels carry English words, dollar signs and a « Vegas Slot » logo: they are
+  replaced by the museum's own French artwork drawn in code (« Jackpot Souvenir », « Salle · Année ·
+  Impact », « 1 chance sur 5 », « Jetons virtuels : aucun argent réel »), and the buttons become plain.
+- The reels are rebuilt in code at the model's three reel positions (the model's reel strips are dropped):
+  real drums the museum draws itself, the Salle reel with room names, the Année reel years, the Impact reel
+  short impact lines (canvas strips, a few dozen entries each). The lever is the model's own, split from its
+  base so it can turn about its pivot.
+- Controls: pull the lever (click it, or Espace / Entrée). The screen before: « 1 chance sur 5 », the cost.
+  After: `jackpotExplain`, and on a win the legendary card with a halo.
+
+### 5.8 The poker table (PR 4)
+
+- Built in code: an oval table with a wooden rail and green felt, a fixed card shoe across from the visitor
+  (Nova does not walk over to deal; it turns towards the table, as it already does for the station it
+  recommends; *builder's call*), the visitor's
+  chip stack, and two marked zones on the felt « Je te crois » and « Je détecte un bluff ».
+- Controls: the shoe deals (« Nouvelle main »); 1, 2, 3 chips taken from the stack (clicking the stack adds
+  one, up to the maximum); clicking a zone pushes them there and answers. Keys: N deals, 1 2 3 bet, C
+  believes, B calls the bluff (the keys of today's poker).
+- The screen: Nova's statement (`statement`) and the hint (`pokerHint`); after, the verdict and the clues
+  (`pokerExplain`), and the card's source link stays on the web page (the screen names the room to see it in).
+
+### 5.9 Models
+
+Downloaded from Sketchfab by the user, kept outside the repo, inspected, then prepared
+with Blender 5.x by a script in `scripts/` (pattern of `convert-guard.py`): textures shrunk (1024 px at most,
+512 for small parts), unused nodes dropped, the moving parts named, Draco-compressed GLB written to
+`public/models/casino/` with a `LICENSE.txt`. Budget: about 1 MB each after preparation (builder's call if
+the model needs a little more).
+
+What the inspection found (files downloaded by the user on 2026-12-06, read as data only):
+
+- **Roulette Wheel** (sipulitrader, CC BY 4.0, 2.69 MB, 58 k triangles). One node « Cylinder » holding four
+  meshes by material, each made of loose pieces: wood (1024 px texture), gold (no texture; it includes the
+  turret, 18 k vertices), green felt, and the number ring (512 px texture, an American wheel seen from
+  above, mirrored). **The rotor and the bowl are not separate nodes, but they separate cleanly by loose
+  pieces**: every piece narrower than about 1.6 of the model's 2.14 units (the turret, the cone, the frets,
+  the pockets and the number ring) belongs to the rotor; the wider ones (wooden bowl, ball track, gold rims)
+  to the bowl. Checked by rendering the split in Blender. The script splits them into two nodes
+  `roulette-rotor` and `roulette-bowl`, drops the number ring's texture (drawn in code, §5.6), re-encodes the
+  wood texture, and scales the wheel to 80 cm (factor about 0.373).
+- **Slot-machine** (nermin, CC BY 4.0, 8.69 MB, low-poly: about 2.5 k triangles per machine). Two machines
+  side by side, each with named nodes: `strip1`–`strip3` (the reels, **separate**), `handel` (the lever,
+  **separate** from the cabinet but one mesh with its base), `shell`, `trim`, `topsign`, `frontdisplay`,
+  `lowerpayglass`, buttons. Thirteen PNG textures, two of them 2048 px (shell and trim). **The second
+  machine carries a « Jurassic Park » logo: it is dropped entirely.** The first keeps its cabinet and lever;
+  its reel strips, sign, front display, lower panel and button textures are dropped (replaced in code,
+  §5.7); shell and trim go to 1024 px JPEG. The lever is split from its base by loose pieces, its origin set
+  at the pivot. Scaled from centimetres to metres (about 1.55 m tall).
+
+The code-built stand-in (*builder's call*): `assets.ts` shows the code-built piece first and keeps it when
+the file never arrives (an error, or a visitor with Save-Data). So the roulette and the jackpot also have a
+simpler code-built version that **plays the same game correctly**, at the same size: a wheel of the same
+diameter with the period-coloured pockets drawn on it, the same ball path; a cabinet with the same code-built
+reels and lever. The motions are computed from the sizes (track radius, pocket angles, reel positions), so
+they run on either version. The model replaces the stand-in only while the table is idle, never in the
+middle of a motion.
+
+Credits: two rows in `CREDITS.md` (title, author, Sketchfab link, CC BY 4.0, « modifié par l’équipe : … »).
+
+## 6. Tests and proof
+
+- Unit (no three.js): the table states and their keys (`_lib/casino-tables.ts`), the planned motions end on
+  the asked result (die orientation → face up; ball → pocket of the period; reel → value), the dice's
+  `faces` (same results as before for the same seed, old tokens accepted), screen text in French with the
+  non-breaking spaces.
+- Each PR: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and a headless-browser proof
+  (Edge over CDP on a free port, not 9333 or 9444; `/immersion?debug=1`): screenshots of the table before,
+  during and after a throw at desktop size and at 360 × 740, a keyboard-only game, and a reduced-motion run.
+
+## 7. Left to the builder
+
+Exact sizes and placement of the new tables and screens (inside `casino-layout.ts`, the tests keep the aisle
+free), the motion curves and timings, the screen layouts, which existing sounds go with each motion, and the
+three period colours.
+
+## 8. Open
+
+Nothing open. The model work (§5.9) lands with the roulette and jackpot PRs, not with the dice PR.

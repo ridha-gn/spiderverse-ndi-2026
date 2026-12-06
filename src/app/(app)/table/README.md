@@ -52,6 +52,13 @@ lanterns, a colonnade) and cards with depth.
 | `*.test.ts`, `src/app/api/casino/route.test.ts` | Rules, bandit, odds and normalisation, jackpot, house credit, double claim, corrupted save, forged tokens |
 | `_components/RandomRoom.tsx` | « Une salle au hasard » (used by the site's 404) |
 
+The dice tell their faces (6 December): `throwDice` in `_lib/games/dice.ts` keeps the faces of the last throw of
+a series, and `diceLast` carries them as `faces` (`[a]` with one die, `[a, b]` with two) beside `results`. The dice
+are drawn with the same calls to the random source as before, so results and seeded tests do not change. A saved
+state is read back with `faces` only when they are whole faces of 1 to 6, one per die, adding up to the last
+result; older tokens without them still open (the 3D tray then shows the dice at rest, without a throw). The 3D
+room uses `faces` to land its dice on the server's throw; the web page `/table/des` does not need them.
+
 The 3D room lives in `src/app/immersion/`: `_lib/casino-layout.ts` (its size and where everything stands, as
 shares of the room), `_lib/nova-walk.ts` (Nova's round), `_lib/zellige.ts` (the eight-pointed star),
 `_three/casino-room.ts` (the room), `_three/casino-decor.ts` (the Tunisian touches) and `_three/nova.ts`.

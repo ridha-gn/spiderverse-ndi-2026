@@ -50,7 +50,7 @@ export type Table = {
   /** The last cards of the poker, not dealt again too soon. */
   pokerRecent: string[];
   dice: DiceStats;
-  diceLast: { dice: DiceCount; results: number[] } | null;
+  diceLast: { dice: DiceCount; results: number[]; faces?: number[] } | null;
   roulette: RouletteResult | null;
   jackpot: JackpotResult | null;
   stats: Stats;
@@ -214,6 +214,13 @@ export function parseTable(raw: unknown, deck: readonly Card[]): Table {
   const lastDice = last && (last.dice === 1 || last.dice === 2) ? (last.dice as DiceCount) : null;
   const lastResults = last && Array.isArray(last.results) && last.results.length <= 100 && last.results.every(isCount) ? (last.results as number[]) : null;
 
+  const lastFaces =
+    last && lastResults && lastDice && lastResults.length > 0 && Array.isArray(last.faces) && last.faces.length === lastDice &&
+    last.faces.every((f) => Number.isInteger(f) && f >= 1 && f <= 6) &&
+    (last.faces as number[]).reduce((a, b) => a + b, 0) === lastResults[lastResults.length - 1]
+      ? (last.faces as number[])
+      : undefined;
+
   return {
     v: 2,
     chips: isCount(t.chips) && t.chips >= 1 ? t.chips : START_CHIPS,
@@ -233,7 +240,7 @@ export function parseTable(raw: unknown, deck: readonly Card[]): Table {
     poker: parsePoker(t.poker, known),
     pokerRecent: strings(t.pokerRecent, 6).filter((id) => known.has(id)),
     dice: { one: counts(dice.one, 6) ?? emptyDice().one, two: counts(dice.two, 11) ?? emptyDice().two },
-    diceLast: lastDice && lastResults ? { dice: lastDice, results: lastResults } : null,
+    diceLast: lastDice && lastResults ? { dice: lastDice, results: lastResults, ...(lastFaces ? { faces: lastFaces } : {}) } : null,
     roulette: parseRoulette(t.roulette, known),
     jackpot: parseJackpot(t.jackpot, known),
     stats,
