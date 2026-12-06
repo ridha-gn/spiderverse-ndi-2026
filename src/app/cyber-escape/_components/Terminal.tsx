@@ -93,7 +93,7 @@ type Props = {
 export function Terminal({ view, plugged, onExit, ref }: Props) {
   const reduced = useReducedMotion();
   const [saved] = useState<Saved>(() => (typeof window === "undefined" ? readSaved(null) : load()));
-  const [screen, setScreen] = useState<{ lines: Line[]; queue: Line[] }>({ lines: saved.lines, queue: [] });
+  const [screen, setScreen] = useState<{ lines: Line[]; queue: Line[] }>(() => ({ lines: saved.lines.map((line, i) => ({ ...line, id: i })), queue: [] }));
   const [past, setPast] = useState<string[]>(saved.past);
   const [cwd, setCwd] = useState(saved.cwd);
   const [previous, setPrevious] = useState<string | null>(null);
@@ -109,18 +109,38 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
   const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const wantCaret = useRef<number | null>(null);
+  /** Every line gets an id, so the screen reader's log only hears the new ones. */
+  const nextId = useRef(saved.lines.length);
+  /** The text Tab is completing; null once the line has changed or been sent. */
+  const completing = useRef<string | null>(null);
+  const introDone = useRef(false);
+  const [caretTick, setCaretTick] = useState(0);
   const intro = !introSeen;
 
-  const print = (...more: Line[]) => setScreen((s) => (reduced ? { lines: [...s.lines, ...s.queue, ...more].slice(-KEEP), queue: [] } : { ...s, queue: [...s.queue, ...more] }));
+  const stamp = (lines: Line[]) => lines.map((line) => ({ ...line, id: nextId.current++ }));
+  const print = (...more: Line[]) => {
+    const stamped = stamp(more);
+    setScreen((s) => (reduced ? { lines: [...s.lines, ...s.queue, ...stamped].slice(-KEEP), queue: [] } : { ...s, queue: [...s.queue, ...stamped] }));
+  };
   const flush = () => setScreen((s) => (s.queue.length ? { lines: [...s.lines, ...s.queue].slice(-KEEP), queue: [] } : s));
+  /** Sets the line and where the caret goes; the hidden field follows even when the text is the same. */
   const setLine = (text: string, at = text.length) => {
+    completing.current = null;
     setInput(text);
     setCaret(at);
     wantCaret.current = at;
+    setCaretTick((n) => n + 1);
+  };
+  /** unzip's question is dropped, as Ctrl+C does. */
+  const dropPrompt = () => {
+    if (!pending) return;
+    print({ kind: "sys", text: `[${pending.file}] journal_effaceur.log password: ^C` });
+    setPending(null);
   };
 
   useImperativeHandle(ref, () => ({
     fill: (text) => {
+      dropPrompt();
       setSearch(null);
       setLine(text);
       field.current?.focus();
@@ -145,7 +165,11 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
   useEffect(() => {
     if (!intro) return;
     const finish = () => {
-      setScreen((s) => ({ lines: [...s.lines, ...INTRO.map((_, i) => ({ kind: INTRO[i].kind, text: introLine(i) }))].slice(-KEEP), queue: [] }));
+      if (introDone.current) return;
+      introDone.current = true;
+      // The login comes first: anything printed meanwhile (the dock's kernel messages) follows it.
+      const login = stamp(INTRO.map((_, i) => ({ kind: INTRO[i].kind, text: introLine(i) })));
+      setScreen((s) => ({ lines: [...login, ...s.lines, ...s.queue].slice(-KEEP), queue: [] }));
       setIntroSeen(true);
     };
     if (reduced || step.line >= INTRO.length) {
@@ -190,7 +214,7 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
     if (wantCaret.current === null || !field.current) return;
     field.current.setSelectionRange(wantCaret.current, wantCaret.current);
     wantCaret.current = null;
-  }, [input]);
+  }, [input, caretTick]);
 
   const match = search && search.index >= 0 ? past[search.index] : "";
 
@@ -228,7 +252,11 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
     }
     const text = reply.output || reply.error || reply.message || "";
     if (text) print({ kind: reply.wrong || (!reply.ok && !reply.output) ? "err" : "out", text });
-    if (reply.prompt) setPending({ command: reply.prompt.command, file: reply.prompt.file });
+    if (reply.prompt) {
+      setSearch(null);
+      setLine("");
+      setPending({ command: reply.prompt.command, file: reply.prompt.file });
+    }
   }
 
   async function answerPassword(password: string) {
@@ -285,14 +313,18 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
   }
 
   async function tab(at: number) {
-    if (!input.trim() || busy) return;
+    if (!input.trim() || busy || pending || completing.current !== null) return;
+    const typed = input;
     const before = input.slice(0, at);
     const after = input.slice(at);
+    completing.current = typed;
     const reply = await send<Reply>("terminal", { action: "complete", command: before, cwd });
+    if (completing.current !== typed) return; // typed over, sent or cleared meanwhile
+    completing.current = null;
     const done = applyCompletion(before, reply.candidates ?? []);
     if (done.list) {
       const width = Math.max(20, Math.floor(((log.current?.clientWidth ?? 320) - 24) / CHAR_PX));
-      print({ kind: "in", text: input, cwd }, { kind: "out", text: columns(done.list, width) });
+      print({ kind: "in", text: typed, cwd }, { kind: "out", text: columns(done.list, width) });
     }
     setLine(done.before + after, done.before.length);
   }
@@ -344,6 +376,7 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
       }
       if (key === "r") {
         event.preventDefault();
+        if (busy) return;
         if (!search) {
           setSearch({ query: "", index: -1 });
           setLine("");
@@ -360,6 +393,12 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
         return;
       }
     }
+    if (event.altKey && event.key === "Backspace" && !pending && !search) {
+      event.preventDefault();
+      const cut = deleteWordBefore(input, at);
+      setLine(cut.text, cut.caret);
+      return;
+    }
     if (search) {
       if (event.key === "Escape" || event.key.startsWith("Arrow")) {
         // Leaves the search with the line found, ready to edit; Escape does not leave the station here.
@@ -372,9 +411,9 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
     }
     if (pending) return;
     if (event.key === "Tab" && !event.shiftKey && input.trim()) {
-      // On an empty line Tab moves the focus on, as on any page.
+      // On an empty line Tab moves the focus on, as on any page. A held Tab completes once.
       event.preventDefault();
-      void tab(at);
+      if (!event.repeat) void tab(at);
       return;
     }
     if (event.key === "ArrowUp") {
@@ -392,11 +431,13 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
       setSearch({ query: value, index: searchHistory(past, value) });
       return;
     }
+    completing.current = null;
     setInput(value);
     setCaret(at ?? value.length);
   }
 
   function pressChip(chip: Chip) {
+    if (pending && chip.key !== "cancel" && chip.key !== "clear") return;
     if (chip.key === "tab") void tab(caret);
     else if (chip.key === "up") historyUp();
     else if (chip.key === "down") historyDown();
@@ -424,7 +465,7 @@ export function Terminal({ view, plugged, onExit, ref }: Props) {
           }}
         >
           {screen.lines.map((line, i) => (
-            <Row key={i} line={line} />
+            <Row key={line.id ?? `l${i}`} line={line} />
           ))}
           {shownIntro.map((line, i) => (
             <Row key={`intro-${i}`} line={line} />

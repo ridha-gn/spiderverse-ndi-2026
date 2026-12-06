@@ -133,7 +133,7 @@ export function Workstation({ view, state, onClose, reduced }: { view: EscapeVie
           )}
           {phase === "boot" && (
             <div className="relative min-h-[24rem]">
-              <pre aria-live="polite" className="min-h-[24rem] whitespace-pre-wrap p-4 text-sm leading-6 text-[#9cfbe4]">
+              <pre aria-live="polite" aria-busy="true" className="min-h-[24rem] whitespace-pre-wrap p-4 text-sm leading-6 text-[#9cfbe4]">
                 {BOOT.slice(0, step.line).map((line, i) => (
                   <BootLine key={i} text={line.text + (line.typed ?? "")} />
                 ))}

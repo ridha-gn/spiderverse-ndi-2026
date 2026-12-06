@@ -324,6 +324,7 @@ describe("the shell at forensic-01", () => {
     expect(out(CASE, "echo bonjour   la nuit")).toBe("bonjour la nuit");
     expect(out(CASE, "man binwalk")).toContain("SYNOPSIS");
     expect(out(CASE, "man nimportequoi")).toContain("pas de page de manuel");
+    for (const name of ["__proto__", "constructor", "toString"]) expect(out(CASE, `man ${name}`), name).toContain("pas de page de manuel");
     expect(out(CASE, "neofetch")).toContain("archiviste@forensic-01");
     expect(out(CASE, "tree ~")).toMatch(/cas-0417[\s\S]*PROCEDURE\.txt/);
     expect(out(CASE, "head -n 2 PROCEDURE.txt").split("\n")).toHaveLength(2);

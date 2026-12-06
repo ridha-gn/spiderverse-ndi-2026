@@ -83,8 +83,8 @@ The judges' guide (`/jury/cyber-escape`) has the same steps in French, and a sho
   - Commands: the analysis tools (lsblk, mount, ls, cat, file, exiftool, binwalk, unzip) and the everyday ones (cd, pwd,
     tree, grep, head, tail, less, wc, strings, whoami, id, hostname, uname, date, echo, man, neofetch, help); clear,
     history, exit and `cd -` are the page's own. ping, ssh, nmap, rm, vim… answer with the lesson they illustrate.
-  - Keys: Tab completes (on an empty line it moves the focus, as anywhere), ↑ ↓, Ctrl+C, Ctrl+L, Ctrl+U, Ctrl+W,
-    Ctrl+A, Ctrl+E, Ctrl+R, Ctrl+D. Touch screens get a key bar above the keyboard.
+  - Keys: Tab completes (on an empty line it moves the focus, as anywhere), ↑ ↓, Ctrl+C, Ctrl+L, Ctrl+U,
+    Alt+Backspace (Ctrl+W where the browser lets it through), Ctrl+A, Ctrl+E, Ctrl+R, Ctrl+D. Touch screens get a key bar above the keyboard.
   - binwalk -e and unzip always extract into `~/cas-0417`, wherever the player stands, so the walkthrough holds.
   - No new value: the new commands read the same files; strings and grep reach only what exiftool, binwalk and cat show.
 - **SOC-01** boots with systemd-style statuses and a typed login before its browser, once per tab; any key skips it.

@@ -740,7 +740,7 @@ const MANUAL: Record<string, [string, string]> = {
 function man(args: string[]): string {
   const name = args.find((a) => !a.startsWith("-"));
   if (!name) return "Quelle page de manuel voulez-vous ? Par exemple : man binwalk";
-  const page = MANUAL[name];
+  const page = Object.hasOwn(MANUAL, name) ? MANUAL[name] : undefined;
   if (!page) return `Il n'y a pas de page de manuel pour ${name.slice(0, 40)}.`;
   const title = `${name.toUpperCase()}(1)`;
   const middle = `Station ${HOSTS.forensic.name}`;

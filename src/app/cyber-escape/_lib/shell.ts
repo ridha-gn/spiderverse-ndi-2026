@@ -11,7 +11,7 @@ export const TERMINAL_KEY = "cyber-escape-terminal-v2";
 export const KEEP = 300;
 
 /** in: a line typed, with the folder it was typed in; sys: the machine talking (boot, kernel). */
-export type Line = { kind: "in" | "out" | "err" | "sys"; text: string; cwd?: string };
+export type Line = { kind: "in" | "out" | "err" | "sys"; text: string; cwd?: string; id?: number };
 export type Saved = { lines: Line[]; past: string[]; cwd: string; intro: boolean };
 
 const KINDS = new Set(["in", "out", "err", "sys"]);
