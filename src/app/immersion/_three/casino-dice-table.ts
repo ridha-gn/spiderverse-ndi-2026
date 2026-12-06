@@ -38,8 +38,8 @@ const THROW_TRAY: Tray = { x0: TRAY.x0 + 0.3 * SIZE, x1: TRAY.x1 - 0.3 * SIZE, z
 const WALL = { thick: 0.05, pad: 0.012, top: 0.98 };
 /** The back of the table's body, in the table's frame. */
 const BACK = TRAY.z0 - WALL.pad - WALL.thick - 0.02;
-/** The middle of the big screen behind the tray, in the table's frame (z towards the visitor): the camera rises to it on a phone. */
-export const DICE_SCREEN_AT = { y: 1.75, z: BACK - 0.15 };
+/** The big screen behind the tray: its middle in the table's frame (z towards the visitor), and its size in metres. */
+export const DICE_SCREEN_AT = { y: 1.75, z: BACK - 0.15, w: 1.8, h: 1.0 };
 /** The table's top, around the tray. */
 const TOP = 0.84;
 /** Where each die lies at rest in the tray, and the turn it lies at. */
@@ -212,6 +212,8 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
   let focus: DiceControlId | null = null;
   let hovered: DiceControlId | null = null;
   const interactables: THREE.Object3D[] = [];
+  /** The highlight's halo: bright, not lit by the room, so that it shows whatever the light. */
+  const haloMaterial = new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.95, toneMapped: false, depthWrite: false });
   const controls = CONTROLS.map((c) => {
     const plate = c.kind === "plate";
     const map = plate ? plateTexture(c.label) : chipTexture(c.label, c.colour);
@@ -219,13 +221,22 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
     const face = new THREE.MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, roughness: 0.45, metalness: plate ? 0.5 : 0.1 });
     const edge = std(new THREE.Color(c.colour).getHex(), 0.35, plate ? 0.85 : 0.1, { emissive: new THREE.Color(c.colour) });
     const thick = plate ? 0.015 : 0.02;
+    // The piece itself (lifted a little when it has the highlight), and the halo of light under it that shows the highlight.
+    const piece = new THREE.Group();
+    piece.position.set(c.x, 0, CONTROLS_Z);
+    table.add(piece);
     const body = plate
-      ? mesh(table, new THREE.BoxGeometry(0.16, thick, 0.08), edge, c.x, TOP + thick / 2, CONTROLS_Z)
-      : mesh(table, new THREE.CylinderGeometry(0.055, 0.055, thick, 28), edge, c.x, TOP + thick / 2, CONTROLS_Z);
+      ? mesh(piece, new THREE.BoxGeometry(0.16, thick, 0.08), edge, 0, TOP + thick / 2, 0)
+      : mesh(piece, new THREE.CylinderGeometry(0.055, 0.055, thick, 28), edge, 0, TOP + thick / 2, 0);
     body.castShadow = false;
-    const top = mesh(table, plate ? new THREE.PlaneGeometry(0.16, 0.08) : new THREE.CircleGeometry(0.055, 28), face, c.x, TOP + thick + 0.0006, CONTROLS_Z);
+    const top = mesh(piece, plate ? new THREE.PlaneGeometry(0.16, 0.08) : new THREE.CircleGeometry(0.055, 28), face, 0, TOP + thick + 0.0006, 0);
     top.rotation.x = -Math.PI / 2; // lying flat, its text upright for the visitor at +z
     top.castShadow = false;
+    const halo = new THREE.Mesh(plate ? new THREE.PlaneGeometry(0.21, 0.13) : new THREE.CircleGeometry(0.082, 36), haloMaterial);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.set(c.x, TOP + 0.002, CONTROLS_Z);
+    halo.visible = false;
+    table.add(halo);
     // The invisible target, a little bigger than the piece (at least 8 cm across).
     const proxy = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.08, 0.12), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     proxy.position.set(c.x, TOP + 0.03, CONTROLS_Z);
@@ -233,22 +244,26 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
     proxy.userData.target = target;
     table.add(proxy);
     interactables.push(proxy);
-    return { id: c.id, face, edge };
+    return { id: c.id, face, edge, piece, halo };
   });
   /** The pointed or focused control glows; the plate of the number of dice played stays lit; all dim while busy. */
   function light() {
     const pressed: DiceControlId = count === 1 ? "un-de" : "deux-des";
     for (const c of controls) {
-      const level = c.id === hovered || c.id === focus ? 1 : c.id === pressed ? 0.6 : busy ? 0.04 : 0.15;
+      const lit = c.id === hovered || c.id === focus;
+      const level = lit ? 1 : c.id === pressed ? 0.6 : busy ? 0.04 : 0.15;
       c.face.emissiveIntensity = level;
       c.edge.emissiveIntensity = level * 0.5;
+      // The highlight must be seen at a glance (keyboard focus): a ring of light under the piece, which rises 1.5 cm.
+      c.halo.visible = lit && !busy;
+      c.piece.position.y = lit && !busy ? 0.015 : 0;
     }
   }
   light();
 
   // ---- The screen behind the tray, at eye height ---------------------------------------------------------
   const screenMaterial = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, side: THREE.DoubleSide });
-  const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.0), screenMaterial);
+  const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(DICE_SCREEN_AT.w, DICE_SCREEN_AT.h), screenMaterial);
   screenPlane.position.set(0, DICE_SCREEN_AT.y, DICE_SCREEN_AT.z);
   table.add(screenPlane);
   function draw(screen: DiceScreen) {

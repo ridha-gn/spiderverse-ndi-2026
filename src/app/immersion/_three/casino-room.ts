@@ -36,8 +36,15 @@ export type CasinoRoom = {
   tick(time: number, dt: number, look?: Look): void;
   /** The dice table, played in the room (casino-dice-table.ts). */
   dice: DiceTable;
-  /** The middle of the dice table's big screen, and the camera's elevation to read it (on a phone, after a landing). */
-  diceScreen: { centre: THREE.Vector3; elevation: number };
+  /**
+   * How the camera frames the dice table besides its own subject (`casino:des`, the view on a wide screen): `upright`,
+   * the tray alone on a phone held upright (the bar takes the bottom of the view); `screen`, its big screen (`size` in
+   * metres) seen almost straight on, after a result on such a phone.
+   */
+  diceViews: {
+    upright: { centre: THREE.Vector3; distance: number; elevation: number };
+    screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
+  };
   /** Told when a throw on a table has landed; the engine sets it. */
   onTableLanded: (game: TableGame) => void;
 };
@@ -337,12 +344,18 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   const diceProxy = proxy(group, [1.3, 1.3, 0.66], [diceBody.x, 0.65, diceBody.z], target("des"));
   diceProxy.rotation.y = diceTurn;
   interactables.push(diceProxy);
-  // The camera takes in the tray and the big screen behind it.
+  // The camera takes in the tray and the whole big screen behind it, below the page's header (checked at 1280 × 800
+  // and 1024 × 768); it may step back far enough to frame the whole screen on a phone (reach 4.5 m: the room is open).
   const diceView = onDiceTable(0, -0.2);
-  subject("des", [diceView.x, 1.2, diceView.z], 2.3, diceTurn, 0.3, 3.2);
-  // ... and, on a phone, its screen alone, seen almost straight on.
+  subject("des", [diceView.x, 1.45, diceView.z], 2.7, diceTurn, 0.25, 4.5);
+  // On a phone held upright: the tray alone, high in the view, above the bar's lesson and buttons ...
+  const diceTray = onDiceTable(0, -0.12);
+  // ... and after a result, its screen alone, seen almost straight on.
   const diceScreenAt = onDiceTable(0, DICE_SCREEN_AT.z);
-  const diceScreen = { centre: new THREE.Vector3(diceScreenAt.x, DICE_SCREEN_AT.y, diceScreenAt.z), elevation: 0.05 };
+  const diceViews = {
+    upright: { centre: new THREE.Vector3(diceTray.x, 0.75, diceTray.z), distance: 2.3, elevation: 0.45 },
+    screen: { centre: new THREE.Vector3(diceScreenAt.x, DICE_SCREEN_AT.y, diceScreenAt.z), elevation: 0.05, size: { w: DICE_SCREEN_AT.w, h: DICE_SCREEN_AT.h } },
+  };
   // The station's small title screen floats above the big one.
   const diceTitle = onDiceTable(0, -0.6);
   station("des", dice.x, dice.z, 0.9, 0x22d3ee, {
@@ -553,7 +566,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     interactables,
     subjects,
     dice: diceTable,
-    diceScreen,
+    diceViews,
     onTableLanded: () => {},
     // The console is the room builder's (gallery-rooms.ts), with its own collider. Nova has none: it walks, and stops for the visitor.
     colliders: L.footprints.filter((f) => f.id !== "console").map((f) => f.box),

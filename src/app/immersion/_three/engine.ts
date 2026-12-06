@@ -260,8 +260,9 @@ export type MuseumApi = {
   /** Drives the dice table of the casino room (its dice, its controls' light, its screen). */
   diceTable(command: DiceTableCommand): void;
   /**
-   * At the dice table: the camera glides up to its screen (`screen`: on a phone, once a result is in, so that it can be
-   * read) or back down to the table (`table`). Leaving the table brings it back to `table`. At once with reduced motion.
+   * At the dice table: the camera glides up to its screen (`screen`: on a phone, once a result is in; held upright, the
+   * whole screen fits the view) or back down to the table (`table`). Leaving the table brings it back to `table`. At once
+   * with reduced motion.
    */
   tableFocus(on: "table" | "screen"): void;
   /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
@@ -472,6 +473,8 @@ export function createMuseum(
   let tableHover: DiceControlId | null = null;
   /** What the camera looks at, at the table: the table itself, or its screen (tableFocus). */
   let tableLook: "table" | "screen" = "table";
+  /** The framing the camera last took at the table (tableFraming's key); "" for none yet. */
+  let tableFramed = "";
   /** The passage behind the exit door (couloir-plan.ts), for this visit only; the dark corridor once built. */
   let passage: Passage = newPassage();
   let corridor: Couloir | null = null;
@@ -807,6 +810,7 @@ export function createMuseum(
     if (table) canvas.style.cursor = "grab";
     table = null;
     tableLook = "table";
+    tableFramed = "";
     hoverControl(null);
     sound.cue("close");
     area.archives?.open(null);
@@ -1454,6 +1458,25 @@ export function createMuseum(
   let time = 0; // simulated seconds, drives every animation
   let lastView = "";
 
+  /**
+   * What the camera frames at the dice table being played (null: no table). On a wide screen, the table and its whole
+   * screen (the table's subject); on a phone held upright (narrower than 640 px), the tray alone above the bar; and
+   * after a result there (tableFocus), the whole screen, side to side. `key` tells one framing from another.
+   */
+  function tableFraming(): { key: string; centre: THREE.Vector3; elevation: number; distance: number } | null {
+    const views = area.casino?.diceViews;
+    if (!table || !subject || "object" in subject || !views) return null;
+    const upright = width < 640 && height > width;
+    if (tableLook === "screen") {
+      const { size } = views.screen;
+      const lens = Math.tan(THREE.MathUtils.degToRad(inspectFov) / 2);
+      const whole = Math.max(size.h / 2 / lens, size.w / 2 / (lens * (width / height))) * 1.06;
+      return { key: upright ? "screen-upright" : "screen", centre: views.screen.centre, elevation: views.screen.elevation, distance: upright ? whole : orbitGoal.distance };
+    }
+    if (upright) return { key: "upright", ...views.upright };
+    return { key: "table", centre: subject.centre, elevation: subject.elevation ?? 0.1, distance: subject.distance + (options.touch ? 0.2 : 0) };
+  }
+
   /** Puts the camera where it belongs: at the visitor's eyes, at the object, or in between. */
   function place() {
     const k = easeInOut(blend);
@@ -1620,16 +1643,22 @@ export function createMuseum(
       const ease = 1 - Math.exp(-dt * (mapShown ? 4.5 : 11));
       if (mapShown) orbitCentre.lerp(orbitCentreGoal, ease);
       let rise = ease;
-      if (table && subject && !("object" in subject)) {
-        // At the dice table: the camera looks at the table, or glides up to its screen (tableFocus), and back.
-        const screen = tableLook === "screen" ? area.casino?.diceScreen : undefined;
-        if (screen) orbitGoal.elevation = screen.elevation;
+      const framing = tableFraming();
+      if (framing) {
+        // At the dice table: the camera frames the table, the tray on a phone held upright, or the screen (tableFocus),
+        // and glides from one to the other.
+        orbitGoal.elevation = framing.elevation;
+        if (framing.key !== tableFramed) {
+          // A new framing also sets the distance (afterwards the visitor may zoom).
+          tableFramed = framing.key;
+          orbitGoal.distance = framing.distance;
+        }
         rise = options.reducedMotion ? 1 : 1 - Math.exp(-dt * 3.5);
-        orbitCentre.lerp(screen?.centre ?? subject.centre, rise);
+        orbitCentre.lerp(framing.centre, rise);
       }
       orbit.azimuth += (orbitGoal.azimuth - orbit.azimuth) * ease;
       orbit.elevation += (orbitGoal.elevation - orbit.elevation) * rise;
-      orbit.distance += (orbitGoal.distance - orbit.distance) * ease;
+      orbit.distance += (orbitGoal.distance - orbit.distance) * rise;
     }
 
     if (watch) {
@@ -2170,6 +2199,7 @@ export function createMuseum(
       if (table === game) return;
       table = game;
       tableLook = "table";
+      tableFramed = "";
       // A movement key held when the table opened would otherwise stay held: its keyup is the page's no more than its keydown.
       keys.clear();
       if (!game) {
