@@ -63,6 +63,8 @@ type Decor = {
   walls: THREE.Material;
   /** The far wall, when it is not plain wall (the brick wall is built brick by brick). */
   far?: THREE.Material;
+  /** The doorway's wall, when not `walls` (the casino's fabric is repeated to each wall's own length). */
+  near?: THREE.Material;
   floor: THREE.Material;
   ceiling: THREE.Material;
   ambient: [number, number, number];
@@ -141,7 +143,7 @@ function casino(group: THREE.Group, w: number, d: number, highQuality: boolean, 
   group.add(hostess.group);
   return {
     high,
-    ...casinoShell(highQuality),
+    ...casinoShell(highQuality, w, d, high),
     console: at,
     colliders: [...room.colliders, hostess.collider],
     casino: room,
@@ -254,10 +256,10 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     decor.walls,
     decor.ceiling,
     decor.floor,
-    decor.walls,
+    decor.near ?? decor.walls,
     decor.far ?? decor.walls,
   ]);
-  for (const m of [decor.walls, decor.floor, decor.ceiling]) m.side = THREE.BackSide;
+  for (const m of [decor.walls, decor.floor, decor.ceiling, decor.near, decor.far]) if (m) m.side = THREE.BackSide;
   shell.position.set(0, high / 2, -RD / 2);
   shell.receiveShadow = true;
   group.add(shell);

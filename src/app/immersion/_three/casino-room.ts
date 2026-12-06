@@ -14,6 +14,7 @@ import { signTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import { buildNova } from "./nova";
 import { buildCasinoDecor } from "./casino-decor";
+import { CASINO_TILE, casinoMaterials, repeated } from "./casino-materials";
 import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, novaBubbleTexture, wheelTexture } from "./textures";
 import type { Look } from "./world";
 import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
@@ -79,13 +80,30 @@ const rand = (i: number) => {
 const glow = (color: number, opacity = 1) =>
   new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false, depthWrite: opacity === 1, blending: opacity < 1 ? THREE.AdditiveBlending : THREE.NormalBlending });
 
-/** The floor and the walls the room builder (gallery-rooms.ts) puts around the casino. */
-export const casinoShell = (highQuality: boolean) => ({
-  walls: std(0x1a1030, 0.7, 0.1),
-  floor: std(0x0b0912, 0.25, 0.6),
-  ceiling: std(0x07060d, 1),
-  ambient: [0x7a6aa8, 0x07050c, highQuality ? 0.3 : 0.55] as [number, number, number],
-});
+/**
+ * The floor, the walls and the ceiling the room builder (gallery-rooms.ts) puts around the casino, `w` by `d`, `high`
+ * high: the star carpet on the floor, the plum damask on the walls. Each face of the room's box has its own copy of the
+ * material, repeated to its own size, so the pattern keeps the same size on the long walls and the end walls (about
+ * 1.5 m) and on the floor (about 1.2 m, a whole number of tiles across so a star lies under the aisle).
+ */
+export function casinoShell(highQuality: boolean, w: number, d: number, high: number) {
+  const m = casinoMaterials(highQuality);
+  const tiles = (metres: number, tile: number) => Math.max(1, Math.round(metres / tile));
+  const [fabricW, fabricH] = CASINO_TILE.fabric;
+  const [carpetW, carpetD] = CASINO_TILE.carpet;
+  const up = tiles(high, fabricH);
+  const ends = repeated(m.fabric, tiles(w, fabricW), up);
+  return {
+    walls: repeated(m.fabric, tiles(d, fabricW), up),
+    far: ends,
+    near: ends,
+    // Odd across: the middle of a tile, with its star, lies on the aisle (x = 0).
+    floor: repeated(m.carpet, tiles(w, carpetW) | 1, tiles(d, carpetD)),
+    // A deep night blue between the coffers (casino-decor.ts).
+    ceiling: std(0x0c1024, 1),
+    ambient: [0x7a6aa8, 0x07050c, highQuality ? 0.3 : 0.55] as [number, number, number],
+  };
+}
 
 /** The objects of the casino, for a room `w` wide, `d` deep and `high` high, entered from z = 0. */
 export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: number, reducedMotion: boolean, highQuality: boolean): CasinoRoom {
