@@ -5,7 +5,7 @@
 import { explain, type Kind, type Mode } from "../ai/croupier";
 import type { TableCard } from "../data/deck";
 import { addCopy, legendaryCount } from "../games/collection";
-import { DICE_ROLLS, record, roll, type DiceCount, type DiceRolls } from "../games/dice";
+import { DICE_ROLLS, record, throwDice, type DiceCount, type DiceRolls } from "../games/dice";
 import { JACKPOT_COST, pullReels } from "../games/jackpot";
 import { dealHand, rightCall, type PokerCall } from "../games/poker";
 import { newAchievements, type AchievementId } from "../games/progress";
@@ -203,12 +203,12 @@ function apply(table: Table, action: Action, ctx: Context): { table: Table; erro
     }
 
     case "dice": {
-      const results = roll(rng, action.dice, action.rolls);
+      const { results, faces } = throwDice(rng, action.dice, action.rolls);
       return {
         table: {
           ...table,
           dice: record(table.dice, action.dice, results),
-          diceLast: { dice: action.dice, results },
+          diceLast: { dice: action.dice, results, faces },
           stats: { ...table.stats, diceRolled: table.stats.diceRolled + action.rolls * action.dice },
         },
       };

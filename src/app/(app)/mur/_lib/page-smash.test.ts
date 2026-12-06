@@ -27,8 +27,8 @@ describe("the hidden « Casse-site » mode", () => {
 
 describe("the wall’s settings", () => {
   it("survive anything found in storage", () => {
-    expect(parsePrefs(null)).toEqual({ v: 1, best: 0, guideSeen: false, sound: true, slow: false });
-    expect(parsePrefs({ best: -4, sound: "oui", slow: true })).toEqual({ v: 1, best: 0, guideSeen: false, sound: true, slow: true });
+    expect(parsePrefs(null)).toEqual({ v: 1, best: 0, guideSeen: false, sound: true, slow: false, album: [] });
+    expect(parsePrefs({ best: -4, sound: "oui", slow: true })).toEqual({ v: 1, best: 0, guideSeen: false, sound: true, slow: true, album: [] });
     expect(parsePrefs({ best: 1234.7, guideSeen: true, sound: false })).toMatchObject({ best: 1234, guideSeen: true, sound: false });
   });
 });

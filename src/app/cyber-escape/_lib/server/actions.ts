@@ -7,9 +7,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { HINTS_PER_CHALLENGE, type ChallengeId } from "../game";
 import type { Evidence } from "./evidence";
 import { connections, isIpv4, legitimate } from "./firewall";
-import { FW_MAX, failed, freshState, meter, type State } from "./session";
+import { FW_MAX, elapsed, failed, freshState, meter, type State } from "./session";
 import type { Puzzle } from "./secrets";
-import { PLUG_MESSAGES, run, type TerminalResult } from "./terminal";
+import { PLUG_MESSAGES, complete, run, type TerminalResult } from "./terminal";
 
 export type Outcome<T = object> = { state: State; ok: boolean; message?: string; status?: number } & Partial<T>;
 
@@ -113,13 +113,22 @@ export function terminal(
   evidence: Evidence,
   line: string,
   password?: string,
-): Outcome<{ output: string; prompt: TerminalResult["prompt"] }> {
+  cwd?: string,
+): Outcome<{ output: string; prompt: TerminalResult["prompt"]; cwd: string }> {
   const why = blocked(state, now);
   if (why) return refuse(state, why);
   if (!state.stage.gate) return refuse(state, "Vous n’avez pas encore la clé de preuve.");
-  const result = run(line, { puzzle: p, evidence, dock: state.dock }, password);
+  const result = run(line, { puzzle: p, evidence, dock: state.dock, elapsed: elapsed(state, now) }, password, cwd);
   const next = { ...state, dock: result.dock, wrong: state.wrong + (result.wrong ? 1 : 0) };
-  return { state: next, ok: !result.wrong, output: result.output, prompt: result.prompt };
+  return { state: next, ok: !result.wrong, output: result.output, prompt: result.prompt, cwd: result.cwd };
+}
+
+/** Tab at the forensic station: the candidates for the last word. Changes nothing. */
+export function completeLine(state: State, now: number, p: Puzzle, evidence: Evidence, line: string, cwd?: string): Outcome<{ candidates: string[] }> {
+  const why = blocked(state, now);
+  if (why) return refuse(state, why);
+  if (!state.stage.gate) return refuse(state, "Vous n’avez pas encore la clé de preuve.");
+  return { state, ok: true, candidates: complete(line, { puzzle: p, evidence, dock: state.dock }, cwd) };
 }
 
 /** « SK-7c2a 9d41-b3e0 » and « sk7c2a9d41b3e0 » are the same key. */

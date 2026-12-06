@@ -6,6 +6,7 @@ import {
   RECEPTION,
   RECEPTION_COLLIDERS,
   TIMELINE,
+  TIMELINE_TODAY_T,
   TOTEM,
   dialogueField,
   dialogueSlots,
@@ -139,14 +140,23 @@ describe("the reception hall", () => {
 describe("the hall's timeline and badge totem", () => {
   const nodes = timelineNodes();
 
-  it("marks every five years from 2006 to 2046, today at the top, the imagined years after it", () => {
+  it("marks every five years from 2006 to 2046, the yellow point on 2046 at the arc's right end", () => {
     expect(nodes.map((n) => n.year)).toEqual([2006, 2011, 2016, 2021, 2026, 2031, 2036, 2041, 2046]);
     const today = nodes.filter((n) => n.today);
-    expect(today.map((n) => n.year)).toEqual([2026]);
-    expect(today[0].y).toBe(Math.max(...nodes.map((n) => n.y)));
-    for (const n of nodes) expect(n.imagined).toBe(n.year > TIMELINE.today);
+    expect(today.map((n) => n.year)).toEqual([2046]);
+    expect(today[0]).toBe(nodes[nodes.length - 1]);
+    expect(TIMELINE_TODAY_T).toBe(1);
+    // 2026 is an ordinary point now, and no point comes after the yellow one: the whole arc is teal.
+    expect(nodes.find((n) => n.year === 2026)!.today).toBe(false);
+    for (const n of nodes) expect(n.imagined).toBe(false);
     // Read from left to right by a visitor facing the wall (towards +x): the earliest year on their left (-z).
     expect(nodes[0].z).toBeLessThan(nodes[nodes.length - 1].z);
+  });
+
+  it("keeps the yellow point's bigger sign on the wall, inside the arc's end", () => {
+    const end = nodes[nodes.length - 1];
+    const labelZ = end.z - TIMELINE.inset; // the year is written towards the inside of the arc
+    expect(labelZ + TIMELINE.label * 1.3).toBeLessThan(3.4 - 0.25);
   });
 
   it("fits on the wall behind the receptionist: between the pilasters, above the counter, under the beams", () => {

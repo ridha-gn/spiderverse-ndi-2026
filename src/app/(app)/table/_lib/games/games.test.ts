@@ -4,7 +4,7 @@ import { CARD_META, rarityOf } from "../data/cards";
 import { tableCards, tableRooms } from "../data/deck";
 import { seeded } from "../rng";
 import { addCopy, gainText, legendaryCount, ownedCount } from "./collection";
-import { emptyDice, frequencies, largestGap, lesson, record, roll, theory, total } from "./dice";
+import { emptyDice, frequencies, largestGap, lesson, record, roll, theory, throwDice, total } from "./dice";
 import { COHERENT_CHANCE, coherentCard, jackpotExplain, pullReels } from "./jackpot";
 import { dealHand, isBluff, pokerExplain, pokerHint, rightCall, statement, type PokerVariant } from "./poker";
 import { ACHIEVEMENTS, billetLine, emptyStats, newAchievements, titleOf } from "./progress";
@@ -123,6 +123,14 @@ describe("the Dés du Futur", () => {
     expect(sum(theory(2))).toBeCloseTo(1);
     expect(theory(2)[5]).toBeCloseTo(6 / 36);
     expect(theory(2)[0]).toBeCloseTo(1 / 36);
+  });
+
+  it("tells the faces of the last throw, drawn exactly as before", () => {
+    const thrown = throwDice(seeded(42), 2, 10);
+    expect(thrown.results).toEqual(roll(seeded(42), 2, 10));
+    expect(thrown.faces).toHaveLength(2);
+    expect(thrown.faces[0] + thrown.faces[1]).toBe(thrown.results[9]);
+    expect(throwDice(seeded(7), 1, 1).faces).toEqual(throwDice(seeded(7), 1, 1).results);
   });
 
   it("rolls fair dice: the frequencies come close to the probabilities over many rolls", () => {

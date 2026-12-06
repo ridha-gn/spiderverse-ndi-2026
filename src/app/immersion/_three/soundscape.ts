@@ -46,6 +46,9 @@ export type Ambience = {
 /** The atmosphere heard once behind the wall of Salle Santé, on the hidden stairs and in the maze under the room. */
 export const PASSAGE_SOUND = "souterrain";
 
+/** The Mur hall while its wall is played: the hall without its song, since each broken case rings the tune. */
+export const MUR_PLAY_SOUND = "galerie-mur:jeu";
+
 /**
  * Keyed by area id: "accueil", "rotonde", the slug of each room, "archives" (the chamber of the secret quest),
  * and "souterrain" (the passage that leads to it).
@@ -183,6 +186,11 @@ export const AMBIENCES: Record<string, Ambience> = {
       { kind: "tones", notes: [1318.5, 1975.5], every: [6, 14], level: 0.02, decay: 1.6 },
     ],
   },
+};
+
+AMBIENCES[MUR_PLAY_SOUND] = {
+  ...AMBIENCES["galerie-mur"],
+  layers: AMBIENCES["galerie-mur"].layers.filter((layer) => layer.kind !== "song"),
 };
 
 /** The voice of the server racks of the Cyber Escape security room (MACHINES), placed where they stand. */

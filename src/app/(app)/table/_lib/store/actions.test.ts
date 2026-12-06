@@ -85,6 +85,21 @@ describe("the casino's actions, on the server", () => {
     expect(table.stats.diceRolled).toBe(200);
   });
 
+  it("keeps the dice's faces, and opens a save from before they existed", () => {
+    const table = run(initialTable(), { type: "dice", dice: 2, rolls: 1 });
+    const faces = viewOf(table, deck).diceLast?.faces;
+    expect(faces).toHaveLength(2);
+    expect(faces![0] + faces![1]).toBe(table.diceLast!.results[0]);
+    const withLast = (diceLast: unknown) => parseTable({ ...JSON.parse(JSON.stringify(initialTable())), diceLast }, deck).diceLast;
+    expect(withLast({ dice: 2, results: [7] })).toEqual({ dice: 2, results: [7], faces: undefined });
+    expect(withLast({ dice: 2, results: [7], faces: [3, 4] })?.faces).toEqual([3, 4]);
+    for (const faces of [[3], [3, 4, 1], [7, 0], [1, 2], "34", null]) {
+      expect(withLast({ dice: 2, results: [7], faces })?.faces).toBeUndefined();
+    }
+    expect(withLast({ dice: 1, results: [4], faces: [4] })?.faces).toEqual([4]);
+    expect(withLast({ dice: 2, results: [5, 7], faces: [3, 4] })?.faces).toEqual([3, 4]);
+  });
+
   it("spins the roulette for a card of the period chosen, never taking the last chip", () => {
     const table = run(initialTable(), { type: "roulette", period: "2027-2046" });
     expect(table.chips).toBe(START_CHIPS - ROULETTE_COST);

@@ -26,8 +26,8 @@ describe("the bigger rotunda", () => {
 
   it("moves the columns and the balcony out with the wall", () => {
     expect(COLUMN_RING).toBeGreaterThan(R - 3.5);
-    expect(COLUMN_RING + 0.46).toBeLessThan(GALLERY.inner); // in front of the balcony
-    expect(R - GALLERY.inner).toBeGreaterThanOrEqual(1.8); // the stairs stay at least as wide as before
+    expect(COLUMN_RING + 0.46).toBeLessThan(GALLERY.stairsInner); // in front of the stairs
+    expect(R - GALLERY.stairsInner).toBeGreaterThanOrEqual(1.8); // the stairs stay at least as wide as before
     for (const c of columns) expect(Math.hypot(c.x, c.z)).toBeCloseTo(COLUMN_RING, 6);
   });
 
@@ -75,7 +75,7 @@ describe("the rotunda's decor", () => {
   it("keeps the balcony's stairs free", () => {
     for (const c of circles) {
       const distance = Math.hypot(c.x, c.z);
-      if (distance + c.r < GALLERY.inner - PLAYER_RADIUS * 2) continue;
+      if (distance + c.r < GALLERY.stairsInner - PLAYER_RADIUS * 2) continue;
       const margin = Math.asin(Math.min(1, (c.r + PLAYER_RADIUS * 2) / distance));
       expect(Math.abs(angleGap(Math.atan2(c.z, c.x), STAIRS_ANGLE))).toBeGreaterThan(GALLERY.span + margin);
     }

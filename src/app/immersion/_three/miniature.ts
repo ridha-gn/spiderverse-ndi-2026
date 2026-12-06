@@ -2,11 +2,14 @@
 // from the same plan as the real building (plan.ts) and 34 times smaller.
 // Each room keeps its colour, shows its display cases where they really stand
 // (a souvenir lights up once it is saved), carries a symbol of its theme and a
-// name plate. A room can be pointed at and selected.
+// name plate. A room can be pointed at and selected. One floor is shown at a
+// time: the rotunda's rooms, or the games' rooms behind the balcony upstairs,
+// and a lever on the rim of the tray changes floors (miniature-floors.ts).
 
 import * as THREE from "three";
 import { ball, box, copies, cyl, dna, glow, gold, hoop, lathe, mat, rod, slab, V, white } from "./kit";
-import { GALLERY, GALLERY_ROOMS, RISE, stepArc } from "./gallery-plan";
+import { GALLERY, GALLERY_ROOMS, RISE, roomSize, stepArc } from "./gallery-plan";
+import { FLOOR_SWITCH, type MiniFloor, floorOf, pickableOn, upperRoomCentre } from "./miniature-floors";
 import { GALLERY_TINTS } from "./gallery";
 import { band } from "./podium";
 import { COLUMN_RING, DOOR_W, LANE, MINI_SCALE, PODIUM, PORTAL, R, ROOM_D, ROOM_H, ROOM_W, doorAngle, roomCentre, roomSlots } from "./plan";
@@ -26,6 +29,8 @@ export type Miniature = {
   viewAngle(slug: string): number;
   setHover(slug: string | null): void;
   setSelected(slug: string | null): void;
+  /** Show the ground floor's five rooms, or the games' three rooms upstairs (at once with `instant`). */
+  setFloor(floor: MiniFloor, instant: boolean): void;
   setSaved(ids: readonly string[]): void;
   /** `reveal` goes from 0 (hidden) to 1 (fully shown): the tray grows, then the rooms rise one after the other. */
   tick(time: number, dt: number, reveal: number): void;
@@ -126,12 +131,66 @@ function showcase() {
   return { group: g };
 }
 
+// ---- Symbols of the games' rooms, upstairs ---------------------------------
+
+function padlock() {
+  const g = new THREE.Group();
+  box(g, 0.5, 0.42, 0.2, mat(0x2a1a22, 0.4, 0.5), 0, -0.18, 0);
+  const shackle = hoop(g, 0.17, 0.045, mat(0xd7dbe8, 0.25, 0.9), 0, 0.03, 0, Math.PI);
+  shackle.rotation.set(0, 0, 0); // standing up over the body, not lying flat
+  const keyhole = ball(g, 0.06, glow(0xff5a5f, 2), 0, -0.16, 0.105, 12);
+  return { group: g, tick: (time: number) => ((keyhole.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.4 + 0.9 * Math.sin(time * 4)) };
+}
+
+function dice() {
+  const g = new THREE.Group();
+  const ivory = mat(0xf6f1e4, 0.35);
+  const pip = mat(0x3b1f6e, 0.5);
+  const die = (x: number, y: number, z: number, turn: number) => {
+    const d = new THREE.Group();
+    d.position.set(x, y, z);
+    d.rotation.set(turn, turn * 1.3, turn * 0.4);
+    box(d, 0.34, 0.34, 0.34, ivory);
+    for (const [px, py] of [[-0.08, 0.08], [0, 0], [0.08, -0.08]]) ball(d, 0.03, pip, px, py, 0.17, 8);
+    g.add(d);
+    return d;
+  };
+  const a = die(-0.16, -0.2, 0, 0.3);
+  const b = die(0.18, 0.12, 0.05, 0.9);
+  hoop(g, 0.42, 0.012, gold(), 0, -0.4, 0);
+  return { group: g, tick: (time: number) => {
+    a.rotation.y = time * 0.7;
+    b.rotation.x = time * 0.9;
+  } };
+}
+
+function bricks() {
+  const g = new THREE.Group();
+  const colours = [0xc0703a, 0xd98a52, 0xa95d30];
+  const rows = 3;
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      const offset = row % 2 ? 0.1 : -0.1;
+      // The top row has lost a brick: the wall is being broken.
+      if (row === rows - 1 && col === 2) continue;
+      box(g, 0.19, 0.11, 0.14, mat(colours[(row + col) % 3], 0.75), (col - 1) * 0.21 + offset, -0.3 + row * 0.13, 0);
+    }
+  }
+  const ball0 = ball(g, 0.06, glow(0xffe2a8, 2.2), 0.3, 0.25, 0, 12);
+  return { group: g, tick: (time: number) => {
+    ball0.position.set(0.3 * Math.cos(time * 1.4), 0.15 + 0.15 * Math.abs(Math.sin(time * 2.2)), 0.1 * Math.sin(time * 1.4));
+  } };
+}
+
 const SYMBOLS: Record<string, () => { group: THREE.Group; tick?: (time: number) => void }> = {
   espace: rocket,
   sante: helixSymbol,
   planete: globe,
   numerique: chip,
   societe: gathering,
+  "galerie-archives": padlock,
+  "galerie-table": dice,
+  "galerie-mur": bricks,
 };
 
 // ---- The model -------------------------------------------------------------
@@ -141,25 +200,46 @@ const LABEL_WIDTH = 0.125;
 
 type Room = {
   slug: string;
+  floor: MiniFloor;
   angle: number;
+  /** Where its floor stands above the tray, in real metres (the balcony's height for the rooms upstairs). */
+  base: number;
   rise: THREE.Group;
   lift: THREE.Group;
-  floor: THREE.MeshStandardMaterial;
+  floorMaterial: THREE.MeshStandardMaterial;
   glow: THREE.MeshBasicMaterial;
   outline: THREE.LineBasicMaterial;
-  trim: THREE.MeshBasicMaterial;
   label: THREE.Sprite;
   symbol: THREE.Group;
   symbolTick?: (time: number) => void;
   heat: number;
 };
 
+/** The colours of a room, from its theme downstairs or from its door's colours upstairs. */
+type Colours = { floor: number; wall: number; accent: number; glow: string; tint: string };
+
+const colours = (slug: string): Colours => {
+  const upper = GALLERY_TINTS[slug];
+  if (upper) {
+    // The glow textures take "r,g,b", like the themes' `glow`.
+    const { r, g, b } = new THREE.Color(upper.tint);
+    const glowRgb = [r, g, b].map((channel) => Math.round(channel * 255)).join(",");
+    return { floor: 0x1d1f33, wall: 0x2e3150, accent: upper.accent, glow: glowRgb, tint: upper.tint };
+  }
+  const theme = themeOf(slug);
+  return { floor: theme.floor, wall: theme.wall, accent: theme.accent, glow: theme.glow, tint: theme.tint };
+};
+
 export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floorMap: THREE.Texture): Miniature {
   const group = new THREE.Group();
   group.visible = false;
   const pickables: THREE.Object3D[] = [];
+  const targets: THREE.Object3D[] = [];
   let hover: string | null = null;
   let selected: string | null = null;
+  let shown: MiniFloor = "bas";
+  /** 0: the ground floor is shown, 1: the « Galerie haute »; in between while the floors change places. */
+  let upper = 0;
 
   // The tray: a dark disc with a brass rim, level with the portal's ring once it lies flat.
   const trayRadius = PORTAL.ring - 0.07;
@@ -222,19 +302,20 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
   here.position.y = 0.3 + PODIUM.height + PORTAL.pivot;
   rotunda.add(here);
   // The « Galerie haute »: the balcony floats above the low walls, its two flights of stairs climb to it,
-  // and a light marks each of the games' doors.
-  const balcony = new THREE.Mesh(band(GALLERY.inner, R, 0.3 + GALLERY.floor - 0.3, 0.3 + GALLERY.floor, GALLERY.span), mat(0xc9a45c, 0.35, 0.6));
+  // and a light marks each of the games' doors. The balcony glows while its floor is shown.
+  const balconyMaterial = mat(0xc9a45c, 0.35, 0.6, { emissive: 0xffd48a, emissiveIntensity: 0 });
+  const balcony = new THREE.Mesh(band(GALLERY.inner, R, 0.3 + GALLERY.floor - 0.3, 0.3 + GALLERY.floor, GALLERY.span), balconyMaterial);
   rotunda.add(balcony);
   const flights = ([-1, 1] as const).flatMap((side) => Array.from({ length: GALLERY.steps }, (_, i) => ({ side, index: i + 1 })));
   copies(rotunda, new THREE.BoxGeometry(1, 1, 1), stone, flights.length, (i, o) => {
     const { side, index } = flights[i];
     const [from, to] = stepArc(index, side);
     const angle = (from + to) / 2;
-    const middle = (GALLERY.inner + R) / 2;
+    const middle = (GALLERY.stairsInner + R) / 2;
     const height = index * RISE;
     o.position.set(Math.cos(angle) * middle, 0.3 + height / 2, Math.sin(angle) * middle);
     o.rotation.y = -angle;
-    o.scale.set(R - GALLERY.inner, height, Math.max(0.3, (to - from) * middle));
+    o.scale.set(R - GALLERY.stairsInner, height, Math.max(0.3, (to - from) * middle));
   });
   for (const room of GALLERY_ROOMS) {
     const mark = box(rotunda, 0.5, 2.4, DOOR_W, glow(GALLERY_TINTS[room.slug].accent, 2.4), Math.cos(room.angle) * (R - 0.2), 0.3 + GALLERY.floor + 1.2, Math.sin(room.angle) * (R - 0.2));
@@ -250,49 +331,60 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
   const beads = new Map<string, THREE.MeshBasicMaterial>();
   const unit = new THREE.BoxGeometry(1, 1, 1);
   const beadGeometry = new THREE.SphereGeometry(0.5, 10, 8);
-  const near = -(R + LANE); // the room's entrance, in the room's own frame (it runs towards -z)
+  const glassFloor = new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
 
-  const built: Room[] = rooms.map((room, index) => {
-    const theme = themeOf(room.slug);
-    const angle = doorAngle(index, rooms.length);
+  /** One room: its passage from the rotunda, its floor and low walls, its display cases, its symbol and name plate. */
+  function buildRoom(spec: { slug: string; name: string; angle: number; w: number; d: number; lane: number; base: number; inside: MiniExhibit[] }): Room {
+    const { slug, name, angle, w, d, lane, base, inside } = spec;
+    const theme = colours(slug);
+    const near = -(R + lane); // the room's entrance, in the room's own frame (it runs towards -z)
     const turned = new THREE.Group();
     turned.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
+    turned.position.y = base;
     model.add(turned);
     const rise = new THREE.Group(); // grows from the tray when the museum is revealed
     turned.add(rise);
     const lift = new THREE.Group(); // floats up a little when the room is selected
     rise.add(lift);
 
+    // Upstairs, the room stands on a pane of light at the balcony's height: a floor above the ground floor.
+    if (base > 0) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(w + 2, d + lane + 1), glassFloor);
+      pane.rotation.x = -Math.PI / 2;
+      pane.position.set(0, 0.02, near - d / 2 + lane / 2);
+      rise.add(pane);
+    }
+
     // The passage from the rotunda.
     const passage = mat(0x2c2f4c, 0.8);
-    box(lift, DOOR_W + 0.9, 0.3, LANE + 0.4, passage, 0, 0.15, -(R + LANE / 2));
-    for (const side of [-1, 1]) box(lift, 0.3, 2.4, LANE, passage, side * (DOOR_W / 2 + 0.3), 1.5, -(R + LANE / 2));
+    box(lift, DOOR_W + 0.9, 0.3, lane + 0.4, passage, 0, 0.15, -(R + lane / 2));
+    for (const side of [-1, 1]) box(lift, 0.3, 2.4, lane, passage, side * (DOOR_W / 2 + 0.3), 1.5, -(R + lane / 2));
 
     // Floor and walls in the room's colours. The side walls are cut low; the far wall keeps its height.
     const floorColour = new THREE.Color(theme.floor).lerp(new THREE.Color(theme.accent), 0.22);
-    const floor = new THREE.MeshStandardMaterial({ color: floorColour, roughness: 0.4, metalness: 0.25, emissive: theme.accent, emissiveIntensity: 0.1 });
-    box(lift, ROOM_W, 0.5, ROOM_D, floor, 0, 0.25, near - ROOM_D / 2);
+    const floorMaterial = new THREE.MeshStandardMaterial({ color: floorColour, roughness: 0.4, metalness: 0.25, emissive: theme.accent, emissiveIntensity: 0.1 });
+    box(lift, w, 0.5, d, floorMaterial, 0, 0.25, near - d / 2);
     const wallMaterial = mat(new THREE.Color(theme.wall).lerp(new THREE.Color(0xffffff), 0.16).getHex(), 0.85);
     const LOW = 2.6;
     const trim = new THREE.MeshBasicMaterial({ color: theme.accent, toneMapped: false });
     for (const side of [-1, 1]) {
-      box(lift, 0.4, LOW, ROOM_D, wallMaterial, side * (ROOM_W / 2), 0.5 + LOW / 2, near - ROOM_D / 2);
-      box(lift, 0.5, 0.18, ROOM_D, trim, side * (ROOM_W / 2), 0.5 + LOW + 0.09, near - ROOM_D / 2);
-      const piece = (ROOM_W - DOOR_W) / 2 - 0.3;
+      box(lift, 0.4, LOW, d, wallMaterial, side * (w / 2), 0.5 + LOW / 2, near - d / 2);
+      box(lift, 0.5, 0.18, d, trim, side * (w / 2), 0.5 + LOW + 0.09, near - d / 2);
+      const piece = (w - DOOR_W) / 2 - 0.3;
       box(lift, piece, LOW, 0.4, wallMaterial, side * (DOOR_W / 2 + 0.3 + piece / 2), 0.5 + LOW / 2, near);
     }
-    box(lift, ROOM_W + 0.4, ROOM_H, 0.4, wallMaterial, 0, 0.5 + ROOM_H / 2, near - ROOM_D);
-    box(lift, ROOM_W + 0.5, 0.18, 0.5, trim, 0, 0.5 + ROOM_H + 0.09, near - ROOM_D);
-    // The far wall glows: this is where the souvenirs of the future wait.
+    box(lift, w + 0.4, ROOM_H, 0.4, wallMaterial, 0, 0.5 + ROOM_H / 2, near - d);
+    box(lift, w + 0.5, 0.18, 0.5, trim, 0, 0.5 + ROOM_H + 0.09, near - d);
+    // The far wall glows: this is where the souvenirs of the future wait (upstairs: where the game is played).
     const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(ROOM_W - 1.2, ROOM_H - 1),
+      new THREE.PlaneGeometry(w - 1.2, ROOM_H - 1),
       new THREE.MeshBasicMaterial({ map: glowTexture(theme.glow), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
-    screen.position.set(0, 0.5 + ROOM_H / 2, near - ROOM_D + 0.24);
+    screen.position.set(0, 0.5 + ROOM_H / 2, near - d + 0.24);
     lift.add(screen);
 
     // The display cases, where they really stand.
-    const slots = roomSlots(exhibits.filter((e) => e.room === room.slug));
+    const slots = roomSlots(inside);
     if (slots.length > 0) {
       copies(lift, unit, pedestal, slots.length, (i, o) => {
         o.position.set(slots[i].x, 0.5 + 0.6, near + slots[i].z);
@@ -309,41 +401,98 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
     }
 
     // The symbol of the room, turning slowly above its middle.
-    const made = (SYMBOLS[room.slug] ?? showcase)();
+    const made = (SYMBOLS[slug] ?? showcase)();
     const symbol = new THREE.Group();
     symbol.add(made.group);
     symbol.scale.setScalar(6.4);
-    symbol.position.set(0, 0.5 + 6.2, near - ROOM_D * 0.46);
+    symbol.position.set(0, 0.5 + 6.2, near - d * 0.46);
     lift.add(symbol);
 
     // Name plate, always facing the visitor.
     const label = new THREE.Sprite(
       // The plate keeps the same size on screen however close the camera comes.
-      new THREE.SpriteMaterial({ map: labelTexture(room.name, theme.tint), transparent: true, opacity: 0, depthTest: false, toneMapped: false, fog: false, sizeAttenuation: false }),
+      new THREE.SpriteMaterial({ map: labelTexture(name, theme.tint), transparent: true, opacity: 0, depthTest: false, toneMapped: false, fog: false, sizeAttenuation: false }),
     );
     label.renderOrder = 5;
-    label.position.set(0, 0.5 + 13.2, near - ROOM_D * 0.46);
+    label.position.set(0, 0.5 + 13.2, near - d * 0.46);
     lift.add(label);
 
     // The highlight: a line around the room and a pool of its colour under it.
     const outline = new THREE.LineBasicMaterial({ color: theme.accent, transparent: true, opacity: 0.35 });
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(ROOM_W + 1.6, 0.3, ROOM_D + 1.6)), outline);
-    edges.position.set(0, 0.2, near - ROOM_D / 2);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 1.6, 0.3, d + 1.6)), outline);
+    edges.position.set(0, 0.2, near - d / 2);
     lift.add(edges);
     const glowMaterial = new THREE.MeshBasicMaterial({ map: glowTexture(theme.glow), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W + 12, ROOM_D + 12), glowMaterial);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(w + 12, d + 12), glowMaterial);
     pool.rotation.x = -Math.PI / 2;
-    pool.position.set(0, 0.08, near - ROOM_D / 2);
-    turned.add(pool);
+    pool.position.set(0, 0.08, near - d / 2);
+    rise.add(pool);
 
-    const target = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 1, 10, ROOM_D + LANE), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-    target.position.set(0, 5, near - ROOM_D / 2 + LANE / 2);
-    target.userData.slug = room.slug;
+    const target = new THREE.Mesh(new THREE.BoxGeometry(w + 1, 10, d + lane), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    target.position.set(0, 5, near - d / 2 + lane / 2);
+    target.userData.slug = slug;
     turned.add(target);
-    pickables.push(target);
+    targets.push(target);
 
-    return { slug: room.slug, angle, rise, lift, floor, glow: glowMaterial, outline, trim, label, symbol, symbolTick: made.tick, heat: 0 };
-  });
+    return { slug, floor: floorOf(slug), angle, base, rise, lift, floorMaterial, glow: glowMaterial, outline, label, symbol, symbolTick: made.tick, heat: 0 };
+  }
+
+  const built: Room[] = [
+    ...rooms.map((room, index) =>
+      buildRoom({
+        slug: room.slug,
+        name: room.name,
+        angle: doorAngle(index, rooms.length),
+        w: ROOM_W,
+        d: ROOM_D,
+        lane: LANE,
+        base: 0,
+        inside: exhibits.filter((e) => e.room === room.slug),
+      }),
+    ),
+    ...GALLERY_ROOMS.map((room) => {
+      const { w, d } = roomSize(room.slug);
+      return buildRoom({ slug: room.slug, name: room.name, angle: room.angle, w, d, lane: GALLERY.lane, base: GALLERY.floor, inside: [] });
+    }),
+  ];
+
+  // ---- The lever that changes floors, on the rim of the tray -----------------
+  // In front, on the side the visitor looks from, where neither floor has a room.
+  const LEVER_ANGLE = Math.PI / 2;
+  const lever = new THREE.Group();
+  lever.position.set(Math.cos(LEVER_ANGLE) * (trayRadius - 0.06), 0, Math.sin(LEVER_ANGLE) * (trayRadius - 0.06));
+  lever.rotation.y = -LEVER_ANGLE;
+  group.add(lever);
+  cyl(lever, 0.045, 0.055, 0.03, gold(), 0, 0.015, 0, 24);
+  const arm = new THREE.Group();
+  arm.position.y = 0.03;
+  lever.add(arm);
+  rod(arm, V(0, 0, 0), V(0, 0.13, 0), 0.008, mat(0xd7dbe8, 0.25, 0.9), 8);
+  const knobMaterial = glow(0xffd48a, 1.2);
+  ball(arm, 0.026, knobMaterial, 0, 0.14, 0, 16);
+  const leverLabels: Record<MiniFloor, THREE.Texture> = {
+    bas: labelTexture("Galerie haute ↑", "#c9a45c"),
+    haut: labelTexture("Rez-de-chaussée ↓", "#c9a45c"),
+  };
+  const leverLabel = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: leverLabels.bas, transparent: true, opacity: 0, depthTest: false, toneMapped: false, fog: false, sizeAttenuation: false }),
+  );
+  leverLabel.renderOrder = 5;
+  leverLabel.position.y = 0.24;
+  lever.add(leverLabel);
+  const leverTarget = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.3, 0.16), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  leverTarget.position.y = 0.12;
+  leverTarget.userData.slug = FLOOR_SWITCH;
+  lever.add(leverTarget);
+  targets.push(leverTarget);
+  let leverHeat = 0;
+
+  /** Only the rooms of the floor shown (and the lever) can be pointed at: the same array, refilled. */
+  const refreshPickables = () => {
+    pickables.length = 0;
+    for (const target of targets) if (pickableOn(target.userData.slug as string, shown)) pickables.push(target);
+  };
+  refreshPickables();
 
   // Shadows of such small things only cost time.
   group.traverse((child) => {
@@ -358,8 +507,8 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
     centreOf(slug, out) {
       const room = find(slug);
       if (!room) return out.set(0, 0.1, 0);
-      const centre = roomCentre(room.angle);
-      return out.set(centre.x * MINI_SCALE, 0.08, centre.z * MINI_SCALE);
+      const centre = room.floor === "haut" ? upperRoomCentre(room.slug) : roomCentre(room.angle);
+      return out.set(centre.x * MINI_SCALE, 0.08 + room.base * MINI_SCALE, centre.z * MINI_SCALE);
     },
     viewAngle(slug) {
       const room = find(slug);
@@ -370,6 +519,13 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
     },
     setSelected(slug) {
       selected = slug;
+    },
+    setFloor(floor, instant) {
+      shown = floor;
+      if (instant) upper = floor === "haut" ? 1 : 0;
+      leverLabel.material.map = leverLabels[floor];
+      leverLabel.material.needsUpdate = true;
+      refreshPickables();
     },
     setSaved(ids) {
       for (const [id, material] of beads) {
@@ -386,25 +542,42 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
       here.rotation.y = time * 0.8;
       pin.position.y = 0.3 + PODIUM.height + PORTAL.pivot + 6.75 + 0.5 * Math.sin(time * 2.2);
       const ease = 1 - Math.exp(-dt * 9);
+      // The floors change places in a little under a second.
+      const goalFloor = shown === "haut" ? 1 : 0;
+      upper += Math.sign(goalFloor - upper) * Math.min(Math.abs(goalFloor - upper), dt * 1.4);
+      balconyMaterial.emissiveIntensity = 0.55 * upper;
       const labels = clamp01((reveal - 0.82) / 0.18);
+      let order = 0;
       built.forEach((room, index) => {
-        room.rise.scale.y = Math.max(0.001, easeOutBack((reveal - 0.5 - index * 0.045) / 0.26));
+        // Each floor rises in turn: the ground floor while `upper` is low, the gallery while it is high.
+        const share = room.floor === "haut" ? upper : 1 - upper;
+        const stagger = (room.floor === "haut" ? order++ : index) * 0.045;
+        const grown = easeOutBack((reveal - 0.5 - stagger) / 0.26) * easeOutBack((share - stagger) / (1 - stagger));
+        room.rise.visible = grown > 0.002;
+        room.rise.scale.y = Math.max(0.001, grown);
         const goal = room.slug === selected ? 1 : room.slug === hover ? 0.6 : 0;
         room.heat += (goal - room.heat) * ease;
         const heat = room.heat;
         room.lift.position.y = 1.4 * Math.max(0, heat - 0.6) * 2.5;
-        room.floor.emissiveIntensity = 0.1 + 0.5 * heat;
+        room.floorMaterial.emissiveIntensity = 0.1 + 0.5 * heat;
         room.glow.opacity = 0.7 * heat;
         room.outline.opacity = 0.35 + 0.65 * heat;
         // The other rooms step back a little while one is selected.
         const dim = selected && room.slug !== selected ? 0.55 : 1;
-        room.label.material.opacity = labels * dim;
+        room.label.material.opacity = labels * dim * clamp01((share - 0.6) / 0.4);
         const plate = (LABEL_WIDTH / MINI_SCALE) * (1 + 0.14 * heat);
         room.label.scale.set(plate, plate / 4, 1);
         room.symbol.rotation.y = time * 0.5 + index;
         room.symbol.position.y = 0.5 + 6.2 + 0.35 * Math.sin(time * 1.1 + index * 1.7) + 1.2 * heat;
         room.symbolTick?.(time);
       });
+      // The lever leans towards the floor shown, and lights up under the cursor.
+      arm.rotation.x = THREE.MathUtils.lerp(0.5, -0.5, upper);
+      leverHeat += ((hover === FLOOR_SWITCH ? 1 : 0) - leverHeat) * ease;
+      knobMaterial.emissiveIntensity = 1.2 + 1.6 * leverHeat + 0.3 * Math.sin(time * 3);
+      leverLabel.material.opacity = labels;
+      const plate = LABEL_WIDTH * 0.9 * (1 + 0.14 * leverHeat);
+      leverLabel.scale.set(plate, plate / 4, 1);
     },
   };
 }
