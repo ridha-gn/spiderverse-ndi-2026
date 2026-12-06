@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { Breadcrumb } from "@/db/schema";
+import type { Breadcrumb, LogEvent } from "@/db/schema";
 import { diagnose, type Diagnosis } from "@/lib/logger/diagnose";
 import { CopyButton } from "../../_components/CopyButton";
 import { LevelBadge } from "../../_components/LevelBadge";
-import { LEVEL_LABEL, formatDateTime, formatTime, formatTimeSec } from "../../_lib/format";
+import { LEVEL_LABEL, formatDateTime, formatDateTimeSec, formatTime, formatTimeSec } from "../../_lib/format";
 import { getIncident, getPrecedingSignals, type IncidentDetail } from "../../_lib/queries";
 import { getScope } from "../../_lib/scope";
 import { LEVEL_COLOR } from "../../_lib/theme";
@@ -129,6 +129,8 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
         </section>
       </div>
 
+      <Occurrences events={incident.events} total={incident.count} message={incident.message} />
+
       <section aria-labelledby="dev-title" className="mt-6 rounded-[12px] border border-thread bg-panel p-5">
         <h2 id="dev-title" className="font-display text-lg font-extrabold text-silk">Transmettre à l’équipe dev</h2>
         <p className="mb-3 mt-1 text-sm text-mist">Un résumé prêt à coller dans un message ou un ticket.</p>
@@ -199,6 +201,45 @@ function Timeline({ times, color }: { times: Date[]; color: string }) {
         <span>{buckets[buckets.length - 1].label}</span>
       </p>
     </div>
+  );
+}
+
+/** Every stored occurrence, newest first: when to the second, where, what the user had just done. */
+function Occurrences({ events, total, message }: { events: LogEvent[]; total: number; message: string }) {
+  if (!events.length) return null;
+  const note = timelineNote(total, events.length);
+  return (
+    <section aria-labelledby="occurrences-title" className="mt-6 rounded-[12px] border border-thread bg-panel p-5">
+      <h2 id="occurrences-title" className="font-display text-lg font-extrabold text-silk">
+        Toutes les occurrences <span className="font-sans text-base font-normal tabular-nums text-mist">({total})</span>
+      </h2>
+      <p className="mt-1 text-sm text-mist">
+        Chaque erreur enregistrée, la plus récente en premier{note ? ` (${note.charAt(0).toLowerCase()}${note.slice(1)})` : ""}.
+      </p>
+      <div
+        role="region"
+        aria-labelledby="occurrences-title"
+        tabIndex={0}
+        className="mt-3 max-h-96 overflow-y-auto rounded-[6px] border border-thread focus-visible:outline-2 focus-visible:outline-glow"
+      >
+        <ol className="divide-y divide-thread">
+          {events.map((e) => (
+            <li key={e.id} className="grid gap-x-4 gap-y-0.5 px-3 py-2.5 text-sm sm:grid-cols-[13rem_1fr]">
+              <time dateTime={e.timestamp.toISOString()} className="font-semibold tabular-nums text-silk">
+                {formatDateTimeSec(e.timestamp)}
+              </time>
+              <span className="min-w-0 text-mist">
+                <span className="text-silk">{e.route ?? "Route inconnue"}</span>
+                {" · "}
+                {e.source === "client" ? "navigateur" : "serveur"}
+                {e.userAction && <> · {e.userAction}</>}
+                {e.message !== message && <span className="block break-words text-silk">{e.message}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
   );
 }
 
