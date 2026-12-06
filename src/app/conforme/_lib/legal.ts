@@ -165,7 +165,7 @@ export const STORAGE: readonly StorageItem[] = [
   { key: "musee-visiteur-v1", kind: "localStorage", what: "Votre numéro de visiteur, pour vous reconnaître à l’accueil de la visite en 3D (votre prénom reste sur notre serveur).", why: NEEDED, duration: "Jusqu’à ce que vous l’effaciez ou supprimiez votre profil.", where: "Visite en 3D" },
   { key: "musee-3d-galerie-v1", kind: "sessionStorage", what: "Le balcon où reprendre la visite en 3D en revenant d’une page.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Visite en 3D" },
   { key: "cyber-escape-ui-v2", kind: "localStorage", what: "Vos préférences du jeu Cyber Escape (son, mode texte, carnet).", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Cyber Escape" },
-  { key: "cyber-escape-terminal-v2", kind: "sessionStorage", what: "L’historique du terminal du jeu Cyber Escape.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Cyber Escape" },
+  { key: "cyber-escape-terminal-v2", kind: "sessionStorage", what: "L’écran du terminal du jeu Cyber Escape : ses lignes, les commandes tapées, le dossier courant, et si l’ouverture de session a déjà été montrée.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Cyber Escape" },
   { key: "__Host-cyber-escape", kind: "cookie", what: "Votre partie de Cyber Escape (état signé par le serveur, sans donnée personnelle).", why: NEEDED, duration: "7 jours après la dernière action.", where: "Cyber Escape" },
   { key: "musee-audience-off", kind: "localStorage", what: "Votre refus d’être compté dans les statistiques, si vous l’avez demandé.", why: CHOICE, duration: "Jusqu’à ce que vous changiez d’avis.", where: "Cette page" },
 ];
