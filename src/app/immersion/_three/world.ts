@@ -33,6 +33,7 @@ import type { Hatch } from "./hatch";
 import type { CasinoRoom } from "./casino-room";
 import type { SocRoom } from "./soc-room";
 import type { Guard } from "./guard";
+import type { Hostess } from "./hostess";
 import type { Arcade } from "./mur-3d";
 import type { MurArchives } from "./mur-archives";
 import {
@@ -158,6 +159,8 @@ export type Area = {
   cyber?: SocRoom;
   /** The guard who works in that security room (museum only). */
   guard?: Guard;
+  /** The hostess of a games' room (the Mur hall, the casino): she welcomes the visitor (hostess.ts). */
+  hostess?: Hostess;
   /** The archive cabinets of the brick room, one per room of the museum. */
   archives?: MurArchives;
   /** « Casino des Souvenirs — 2046 », in the « Galerie haute »: the wheel and Nova. */

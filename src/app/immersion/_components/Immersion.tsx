@@ -52,6 +52,8 @@ import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type 
 import { RECORDINGS, recordedVoice, type RecordedVoice } from "../_lib/recorded-voice";
 import { withGuardVoice } from "../_lib/guard-voice";
 import { guardLine } from "../_lib/guard-lines";
+import { hostessLine, type HostessRoom } from "../_lib/hostess-lines";
+import { withHostessVoices } from "../_lib/hostess-voice";
 import type { DialogueView, MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
 import { PASSAGE_NOTES, type Passage } from "../_three/couloir-plan";
@@ -569,14 +571,17 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (!container.current) return;
     setPhase("loading");
     // Created on the visitor's click: browsers only let a page speak after one.
-    // The receptionist's lines and the guard's are their own recorded voices; everything else is said by the device's voice.
-    hostVoice.current ??= recordedVoice(browserVoice(), withGuardVoice(RECORDINGS));
+    // The receptionist's lines, the guard's and the hostesses' are their own recorded voices; everything else is said
+    // by the device's voice.
+    hostVoice.current ??= recordedVoice(browserVoice(), withHostessVoices(withGuardVoice(RECORDINGS)));
     narrator.current ??= createNarrator({ voice: hostVoice.current, silent: silentVoice() }, (state) => {
       setVoice(state);
       // The room's atmosphere steps back while the voice is heard.
       api.current?.setNarrating(state.status === "speaking" && state.voiced);
       api.current?.hostSpeaks(state.status === "speaking" && state.kind === "reception");
       api.current?.guardSpeaks(state.status === "speaking" && state.kind === "guard");
+      // « hotesse:mur:greet »: the hostess of the Mur hall is the one talking.
+      api.current?.hostessSpeaks(state.status === "speaking" && state.kind === "hostess" ? ((state.id?.split(":")[1] as HostessRoom | undefined) ?? null) : null);
     });
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     const params = new URLSearchParams(window.location.search);
@@ -654,6 +659,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           },
           // The guard of the security room: his lines are said like the receptionist's (his recorded voice when there is one).
           onGuardLine: (line) => narrator.current?.speak(guardLine(line)),
+          // The hostesses of the Mur hall and the casino: their lines too, in their own recorded voices.
+          onHostessLine: (room, line) => narrator.current?.speak(hostessLine(room, line)),
           // The glasses given, put on or off, the key taken, the hatch tried: what changed, and a line about it.
           onPassage: (view, note) => {
             setPassage(view.passage);
@@ -1311,6 +1318,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   {voice.status === "paused" && <span className="text-lavender">En pause · </span>}
                   {voice.kind === "reception" && <span className="text-lavender">Accueil · </span>}
                   {voice.kind === "guard" && <span className="text-lavender">Agent de sécurité · </span>}
+                  {voice.kind === "hostess" && <span className="text-lavender">Hôtesse · </span>}
                   {subtitle}
                 </p>
                 <button

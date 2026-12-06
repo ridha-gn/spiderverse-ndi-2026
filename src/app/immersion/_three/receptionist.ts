@@ -65,7 +65,13 @@ const VISEMES: Record<MouthShape, [number, number, number, number, number, numbe
 };
 const MOUTH = ["AA_VI_01_PP", "AA_VI_10_aa", "AA_VI_11_E", "AA_VI_13_O", "AA_VI_14_U", "AK_25_JawOpen"];
 
-export function buildReceptionist(reducedMotion: boolean): Receptionist {
+/**
+ * Who is built: the receptionist by default. The hostesses of the games' rooms (hostess.ts) are other avatars of
+ * the same library, with the same animations: their own `file`, no screen to work at, and their room's light.
+ */
+export type CharacterOptions = { file?: string; works?: boolean; shade?: number };
+
+export function buildReceptionist(reducedMotion: boolean, { file = FILE, works = true, shade = SHADE }: CharacterOptions = {}): Receptionist {
   const group = new THREE.Group();
 
   let mixer: THREE.AnimationMixer | null = null;
@@ -76,7 +82,7 @@ export function buildReceptionist(reducedMotion: boolean): Receptionist {
   /** Which of the three ways of talking: a new one each time she starts a line. */
   let talk = "talk";
   /** Working at her screen: nobody near for a while. */
-  let working = true;
+  let working = works;
   let awayFor = BACK_TO_WORK;
   let fidgetAt = 8;
   let lipSource: (() => MouthShape | null) | null = null;
@@ -105,7 +111,7 @@ export function buildReceptionist(reducedMotion: boolean): Receptionist {
     return true;
   }
 
-  void loadModel(FILE).then((model) => {
+  void loadModel(file).then((model) => {
     if (!model) return;
     model.scene.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -115,7 +121,7 @@ export function buildReceptionist(reducedMotion: boolean): Receptionist {
       if (child.morphTargetDictionary) faces.push(child);
       const material = child.material as THREE.MeshStandardMaterial;
       // The desk is brightly lit for the counter's sake: the dark suit and the hair keep their depth.
-      material.color.setScalar(SHADE);
+      material.color.setScalar(shade);
       if (material.transparent) {
         // Hair and lashes: cut out rather than blended, so they sort correctly with the head behind them.
         material.transparent = false;
@@ -213,7 +219,7 @@ export function buildReceptionist(reducedMotion: boolean): Receptionist {
 
       // Nobody near for a few seconds: back to her screen. Someone comes close: she looks up from it.
       awayFor = near || talking ? 0 : awayFor + dt;
-      const shouldWork = !reducedMotion && awayFor >= BACK_TO_WORK && actions.has("work");
+      const shouldWork = works && !reducedMotion && awayFor >= BACK_TO_WORK && actions.has("work");
       if (shouldWork !== working) {
         working = shouldWork;
         if (!gesturing) fadeTo(rest(), 0.8);

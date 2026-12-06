@@ -47,6 +47,8 @@ import type { DialogueView } from "./dialogue";
 import type { MouthShape } from "../_lib/recorded-voice";
 import type { Gesture } from "./receptionist";
 import type { Guard } from "./guard";
+import type { Hostess } from "./hostess";
+import type { HostessLineKey, HostessRoom } from "../_lib/hostess-lines";
 import { drinkHandedCup, type Request as GuardRequest } from "./guard-plan";
 import type { GuardLine } from "../_lib/guard-lines";
 import { buildCouloir, type Couloir } from "./couloir";
@@ -146,6 +148,8 @@ export type MuseumEvents = {
   onSnacks?(snacks: Snacks, ate: boolean): void;
   /** The guard of the security room starts one of his lines: the page has the narrator say it. */
   onGuardLine?(line: GuardLine): void;
+  /** The hostess of a games' room (the Mur hall, the casino) starts one of her lines: the page has the narrator say it. */
+  onHostessLine?(room: HostessRoom, line: HostessLineKey): void;
   /**
    * The passage behind the security room's exit door changed (the glasses, the key, the hatch), or the visitor went
    * into the dark corridor or out of it; `note`: what to tell them, if anything (couloir-plan.ts, PASSAGE_NOTES).
@@ -293,6 +297,8 @@ export type MuseumApi = {
   hostGesture(name: Gesture): void;
   /** The guard of the security room is the one talking: he talks with his hands and his jaw follows his voice. */
   guardSpeaks(on: boolean): void;
+  /** Which hostess of the games' rooms is talking (null: none): her hands and her lips move. */
+  hostessSpeaks(room: HostessRoom | null): void;
   /** The receptionist has asked for the badge: the visitor can take it out of their pocket. */
   askBadge(): void;
   /** The visitor's badge says who they are (null: a guest's « VISITEUR »): the held, worn and printed cards are reprinted. */
@@ -355,6 +361,8 @@ export type MuseumApi = {
    * cup he holds out, as the visitor's E would.
    */
   guard(action?: "break" | "take" | GuardRequest): ReturnType<Guard["probe"]> | null;
+  /** Test helper: what the hostess of a games' room is doing (null until her room has been entered). */
+  hostess(room: HostessRoom): ReturnType<Hostess["probe"]> | null;
   /** G on a keyboard, or the page's button: puts the night-vision glasses on, or takes them off (once given). */
   toggleGlasses(): void;
   /** Test helper: the passage behind the exit door, for the visit (`"key"` takes the key, `"open"` opens the hatch). */
@@ -516,6 +524,10 @@ export function createMuseum(
     built.guard?.onSip((at) => sound.cue("sip", at));
     built.guard?.onPour(() => sound.cue("brew", built.cyber?.coffeeAt));
     built.guard?.onLine((line) => events.onGuardLine?.(line));
+    // A games' room's hostess: her lines are said by the narrator too, her lips following her recorded voice.
+    const hostess = built.hostess;
+    hostess?.onLine((line) => events.onHostessLine?.(hostess.room, line));
+    if (options.lips) hostess?.lips(options.lips);
     if (options.lips) built.guard?.lips(options.lips);
     if (cyberKnown) built.guard?.progress(cyberSolved);
     built.casino?.show(casinoView);
@@ -2027,6 +2039,9 @@ export function createMuseum(
     guardSpeaks(on) {
       for (const room of rooms.values()) room.guard?.speaking(on);
     },
+    hostessSpeaks(which) {
+      for (const room of rooms.values()) room.hostess?.speaking(room.hostess.room === which);
+    },
     hostGesture(name) {
       hall?.host.gesture(name);
     },
@@ -2130,6 +2145,9 @@ export function createMuseum(
       else if (action === "take") takeGuardItem();
       else if (action) guard?.request(action);
       return guard?.probe() ?? null;
+    },
+    hostess(which) {
+      return [...rooms.values()].find((room) => room.hostess?.room === which)?.hostess?.probe() ?? null;
     },
     toggleGlasses,
     passage(action) {
