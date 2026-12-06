@@ -19,6 +19,7 @@ import {
   rouletteControlIntent,
   rouletteControls,
   rouletteKey,
+  rouletteRefusedScreen,
   rouletteScreen,
   rouletteWords,
   spinSlot,
@@ -28,28 +29,16 @@ import {
 } from "../_lib/casino-roulette";
 import { CASINO_OBJECTS } from "../_lib/casino";
 import type { MuseumApi } from "../_three/engine";
-import { CasinoTableBar } from "./CasinoTableBar";
+import { CasinoTableBar, REFUSED, keyBelongsToPage } from "./CasinoTableBar";
 
 const COMPONENT = "Musée · Casino des Souvenirs";
 const NB = " ";
-const REFUSED = "Le casino n’a pas compris ce coup.";
 
 const CONTROL_IDS: readonly string[] = rouletteControls(null, false).map((c) => c.id);
 const isRouletteControl = (id: string): id is RouletteControlId => CONTROL_IDS.includes(id);
 
 /** A phone held upright: the table's screen is too small to read with the wheel, so the camera rises to it after a spin. */
 const PHONE_UPRIGHT = "(orientation: portrait) and (max-width: 639px)";
-
-/** Keys typed in a field are the field's. Entrée and Espace are the table's only when nothing that takes them has
- *  the focus: the page itself, the 3D view, or the table's bar (not one of its buttons). A focused button or link,
- *  in the bar or elsewhere in the visit, keeps them. */
-function keyBelongsToPage(event: KeyboardEvent): boolean {
-  const target = event.target as HTMLElement | null;
-  if (target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=dialog]")) return true;
-  if (!/^(Space|Enter|NumpadEnter)$/.test(event.code) || !target) return false;
-  const free = target === document.body || target === document.documentElement || target.tagName === "CANVAS" || Boolean(target.closest?.("[data-table-bar]"));
-  return !free || Boolean(target.closest?.("button, a"));
-}
 
 /** What the table shows of a game: its last spin and the cards owned (the odds of a new card). Chips do not move it. */
 const rouletteSign = (v: TableView | null) => (v ? JSON.stringify([v.roulette, Object.keys(v.collection)]) : null);
@@ -85,6 +74,8 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
   const [pending, setPending] = useState<TableView | null>(null);
   const [status, setStatus] = useState("");
   const [alert, setAlert] = useState<string | null>(null);
+  /** The message of a spin the casino refused: the screen says it too, until the next choice or launch (spec §5.1). */
+  const [refused, setRefused] = useState<string | null>(null);
   /** The game whose last spin the ball rests on (not after a spin of this bar: the ball landed there itself). */
   const [restOn, setRestOn] = useState<TableView | null>(view);
   /** A launch of this bar is on its way to the server. */
@@ -173,15 +164,16 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
     api?.rouletteTable({ type: "set", busy: locked, focus });
     return () => api?.rouletteTable({ type: "set", busy: false, focus: null });
   }, [api, locked, focus]);
-  // The screen: the period's odds, or the card the ball landed on (once it has).
-  const screen = rouletteScreen(shownState);
+  // The screen: the period's odds, or the card the ball landed on (once it has); a refused spin, until the next move.
+  const screen = refused ? rouletteRefusedScreen(period, refused) : rouletteScreen(shownState);
   const screenKey = JSON.stringify(screen);
   useEffect(() => {
     api?.rouletteTable({ type: "screen", screen: JSON.parse(screenKey) });
   }, [api, screenKey]);
-  // A result is in: on a phone held upright, the camera rises to the screen to read it (back to the table at the next launch).
+  // A result is in: the camera leaves the wheel for the table and its screen; on a phone held upright, it rises to the
+  // screen alone to read it (back down to the wheel at the next launch).
   useEffect(() => {
-    if (told > 0 && window.matchMedia(PHONE_UPRIGHT).matches) api?.tableFocus("screen");
+    if (told > 0) api?.tableFocus(window.matchMedia(PHONE_UPRIGHT).matches ? "screen" : "table");
   }, [api, told]);
   // ... and the casino's sound for it, as on the roulette's page: a new card, or a card won again.
   const soundRef = useRef(sound);
@@ -203,10 +195,20 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
     setTold((n) => n + 1);
   }
 
+  /** A refused spin: the server's words in the live region, above the buttons and on the table's screen. */
+  function refuse(message: string) {
+    setStatus(message);
+    setAlert(message);
+    setRefused(message);
+  }
+
   async function launch(chosen: PeriodId) {
     launching.current = true;
     setAsking(true);
     setAlert(null);
+    setRefused(null);
+    /** The server's answer once it waits for the ball: told at once if the table fails while launching it. */
+    let running: TableView | null = null;
     // The chip count in the visit's bar waits for the ball, as the screen does.
     holdView(view);
     sound("jeton");
@@ -216,10 +218,8 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
       if (!alive.current) return;
       const spun = result.view?.roulette;
       if (!result.ok || !result.view || !spun) {
-        // Refused (too few chips…): the server's words; the ball and the screen stay as they were.
-        const message = result.error ?? REFUSED;
-        setStatus(message);
-        setAlert(message);
+        // Refused (too few chips…): the server's words, on the screen too; the ball stays where it is.
+        refuse(result.error ?? REFUSED);
         return;
       }
       if (!api) {
@@ -227,20 +227,24 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
         return;
       }
       // Kept before the spin: with less motion, the ball lands during `rouletteTable` itself.
+      running = result.view;
       pendingRef.current = result.view;
       setPending(result.view);
-      // The ball is launched: the camera comes back down to the table (a refused move leaves it where it is).
-      api.tableFocus("table");
       api.rouletteTable({ type: "spin", slot: spinSlot(spun) });
       // A pocket the table cannot land in, or a landing already told (less motion): nothing runs, the result is told now.
       if (api.state().table.landed) land(result.view);
-      else sound(GAME_SOUND.roulette, SPIN_SECONDS);
+      else {
+        // The ball runs: the camera comes down to the wheel, and back to the table and its screen at the landing.
+        api.tableFocus("spin");
+        sound(GAME_SOUND.roulette, SPIN_SECONDS);
+      }
     } catch (error) {
       clientLogger.error(COMPONENT, "Lancer la bille de la roulette 3D impossible", { error: error instanceof Error ? error.message : String(error), period: chosen });
       if (!alive.current) return;
-      const message = `La bille n’a pas pu être lancée${NB}: réessayez.`;
-      setStatus(message);
-      setAlert(message);
+      // The server has drawn the card already: it is told now, so the controls never stay locked on a ball that never lands.
+      if (running) {
+        if (pendingRef.current === running) land(running);
+      } else refuse(`La bille n’a pas pu être lancée${NB}: réessayez.`);
     } finally {
       launching.current = false;
       if (alive.current) setAsking(false);
@@ -261,7 +265,9 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
     if (intent.type === "activate") {
       if (controls.find((c) => c.id === focus)?.disabled === false) run(rouletteControlIntent(focus));
     } else if (intent.type === "period") {
-      // The chips go to that zone, and the highlight to « Lancer la bille »: « 2, then Entrée » launches.
+      // The chips go to that zone, and the highlight to « Lancer la bille »: « 2, then Entrée » launches. The screen
+      // shows the period's odds again, not a refusal.
+      setRefused(null);
       setPeriod(intent.period);
       setFocus("lancer");
     } else if (period) {

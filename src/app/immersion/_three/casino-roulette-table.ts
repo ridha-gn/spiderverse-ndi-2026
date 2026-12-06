@@ -14,7 +14,7 @@ import { clientLogger } from "@/lib/logger/client";
 import { loadScene } from "./assets";
 import { CASINO_TILE, casinoMaterials, tileUvs } from "./casino-materials";
 import { chipTexture, plateTexture, rouletteScreenTexture, zoneFrameTexture } from "./casino-screens";
-import { RING_CANVAS, ROULETTE_LAYOUT, ringUv, rouletteLayoutTexture, rouletteRingTexture } from "./textures";
+import { RING_CANVAS, ROULETTE_LAYOUT, glowTexture, ringUv, rouletteLayoutTexture, rouletteRingTexture } from "./textures";
 import {
   RING,
   ROTOR_IDLE,
@@ -85,6 +85,11 @@ const CHIP_SECONDS = 0.35;
  * stops below `COAST_STOP` (rad/s), within about 6 s. */
 const COAST_SECONDS = 1.5;
 const COAST_STOP = 0.01;
+/**
+ * The warm halo round the ball, so that a 9 mm ball reads from the visitor's place: its size (metres across), its
+ * opacity while the ball runs and at rest, and how long it takes to fade after the landing (seconds).
+ */
+const HALO = { size: 0.09, running: 1, resting: 0.12, fade: 1.2 };
 /** Where the ball waits before the first spin: on the bowl's flat rim, on the visitor's side (wheel frame). */
 const BALL_WAITING = { x: 0, y: 0.284 + ROULETTE_BALL_RADIUS, z: 0.328 };
 
@@ -252,6 +257,12 @@ export function buildRouletteTable(
   let rotor: THREE.Object3D = standIn.rotor;
   const ball = mesh(wheel, new THREE.SphereGeometry(ROULETTE_BALL_RADIUS, 16, 12), std(0xfaf7ef, 0.2, 0.05));
   ball.position.set(BALL_WAITING.x, BALL_WAITING.y, BALL_WAITING.z);
+  // The ball keeps its true size; a faint warm glow travels with it while it runs, then fades once it rests.
+  const haloMaterial = new THREE.SpriteMaterial({ map: glowTexture("255,214,150"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: HALO.resting, toneMapped: false });
+  const ballHalo = new THREE.Sprite(haloMaterial);
+  ballHalo.scale.setScalar(HALO.size);
+  ballHalo.position.copy(ball.position);
+  wheel.add(ballHalo);
 
   // ---- The spin --------------------------------------------------------------------------------------------
   /** The rotor's angle (rotation.y), kept between spins so that a launch starts from it. */
@@ -268,18 +279,22 @@ export function buildRouletteTable(
     rotor.rotation.y = rotorAngle;
     if (restSlot === null) ball.position.set(BALL_WAITING.x, BALL_WAITING.y, BALL_WAITING.z);
     else placeBall(rotorAngle + slotAngle(restSlot), ROULETTE_SIZES.pockets, ROULETTE_SIZES.pocketY);
+    ballHalo.position.copy(ball.position);
   }
   function placePose() {
     rotor.rotation.y = pose.rotor;
     placeBall(pose.ballAngle, pose.ballRadius, pose.ballHeight);
+    ballHalo.position.copy(ball.position);
   }
   /** The ball has settled: the wheel rests from the pose reached, then the page is told, once. */
   function land(plan: SpinPlan) {
     flight = null;
     restSlot = plan.slot;
     rotorAngle = wrapAngle(pose.rotor);
-    // The spin ends at the idle speed (spinPoseAt): the wheel coasts on from it, unless motion is reduced.
+    // The spin ends at the idle speed (spinPoseAt): the wheel coasts on from it, unless motion is reduced. The halo
+    // fades to its faint rest (at once with reduced motion).
     rotorSpeed = options.reduced ? 0 : ROTOR_IDLE;
+    if (options.reduced) haloMaterial.opacity = HALO.resting;
     placeAtRest();
     api.onLanded();
   }
@@ -296,6 +311,7 @@ export function buildRouletteTable(
     // from the rotor's angle now, so the wheel never jumps.
     const plan = planSpin(slot, Math.floor(Math.random() * 2 ** 31), ROULETTE_SIZES, rotorAngle);
     flight = { plan, t: 0 };
+    haloMaterial.opacity = HALO.running;
     spinPoseAt(plan, 0, pose);
     placePose();
     if (options.reduced) stop();
@@ -508,8 +524,9 @@ export function buildRouletteTable(
           if (c.slot !== null && !isLandingSlot(c.slot)) return;
           stop();
           restSlot = c.slot;
-          // Placed at once: the wheel stands still (it moves only when played).
+          // Placed at once: the wheel stands still (it moves only when played), the halo faint.
           rotorSpeed = 0;
+          haloMaterial.opacity = HALO.resting;
           placeAtRest();
           return;
         case "set":
@@ -542,8 +559,9 @@ export function buildRouletteTable(
         return;
       }
       // At rest: a model that has arrived takes the stand-in's place, and after a landing the wheel coasts to a stop,
-      // the ball turning with it.
+      // the ball turning with it, its halo fading.
       if (model) swapIn();
+      if (haloMaterial.opacity > HALO.resting) haloMaterial.opacity = Math.max(HALO.resting, haloMaterial.opacity - ((HALO.running - HALO.resting) * dt) / HALO.fade);
       if (rotorSpeed === 0) return;
       rotorAngle = wrapAngle(rotorAngle + rotorSpeed * dt);
       rotorSpeed *= Math.exp(-dt / COAST_SECONDS);

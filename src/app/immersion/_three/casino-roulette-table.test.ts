@@ -16,6 +16,7 @@ vi.mock("./textures", async (original) => ({
   ...(await original<typeof import("./textures")>()),
   rouletteRingTexture: () => new THREE.Texture(),
   rouletteLayoutTexture: () => new THREE.Texture(),
+  glowTexture: () => new THREE.Texture(),
 }));
 vi.mock("./casino-materials", async (original) => {
   const plain = () => new THREE.MeshStandardMaterial();
@@ -198,6 +199,22 @@ describe("the roulette table", () => {
     run(table, 2);
     expect(Math.abs(wrapAngle(ballAngle(ball) - standInRotor.rotation.y) - slotAngle(slot))).toBeLessThan(1e-6);
     expect(onLanded).toHaveBeenCalledTimes(1);
+  });
+
+  it("lights the running ball with a warm halo that travels with it, then fades to a faint glow once it rests", () => {
+    const { table, ball, wheel } = setUp();
+    const halo = wheel.children.find((o): o is THREE.Sprite => o instanceof THREE.Sprite)!;
+    const opacity = () => (halo.material as THREE.SpriteMaterial).opacity;
+    const faint = opacity();
+    expect(faint).toBeLessThan(0.2);
+    table.command({ type: "spin", slot: pocketsOf("2027-2046")[5] });
+    run(table, 1);
+    expect(opacity()).toBeGreaterThan(0.8);
+    expect(halo.position.distanceTo(ball.position)).toBeLessThan(1e-9);
+    run(table, 4.5); // landed
+    run(table, 2); // faded
+    expect(opacity()).toBeCloseTo(faint, 9);
+    expect(halo.position.distanceTo(ball.position)).toBeLessThan(1e-9);
   });
 
   it("lands at once under reduced motion, inside the command, and never turns", () => {

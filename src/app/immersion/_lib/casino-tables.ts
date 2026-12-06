@@ -135,6 +135,18 @@ export function diceScreen(stats: DiceStats, dice: DiceCount, last: DiceLast): D
   };
 }
 
+/** The big line of a table's screen when the casino refuses a move (spec §5.1: the refusal shows on the screen too). */
+export const REFUSED_BIG = "Mise refusée";
+
+/**
+ * The dice screen while a move is refused: the same histogram (nothing was thrown), « Mise refusée » in large type, the
+ * number of dice where the throws are counted, and the server's French message where the lesson goes. The bar shows the
+ * normal screen again at the next choice or throw.
+ */
+export function diceRefusedScreen(stats: DiceStats, dice: DiceCount, last: DiceLast, message: string): DiceScreen {
+  return { ...diceScreen(stats, dice, last), big: REFUSED_BIG, throws: dice === 1 ? "Un dé" : "Deux dés", lesson: message };
+}
+
 /** The faces the dice show before any throw. */
 export const DICE_IDLE_FACES = [5, 3] as const;
 

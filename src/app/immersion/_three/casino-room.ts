@@ -22,7 +22,7 @@ import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
 import type { Target } from "./world";
 import { casinoLayout } from "../_lib/casino-layout";
 import { DICE_SCREEN_AT, buildDiceTable, type DiceTable } from "./casino-dice-table";
-import { ROULETTE_SCREEN_AT, ROULETTE_TABLE_BOX, buildRouletteTable, type RouletteTable } from "./casino-roulette-table";
+import { ROULETTE_SCREEN_AT, ROULETTE_TABLE_BOX, ROULETTE_WHEEL_AT, buildRouletteTable, type RouletteTable } from "./casino-roulette-table";
 import type { TableGame } from "../_lib/casino-tables";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
 
@@ -50,10 +50,14 @@ export type CasinoRoom = {
   };
   /** The roulette table, played in the room (casino-roulette-table.ts). */
   roulette: RouletteTable;
-  /** The same two framings as `diceViews`, for the roulette table: the table alone on a phone held upright, and its screen. */
+  /**
+   * The same two framings as `diceViews`, for the roulette table (the table alone on a phone held upright, and its
+   * screen), and `spin`: the wheel up close while the ball runs (`size`, in metres, is what the view takes in).
+   */
   rouletteViews: {
     upright: { centre: THREE.Vector3; distance: number; elevation: number };
     screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
+    spin: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
   };
   /** Told when a throw or a spin on a table has landed; the engine sets it. */
   onTableLanded: (game: TableGame) => void;
@@ -419,6 +423,9 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       elevation: 0.05,
       size: { w: ROULETTE_SCREEN_AT.w, h: ROULETTE_SCREEN_AT.h },
     },
+    // While the ball runs: the wheel alone, seen from above its near rim so that the track and the pockets show
+    // (about 560 px across at 1280 × 800, 290 px at 360 × 740); back to the table and its screen at the landing.
+    spin: { centre: new THREE.Vector3(roulette.x + ROULETTE_WHEEL_AT.x, 0.95, roulette.z + ROULETTE_WHEEL_AT.z), elevation: 0.62, size: { w: 1.0, h: 1.15 } },
   };
   station("roulette", roulette.x, roulette.z, 1.05, 0x8b5cf6, { title: "Roulette Souvenir", line: "Choisissez une période", y: 2.65, turn: 0, offset: [0, ROULETTE_SCREEN_AT.z] });
 

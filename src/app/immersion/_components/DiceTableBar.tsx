@@ -10,30 +10,18 @@ import type { CasinoHook } from "../../(app)/table/_components/useCasino";
 import type { DiceCount, DiceRolls } from "../../(app)/table/_lib/games/dice";
 import { GAME_SOUND } from "../../(app)/table/_lib/sound";
 import type { TableView } from "../../(app)/table/_lib/store/view";
-import { DICE_KEYS, DICE_START_FOCUS, controlIntent, diceControls, diceKey, diceScreen, diceWords, restingFaces, type DiceControlId, type DiceIntent } from "../_lib/casino-tables";
+import { DICE_KEYS, DICE_START_FOCUS, controlIntent, diceControls, diceKey, diceRefusedScreen, diceScreen, diceWords, restingFaces, type DiceControlId, type DiceIntent } from "../_lib/casino-tables";
 import { CASINO_OBJECTS } from "../_lib/casino";
 import type { MuseumApi } from "../_three/engine";
-import { CasinoTableBar } from "./CasinoTableBar";
+import { CasinoTableBar, REFUSED, keyBelongsToPage } from "./CasinoTableBar";
 
 const COMPONENT = "Musée · Casino des Souvenirs";
 const NB = " ";
-const REFUSED = "Le casino n’a pas compris ce coup.";
 
 const isDiceControl = (id: string): id is DiceControlId => diceControls(2, false).some((c) => c.id === id);
 
 /** A phone held upright: the table's screen is too small to read with the tray, so the camera rises to it after a throw. */
 const PHONE_UPRIGHT = "(orientation: portrait) and (max-width: 639px)";
-
-/** Keys typed in a field are the field's. Entrée and Espace are the table's only when nothing that takes them has
- *  the focus: the page itself, the 3D view, or the table's bar (not one of its buttons). A focused button or link,
- *  in the bar or elsewhere in the visit, keeps them. */
-function keyBelongsToPage(event: KeyboardEvent): boolean {
-  const target = event.target as HTMLElement | null;
-  if (target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=dialog]")) return true;
-  if (!/^(Space|Enter|NumpadEnter)$/.test(event.code) || !target) return false;
-  const free = target === document.body || target === document.documentElement || target.tagName === "CANVAS" || Boolean(target.closest?.("[data-table-bar]"));
-  return !free || Boolean(target.closest?.("button, a"));
-}
 
 /** What the table shows of a game: its dice statistics and last throw (other changes, chips…, do not move it). */
 const diceSign = (v: TableView | null) => (v ? JSON.stringify([v.dice, v.diceLast]) : null);
@@ -58,6 +46,8 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
   const [pending, setPending] = useState<TableView | null>(null);
   const [status, setStatus] = useState("");
   const [alert, setAlert] = useState<string | null>(null);
+  /** The message of a move the casino refused: the screen says it too, until the next choice or throw (spec §5.1). */
+  const [refused, setRefused] = useState<string | null>(null);
   /** The game whose last throw the dice lie on, at rest (not after a throw of this bar: they landed there). */
   const [restOn, setRestOn] = useState<TableView | null>(view);
   /** A throw of this bar is on its way to the server. */
@@ -122,12 +112,14 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
   }, [api, dice, locked, focus]);
   // The screen shows the game landed; a result just told fills its histogram from the one before (after the landing).
   const drawnTold = useRef(0);
+  // A refused move shows on it instead, until the next choice or throw.
   useEffect(() => {
     if (!shown) return;
     const fill = told !== drawnTold.current;
     drawnTold.current = told;
-    api?.diceTable({ type: "screen", screen: diceScreen(shown.dice, dice, shown.diceLast), fill });
-  }, [api, shown, dice, told]);
+    const screen = refused ? diceRefusedScreen(shown.dice, dice, shown.diceLast, refused) : diceScreen(shown.dice, dice, shown.diceLast);
+    api?.diceTable({ type: "screen", screen, fill: fill && !refused });
+  }, [api, shown, dice, told, refused]);
   // A result is in: on a phone held upright, the camera rises to the screen to read it (back to the table at the next throw).
   useEffect(() => {
     if (told > 0 && window.matchMedia(PHONE_UPRIGHT).matches) api?.tableFocus("screen");
@@ -141,21 +133,29 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
     setTold((n) => n + 1);
   }
 
+  /** A refused move: the server's words in the live region, above the buttons and on the table's screen. */
+  function refuse(message: string) {
+    setStatus(message);
+    setAlert(message);
+    setRefused(message);
+  }
+
   async function throwDice(rolls: DiceRolls) {
     throwing.current = true;
     setAsking(true);
     setAlert(null);
+    setRefused(null);
     sound("jeton");
+    /** The server's answer once it waits for the dice: told at once if the table fails while throwing them. */
+    let inAir: TableView | null = null;
     try {
       const result = await play({ type: "dice", dice, rolls });
       // The visitor left the table meanwhile: nothing is thrown in an empty room (a bar opened again shows the game).
       if (!alive.current) return;
       const faces = result.view?.diceLast?.faces;
       if (!result.ok || !result.view) {
-        // Refused: the server's words; the table keeps what it shows.
-        const message = result.error ?? REFUSED;
-        setStatus(message);
-        setAlert(message);
+        // Refused: the server's words; the dice stay where they are, and the screen says it.
+        refuse(result.error ?? REFUSED);
         return;
       }
       if (!faces || !api) {
@@ -163,6 +163,7 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
         return;
       }
       // Kept before the throw: with less motion, the dice land during `diceTable` itself.
+      inAir = result.view;
       pendingRef.current = result.view;
       setPending(result.view);
       // The dice are thrown in the tray: the camera comes back down to it (a refused move leaves it where it is).
@@ -174,9 +175,10 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
     } catch (error) {
       clientLogger.error(COMPONENT, "Lancer des dés sur la table 3D impossible", { error: error instanceof Error ? error.message : String(error), dice, rolls });
       if (!alive.current) return;
-      const message = `Les dés n’ont pas pu être lancés${NB}: réessayez.`;
-      setStatus(message);
-      setAlert(message);
+      // The server has thrown already: its result is told now, so the controls never stay locked on a throw that never lands.
+      if (inAir) {
+        if (pendingRef.current === inAir) land(inAir);
+      } else refuse(`Les dés n’ont pas pu être lancés${NB}: réessayez.`);
     } finally {
       throwing.current = false;
       if (alive.current) setAsking(false);
@@ -195,7 +197,11 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
     // Every control is refused while a move is on its way or the dice are in the air.
     if (busy || throwing.current || pendingRef.current) return;
     if (intent.type === "activate") run(controlIntent(focus));
-    else if (intent.type === "dice") setDice(intent.dice);
+    else if (intent.type === "dice") {
+      // A new choice: the screen shows the game again, not the refusal.
+      setRefused(null);
+      setDice(intent.dice);
+    }
     else void throwDice(intent.rolls);
   }
 

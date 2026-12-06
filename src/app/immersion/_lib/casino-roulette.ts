@@ -10,7 +10,7 @@ import { PERIODS, ROULETTE_COST, periodOdds, periodOf, type PeriodId } from "../
 import { WHEEL } from "../../(app)/table/_lib/games/wheel";
 import { seeded } from "../../(app)/table/_lib/rng";
 import type { RouletteResult } from "../../(app)/table/_lib/store/state";
-import type { TableControl } from "./casino-tables";
+import { REFUSED_BIG, type TableControl } from "./casino-tables";
 
 const NB = " ";
 const TAU = Math.PI * 2;
@@ -242,6 +242,14 @@ export function rouletteScreen(state: RouletteState): RouletteScreen {
       ? ["Cette période n’a pas encore de carte."]
       : [`1 chance sur ${odds.count} chacune (${percent(odds.perCard)})`, `Nouvelle carte pour vous${NB}: ${percent(odds.fresh)}`, rooms.join(" · ")];
   return { title: TITLE, heading: headingOf(period), fictional: periodOf(period).fictional, big: cardsText(odds.count), lines: [...lines, `Mise${NB}: ${COST}`] };
+}
+
+/**
+ * The screen while a spin is refused (too few chips…): the game's title, the period chosen as heading, « Mise refusée »
+ * in large type and the server's French message underneath. The bar shows the odds again at the next choice or launch.
+ */
+export function rouletteRefusedScreen(period: PeriodId | null, message: string): RouletteScreen {
+  return { title: TITLE, heading: period ? headingOf(period) : "Faits réels ou souvenirs du futur", fictional: false, big: REFUSED_BIG, lines: [message] };
 }
 
 /** What the table says aloud: the period's odds before a spin, the card after. */

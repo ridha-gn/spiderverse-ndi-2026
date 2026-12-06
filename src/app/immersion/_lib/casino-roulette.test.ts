@@ -16,6 +16,7 @@ import {
   rouletteControlIntent,
   rouletteControls,
   rouletteKey,
+  rouletteRefusedScreen,
   rouletteScreen,
   rouletteWords,
   slotAngle,
@@ -394,5 +395,19 @@ describe("the roulette's screen and words", () => {
     }
     expect(ROULETTE_KEYS).toContain(`1 / 2 / 3${NB}: période`);
     expect(ROULETTE_KEYS).toContain(`Entrée / Espace${NB}: jouer`);
+  });
+});
+
+describe("the roulette's refused spin", () => {
+  it("shows on the screen: the title, the period, « Mise refusée » and the server's message", () => {
+    const message = "La roulette coûte 2 jetons et vous en laisse au moins un : il vous en faut 3.";
+    expect(rouletteRefusedScreen("2027-2046", message)).toEqual({
+      title: "Roulette Souvenir",
+      heading: "2027–2046 · Souvenirs du futur — scénarios fictifs",
+      fictional: false,
+      big: "Mise refusée",
+      lines: [message],
+    });
+    expect(rouletteRefusedScreen(null, message).heading).toBe("Faits réels ou souvenirs du futur");
   });
 });

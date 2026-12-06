@@ -35,6 +35,20 @@ type Props = {
 };
 
 const NB = " ";
+/** A move the casino refused without saying why (the server's own words are shown whenever it gives them). */
+export const REFUSED = "Le casino n’a pas compris ce coup.";
+
+/** Keys typed in a field are the field's. Entrée and Espace are the table's only when nothing that takes them has
+ *  the focus: the page itself, the 3D view, or the table's bar (not one of its buttons). A focused button or link,
+ *  in the bar or elsewhere in the visit, keeps them. Both tables' bars read their keys through it. */
+export function keyBelongsToPage(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=dialog]")) return true;
+  if (!/^(Space|Enter|NumpadEnter)$/.test(event.code) || !target) return false;
+  const free = target === document.body || target === document.documentElement || target.tagName === "CANVAS" || Boolean(target.closest?.("[data-table-bar]"));
+  return !free || Boolean(target.closest?.("button, a"));
+}
+
 const BUTTON =
   "min-h-11 rounded-full border-2 border-white/80 px-4 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
