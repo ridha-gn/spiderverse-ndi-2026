@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, openRooms, type IconName } from "@/content/museum";
-import { PIECES, TRAIL, YEARS, createTrail, drawMoon, drawPhoto, drawPiece, followBall, pieceFor, yearAt } from "./art";
-import { BALL_R, FIELD, PADDLE_Y, TIME, createMur, yearY } from "./wall";
+import {
+  PIECES,
+  TRAIL,
+  YEARS,
+  createTrail,
+  drawEffaceur,
+  drawHealth,
+  drawMoon,
+  drawPhoto,
+  drawPiece,
+  drawTimeScale,
+  followBall,
+  pieceFor,
+  yearAt,
+} from "./art";
+import { BALL_R, EFFACEUR, FIELD, PADDLE_Y, TIME, createMur, yearY, type Effaceur } from "./wall";
 
 /** A canvas that draws nothing but remembers every point it was asked to reach, and every text. */
 function recorder() {
@@ -147,5 +161,70 @@ describe("the moon and the photo", () => {
     const futur = recorder();
     drawPhoto(futur.ctx, null, { x: 300, y: 200, size: 160 }, { year: 2038, futur: true }, 1);
     expect(futur.texts).toEqual(["2038", "Souvenir du futur — imaginé"]);
+  });
+});
+
+describe("the scale of years and L’Effaceur", () => {
+  const boss = (over: Partial<Effaceur> = {}): Effaceur => ({
+    x: 300,
+    y: 12,
+    w: EFFACEUR.w,
+    h: EFFACEUR.h,
+    alive: true,
+    hp: 8,
+    max: 8,
+    t: 0,
+    fog: 0,
+    eraser: 0,
+    hurt: 0,
+    fogs: 0,
+    ...over,
+  });
+
+  it("draws L’Effaceur inside its own box, however it wobbles", () => {
+    for (const time of [0, 0.4, 1.3, 7.9]) {
+      for (const hurt of [0, 0.2]) {
+        const e = boss({ hurt, t: time });
+        const { ctx, points } = recorder();
+        drawEffaceur(ctx, e, { time, reduced: false });
+        expect(points.length).toBeGreaterThan(10);
+        const mx = e.w * 0.15;
+        const my = e.h * 0.15;
+        for (const pt of points) {
+          expect(pt.x).toBeGreaterThanOrEqual(e.x - mx);
+          expect(pt.x).toBeLessThanOrEqual(e.x + e.w + mx);
+          expect(pt.y).toBeGreaterThanOrEqual(e.y - my);
+          expect(pt.y).toBeLessThanOrEqual(e.y + e.h + my);
+        }
+      }
+    }
+  });
+
+  it("writes the scale of years and the line of today", () => {
+    const { ctx, texts } = recorder();
+    drawTimeScale(ctx, { x: 22, size: 11 });
+    for (const text of ["2006", "2016", "2026", "2036", "2046", "aujourd’hui", "↑ imaginé · réel ↓"]) expect(texts).toContain(text);
+  });
+
+  it("greys out a forgotten photo, and says so instead of its year", () => {
+    const { ctx, texts } = recorder();
+    drawPhoto(ctx, null, { x: 100, y: 100, size: 56 }, { year: 2015, futur: false, forgotten: true }, 1);
+    expect(texts).toContain("oublié");
+    expect(texts).not.toContain("2015");
+  });
+
+  it("shows L’Effaceur's strength as pips, the lost ones dark", () => {
+    const { ctx, texts } = recorder();
+    const arcs: number[][] = [];
+    const counted = new Proxy(ctx, {
+      get(target, key) {
+        const value = (target as unknown as Record<string | symbol, unknown>)[key];
+        if (key === "arc") return (...a: number[]) => (arcs.push(a), (value as (...a: number[]) => void)(...a));
+        return value;
+      },
+    });
+    drawHealth(counted, boss({ hp: 3 }), { x: 20, y: 20 });
+    expect(texts).toContain("L’EFFACEUR");
+    expect(arcs).toHaveLength(8);
   });
 });

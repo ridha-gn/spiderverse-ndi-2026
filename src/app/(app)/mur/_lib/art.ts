@@ -3,7 +3,8 @@
 // years and the same museum pieces. Our own drawings: no image file here.
 
 import type { IconName } from "@/content/museum";
-import { FIELD, TIME, type Kind } from "./wall";
+import type { Rect } from "./physics";
+import { FIELD, MEMORY, TIME, yearY, type Effaceur, type Kind, type Memory, type MurBrick } from "./wall";
 
 // ---- The year that follows the ball -------------------------------------------------------------
 
@@ -43,11 +44,19 @@ export function followBall(trail: Trail, x: number, y: number, dt: number, spaci
 /** The years' size in field units on a large screen; the page asks for more on a phone, where the field is small. */
 export const YEAR_SIZE = 15;
 
-/** A year written so it reads on any background: light letters on a dark outline. */
-function yearText(ctx: CanvasRenderingContext2D, year: number, x: number, y: number, alpha: number, size: number) {
+/** A year (or a short text) written so it reads on any background: light letters on a dark outline. */
+function yearText(
+  ctx: CanvasRenderingContext2D,
+  year: number | string,
+  x: number,
+  y: number,
+  alpha: number,
+  size: number,
+  align: CanvasTextAlign = "center",
+) {
   ctx.globalAlpha = alpha;
   ctx.font = `700 ${Math.round(size)}px Inter, "Segoe UI", system-ui, sans-serif`;
-  ctx.textAlign = "center";
+  ctx.textAlign = align;
   ctx.textBaseline = "middle";
   ctx.lineWidth = size / 4;
   ctx.lineJoin = "round";
@@ -56,6 +65,39 @@ function yearText(ctx: CanvasRenderingContext2D, year: number, x: number, y: num
   ctx.fillStyle = "#ffe9c2";
   ctx.fillText(String(year), x, y);
   ctx.globalAlpha = 1;
+}
+
+/** The years every ten written on the wall's left margin, centred on `x`. */
+const SCALE_YEARS = [2006, 2016, 2026, 2036, 2046] as const;
+
+/**
+ * The scale of the wall of years: 2006 to 2046 down the left margin (centred on `x`), and the dashed line of
+ * today across the field, between the real successes (below) and the imagined souvenirs (above).
+ */
+export function drawTimeScale(ctx: CanvasRenderingContext2D, options: { x: number; size: number }): void {
+  const { x, size } = options;
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 233, 194, 0.45)";
+  ctx.lineWidth = 1;
+  for (const year of SCALE_YEARS) {
+    const y = yearY(year);
+    ctx.beginPath();
+    ctx.moveTo(x + size * 1.55, y);
+    ctx.lineTo(x + size * 2, y);
+    ctx.stroke();
+    yearText(ctx, year, x, y, 0.9, size);
+  }
+  const today = yearY(2026.5);
+  ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = "rgba(255, 233, 194, 0.5)";
+  ctx.beginPath();
+  ctx.moveTo(x + size * 2, today);
+  ctx.lineTo(FIELD.w - 4, today);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  yearText(ctx, "aujourd’hui", x + size * 2.4, today - size * 0.8, 0.95, size * 0.9, "left");
+  yearText(ctx, "↑ imaginé · réel ↓", FIELD.w - 8, today - size * 0.8, 0.95, size * 0.9, "right");
+  ctx.restore();
 }
 
 /** The light following the ball, and the years along it, fading. */
@@ -484,7 +526,7 @@ export function drawPhoto(
   ctx: CanvasRenderingContext2D,
   picture: HTMLImageElement | null,
   at: { x: number; y: number; size: number },
-  info: { year: number; futur: boolean },
+  info: { year: number; futur: boolean; forgotten?: boolean },
   alpha: number,
 ): void {
   const { size } = at;
@@ -494,6 +536,8 @@ export function drawPhoto(
   const height = size + strip;
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  // A photo nobody caught fades to grey: forgotten.
+  if (info.forgotten) ctx.filter = "grayscale(1) brightness(0.75)";
   ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
   ctx.shadowBlur = size * 0.08;
   ctx.fillStyle = info.futur ? "#efedff" : "#fbfaf5";
@@ -532,7 +576,7 @@ export function drawPhoto(
   ctx.fillStyle = "#14172b";
   ctx.font = `800 ${Math.round(size * 0.13)}px Inter, "Segoe UI", system-ui, sans-serif`;
   const yearY = at.y + size + (info.futur ? strip * 0.28 : strip * 0.4);
-  ctx.fillText(String(info.year), at.x, yearY);
+  ctx.fillText(info.forgotten ? "oublié" : String(info.year), at.x, yearY);
   if (info.futur) {
     ctx.fillStyle = "#3b3680";
     const label = "Souvenir du futur — imaginé";
@@ -545,6 +589,145 @@ export function drawPhoto(
       ctx.font = `700 ${Math.floor(font)}px Inter, "Segoe UI", system-ui, sans-serif`;
     }
     ctx.fillText(label, at.x, at.y + size + strip * 0.68);
+  }
+  ctx.filter = "none";
+  ctx.restore();
+}
+
+/**
+ * A broken brick's photo as it falls (wall.ts Memory): the print, centred on the memory, tilting as it sways
+ * (still with reduced motion), over a faint glow so it reads as something to catch.
+ */
+export function drawFallingPhoto(
+  ctx: CanvasRenderingContext2D,
+  picture: HTMLImageElement | null,
+  memory: Memory,
+  info: { year: number; futur: boolean },
+  options: { time: number; reduced: boolean },
+): void {
+  const size = MEMORY.size;
+  const height = size * (info.futur ? 1.3 : 1.2);
+  const cx = memory.x + memory.w / 2;
+  const cy = memory.y + memory.h / 2;
+  ctx.save();
+  const glow = options.reduced ? 0.22 : 0.18 + Math.sin(options.time * 4) * 0.06;
+  ctx.fillStyle = `rgba(255, 233, 194, ${glow})`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.78, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.translate(cx, cy);
+  if (!options.reduced) ctx.rotate(Math.sin(memory.age * 2.2) * 0.25);
+  drawPhoto(ctx, picture, { x: 0, y: -height / 2, size }, info, 1);
+  ctx.restore();
+}
+
+// ---- L'Effaceur, the final fight ----------------------------------------------------------------
+
+/**
+ * L'Effaceur: a blot of ink with a wobbling edge, two white eyes and a pink eraser in hand; it pales for an
+ * instant when hit. Everything stays within its box (and 10 % around it).
+ */
+export function drawEffaceur(ctx: CanvasRenderingContext2D, e: Effaceur, options: { time: number; reduced: boolean }): void {
+  const cx = e.x + e.w / 2;
+  const cy = e.y + e.h / 2;
+  const rx = (e.w / 2) * 0.88;
+  const ry = (e.h / 2) * 0.88;
+  const t = options.reduced ? 0 : options.time;
+  const hurt = e.hurt > 0;
+  ctx.save();
+  // The blot: a wobbling outline, with three drips at its foot.
+  ctx.fillStyle = hurt ? "#4a4f86" : "#14172b";
+  ctx.strokeStyle = hurt ? "#ffffff" : "#8b84f5";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const N = 28;
+  for (let i = 0; i <= N; i += 1) {
+    const a = (i / N) * Math.PI * 2;
+    const k = 1 + 0.07 * Math.sin(a * 5 + t * 3) + 0.04 * Math.sin(a * 3 - t * 2);
+    const px = cx + Math.cos(a) * rx * k;
+    const py = cy + Math.sin(a) * ry * k;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  for (const [dx, len] of [
+    [-0.45, 0.16],
+    [-0.1, 0.22],
+    [0.3, 0.12],
+  ] as const) {
+    const dy = len + (options.reduced ? 0 : Math.sin(t * 2 + dx * 9) * 0.04);
+    ctx.beginPath();
+    ctx.ellipse(cx + dx * rx, cy + ry * 0.9, rx * 0.07, ry * dy, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // The eyes, looking down at the paddle.
+  for (const side of [-1, 1]) {
+    const ex = cx + side * e.w * 0.15;
+    const ey = cy - e.h * 0.1;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, e.w * 0.075, e.h * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#14172b";
+    ctx.beginPath();
+    ctx.arc(ex, ey + e.h * 0.05, e.w * 0.03, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // The eraser in its hand.
+  const gx = cx + e.w * 0.2;
+  const gy = cy + e.h * 0.1;
+  ctx.fillStyle = "#f9a8d4";
+  ctx.beginPath();
+  ctx.roundRect(gx, gy, e.w * 0.2, e.h * 0.22, 3);
+  ctx.fill();
+  ctx.fillStyle = "#4f46e5";
+  ctx.fillRect(gx, gy, e.w * 0.06, e.h * 0.22);
+  ctx.restore();
+}
+
+/** A brick brought back by L'Effaceur: a grey slab of fog. */
+export function drawFog(ctx: CanvasRenderingContext2D, b: MurBrick): void {
+  ctx.save();
+  ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.w, b.h, 4);
+  ctx.fill();
+  ctx.font = `700 ${Math.round(b.h * 0.7)}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(226, 232, 240, 0.8)";
+  ctx.fillText("░".repeat(Math.max(1, Math.floor(b.w / (b.h * 0.6)))), b.x + b.w / 2, b.y + b.h / 2);
+  ctx.restore();
+}
+
+/** An eraser dropped by L'Effaceur: pink, with its blue sleeve. */
+export function drawEraser(ctx: CanvasRenderingContext2D, r: Rect): void {
+  ctx.save();
+  ctx.fillStyle = "#f9a8d4";
+  ctx.beginPath();
+  ctx.roundRect(r.x, r.y, r.w, r.h, 3);
+  ctx.fill();
+  ctx.fillStyle = "#4f46e5";
+  ctx.fillRect(r.x, r.y, r.w * 0.35, r.h);
+  ctx.restore();
+}
+
+/** « L’EFFACEUR » and its strength: one pip per blow it can take, the lost ones dark. */
+export function drawHealth(ctx: CanvasRenderingContext2D, e: Effaceur, options: { x: number; y: number }): void {
+  const { x, y } = options;
+  ctx.save();
+  yearText(ctx, "L’EFFACEUR", x, y, 1, 13, "left");
+  for (let i = 0; i < e.max; i += 1) {
+    const lit = i < e.hp;
+    ctx.fillStyle = lit ? "#f9a8d4" : "rgba(20, 23, 43, 0.85)";
+    ctx.strokeStyle = lit ? "#ffffff" : "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x + 6 + i * 15, y + 18, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
   ctx.restore();
 }
