@@ -6,25 +6,47 @@ import { saveSouvenir, useSavedSouvenirs } from "../../_lib/visit-store";
 import { isSmashing, startCasseSite } from "../_lib/casse-event";
 import type { IconName } from "@/content/museum";
 import {
-  PHOTO_SECONDS,
   TRAIL,
   YEAR_SIZE,
   createTrail,
+  drawEffaceur,
+  drawEraser,
+  drawFallingPhoto,
+  drawFog,
+  drawHealth,
   drawMoon,
   drawPhoto,
   drawPiece,
+  drawTimeScale,
   drawTrail,
   drawYearLabel,
   followBall,
-  photoPlace,
   pieceFor,
   type Piece,
   type Trail,
 } from "../_lib/art";
 import { loadPictures, pictureUrl } from "../_lib/pictures";
-import { COMPONENT, toggleSound, updatePrefs, useMurPrefs } from "../_lib/prefs";
-import { playSound, soundOn, type MurSound } from "../_lib/sound";
-import { FIELD, LIVES, POWER_TEXT, createMur, fadeTitle, launch, rowProgress, step, type Mur, type MurEvent, type Power } from "../_lib/wall";
+import { COMPONENT, addToAlbum, toggleSound, updatePrefs, useMurPrefs } from "../_lib/prefs";
+import { chordAt, noteAt } from "../_lib/song";
+import { playBell, playChord, playSound, soundOn, type MurSound } from "../_lib/sound";
+import {
+  FIELD,
+  LIVES,
+  MAX_COMBO,
+  POINTS,
+  POWERS,
+  POWER_TEXT,
+  TIME,
+  createMur,
+  fadeTitle,
+  lastBrickNear,
+  launch,
+  rowProgress,
+  step,
+  type Mur,
+  type MurEvent,
+  type Power,
+} from "../_lib/wall";
 import { clientLogger } from "@/lib/logger/client";
 
 export type WallBrick = { id: string; room: string; kind: "reel" | "futur"; year: number; title: string; icon: IconName };
@@ -47,36 +69,69 @@ const C = {
   paddle: "#f59e0b",
   text: "#b8bce0",
 };
+/** A non-breaking space: before « : ! ? » and inside guillemets. */
+const N = " ";
 
-type Snapshot = { score: number; lives: number; phase: Mur["phase"]; cleared: string[]; progress: Record<string, number>; net: boolean };
-type Particle = { x: number; y: number; vy: number; life: number; color: string };
-/** The photo of the memory just found, popping under its brick. */
-type Photo = { id: string; at: { x: number; y: number; size: number }; year: number; futur: boolean; life: number };
-/** What a frame needs besides the game: the pieces, the trails, the photo, the pictures. */
+type Snapshot = {
+  score: number;
+  lives: number;
+  phase: Mur["phase"];
+  stage: Mur["stage"];
+  cleared: string[];
+  progress: Record<string, number>;
+  net: boolean;
+  /** Photos caught in this game, and the longest rally. */
+  caught: number;
+  bestChain: number;
+};
+/** A shard of a broken piece: it flies off, spins and falls. */
+type Particle = { x: number; y: number; vx: number; vy: number; spin: number; a: number; life: number; color: string };
+/** A few words rising from where something happened (« COMBO ×3 +150 »). */
+type Float = { text: string; x: number; y: number; life: number; color: string };
+/** A photo nobody caught, greyed at the foot of the wall for a moment. */
+type Forgotten = { id: string; x: number; year: number; futur: boolean; life: number };
+/** A caught photo flying from the paddle to the album, top right. */
+type Flyer = { id: string; x: number; y: number; life: number };
+/** What a frame needs besides the game: the pieces, the trails, the pictures, the effects. */
 type Look = {
   pieces: ReadonlyMap<string, Piece>;
   hits: Map<string, number>;
   trails: Trail[];
-  photo: Photo | null;
   pictures: ReadonlyMap<string, HTMLImageElement>;
   reduced: boolean;
   time: number;
   /** Size of the years, in field units. */
   years: number;
+  /** The exhibits' years and kinds, for the falling photos. */
+  info: ReadonlyMap<string, WallBrick>;
+  roomNames: ReadonlyMap<string, string>;
+  floats: Float[];
+  forgotten: Forgotten[];
+  flyers: Flyer[];
+  album: readonly string[];
+  total: number;
+  /** How far the wall shakes now (field units), and whether time is slowed for a last brick. */
+  shake: number;
+  slow: boolean;
 };
 
-/** The photo's width in field units: larger on a phone, where the field is drawn small. */
-const photoSize = (cssScale: number) => (cssScale < 0.6 ? 260 : 190);
 /** The years at least 11 CSS pixels high, whatever the size of the field. */
 const yearSize = (cssScale: number) => Math.max(YEAR_SIZE, 11 / cssScale);
+/** Where the album's thumbnails sit, top right of the field, and their size. */
+const ALBUM = { x: FIELD.w - 8, y: 8, size: 22, shown: 6 } as const;
+/** The slow motion near a room's last brick: how much slower, for how long at most, and the pause after it. */
+const SLOW = { factor: 0.3, most: 1.2, rest: 0.5 } as const;
 
-const snapshot = (mur: Mur, rooms: WallRoom[]): Snapshot => ({
+const snapshot = (mur: Mur, rooms: WallRoom[], caught: number): Snapshot => ({
   score: mur.score,
   lives: mur.lives,
   phase: mur.phase,
+  stage: mur.stage,
   cleared: [...mur.cleared],
   progress: Object.fromEntries(rooms.map((r) => [r.slug, rowProgress(mur, r.slug).broken])),
   net: mur.net,
+  caught,
+  bestChain: mur.bestChain,
 });
 
 export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; rooms: WallRoom[]; powers: PowerFact[] }) {
@@ -94,16 +149,33 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
   const particles = useRef<Particle[]>([]);
   const trails = useRef<Trail[]>([]);
   const hits = useRef(new Map<string, number>());
-  const photo = useRef<Photo | null>(null);
+  const floats = useRef<Float[]>([]);
+  const forgotten = useRef<Forgotten[]>([]);
+  const flyers = useRef<Flyer[]>([]);
+  const shake = useRef(0);
+  /** Slow motion: seconds used for the current last brick, the rest after it, and the brick count it was spent on. */
+  const slowmo = useRef({ used: 0, rest: 0, spentAt: -1 });
+  const caught = useRef(0);
+  const album = useRef<readonly string[]>(prefs.album);
   const pictures = useRef<ReadonlyMap<string, HTMLImageElement>>(new Map());
   /** CSS pixels per field unit: the field is drawn smaller on a phone. */
   const cssScale = useRef(1);
   const pieces = useMemo(() => new Map(bricks.map((b) => [b.id, pieceFor(b.icon)])), [bricks]);
-  const settings = useRef({ sound: prefs.sound, reduced: false });
+  const settings = useRef({ sound: prefs.sound, reduced: false, touch: false });
   const guideTitle = useRef<HTMLHeadingElement>(null);
   const guideButton = useRef<HTMLButtonElement>(null);
 
-  const [hud, setHud] = useState<Snapshot>(() => ({ score: 0, lives: LIVES, phase: "pret", cleared: [], progress: {}, net: false }));
+  const [hud, setHud] = useState<Snapshot>(() => ({
+    score: 0,
+    lives: LIVES,
+    phase: "pret",
+    stage: "mur",
+    cleared: [],
+    progress: {},
+    net: false,
+    caught: 0,
+    bestChain: 0,
+  }));
   const [isPaused, setPaused] = useState(false);
   const [message, setMessage] = useState("");
   const [found, setFound] = useState<WallBrick | null>(null);
@@ -115,19 +187,35 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
   useEffect(() => {
     settings.current.sound = prefs.sound;
   }, [prefs.sound]);
+  useEffect(() => {
+    album.current = prefs.album;
+  }, [prefs.album]);
 
   const sound = (name: MurSound) => soundOn(settings.current) && playSound(name);
+  const bell = (n: number) => soundOn(settings.current) && playBell(noteAt(n));
+  /** A short buzz on a phone, only with the sound on and motion not reduced. */
+  const buzz = (pattern: number | number[]) => {
+    if (!settings.current.touch || settings.current.reduced || !soundOn(settings.current)) return;
+    navigator.vibrate?.(pattern);
+  };
+  const float = (text: string, x: number, y: number, color: string) =>
+    floats.current.push({ text, x: Math.min(FIELD.w - 90, Math.max(90, x)), y, life: 1.2, color });
 
   function newGame(slow = prefs.slow) {
-    murRef.current = createMur(specs, order, { slow });
+    murRef.current = createMur(specs, order, { slow, effaceur: true });
     particles.current = [];
     trails.current = [];
     hits.current.clear();
-    photo.current = null;
+    floats.current = [];
+    forgotten.current = [];
+    flyers.current = [];
+    shake.current = 0;
+    slowmo.current = { used: 0, rest: 0, spentAt: -1 };
+    caught.current = 0;
     paused.current = false;
     setPaused(false);
     setFound(null);
-    setHud(snapshot(murRef.current, rooms));
+    setHud(snapshot(murRef.current, rooms, 0));
   }
 
   function handle(events: MurEvent[], mur: Mur) {
@@ -146,46 +234,75 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           changed = true;
           break;
         case "casse": {
-          sound("casse");
+          // Each broken piece rings the next note of the lullaby: a good rally plays the tune.
+          bell(e.note);
           const brick = mur.bricks.find((b) => b.id === e.id);
           if (brick && !settings.current.reduced) {
-            for (let i = 0; i < 7; i += 1) {
+            shake.current = Math.max(shake.current, 4 + Math.min(mur.chain, MAX_COMBO) * 1.5);
+            for (let i = 0; i < 9; i += 1) {
+              const a = (i / 9) * Math.PI * 2 + 0.3;
               particles.current.push({
-                x: brick.x + (brick.w * (i + 0.5)) / 7,
+                x: brick.x + brick.w / 2,
                 y: brick.y + brick.h / 2,
-                vy: 60 + ((i * 37) % 80),
-                life: 0.7,
+                vx: Math.cos(a) * (60 + ((i * 37) % 90)),
+                vy: Math.sin(a) * 90 - 120,
+                spin: (i % 2 ? 1 : -1) * (6 + (i % 4) * 2),
+                a: i,
+                life: 0.9,
                 color: brick.kind === "futur" ? C.futur : C.reel,
               });
             }
           }
+          buzz(12);
           const info = byId.get(e.id);
           setFound(info ?? null);
-          if (brick && info) {
-            // Not a sentence: the memory's photo pops under its brick, with only its year.
-            const futur = info.kind === "futur";
-            photo.current = { id: e.id, at: photoPlace(brick, photoSize(cssScale.current), futur), year: info.year, futur, life: PHOTO_SECONDS };
-            sound("photo");
-            setCaption(`Photo : ${info.title} (${info.year})${futur ? " · Souvenir du futur — imaginé" : ""}`);
-          }
+          if (info) setCaption(`Photo${N}: ${info.title} (${info.year})${info.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
           changed = true;
           break;
         }
+        case "combo": {
+          const brick = mur.bricks.find((b) => b.id === e.id);
+          float(`COMBO ×${Math.min(e.n, MAX_COMBO)} +${e.points}`, brick ? brick.x + brick.w / 2 : FIELD.w / 2, brick ? brick.y : TIME.top, "#f59e0b");
+          break;
+        }
+        case "souvenir": {
+          // A caught photo goes in the album (a bonus capsule counts too).
+          updatePrefs((p) => addToAlbum(p, e.id));
+          caught.current += 1;
+          sound("photo");
+          buzz(30);
+          const centre = mur.paddle.x + mur.paddle.w / 2;
+          float(POWERS[e.id] ? "Souvenir retrouvé" : `Souvenir retrouvé +${POINTS.souvenir}`, centre, mur.paddle.y - 30, "#ffe9c2");
+          if (!settings.current.reduced) flyers.current.push({ id: e.id, x: centre, y: mur.paddle.y - 20, life: 0.6 });
+          const info = byId.get(e.id);
+          if (info) setCaption(`Souvenir retrouvé${N}: ${info.title}.`);
+          changed = true;
+          break;
+        }
+        case "oublie": {
+          const brick = mur.bricks.find((b) => b.id === e.id);
+          const info = byId.get(e.id);
+          if (brick && info) forgotten.current.push({ id: e.id, x: brick.x + brick.w / 2, year: info.year, futur: info.kind === "futur", life: 2 });
+          if (info) setCaption(`Souvenir oublié${N}: ${info.title}. On le retrouvera à la prochaine partie.`);
+          break;
+        }
         case "rangee": {
-          sound("rangee");
+          // The room's phrase ends on the chord of its bar.
+          if (soundOn(settings.current)) playChord(chordAt(mur.notes - 1));
+          buzz([40, 30, 40]);
           const room = rooms.find((r) => r.slug === e.room);
           room?.souvenirs.forEach((s) => saveSouvenir(s.id));
-          setMessage(`${room?.name ?? "Une salle"} : le mur est tombé, ses souvenirs du futur sont sauvés.`);
+          setMessage(`${room?.name ?? "Une salle"}${N}: le mur est tombé, ses souvenirs du futur sont sauvés.`);
           changed = true;
           break;
         }
         case "bonus-tombe":
-          setMessage(`Un bonus tombe : « ${POWER_TEXT[e.power].name} ». Attrapez-le avec la raquette.`);
+          setMessage(`Un bonus tombe${N}: «${N}${POWER_TEXT[e.power].name}${N}». Attrapez-le avec la raquette.`);
           break;
         case "bonus":
           sound("bonus");
           setFact(powers.find((p) => p.id === e.from) ?? null);
-          setMessage(`« ${POWER_TEXT[e.power].name} » : ${POWER_TEXT[e.power].effect}.`);
+          setMessage(`«${N}${POWER_TEXT[e.power].name}${N}»${N}: ${POWER_TEXT[e.power].effect}.`);
           changed = true;
           break;
         case "filet":
@@ -198,26 +315,62 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           if (e.lives > 0) setMessage(`Balle perdue. Il vous reste ${e.lives} balle${e.lives > 1 ? "s" : ""}.`);
           changed = true;
           break;
+        case "effaceur-arrive":
+          sound("page");
+          setMessage(`L’Effaceur arrive${N}: il efface le passé. Touchez-le ${mur.slow ? "cinq" : "huit"} fois.`);
+          changed = true;
+          break;
+        case "renfort":
+          setMessage((m) => `${m} Le musée vous rend une balle.`);
+          changed = true;
+          break;
+        case "effaceur-touche":
+          sound("bonus");
+          if (!settings.current.reduced) shake.current = Math.max(shake.current, 8);
+          buzz(20);
+          if (e.hp > 0) setMessage(`Touché${N}! Encore ${e.hp}.`);
+          changed = true;
+          break;
+        case "brouillard":
+          break;
+        case "gomme":
+          sound("perdue");
+          setMessage(`Une gomme${N}! La raquette rétrécit.`);
+          break;
+        case "effaceur-vaincu":
+          sound("gagne");
+          buzz([60, 40, 60, 40, 120]);
+          setMessage(`L’Effaceur est vaincu. Le musée est sauvé${N}!`);
+          changed = true;
+          break;
         case "perdu":
           sound("fin");
-          setMessage(`Le mur tient bon. ${mur.cleared.length} salle${mur.cleared.length > 1 ? "s" : ""} libérée${mur.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`);
+          setMessage(
+            mur.stage === "effaceur"
+              ? "L’Effaceur s’enfuit… Vos souvenirs sauvés le restent."
+              : `Le mur tient bon. ${mur.cleared.length} salle${mur.cleared.length > 1 ? "s" : ""} libérée${mur.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`,
+          );
           updatePrefs((p) => (mur.score > p.best ? { ...p, best: mur.score } : p));
           changed = true;
           break;
         case "gagne":
-          sound("gagne");
-          setMessage("Le mur est tombé. Tout le musée est revenu.");
+          // After L'Effaceur, its own fanfare and message have already played.
+          if (mur.stage !== "effaceur") {
+            sound("gagne");
+            setMessage("Le mur est tombé. Tout le musée est revenu.");
+          }
           updatePrefs((p) => (mur.score > p.best ? { ...p, best: mur.score } : p));
           changed = true;
           break;
       }
     }
-    if (changed) setHud(snapshot(mur, rooms));
+    if (changed) setHud(snapshot(mur, rooms, caught.current));
   }
 
   // The game loop: one step and one drawing per frame. The game is created here, in the browser only.
   useEffect(() => {
     settings.current.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    settings.current.touch = window.matchMedia("(pointer: coarse)").matches;
     if (!murRef.current) newGame();
     pictures.current = loadPictures(bricks.map((b) => b.id));
     // Test hook, like the 3D visit's: /mur?debug=1 gives the game state to a test or a demo recording.
@@ -253,17 +406,42 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
       last = now;
       const mur = murRef.current;
       try {
-        if (mur && !paused.current && !isSmashing()) {
+        // Slow motion when a ball is about to take a room's last brick: once per brick, 1.2 s at most.
+        let slow = false;
+        const playing = mur && !paused.current && !isSmashing();
+        if (mur && playing) {
+          const sm = slowmo.current;
+          sm.rest = Math.max(0, sm.rest - dt);
+          const near = !settings.current.reduced && lastBrickNear(mur);
+          if (near && sm.rest === 0 && sm.spentAt !== mur.notes && sm.used < SLOW.most) {
+            slow = true;
+            sm.used += dt;
+          } else if (sm.used > 0) {
+            if (near) sm.spentAt = mur.notes;
+            sm.used = 0;
+            sm.rest = SLOW.rest;
+          }
           const { left, right, aim } = input.current;
-          handle(step(mur, dt, { move: (right ? 1 : 0) - (left ? 1 : 0), aim }), mur);
+          handle(step(mur, slow ? dt * SLOW.factor : dt, { move: (right ? 1 : 0) - (left ? 1 : 0), aim }), mur);
         }
-        particles.current = particles.current.filter((p) => (p.life -= dt) > 0);
-        for (const p of particles.current) p.y += p.vy * dt;
+        const fx = playing ? dt : 0;
+        particles.current = particles.current.filter((p) => (p.life -= fx) > 0);
+        for (const p of particles.current) {
+          p.vy += 600 * fx;
+          p.x += p.vx * fx;
+          p.y += p.vy * fx;
+          p.a += p.spin * fx;
+        }
+        floats.current = floats.current.filter((f) => (f.life -= fx) > 0);
+        if (!settings.current.reduced) for (const f of floats.current) f.y -= 30 * fx;
+        forgotten.current = forgotten.current.filter((f) => (f.life -= fx) > 0);
+        flyers.current = flyers.current.filter((f) => (f.life -= fx) > 0);
+        shake.current *= Math.exp(-fx * 9);
+        if (shake.current < 0.2) shake.current = 0;
         for (const [id, v] of hits.current) {
           if (v - dt * 4 <= 0) hits.current.delete(id);
           else hits.current.set(id, v - dt * 4);
         }
-        if (photo.current && !paused.current && (photo.current.life -= dt) <= 0) photo.current = null;
         if (mur) {
           // The light behind each ball, and the years it leaves on its way (none with reduced motion).
           const moving = mur.phase === "jeu" && !paused.current && !settings.current.reduced;
@@ -277,11 +455,19 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
             pieces,
             hits: hits.current,
             trails: trails.current,
-            photo: photo.current,
             pictures: pictures.current,
             reduced: settings.current.reduced,
             time: now / 1000,
             years: yearSize(cssScale.current),
+            info: byId,
+            roomNames: roomName,
+            floats: floats.current,
+            forgotten: forgotten.current,
+            flyers: flyers.current,
+            album: album.current,
+            total: bricks.length,
+            shake: shake.current,
+            slow,
           };
           draw(ctx, mur, el.width / FIELD.w, particles.current, paused.current, look);
         }
@@ -380,6 +566,12 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
             <dd className="font-bold tabular-nums">{Math.max(prefs.best, hud.score)}</dd>
           </div>
           <div className="flex gap-2">
+            <dt className="text-mist">Album</dt>
+            <dd className="font-bold tabular-nums">
+              {prefs.album.length} / {bricks.length}
+            </dd>
+          </div>
+          <div className="flex gap-2">
             <dt className="text-mist">Salles libérées</dt>
             <dd className="font-bold">
               {hud.cleared.length} sur {rooms.length}
@@ -409,9 +601,14 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           {over && (
             <div className="absolute inset-0 flex items-center justify-center rounded-b-2xl bg-night-deep/85 p-4 text-center text-white">
               <div>
-                <p className="font-display text-3xl font-extrabold sm:text-4xl">{hud.phase === "gagne" ? "Le mur est tombé" : "Le mur tient bon"}</p>
+                <p className="font-display text-3xl font-extrabold sm:text-4xl">
+                  {hud.phase === "gagne" ? (hud.stage === "effaceur" ? "Le musée est sauvé" : "Le mur est tombé") : "Le mur tient bon"}
+                </p>
                 <p className="mt-2 text-mist">
                   Score&nbsp;: {hud.score} · {hud.cleared.length} salle{hud.cleared.length > 1 ? "s" : ""} libérée{hud.cleared.length > 1 ? "s" : ""}
+                </p>
+                <p className="mt-1 text-mist">
+                  Souvenirs retrouvés&nbsp;: {hud.caught} · Meilleur combo&nbsp;: {hud.bestChain >= 2 ? `×${Math.min(hud.bestChain, MAX_COMBO)}` : "—"}
                 </p>
                 <div className="mt-4 flex flex-wrap justify-center gap-3">
                   <button type="button" onClick={() => newGame()} data-track="Mur : rejouer" className="min-h-11 rounded-xl bg-warning px-5 font-bold text-ink hover:bg-white">
@@ -508,7 +705,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
         <h2 id="derriere-titre" className="font-display text-xl font-extrabold">
           Derrière le mur
         </h2>
-        <p className="mt-1 text-sm text-ink-muted">Chaque rangée cache les souvenirs du futur d’une salle. Plus elle s’effrite, plus ils reviennent.</p>
+        <p className="mt-1 text-sm text-ink-muted">Chaque colonne cache les souvenirs du futur d’une salle. Plus elle s’effrite, plus ils reviennent.</p>
         <ul className="mt-4 space-y-4">
           {rooms.map((room) => {
             const broken = hud.progress[room.slug] ?? 0;
@@ -535,7 +732,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
                         <span aria-hidden="true" className="font-mono text-ink-muted">
                           {fadeTitle(s.title, broken / Math.max(total, 1))}
                         </span>
-                        <span className="sr-only">Souvenir encore effacé&nbsp;: cassez la rangée de la {room.name}.</span>
+                        <span className="sr-only">Souvenir encore effacé&nbsp;: cassez la colonne de la {room.name}.</span>
                       </li>
                     ),
                   )}
@@ -551,37 +748,63 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           </Link>
           , comme pendant la visite.
         </p>
+        <Album bricks={bricks} rooms={rooms} album={prefs.album} />
       </aside>
     </div>
   );
 }
 
-/** Draws one frame: the museum pieces, the falling bonuses, the paddle, the photo, the moon(s) and their years. */
+/**
+ * Draws one frame: the scale of years, the museum pieces (or their fog), the falling photos, the bonuses and
+ * erasers, the paddle, L'Effaceur, the album, the moon(s) and their years, and the words over them.
+ */
 function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles: Particle[], paused: boolean, look: Look) {
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  // The wall shakes a little when a piece breaks (never with reduced motion: the page keeps shake at 0).
+  const ox = look.shake ? Math.sin(look.time * 91) * look.shake : 0;
+  const oy = look.shake ? Math.cos(look.time * 73) * look.shake : 0;
+  ctx.setTransform(scale, 0, 0, scale, ox * scale, oy * scale);
   ctx.fillStyle = C.field;
-  ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+  ctx.fillRect(-20, -20, FIELD.w + 40, FIELD.h + 40);
+
+  drawTimeScale(ctx, { x: 22, size: Math.min(look.years, 16) });
+  // Each room's name under its column of years.
+  ctx.font = "600 14px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = C.text;
+  for (const room of mur.rows) {
+    const mine = mur.bricks.filter((b) => b.room === room);
+    if (mine.length === 0) continue;
+    const left = Math.min(...mine.map((b) => b.x));
+    const right = Math.max(...mine.map((b) => b.x + b.w));
+    ctx.fillText(look.roomNames.get(room) ?? room, (left + right) / 2, TIME.bottom + 22, right - left);
+  }
 
   for (const b of mur.bricks) {
     if (!b.alive) continue;
-    drawPiece(ctx, look.pieces.get(b.id) ?? "vase", b, { time: look.time, flash: look.hits.get(b.id) ?? 0 });
+    if (b.fog) drawFog(ctx, b);
+    else drawPiece(ctx, look.pieces.get(b.id) ?? "vase", b, { time: look.time, flash: look.hits.get(b.id) ?? 0 });
   }
 
-  // The photo of the memory just found: it fades in (and grows a little, unless motion is reduced), then out.
-  const photo = look.photo;
-  if (photo) {
-    const k = Math.min(1, (PHOTO_SECONDS - photo.life) / 0.2, photo.life / 0.3);
-    const size = photo.at.size * (look.reduced ? 1 : 0.85 + 0.15 * Math.min(1, (PHOTO_SECONDS - photo.life) / 0.2));
-    drawPhoto(ctx, look.pictures.get(photo.id) ?? null, { ...photo.at, size }, { year: photo.year, futur: photo.futur }, k);
+  // Photos nobody caught, greyed at the foot of the wall, fading.
+  for (const f of look.forgotten) {
+    const at = { x: Math.min(FIELD.w - 30, Math.max(30, f.x)), y: FIELD.h - 62, size: 40 };
+    drawPhoto(ctx, look.pictures.get(f.id) ?? null, at, { year: f.year, futur: f.futur, forgotten: true }, Math.min(1, f.life));
+  }
+  // The photos falling, to be caught (under the bonuses, the paddle and the moon).
+  for (const m of mur.memories) {
+    const info = look.info.get(m.id);
+    const print = { year: info?.year ?? 2026, futur: info?.kind === "futur" };
+    drawFallingPhoto(ctx, look.pictures.get(m.id) ?? null, m, print, { time: look.time, reduced: look.reduced });
   }
 
-  // Shards of the broken piece, falling.
+  // Shards of the broken piece, flying and falling.
   for (const p of particles) {
-    ctx.globalAlpha = Math.max(0, p.life / 0.7);
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.6));
     ctx.fillStyle = p.color;
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(p.y * 0.05);
+    ctx.rotate(p.a);
     ctx.fillRect(-3, -3, 6, 6);
     ctx.restore();
   }
@@ -598,6 +821,7 @@ function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles:
     ctx.fillStyle = "#14172b";
     ctx.fillText(POWER_TEXT[f.power].label, f.x + f.w / 2, f.y + f.h / 2 + 1);
   }
+  for (const eraser of mur.erasers) drawEraser(ctx, eraser);
 
   if (mur.net) {
     ctx.setLineDash([10, 6]);
@@ -611,12 +835,37 @@ function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles:
   }
 
   const p = mur.paddle;
-  ctx.fillStyle = C.paddle;
+  // Pink while an eraser keeps it small.
+  ctx.fillStyle = mur.shrink > 0 ? "#f9a8d4" : C.paddle;
   ctx.beginPath();
   ctx.roundRect(p.x, p.y, p.w, p.h, 7);
   ctx.fill();
 
-  // The moon(s), over the photo so the ball is never hidden (the bonuses and the paddle are over it too), with the years along their light.
+  if (mur.effaceur && mur.stage === "effaceur") {
+    if (mur.effaceur.hp > 0) drawEffaceur(ctx, mur.effaceur, { time: look.time, reduced: look.reduced });
+    drawHealth(ctx, mur.effaceur, { x: 52, y: 14 });
+  }
+
+  // The album, top right: the last photos caught, and how many of the museum's.
+  const shown = look.album.slice(-ALBUM.shown);
+  shown.forEach((id, i) => {
+    const x = ALBUM.x - (shown.length - i) * (ALBUM.size + 4);
+    thumbnail(ctx, look.pictures.get(id) ?? null, x, ALBUM.y, ALBUM.size);
+  });
+  ctx.font = "700 12px Inter, system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillStyle = C.text;
+  ctx.fillText(`Album ${look.album.length} / ${look.total}`, ALBUM.x, ALBUM.y + ALBUM.size + 11);
+  // Photos just caught, flying to the album.
+  for (const f of look.flyers) {
+    const k = 1 - f.life / 0.6;
+    const ease = k * k * (3 - 2 * k);
+    const tx = ALBUM.x - ALBUM.size;
+    const size = ALBUM.size * (2 - ease);
+    thumbnail(ctx, look.pictures.get(f.id) ?? null, f.x + (tx - f.x) * ease - size / 2, f.y + (ALBUM.y - f.y) * ease, size);
+  }
+
+  // The moon(s), over the photos so the ball is never hidden, with the years along their light.
   mur.balls.forEach((ball, i) => {
     const trail = look.trails[i];
     if (look.reduced || mur.phase === "pret" || !trail) drawYearLabel(ctx, ball.x, ball.y, ball.r, look.years);
@@ -629,13 +878,95 @@ function draw(ctx: CanvasRenderingContext2D, mur: Mur, scale: number, particles:
     drawMoon(ctx, ball.x, ball.y, ball.r);
   });
 
+  // Words rising where something happened.
+  ctx.font = "800 18px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  for (const f of look.floats) {
+    ctx.globalAlpha = Math.min(1, f.life / 0.4);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(8, 10, 28, 0.9)";
+    ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  // The last showcase: the edges darken and time slows while a ball goes for a room's last piece.
+  if (look.slow) {
+    const v = ctx.createRadialGradient(FIELD.w / 2, FIELD.h / 2, FIELD.h * 0.35, FIELD.w / 2, FIELD.h / 2, FIELD.w * 0.65);
+    v.addColorStop(0, "rgba(5, 6, 18, 0)");
+    v.addColorStop(1, "rgba(5, 6, 18, 0.7)");
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+    ctx.font = "800 22px Inter, system-ui, sans-serif";
+    ctx.fillStyle = "#ffe9c2";
+    ctx.fillText("DERNIÈRE VITRINE", FIELD.w / 2, FIELD.h * 0.86);
+  }
+
   ctx.fillStyle = C.text;
   ctx.font = "600 20px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   if (paused) ctx.fillText("Pause", FIELD.w / 2, FIELD.h * 0.62);
-  else if (mur.phase === "pret") ctx.fillText("Espace, clic ou toucher : lancer la balle", FIELD.w / 2, FIELD.h * 0.62);
+  else if (mur.phase === "pret") ctx.fillText(`Espace, clic ou toucher${N}: lancer la balle`, FIELD.w / 2, FIELD.h * 0.62);
+  else if (mur.stage === "vide") ctx.fillText(`Attrapez les dernières photos${N}!`, FIELD.w / 2, FIELD.h * 0.62);
   ctx.textAlign = "start";
+}
+
+/** A small square photo, for the album (a dark square while the picture loads). */
+function thumbnail(ctx: CanvasRenderingContext2D, picture: HTMLImageElement | null, x: number, y: number, size: number) {
+  ctx.fillStyle = "#fbfaf5";
+  ctx.fillRect(x - 1.5, y - 1.5, size + 3, size + 3);
+  if (picture && picture.complete && picture.naturalWidth > 0) {
+    const side = Math.min(picture.naturalWidth, picture.naturalHeight);
+    ctx.drawImage(picture, (picture.naturalWidth - side) / 2, (picture.naturalHeight - side) / 2, side, side, x, y, size, size);
+  } else {
+    ctx.fillStyle = "#232a5c";
+    ctx.fillRect(x, y, size, size);
+  }
+}
+
+/** « Votre album »: every photo of the museum, caught (with a link to its room) or still to find. */
+function Album({ bricks, rooms, album }: { bricks: WallBrick[]; rooms: WallRoom[]; album: readonly string[] }) {
+  const ordered = rooms.flatMap((room) => bricks.filter((b) => b.room === room.slug).sort((a, b) => a.year - b.year));
+  return (
+    <section aria-labelledby="album-titre" className="mt-8">
+      <h2 id="album-titre" className="font-display text-xl font-extrabold">
+        Votre album
+      </h2>
+      <p className="mt-1 text-sm text-ink-muted">
+        Les photos attrapées avec la raquette, {album.length} sur {bricks.length}. Elles restent dans ce navigateur.
+      </p>
+      <ul className="mt-3 grid grid-cols-5 gap-2">
+        {ordered.map((b) =>
+          album.includes(b.id) ? (
+            <li key={b.id} className="text-center text-xs">
+              <Link href={`/salles/${b.room}#${b.id}`} className="group block rounded-lg">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a 240 px picture from public/, already small */}
+                <img
+                  src={pictureUrl(b.id)}
+                  alt={b.title}
+                  width={48}
+                  height={48}
+                  className={`mx-auto size-12 rounded-md object-cover ${b.kind === "futur" ? "border-2 border-dashed border-primary" : ""}`}
+                />
+                <span className="mt-0.5 block font-semibold tabular-nums group-hover:underline">{b.year}</span>
+                {b.kind === "futur" && <span className="block text-ink-muted">imaginé</span>}
+              </Link>
+            </li>
+          ) : (
+            <li key={b.id} className="text-center text-xs">
+              <span aria-hidden="true" className="mx-auto block size-12 rounded-md border-2 border-dashed border-line" />
+              <span className="sr-only">Pas encore retrouvé</span>
+            </li>
+          ),
+        )}
+      </ul>
+    </section>
+  );
 }
 
 /** A loudspeaker, with its waves when the sound is on, crossed out when it is off. Decorative: the button says it. */
@@ -695,8 +1026,8 @@ function HowToPlay({ titleRef, onClose }: { titleRef: React.RefObject<HTMLHeadin
       <ol className="mt-3 grid gap-4 sm:grid-cols-3">
         {[
           "Bougez la raquette avec la souris, le doigt ou les flèches, et lancez la balle (Espace, clic ou toucher). Vous avez trois balles.",
-          "Chaque brique est un objet du musée, une rangée par salle. Un fait réel cède en deux coups, un souvenir du futur (bordure en pointillés) en trois.",
-          "Videz une rangée : la salle retrouve ses deux souvenirs du futur, qui comptent sur votre billet. Trois briques cachent un bonus.",
+          "Le mur est une frise : chaque objet est à la hauteur de son année. Les souvenirs du futur (pointillés) sont en haut, derrière le passé.",
+          "Quand un objet casse, sa photo tombe : attrapez-la avec la raquette pour la ranger dans votre album.",
         ].map((text, i) => (
           <li key={i} className="flex gap-3">
             <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-extrabold text-white">
@@ -706,6 +1037,7 @@ function HowToPlay({ titleRef, onClose }: { titleRef: React.RefObject<HTMLHeadin
           </li>
         ))}
       </ol>
+      <p className="mt-4 font-semibold">Au sommet vous attend L’Effaceur&nbsp;: touchez-le huit fois pour sauver le musée.</p>
       <button type="button" onClick={onClose} className="mt-4 min-h-11 rounded-xl bg-ink px-5 font-bold text-white hover:bg-primary">
         J’ai compris
       </button>
