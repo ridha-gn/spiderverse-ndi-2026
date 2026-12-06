@@ -37,6 +37,8 @@ const FALL_SPEED = 170;
 const PADDLE_SPEED = 720;
 
 export const POINTS = { touche: 10, casse: 50, rangee: 200, bonus: 25 } as const;
+/** The highest combo multiplier. */
+export const MAX_COMBO = 5;
 
 export type MurBrick = Target & { id: string; room: string; kind: Kind; year: number; left: number; max: number; fog?: boolean };
 
@@ -108,11 +110,19 @@ export type Mur = {
   /** Ball speed in units per second; a little faster after each row. */
   speed: number;
   cleared: string[];
+  /** Bricks broken since a ball last touched the paddle (a rally), and the longest rally of the game. */
+  chain: number;
+  bestChain: number;
+  /** Bricks broken in the game: the next note of the lullaby to play. */
+  notes: number;
 };
 
 export type MurEvent =
   | { type: "touche"; id: string }
-  | { type: "casse"; id: string }
+  /** `note`: how many bricks were broken before this one in the game (the lullaby's next note). */
+  | { type: "casse"; id: string; note: number }
+  /** A brick broken while others fall in the same rally, from the second one on: its points again, up to ×5. */
+  | { type: "combo"; n: number; points: number; id: string }
   | { type: "rangee"; room: string }
   | { type: "bonus-tombe"; power: Power; from: string }
   | { type: "bonus"; power: Power; from: string }
@@ -177,6 +187,9 @@ export function createMur(specs: readonly BrickSpec[], rooms: readonly string[],
     phase: "pret",
     speed: options.slow ? 270 : 380,
     cleared: [],
+    chain: 0,
+    bestChain: 0,
+    notes: 0,
   };
   mur.balls = [restingBall(mur)];
   return mur;
@@ -249,7 +262,15 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
       if (brick.left > 0) return;
       brick.alive = false;
       mur.score += POINTS.casse;
-      events.push({ type: "casse", id: brick.id });
+      events.push({ type: "casse", id: brick.id, note: mur.notes });
+      mur.notes += 1;
+      mur.chain += 1;
+      mur.bestChain = Math.max(mur.bestChain, mur.chain);
+      if (mur.chain >= 2) {
+        const times = Math.min(mur.chain, MAX_COMBO);
+        mur.score += POINTS.casse * (times - 1);
+        events.push({ type: "combo", n: mur.chain, points: POINTS.casse * times, id: brick.id });
+      }
       const power = POWERS[brick.id];
       if (power) {
         mur.falling.push({ x: brick.x + brick.w / 2 - 30, y: brick.y, w: 60, h: 20, power, from: brick.id });
@@ -263,7 +284,10 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
         events.push({ type: "rangee", room: brick.room });
       }
     });
-    if (moved.paddle) events.push({ type: "raquette" });
+    if (moved.paddle) {
+      events.push({ type: "raquette" });
+      mur.chain = 0;
+    }
     if (moved.wall) events.push({ type: "bord" });
     if (!moved.lost) {
       survivors.push(ball);
@@ -294,6 +318,7 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
 
   if (mur.balls.length === 0) {
     mur.lives -= 1;
+    mur.chain = 0;
     mur.falling = [];
     mur.wide = 0;
     if (mur.lives <= 0) {
@@ -306,6 +331,27 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
     }
   }
   return events;
+}
+
+/**
+ * Whether a ball is about to reach the last brick of a room: the room has one brick left and a ball within
+ * `reach` of its centre is heading towards it (the views slow time down for it).
+ */
+export function lastBrickNear(mur: Mur, reach = 90): boolean {
+  if (mur.phase !== "jeu") return false;
+  for (const room of mur.rows) {
+    const left = mur.bricks.filter((b) => b.room === room && b.alive && !b.fog);
+    if (left.length !== 1) continue;
+    const cx = left[0].x + left[0].w / 2;
+    const cy = left[0].y + left[0].h / 2;
+    const near = mur.balls.some((ball) => {
+      const dx = cx - ball.x;
+      const dy = cy - ball.y;
+      return Math.hypot(dx, dy) <= reach && ball.vx * dx + ball.vy * dy > 0;
+    });
+    if (near) return true;
+  }
+  return false;
 }
 
 /** How many bricks of a row are broken, out of how many. */

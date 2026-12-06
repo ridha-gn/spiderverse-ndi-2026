@@ -4,6 +4,7 @@ import { yearAt } from "./art";
 import {
   FIELD,
   LIVES,
+  POINTS,
   POWERS,
   TIME,
   WIDE_SECONDS,
@@ -12,6 +13,7 @@ import {
   yearY,
   fadeTitle,
   hitsFor,
+  lastBrickNear,
   launch,
   rowOrder,
   rowProgress,
@@ -78,7 +80,7 @@ describe("Le Mur de l’Oubli", () => {
     expect(first).toContainEqual({ type: "touche", id });
     expect(first).not.toContainEqual({ type: "casse", id });
     const second = shoot(mur, id);
-    expect(second).toContainEqual({ type: "casse", id });
+    expect(second).toContainEqual({ type: "casse", id, note: 0 });
     expect(mur.score).toBe(10 + 10 + 50);
   });
 
@@ -215,5 +217,57 @@ describe("the wall of years", () => {
       expect(b.x).toBeGreaterThanOrEqual(24);
       expect(b.x + b.w).toBeLessThanOrEqual(776);
     }
+  });
+});
+
+describe("combos, the tune and the last brick", () => {
+  it("counts a combo from the second brick broken in one rally, and scores it again up to ×5", () => {
+    const mur = fresh();
+    const three = mur.bricks.filter((b) => b.room === "societe" && b.kind === "reel").slice(0, 3);
+    const events = three.flatMap((b) => breakBrick(mur, b.id));
+    const combos = events.filter((e) => e.type === "combo");
+    expect(combos.map((e) => (e as { n: number }).n)).toEqual([2, 3]);
+    expect(combos[1]).toEqual({ type: "combo", n: 3, points: POINTS.casse * 3, id: three[2].id });
+    expect(mur.score).toBe(3 * 2 * POINTS.touche + 3 * POINTS.casse + POINTS.casse * (1 + 2));
+    expect(mur.chain).toBe(3);
+    expect(mur.bestChain).toBe(3);
+  });
+
+  it("starts a new rally when the ball touches the paddle", () => {
+    const mur = fresh();
+    breakBrick(mur, mur.bricks.find((b) => b.kind === "reel")!.id);
+    expect(mur.chain).toBe(1);
+    launch(mur);
+    mur.balls = [{ x: mur.paddle.x + mur.paddle.w / 2, y: mur.paddle.y - 10, vx: 0, vy: 200, r: 8 }];
+    expect(step(mur, 0.02, still)).toContainEqual({ type: "raquette" });
+    expect(mur.chain).toBe(0);
+    expect(mur.bestChain).toBe(1);
+  });
+
+  it("numbers the broken bricks, for the notes of the lullaby", () => {
+    const mur = fresh();
+    const ids = mur.bricks.filter((b) => b.kind === "reel").slice(0, 3).map((b) => b.id);
+    const notes = ids.flatMap((id) => breakBrick(mur, id)).flatMap((e) => (e.type === "casse" ? [e.note] : []));
+    expect(notes).toEqual([0, 1, 2]);
+    expect(mur.notes).toBe(3);
+  });
+
+  it("sees a ball coming at the last brick of a room", () => {
+    const mur = fresh();
+    const row = mur.bricks.filter((b) => b.room === "societe");
+    for (const b of row.slice(1)) b.alive = false;
+    const last = row[0];
+    const cx = last.x + last.w / 2;
+    const below = last.y + last.h / 2 + 50;
+    mur.phase = "jeu";
+    mur.balls = [{ x: cx, y: below, vx: 0, vy: -300, r: 8 }];
+    expect(lastBrickNear(mur)).toBe(true);
+    mur.balls = [{ x: cx, y: below, vx: 0, vy: 300, r: 8 }];
+    expect(lastBrickNear(mur)).toBe(false);
+    mur.balls = [{ x: cx, y: below + 200, vx: 0, vy: -300, r: 8 }];
+    expect(lastBrickNear(mur)).toBe(false);
+    row[1].alive = true;
+    mur.balls = [{ x: cx, y: below, vx: 0, vy: -300, r: 8 }];
+    expect(lastBrickNear(mur)).toBe(false);
   });
 });
