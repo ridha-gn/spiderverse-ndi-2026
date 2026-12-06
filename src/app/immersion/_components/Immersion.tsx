@@ -11,7 +11,8 @@ import { ExhibitCard } from "../../(app)/_components/ExhibitCard";
 import { SouvenirCard } from "../../(app)/_components/SouvenirCard";
 import { ASSET_CREDITS } from "../credits";
 import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
-import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
+import { addQuestStep, hasQuestStep, useQuestSteps } from "../../(app)/_lib/quest-store";
+import { restartQuest as restartQuestLive } from "../_lib/quest-restart";
 import { saveSouvenir, useSavedSouvenirs } from "../../(app)/_lib/visit-store";
 import { addToAlbum, currentPrefs, updatePrefs } from "../../(app)/mur/_lib/prefs";
 import { chordAt, noteAt } from "../../(app)/mur/_lib/song";
@@ -57,6 +58,7 @@ import { ArchivePanel } from "./ArchivePanel";
 import { archiveDrawer } from "../_lib/archive-drawer";
 import { Ecoute } from "./Ecoute";
 import { Carnet, Digicode, Feuillet, Noyau } from "./Quete";
+import { RecommencerQuete } from "./RecommencerQuete";
 import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, voiceVolume, type Settings } from "./Reglages";
 
 type Props = {
@@ -216,6 +218,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** The paper the visitor is reading, and whether the journal is open. */
   const [doc, setDoc] = useState<QuestNote["id"] | null>(null);
   const [journal, setJournal] = useState(false);
+  /** « Recommencer la quête » was pressed in the top bar: the question is on screen. */
+  const [askRestart, setAskRestart] = useState(false);
   /** In the archives: the core has been woken and the last memory is coming back. */
   const [restoring, setRestoring] = useState(false);
   /** What the narrator is saying: the sentence is the subtitle. */
@@ -706,8 +710,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   // While a paper, the journal or the words of the core are on screen the visitor stands still and the mouse is free.
   const telling = openId === "quest:core" && !quest.includes("memory");
   useEffect(() => {
-    api.current?.setReading(Boolean(doc) || journal || telling || help);
-  }, [doc, journal, telling, help]);
+    api.current?.setReading(Boolean(doc) || journal || telling || help || askRestart);
+  }, [doc, journal, telling, help, askRestart]);
 
   // Tell the engine how much of the view the panel hides, so that the examined
   // object stays centred in what is left (beside the panel, or above it on a phone).
@@ -760,7 +764,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
-      if (doc || journal || help) return; // the paper, the journal and the help have their own keys
+      if (doc || journal || help || askRestart) return; // the paper, the journal, the help and the question have their own keys
       const key = event.key.toLowerCase();
       if (key === "j" && quest.length > 0 && !busy) setJournal(true);
       else if (key === "m") toggleMap();
@@ -982,11 +986,19 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (api.current?.restoreMemory()) setRestoring(true);
   }
 
+  /** From the journal or the top bar: the quest starts again here and now, without a reload (quest-restart.ts). */
   function restartQuest() {
-    resetQuest();
-    setJournal(false);
-    setDoc(null);
-    say("La quête est remise à zéro : tout est de nouveau à sa place.");
+    setAskRestart(false);
+    restartQuestLive(openId, {
+      endInspect: () => api.current?.endInspect(),
+      closeQuestPanels: () => {
+        window.clearTimeout(caseTimer.current);
+        setJournal(false);
+        setDoc(null);
+        setRestoring(false);
+      },
+      say,
+    });
   }
 
   function toggleRun() {
@@ -1144,6 +1156,24 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 {quest.length > 0 && !busy && (
                   <button type="button" onClick={() => setJournal(true)} data-track="3D : carnet" className={button}>
                     Carnet
+                  </button>
+                )}
+                {/* Starts the quest again, after a question; shown only once the quest has begun, like the journal. */}
+                {quest.length > 0 && !busy && (
+                  <button
+                    type="button"
+                    onClick={() => setAskRestart(true)}
+                    aria-haspopup="dialog"
+                    aria-label="Recommencer la quête"
+                    data-track="3D : demander à recommencer la quête"
+                    className={`${button} max-sm:min-w-11 max-sm:justify-center`}
+                  >
+                    {/* On a phone the words do not fit beside the other buttons at 360 px: a restart arrow instead. */}
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="sm:hidden">
+                      <path d="M4 12a8 8 0 1 0 2.6-5.9" />
+                      <path d="M4 4v4.5h4.5" />
+                    </svg>
+                    <span className="max-sm:hidden">Recommencer la quête</span>
                   </button>
                 )}
                 <button
@@ -1777,6 +1807,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           onReset={restartQuest}
         />
       )}
+      {phase === "running" && askRestart && <RecommencerQuete onConfirm={restartQuest} onCancel={() => setAskRestart(false)} />}
       {phase === "running" && doc && <Feuillet id={doc} touch={touch} onClose={() => setDoc(null)} />}
 
       {/* The entrance: one door to push. How to move is in « Aide et commandes ». */}
