@@ -45,7 +45,7 @@ const DOORS = [
     cta: "Ouvrir le tableau admin",
     visual: (
       <pre className="h-full overflow-hidden rounded-[10px] bg-ink p-4 font-mono text-xs leading-relaxed text-white" aria-hidden="true">
-        {"02:13:07 "}
+        {"20:13:07 "}
         <span className="text-[#f8a39b]">ERREUR</span>
         {" api/expositions 500\n↳ composant : Musée · Souvenirs\n↳ cause probable : réponse vide\n↳ 40 occurrences regroupées"}
       </pre>
