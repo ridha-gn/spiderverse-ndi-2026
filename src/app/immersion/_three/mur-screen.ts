@@ -190,8 +190,8 @@ export function createPainter(
     text(String(game.mur.score), 1180, 104, 36, "#ffffff", 800);
     text("RECORD", 1180, 160, 15, "rgba(200, 205, 255, 0.7)", 700);
     text(String(Math.max(view.best, game.mur.score)), 1180, 188, 24, "rgba(255,255,255,0.85)", 700);
-    if (game.chain >= 2 && game.screen === "jeu") {
-      const times = Math.min(game.chain, 5);
+    if (game.mur.chain >= 2 && game.screen === "jeu") {
+      const times = Math.min(game.mur.chain, 5);
       const pulse = 1 + 0.08 * Math.sin(view.time * 10);
       text("COMBO", 1180, 262, 15, "#fcd34d", 800);
       ctx.save();
@@ -280,7 +280,7 @@ export function createPainter(
         ["Record", String(Math.max(view.best, game.mur.score))],
         ["Vitrines ouvertes", `${game.opened} / ${game.total}`],
         ["Salles libérées", `${freed(game).length} / ${game.levels.length}`],
-        ["Meilleur combo", game.bestChain >= 2 ? `×${Math.min(game.bestChain, 5)}` : "—"],
+        ["Meilleur combo", game.mur.bestChain >= 2 ? `×${Math.min(game.mur.bestChain, 5)}` : "—"],
       ];
       rows.forEach(([label, value], i) => {
         const y = 240 + i * 52;

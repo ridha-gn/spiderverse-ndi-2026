@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
-import { TIMES, advanceGame, applyCombo, createGame, press, setPaused, wake, type Game } from "./arcade-game";
+import { TIMES, advanceGame, createGame, press, setPaused, wake, type Game } from "./arcade-game";
 import { createPainter, type Exhibit } from "./mur-screen";
 
 const NB = " ";
@@ -81,7 +81,16 @@ describe("the museum screen of Le Mur de l’Oubli", () => {
     run(game, TIMES.salle + TIMES.compte + 0.1);
     const found = game.mur.bricks.find((b) => b.kind === "futur")!;
     found.alive = false;
-    painter.feed(applyCombo(game, [{ type: "casse", id: game.mur.bricks.find((b) => b.kind === "reel")!.id }, { type: "casse", id: found.id }]), game);
+    // Two cases in one rally, as the wall's rules report them: the second one is a combo.
+    game.mur.chain = 2;
+    painter.feed(
+      [
+        { type: "casse", id: game.mur.bricks.find((b) => b.kind === "reel")!.id, note: 0 },
+        { type: "casse", id: found.id, note: 1 },
+        { type: "combo", n: 2, points: 100, id: found.id },
+      ],
+      game,
+    );
     painter.feed([{ type: "bonus", power: "large", from: "x" }, { type: "balle-perdue", lives: 2 }], game);
     game.mur.falling.push({ x: 300, y: 300, w: 60, h: 20, power: "ciseaux", from: "x" });
     game.mur.net = true;
