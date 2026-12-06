@@ -134,7 +134,7 @@ describe("La Galerie haute", () => {
 
   it("leads to each game through a real hallway: 3.4 m wide, 7 m long, the room at its far end", () => {
     expect(GALLERY.hallW).toBeCloseTo(3.4);
-    expect(GALLERY.lane).toBeCloseTo(7);
+    expect(GALLERY.hall).toBeCloseTo(7);
     for (const room of GALLERY_ROOMS) {
       const dx = Math.cos(room.angle);
       const dz = Math.sin(room.angle);
@@ -151,7 +151,7 @@ describe("La Galerie haute", () => {
       expect(-tooWide.x * dz + tooWide.z * dx).toBeLessThanOrEqual(GALLERY.hallW / 2 - PLAYER_RADIUS + 1e-9);
       // The room is entered at the far end only, not as soon as the door is crossed.
       expect(hallwayEnd(point(R + 1, 0))).toBeNull();
-      expect(hallwayEnd(point(R + GALLERY.lane - 1, 0))).toBe(room);
+      expect(hallwayEnd(point(R + GALLERY.hall - 1, 0))).toBe(room);
       // Beside the doorways, the balcony's wall holds.
       expect(hallwayClamp(point(R - 1, 2.5))).toBe(false);
     }

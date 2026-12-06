@@ -29,7 +29,9 @@ export const GALLERY = {
   /** The doors on the balcony, and the hallway behind each: wider than its door, 7 m long, the game's room at its end. */
   doorW: 2.2,
   doorH: 3,
-  lane: 7,
+  /** Inside each game's room, the space kept clear in front of the way in. */
+  lane: 2.2,
+  hall: 7,
   hallW: 3.4,
   hallH: 3.4,
   /**
@@ -177,7 +179,7 @@ export function hallwayClamp(p: { x: number; z: number }): boolean {
     const side = inHall ? GALLERY.hallW / 2 - PLAYER_RADIUS : door;
     const l = Math.min(side, Math.max(-side, lateral));
     // Coming back from the hallway into the doorway, the door's frame stops a visitor walking along a wall.
-    const f = Math.min(forward, R + GALLERY.lane - 0.4);
+    const f = Math.min(forward, R + GALLERY.hall - 0.4);
     const back = !inHall || Math.abs(lateral) <= door ? f : Math.max(f, R + DOORWAY_DEPTH + PLAYER_RADIUS);
     p.x = dx * back - dz * l;
     p.z = dz * back + dx * l;
@@ -190,7 +192,7 @@ export function hallwayClamp(p: { x: number; z: number }): boolean {
 export function hallwayEnd(p: { x: number; z: number }): GalleryRoom | null {
   for (const room of GALLERY_ROOMS) {
     const { forward, lateral } = alongDoor(p, room.angle);
-    if (forward > R + GALLERY.lane - 1.6 && Math.abs(lateral) < GALLERY.hallW / 2) return room;
+    if (forward > R + GALLERY.hall - 1.6 && Math.abs(lateral) < GALLERY.hallW / 2) return room;
   }
   return null;
 }

@@ -112,7 +112,8 @@ export type Target =
  * Something solid, seen from above: a circle or a box. `below`: it only stops feet lower than that height (the
  * rotunda's planters stand under the balcony's walkway, and must not be an invisible wall up there).
  */
-export type Collider = ({ x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number }) & { below?: number };
+/** `below`: only feet lower than that height are stopped; `above`: only feet higher (the balcony's furniture). */
+export type Collider = ({ x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number }) & { below?: number; above?: number };
 
 export type Station = {
   id: string;
@@ -198,6 +199,7 @@ function proxy(geometry: THREE.BufferGeometry, target: Target) {
 export function collide(p: THREE.Vector3, colliders: Collider[], feet = 0) {
   for (const c of colliders) {
     if (c.below !== undefined && feet > c.below) continue;
+    if (c.above !== undefined && feet < c.above) continue;
     if ("r" in c) {
       const dx = p.x - c.x;
       const dz = p.z - c.z;
@@ -365,6 +367,7 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
   const gallery = buildGallery(highQuality);
   group.add(gallery.group);
   interactables.push(...gallery.interactables);
+  colliders.push(...gallery.colliders);
 
   // Under the oculus: the podium, its stairs, and the portal that shows the whole museum in miniature.
   const podium = buildPodium(doors.map((d) => d.angle), highQuality);
