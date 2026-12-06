@@ -74,7 +74,7 @@ describe("the museum screen of Le Mur de l’Oubli", () => {
     expect(playing).toContain("2010"); // the years on the cases' plinths
   });
 
-  it("draws the shards, points, combo and the photo of the memory found (its year, not a sentence), and the bonuses", () => {
+  it("draws the shards, points, combo and the falling photo of the memory found (its year, not a sentence), and the bonuses", () => {
     const { painter, game, draw } = setup();
     wake(game, false);
     press(game, SPECS, 0);
@@ -93,6 +93,8 @@ describe("the museum screen of Le Mur de l’Oubli", () => {
     );
     painter.feed([{ type: "bonus", power: "large", from: "x" }, { type: "balle-perdue", lives: 2 }], game);
     game.mur.falling.push({ x: 300, y: 300, w: 60, h: 20, power: "ciseaux", from: "x" });
+    // Its photo falls, as the wall's rules let it.
+    game.mur.memories.push({ id: found.id, x: 500, y: 300, w: 56, h: 56, x0: 500, age: 0.4, seed: 0.2 });
     game.mur.net = true;
     game.mur.wide = 9;
     const shown = draw(game);
@@ -129,5 +131,34 @@ describe("the museum screen of Le Mur de l’Oubli", () => {
     expect(results).toContain("Le mur tient bon… pour cette fois.");
     expect(results).toContain(`Nouveau record${NB}!`);
     expect(results).toContain("1 / 2"); // one room of two set free
+  });
+
+  it("ends with the finale: L’Effaceur's card, its strength, and the results when it is beaten", () => {
+    const { game, draw } = setup();
+    wake(game, false);
+    press(game, SPECS, 0);
+    for (const room of ["espace", "sante"]) {
+      run(game, TIMES.salle + TIMES.compte + 0.1);
+      for (const b of game.mur.bricks) b.alive = false;
+      game.mur.memories = [];
+      game.mur.cleared.push(room);
+      run(game, 1 / 60);
+      press(game, SPECS, 0);
+    }
+    const card = draw(game);
+    expect(card).toContain("FINALE");
+    expect(card).toContain("L’Effaceur");
+    expect(card).toContain("Il efface le passé. Touchez-le huit fois.");
+    run(game, TIMES.salle + TIMES.compte + 0.1);
+    expect(draw(game)).toContain("L’EFFACEUR");
+    const boss = game.mur.effaceur!;
+    boss.hp = 1;
+    game.mur.balls = [{ x: boss.x + boss.w / 2, y: boss.y + boss.h + 9, vx: 0, vy: -game.mur.speed, r: 8 }];
+    run(game, 1 / 60);
+    const results = draw(game);
+    expect(game.screen).toBe("resultats");
+    expect(results).toContain(`L’Effaceur vaincu${NB}! Le musée est sauvé.`);
+    expect(results).toContain("Souvenirs retrouvés");
+    expect(results).toContain("2 / 2");
   });
 });

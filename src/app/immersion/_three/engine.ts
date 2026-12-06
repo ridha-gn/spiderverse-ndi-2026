@@ -25,7 +25,7 @@ import { FIELD } from "../../(app)/mur/_lib/wall";
 import type { IconName } from "@/content/museum";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
-import { PASSAGE_SOUND, SOC_RACKS_VOICE } from "./soundscape";
+import { MUR_PLAY_SOUND, PASSAGE_SOUND, SOC_RACKS_VOICE } from "./soundscape";
 import {
   BREW_SECONDS,
   eatSnack,
@@ -1787,7 +1787,7 @@ export function createMuseum(
     under += (deep - under) * (1 - Math.exp(-dt * 3));
     if (under < 0.001) under = 0;
     scene.environmentIntensity = 0.28 * (1 - (area === corridor ? 0.97 : highQuality ? 0.92 : 0.5) * under);
-    const hearing = way && inPassage(position.x) ? PASSAGE_SOUND : area.id;
+    const hearing = way && inPassage(position.x) ? PASSAGE_SOUND : arcadeOn ? MUR_PLAY_SOUND : area.id;
     if (hearing !== heard) {
       heard = hearing;
       sound.area(hearing);

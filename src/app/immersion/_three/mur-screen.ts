@@ -2,24 +2,28 @@
 // API on a 1280 × 720 picture that three.js puts on the screen. The game field (800 × 600 units) sits
 // in the middle; the bands on each side give the room, the balls, the score, the record and the combo.
 // The bricks are museum pieces on their plinths, the ball a small moon whose light leaves the years
-// 2006 → 2046 behind it, and a broken piece shows the photo of its memory: the same drawings as the /mur
-// page (mur/_lib/art.ts).
+// 2006 → 2046 behind it, and a broken piece lets the photo of its memory fall, to be caught; the last level
+// is the fight with L'Effaceur: the same drawings as the /mur page (mur/_lib/art.ts).
 
 import {
-  PHOTO_SECONDS,
   createTrail,
+  drawEffaceur,
+  drawEraser,
+  drawFallingPhoto,
+  drawFog,
+  drawHealth,
   drawMoon,
   drawPhoto,
   drawPiece,
+  drawTimeScale,
   drawTrail,
   drawYearLabel,
   followBall,
-  photoPlace,
   pieceFor,
   type Trail,
 } from "../../(app)/mur/_lib/art";
 import { loadPictures } from "../../(app)/mur/_lib/pictures";
-import { FIELD, POWER_TEXT, type MurBrick } from "../../(app)/mur/_lib/wall";
+import { FIELD, POINTS, POWERS, POWER_TEXT, type MurBrick } from "../../(app)/mur/_lib/wall";
 import type { IconName } from "@/content/museum";
 import { countdown, freed, type ArcadeEvent, type Game } from "./arcade-game";
 
@@ -28,7 +32,8 @@ export const CANVAS = { w: 1280, h: 720 } as const;
 export const FIELD_RECT = { x: 200, y: 36, s: 1.1 } as const;
 
 export type Exhibit = { title: string; year: number; kind: "reel" | "futur"; icon?: IconName };
-export type View = { time: number; dt: number; best: number; touch: boolean };
+/** `slow`: time is slowed for a room's last case; `album`: photos in the visitor's album. */
+export type View = { time: number; dt: number; best: number; touch: boolean; slow?: boolean; album?: number };
 export type Painter = {
   /** What happened in the game: shards, points and photos start from it. */
   feed(events: readonly ArcadeEvent[], game: Game): void;
@@ -41,13 +46,12 @@ const COLOURS = {
   reel: { edge: "#5eead4", glow: "20, 184, 166" },
   futur: { edge: "#b4adff", glow: "139, 132, 245" },
 };
-/** The photo of a memory on the screen, in field units (the screen draws the field 1.1 times larger). */
-const PHOTO_SIZE = 170;
 const POWER_COLOURS = { large: "#7dd3fc", ciseaux: "#f0abfc", fusee: "#fcd34d" } as const;
 
 type Shard = { x: number; y: number; vx: number; vy: number; spin: number; angle: number; size: number; life: number; colour: string };
 type Float = { x: number; y: number; text: string; life: number; colour: string; big: boolean };
-type Photo = { id: string; at: { x: number; y: number; size: number }; year: number; futur: boolean; life: number };
+/** A photo nobody caught, greyed at the foot of the field for a moment. */
+type Forgotten = { id: string; x: number; year: number; futur: boolean; life: number };
 type Orb = { x: number; y: number; life: number; glow: string };
 
 /** A fixed pseudo-random number in [0, 1) from a string and an index: the cracks of a case are always the same. */
@@ -65,7 +69,7 @@ export function createPainter(
 ): Painter {
   const shards: Shard[] = [];
   const floats: Float[] = [];
-  let photo: Photo | null = null;
+  const forgotten: Forgotten[] = [];
   const pictures = loadPictures(exhibits.keys());
   const orbs: Orb[] = [];
   const hit = new Map<string, number>();
@@ -165,10 +169,15 @@ export function createPainter(
   }
 
   // ---- The bands on each side ---------------------------------------------------------
+  /** The rooms of the game, without the finale. */
+  const roomsOf = (game: Game) => game.levels.filter((l) => !l.boss);
   function bands(game: Game, view: View) {
     const room = game.levels[game.level];
-    text("SALLE", 100, 70, 15, "rgba(200, 205, 255, 0.7)", 700);
-    text(`${game.level + 1} / ${game.levels.length}`, 100, 102, 34, "#ffffff", 800);
+    if (room?.boss) text("FINALE", 100, 86, 30, "#f9a8d4", 900);
+    else {
+      text("SALLE", 100, 70, 15, "rgba(200, 205, 255, 0.7)", 700);
+      text(`${game.level + 1} / ${roomsOf(game).length}`, 100, 102, 34, "#ffffff", 800);
+    }
     ctx.font = `600 17px ${FONT}`;
     wrap(room?.name ?? "", 168, 3).forEach((line, i) => text(line, 100, 146 + i * 22, 17, "#ffb27a", 600));
     text("BALLES", 100, 262, 15, "rgba(200, 205, 255, 0.7)", 700);
@@ -183,8 +192,11 @@ export function createPainter(
     const left = game.mur.bricks.filter((b) => b.alive).length;
     text("VITRINES", 100, 352, 15, "rgba(200, 205, 255, 0.7)", 700);
     text(`${game.mur.bricks.length - left} / ${game.mur.bricks.length}`, 100, 382, 26, "#ffffff", 700);
-    if (game.mur.net) text("Fusée prête", 100, 440, 15, POWER_COLOURS.fusee, 700);
-    if (game.mur.wide > 0) text(`Vue large ${Math.ceil(game.mur.wide)}${NB}s`, 100, 466, 15, POWER_COLOURS.large, 700);
+    text("ALBUM", 100, 430, 15, "rgba(200, 205, 255, 0.7)", 700);
+    text(`${view.album ?? 0} / ${game.total}`, 100, 460, 26, "#ffe9c2", 700);
+    if (game.mur.net) text("Fusée prête", 100, 510, 15, POWER_COLOURS.fusee, 700);
+    if (game.mur.wide > 0) text(`Vue large ${Math.ceil(game.mur.wide)}${NB}s`, 100, 536, 15, POWER_COLOURS.large, 700);
+    if (game.mur.shrink > 0) text(`Gomme ${Math.ceil(game.mur.shrink)}${NB}s`, 100, 562, 15, "#f9a8d4", 700);
 
     text("SCORE", 1180, 70, 15, "rgba(200, 205, 255, 0.7)", 700);
     text(String(game.mur.score), 1180, 104, 36, "#ffffff", 800);
@@ -248,9 +260,17 @@ export function createPainter(
       const k = Math.min(1, t / 0.4);
       veil(0.7 * k);
       ctx.globalAlpha = k;
-      text(`SALLE ${game.level + 1} / ${game.levels.length}`, 640, 270 - (1 - k) * 30, 22, "#fcd34d", 800);
+      const boss = game.levels[game.level].boss;
+      text(boss ? "FINALE" : `SALLE ${game.level + 1} / ${roomsOf(game).length}`, 640, 270 - (1 - k) * 30, 22, boss ? "#f9a8d4" : "#fcd34d", 800);
       text(game.levels[game.level].name, 640, 330, 46, "#ffffff", 800);
-      text(`${game.mur.bricks.length} vitrines à ouvrir`, 640, 392, 22, "rgba(230, 232, 255, 0.85)", 500);
+      text(
+        boss ? `Il efface le passé. Touchez-le ${game.slow ? "cinq" : "huit"} fois.` : `${game.mur.bricks.length} vitrines à ouvrir`,
+        640,
+        392,
+        22,
+        "rgba(230, 232, 255, 0.85)",
+        500,
+      );
       ctx.globalAlpha = 1;
     } else if (game.screen === "compte") {
       const n = countdown(game);
@@ -273,17 +293,20 @@ export function createPainter(
     } else if (game.screen === "resultats") {
       veil(0.84);
       const won = game.mur.phase === "gagne";
-      title(110, 44, time);
-      text(won ? `Le musée est revenu${NB}!` : "Le mur tient bon… pour cette fois.", 640, 170, 30, won ? "#5eead4" : "#ffb27a", 800);
+      const beaten = won && game.levels[game.level]?.boss === true;
+      title(100, 44, time);
+      const verdict = beaten ? `L’Effaceur vaincu${NB}! Le musée est sauvé.` : won ? `Le musée est revenu${NB}!` : "Le mur tient bon… pour cette fois.";
+      text(verdict, 640, 156, 30, won ? "#5eead4" : "#ffb27a", 800);
       const rows: [string, string][] = [
         ["Score", String(game.mur.score)],
         ["Record", String(Math.max(view.best, game.mur.score))],
         ["Vitrines ouvertes", `${game.opened} / ${game.total}`],
-        ["Salles libérées", `${freed(game).length} / ${game.levels.length}`],
+        ["Souvenirs retrouvés", String(game.caught)],
+        ["Salles libérées", `${freed(game).length} / ${roomsOf(game).length}`],
         ["Meilleur combo", game.mur.bestChain >= 2 ? `×${Math.min(game.mur.bestChain, 5)}` : "—"],
       ];
       rows.forEach(([label, value], i) => {
-        const y = 240 + i * 52;
+        const y = 214 + i * 50;
         text(label, 470, y, 24, "rgba(220, 224, 255, 0.8)", 500, "left");
         text(value, 810, y, 28, "#ffffff", 800, "right");
       });
@@ -309,16 +332,27 @@ export function createPainter(
         if (e.type === "touche") hit.set(e.id, 1);
         if (e.type === "casse") {
           const b = game.mur.bricks.find((brick) => brick.id === e.id);
-          const info = exhibits.get(e.id);
           if (!b) continue;
           burst(b);
           floats.push({ x: fx(b.x + b.w / 2), y: fy(b.y), text: "+50", life: 1, colour: "#ffffff", big: false });
-          if (info) {
-            const futur = info.kind === "futur";
-            photo = { id: e.id, at: photoPlace(b, PHOTO_SIZE, futur), year: info.year, futur, life: PHOTO_SECONDS };
-          }
           shake = Math.max(shake, 4);
         }
+        if (e.type === "souvenir") {
+          const p = game.mur.paddle;
+          // A bonus capsule counts in the album, but only a photo is worth the points.
+          const words = POWERS[e.id] ? "Souvenir retrouvé" : `Souvenir retrouvé +${POINTS.souvenir}`;
+          floats.push({ x: fx(p.x + p.w / 2), y: fy(p.y) - 40, text: words, life: 1.3, colour: "#ffe9c2", big: true });
+        }
+        if (e.type === "oublie") {
+          const b = game.mur.bricks.find((brick) => brick.id === e.id);
+          const info = exhibits.get(e.id);
+          if (b && info) forgotten.push({ id: e.id, x: b.x + b.w / 2, year: info.year, futur: info.kind === "futur", life: 2 });
+        }
+        if (e.type === "effaceur-touche") {
+          shake = Math.max(shake, 10);
+          flash = Math.max(flash, 0.12);
+        }
+        if (e.type === "effaceur-vaincu") flash = Math.max(flash, 0.5);
         if (e.type === "combo") {
           const b = game.mur.bricks.find((brick) => brick.id === e.id);
           if (b) floats.push({ x: fx(b.x + b.w / 2), y: fy(b.y) - 26, text: `COMBO ×${Math.min(e.n, 5)} +${e.points}`, life: 1.3, colour: "#fcd34d", big: true });
@@ -336,7 +370,7 @@ export function createPainter(
         if (lastScreen === "veille") awake = 0;
         if (game.screen === "salle") {
           trails.length = 0;
-          photo = null;
+          forgotten.length = 0;
         }
         lastScreen = game.screen;
       }
@@ -385,6 +419,8 @@ export function createPainter(
         ctx.fillStyle = POWER_COLOURS.fusee;
         ctx.fillRect(left, bottom - 6, right - left, 3);
       }
+      // The room's wall of years: its scale on the left, and the line of today.
+      inField(() => drawTimeScale(ctx, { x: 22, size: 13 }));
 
       // The memories set free rise from their open case and fade.
       for (let i = orbs.length - 1; i >= 0; i -= 1) {
@@ -394,7 +430,11 @@ export function createPainter(
         if (o.life <= 0) orbs.splice(i, 1);
         else glow(o.x, o.y, 60, o.glow, 0.5 * (o.life / 1.4));
       }
-      for (const b of game.mur.bricks) if (b.alive) drawCase(b, time);
+      for (const b of game.mur.bricks) {
+        if (!b.alive) continue;
+        if (b.fog) inField(() => drawFog(ctx, b));
+        else drawCase(b, time);
+      }
       for (const [id, v] of hit) {
         const next = v - dt * 4;
         if (next <= 0) hit.delete(id);
@@ -403,13 +443,22 @@ export function createPainter(
 
       // Between rooms and on the results, the ball and the bonuses are gone from the field.
       const inPlay = game.screen !== "salle-finie" && game.screen !== "resultats";
-      // The photo of the memory just found, under the bonuses, the paddle and the moon(s): it never hides the play.
-      if (photo && !game.paused && (photo.life -= dt) <= 0) photo = null;
-      if (photo && inPlay) {
-        const p = photo;
-        const k = Math.min(1, (PHOTO_SECONDS - p.life) / 0.2, p.life / 0.3);
-        const size = p.at.size * (reducedMotion ? 1 : 0.85 + 0.15 * Math.min(1, (PHOTO_SECONDS - p.life) / 0.2));
-        inField(() => drawPhoto(ctx, pictures.get(p.id) ?? null, { ...p.at, size }, { year: p.year, futur: p.futur }, k));
+      // Photos nobody caught grey out at the foot of the field; the falling ones are under the bonuses, the
+      // paddle and the moon(s), so they never hide the play.
+      for (let i = forgotten.length - 1; i >= 0; i -= 1) {
+        const f = forgotten[i];
+        if (!game.paused) f.life -= dt;
+        if (f.life <= 0) {
+          forgotten.splice(i, 1);
+          continue;
+        }
+        const at = { x: Math.min(FIELD.w - 30, Math.max(30, f.x)), y: FIELD.h - 62, size: 40 };
+        inField(() => drawPhoto(ctx, pictures.get(f.id) ?? null, at, { year: f.year, futur: f.futur, forgotten: true }, Math.min(1, f.life)));
+      }
+      for (const m of inPlay ? game.mur.memories : []) {
+        const info = exhibits.get(m.id);
+        const print = { year: info?.year ?? 2026, futur: info?.kind === "futur" };
+        inField(() => drawFallingPhoto(ctx, pictures.get(m.id) ?? null, m, print, { time, reduced: reducedMotion }));
       }
       // The bonuses falling towards the paddle.
       for (const item of inPlay ? game.mur.falling : []) {
@@ -424,6 +473,15 @@ export function createPainter(
         text(POWER_TEXT[item.power].label, x + w / 2, y + h / 2 + 1, 14, "#14172b", 800);
       }
 
+      for (const eraser of inPlay ? game.mur.erasers : []) inField(() => drawEraser(ctx, eraser));
+      const boss = game.mur.stage === "effaceur" ? game.mur.effaceur : null;
+      if (boss) {
+        inField(() => {
+          if (boss.hp > 0) drawEffaceur(ctx, boss, { time, reduced: reducedMotion });
+          drawHealth(ctx, boss, { x: 52, y: 14 });
+        });
+      }
+
       // The paddle, and the ball(s) with their trail.
       const p = game.mur.paddle;
       const px = fx(p.x);
@@ -432,8 +490,9 @@ export function createPainter(
       const ph = p.h * FIELD_RECT.s;
       glow(px + pw / 2, py + ph / 2, pw * 0.7, "245, 158, 11", 0.25);
       const pg = ctx.createLinearGradient(0, py, 0, py + ph);
-      pg.addColorStop(0, "#fde68a");
-      pg.addColorStop(1, "#f59e0b");
+      // Pink while an eraser keeps it small.
+      pg.addColorStop(0, game.mur.shrink > 0 ? "#fce7f3" : "#fde68a");
+      pg.addColorStop(1, game.mur.shrink > 0 ? "#f9a8d4" : "#f59e0b");
       ctx.fillStyle = pg;
       round(px, py, pw, ph, ph / 2);
       ctx.fill();
@@ -490,8 +549,19 @@ export function createPainter(
       }
       if (game.screen === "jeu" && game.mur.phase === "pret" && !game.paused) {
         blink(view.touch ? "Touchez « Lancer »" : "Espace pour lancer la balle", bottom - 90, time);
+      } else if (game.screen === "jeu" && game.mur.stage === "vide" && !game.paused) {
+        blink(`Attrapez les dernières photos${NB}!`, bottom - 90, time);
       }
       ctx.restore();
+      // The last showcase: the field's edges darken while time slows for a room's last case.
+      if (view.slow && game.screen === "jeu") {
+        const v = ctx.createRadialGradient(640, 360, 200, 640, 360, 560);
+        v.addColorStop(0, "rgba(5, 7, 18, 0)");
+        v.addColorStop(1, "rgba(5, 7, 18, 0.7)");
+        ctx.fillStyle = v;
+        ctx.fillRect(left, top, right - left, bottom - top);
+        text("DERNIÈRE VITRINE", 640, bottom - 40, 26, "#ffe9c2", 900);
+      }
 
       bands(game, view);
       screens(game, view);

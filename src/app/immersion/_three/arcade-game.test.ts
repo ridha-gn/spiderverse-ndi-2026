@@ -85,19 +85,57 @@ describe("Le Mur de l’Oubli on the museum screen: one game", () => {
     expect(arcadeState(game).cleared).toEqual(["espace"]);
   });
 
-  it("ends on the results after the last room, and only then says the game is won", () => {
+  it("ends with L’Effaceur after the last room, and only beating it wins the game", () => {
+    const game = createGame(SPECS, LEVELS);
+    expect(game.levels).toHaveLength(LEVELS.length + 1);
+    expect(game.levels[LEVELS.length]).toEqual({ room: "effaceur", name: "L’Effaceur", boss: true });
+    wake(game, false);
+    press(game, SPECS, 0);
+    let card: ArcadeEvent[] = [];
+    for (let level = 0; level < LEVELS.length; level += 1) {
+      toPlay(game);
+      if (level === LEVELS.length - 1) {
+        game.mur.score = 999;
+        game.mur.notes = 7;
+      }
+      const events = clearRoom(game);
+      expect(events).toContainEqual({ type: "salle-libre", room: ROOMS[level] });
+      expect(events.some((e) => e.type === "gagne")).toBe(false);
+      card = press(game, SPECS, 0); // « Continuer »: no need to wait
+    }
+    // The finale's card: L'Effaceur is there, the score and the tune carried on.
+    expect(card).toContainEqual({ type: "salle", index: LEVELS.length, room: "effaceur" });
+    expect(card).toContainEqual({ type: "effaceur-arrive" });
+    expect(game.screen).toBe("salle");
+    expect(game.mur.stage).toBe("effaceur");
+    expect(game.mur.score).toBe(999);
+    expect(game.mur.notes).toBe(7);
+    expect(arcadeState(game).boss).toEqual({ hp: game.mur.effaceur!.max, max: game.mur.effaceur!.max });
+    expect(arcadeState(game).cleared).toEqual(ROOMS);
+
+    toPlay(game);
+    const boss = game.mur.effaceur!;
+    boss.hp = 1;
+    game.mur.balls = [{ x: boss.x + boss.w / 2, y: boss.y + boss.h + 9, vx: 0, vy: -game.mur.speed, r: 8 }];
+    const end = run(game, 1 / 60);
+    expect(end).toContainEqual({ type: "effaceur-vaincu" });
+    expect(end).toContainEqual({ type: "gagne" });
+    expect(game.screen).toBe("resultats");
+    expect(game.mur.phase).toBe("gagne");
+    expect(arcadeState(game).cleared).toEqual(ROOMS);
+  });
+
+  it("counts the photos caught in the game", () => {
     const game = createGame(SPECS, LEVELS);
     wake(game, false);
     press(game, SPECS, 0);
-    for (let level = 0; level < LEVELS.length; level += 1) {
-      toPlay(game);
-      const events = clearRoom(game);
-      const won = events.some((e) => e.type === "gagne");
-      expect(won).toBe(level === LEVELS.length - 1);
-      if (!won) press(game, SPECS, 0); // « Continuer »: no need to wait
-    }
-    expect(game.screen).toBe("resultats");
-    expect(arcadeState(game).cleared).toEqual(ROOMS);
+    toPlay(game);
+    expect(game.caught).toBe(0);
+    const p = game.mur.paddle;
+    game.mur.memories = [{ id: "espace-1", x: p.x, y: p.y - 20, w: 56, h: 56, x0: p.x, age: 0, seed: 0 }];
+    expect(run(game, 1 / 60)).toContainEqual({ type: "souvenir", id: "espace-1" });
+    expect(game.caught).toBe(1);
+    expect(arcadeState(game).boss).toBeNull();
   });
 
   it("ends on the results when the last ball is lost, and « Rejouer » starts again from the first room", () => {

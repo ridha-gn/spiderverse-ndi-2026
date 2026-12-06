@@ -2,16 +2,32 @@
 // (docs/MUSEUM_SPEC.md §14.1). The ball, the paddle, the bricks and the bonuses follow the very rules
 // of the /mur page (src/app/(app)/mur/_lib/wall.ts, tested there); this file adds what only the 3D
 // version has: the screens around a game (welcome, room card, countdown, room set free, results),
-// one level per room with its display cases laid out in a pattern, and combos.
+// one level per room with its display cases on the room's own wall of years, and a last level against
+// L'Effaceur.
 // No drawing and no three.js here, so the tests can play whole games.
 
-import { FIELD, MAX_COMBO, createMur, launch, placeOnTimeline, step, type BrickSpec, type Input, type Mur, type MurEvent } from "../../(app)/mur/_lib/wall";
+import {
+  FIELD,
+  MAX_COMBO,
+  createMur,
+  launch,
+  placeOnTimeline,
+  startEffaceur,
+  step,
+  type BrickSpec,
+  type Input,
+  type Mur,
+  type MurEvent,
+} from "../../(app)/mur/_lib/wall";
 
 export { MAX_COMBO };
 
 /** What the screen shows: asleep, the welcome, a room's card, 3-2-1, the game, a room set free, the results. */
 export type Screen = "veille" | "accueil" | "salle" | "compte" | "jeu" | "salle-finie" | "resultats";
-export type Level = { room: string; name: string };
+/** A room to play; the last level is the fight with L'Effaceur (`boss`). */
+export type Level = { room: string; name: string; boss?: boolean };
+/** The finale, played after the last room. */
+export const BOSS_LEVEL: Level = { room: "effaceur", name: "L’Effaceur", boss: true };
 
 export type ArcadeEvent =
   | MurEvent
@@ -32,8 +48,9 @@ export type Game = {
   level: number;
   mur: Mur;
   slow: boolean;
-  /** Cases opened in the whole game. */
+  /** Cases opened, and photos caught, in the whole game. */
   opened: number;
+  caught: number;
   total: number;
   /** The record before this game, so the results can say when it is beaten. */
   bestBefore: number;
@@ -51,6 +68,10 @@ export type ArcadeState = {
   combo: number;
   /** The ball rests on the paddle: a press launches it. */
   waiting: boolean;
+  /** Photos in the visitor's album (the screen's owner fills it in from the wall's settings). */
+  album: number;
+  /** L'Effaceur's strength during the finale. */
+  boss: { hp: number; max: number } | null;
 };
 
 /** How long the automatic screens last, in seconds. */
@@ -59,11 +80,13 @@ export const TIMES = { salle: 2.2, compte: 2.4, salleFinie: 2.8 } as const;
 const CASE = { h: 60, w: 108, side: 24 } as const;
 
 function buildLevel(specs: readonly BrickSpec[], levels: Level[], index: number, slow: boolean, carry?: Mur): Mur {
-  const room = levels[index].room;
+  const level = levels[index];
+  // The finale stands on the last room's wall, all its cases already open.
+  const room = level.boss ? levels[index - 1].room : level.room;
   const mur = createMur(
     specs.filter((s) => s.room === room),
     [room],
-    { slow },
+    { slow, effaceur: level.boss === true },
   );
   // The room's own wall of years, across the whole field.
   placeOnTimeline(mur.bricks, [{ key: room, x: CASE.side, w: FIELD.w - 2 * CASE.side }], (b) => b.room, { h: CASE.h, maxLaneW: CASE.w });
@@ -73,13 +96,18 @@ function buildLevel(specs: readonly BrickSpec[], levels: Level[], index: number,
     mur.notes = carry.notes;
     mur.bestChain = carry.bestChain;
   }
+  if (level.boss) {
+    for (const b of mur.bricks) b.alive = false;
+    mur.cleared.push(room);
+  }
   // A little faster in each room.
   mur.speed = Math.min(mur.speed * (1 + 0.06 * index), 520);
   return mur;
 }
 
 export function createGame(specs: readonly BrickSpec[], levels: readonly Level[], slow = false): Game {
-  const playable = levels.filter((l) => specs.some((s) => s.room === l.room));
+  const rooms = levels.filter((l) => !l.boss && specs.some((s) => s.room === l.room));
+  const playable = rooms.length > 0 ? [...rooms, BOSS_LEVEL] : rooms;
   return {
     screen: "veille",
     clock: 0,
@@ -89,7 +117,8 @@ export function createGame(specs: readonly BrickSpec[], levels: readonly Level[]
     mur: buildLevel(specs, playable, 0, slow),
     slow,
     opened: 0,
-    total: specs.filter((s) => playable.some((l) => l.room === s.room)).length,
+    caught: 0,
+    total: specs.filter((s) => rooms.some((l) => l.room === s.room)).length,
     bestBefore: 0,
   };
 }
@@ -105,6 +134,7 @@ export function begin(game: Game, specs: readonly BrickSpec[], best: number): Ar
     level: 0,
     mur: buildLevel(specs, game.levels, 0, game.slow),
     opened: 0,
+    caught: 0,
     bestBefore: best,
     paused: false,
   });
@@ -158,7 +188,9 @@ function nextRoom(game: Game, specs: readonly BrickSpec[]): ArcadeEvent[] {
   game.level += 1;
   game.mur = buildLevel(specs, game.levels, game.level, game.slow, game.mur);
   show(game, "salle");
-  return [{ type: "salle", index: game.level, room: game.levels[game.level].room }];
+  const card: ArcadeEvent[] = [{ type: "salle", index: game.level, room: game.levels[game.level].room }];
+  if (game.levels[game.level].boss) card.push(...startEffaceur(game.mur));
+  return card;
 }
 
 /** One frame: the automatic screens move on, the game is played. */
@@ -191,7 +223,12 @@ export function advanceGame(game: Game, dt: number, input: Input, specs: readonl
     case "jeu": {
       for (const e of step(game.mur, dt, input)) {
         if (e.type === "casse") game.opened += 1;
-        if (e.type === "gagne") {
+        if (e.type === "souvenir") game.caught += 1;
+        if (e.type === "gagne" && game.levels[game.level].boss) {
+          // L'Effaceur is beaten: the game is won.
+          out.push(e);
+          show(game, "resultats");
+        } else if (e.type === "gagne") {
           // The wall of this room is down: the next room, or the end of the game after the last one.
           const room = game.levels[game.level].room;
           if (game.level + 1 < game.levels.length) {
@@ -222,8 +259,11 @@ export const countdown = (game: Game) => Math.max(1, 3 - Math.floor(game.clock /
 
 /** Rooms set free in this game: every room before the current one, and the current one once its wall is down. */
 export function freed(game: Game): string[] {
-  const done = game.levels.slice(0, game.level).map((l) => l.room);
-  if (game.mur.cleared.length > 0) done.push(game.levels[game.level].room);
+  const done = game.levels
+    .slice(0, game.level)
+    .filter((l) => !l.boss)
+    .map((l) => l.room);
+  if (game.mur.cleared.length > 0 && !game.levels[game.level].boss) done.push(game.levels[game.level].room);
   return done;
 }
 
@@ -238,5 +278,7 @@ export function arcadeState(game: Game): ArcadeState {
     cleared: freed(game),
     combo: game.mur.chain,
     waiting: game.screen === "jeu" && game.mur.phase === "pret",
+    album: 0,
+    boss: game.mur.stage === "effaceur" && game.mur.effaceur ? { hp: game.mur.effaceur.hp, max: game.mur.effaceur.max } : null,
   };
 }
