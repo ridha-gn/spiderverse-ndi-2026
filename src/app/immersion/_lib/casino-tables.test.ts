@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { emptyDice, record } from "../../(app)/table/_lib/games/dice";
+import { DICE_KEYS, DICE_START_FOCUS, controlIntent, diceControls, diceKey, diceScreen, diceWords, playsOnTable } from "./casino-tables";
+
+describe("the casino tables", () => {
+  it("plays only the dice on their table in this version", () => {
+    expect(playsOnTable("des")).toBe(true);
+    for (const id of ["roue", "poker", "roulette", "jackpot", "nova", "collection"] as const) expect(playsOnTable(id)).toBe(false);
+  });
+  it("lists the dice controls in order, the count pressed, the throws off while busy", () => {
+    const free = diceControls(2, false);
+    expect(free.map((c) => c.id)).toEqual(["un-de", "deux-des", "x1", "x10", "x100"]);
+    expect(free.map((c) => c.label)).toEqual(["Un dé", "Deux dés", "Lancer une fois", "Lancer 10 fois", "Lancer 100 fois"]);
+    expect(free.map((c) => c.pressed)).toEqual([false, true, null, null, null]);
+    expect(free.some((c) => c.disabled)).toBe(false);
+    expect(diceControls(2, true).every((c) => c.disabled)).toBe(true);
+    expect(DICE_START_FOCUS).toBe("x1");
+  });
+  it("maps the keys", () => {
+    expect(diceKey("Digit1")).toEqual({ type: "dice", dice: 1 });
+    expect(diceKey("Numpad2")).toEqual({ type: "dice", dice: 2 });
+    expect(diceKey("KeyT")).toEqual({ type: "throw", rolls: 10 });
+    expect(diceKey("KeyC")).toEqual({ type: "throw", rolls: 100 });
+    expect(diceKey("ArrowLeft")).toEqual({ type: "move", by: -1 });
+    expect(diceKey("ArrowRight")).toEqual({ type: "move", by: 1 });
+    for (const code of ["Space", "Enter", "NumpadEnter"]) expect(diceKey(code)).toEqual({ type: "activate" });
+    expect(diceKey("KeyE")).toBeNull(); // E belongs to the visit: it leaves the table
+  });
+  it("turns a control into its intent", () => {
+    expect(controlIntent("un-de")).toEqual({ type: "dice", dice: 1 });
+    expect(controlIntent("deux-des")).toEqual({ type: "dice", dice: 2 });
+    expect(controlIntent("x1")).toEqual({ type: "throw", rolls: 1 });
+    expect(controlIntent("x10")).toEqual({ type: "throw", rolls: 10 });
+    expect(controlIntent("x100")).toEqual({ type: "throw", rolls: 100 });
+  });
+  it("says « Lancez les dés » before the first throw, and for a save without faces", () => {
+    expect(diceScreen(emptyDice(), 2, null).big).toBe("Lancez les dés");
+    expect(diceScreen(emptyDice(), 2, null).throws).toBe("Aucun lancer");
+    expect(diceWords(emptyDice(), 2, null)).toBe("Deux dés. Aucun lancer pour l’instant.");
+    const stats = record(emptyDice(), 2, [7]);
+    expect(diceScreen(stats, 2, { dice: 2, results: [7] }).big).toBe("Total 7");
+    expect(diceScreen(record(emptyDice(), 1, [5]), 1, { dice: 1, results: [5], faces: [5] }).big).toBe("5");
+  });
+  it("shows the last throw and the counts of the chosen number of dice", () => {
+    const stats = record(record(emptyDice(), 1, [5, 5, 2]), 2, [7]);
+    const two = diceScreen(stats, 2, { dice: 2, results: [7], faces: [4, 3] });
+    expect(two.title).toBe("Dés du Futur");
+    expect(two.big).toBe("4 + 3 = 7");
+    expect(two.values).toHaveLength(11);
+    expect(two.throws).toBe("1 lancer");
+    expect(diceWords(stats, 2, { dice: 2, results: [7], faces: [4, 3] })).toMatch(/^Deux dés\. 1 lancer\. Dernier lancer\u00a0: 4 et 3, total 7\. /);
+    const one = diceScreen(stats, 1, { dice: 2, results: [7], faces: [4, 3] });
+    expect(one.values).toHaveLength(6);
+    expect(one.throws).toBe("3 lancers");
+    expect(one.big).toBe("Lancez les dés"); // the last throw was with two dice
+    expect(diceWords(stats, 1, { dice: 2, results: [7], faces: [4, 3] })).toMatch(/^Un dé\. 3 lancers\. (?!Dernier)/);
+  });
+  it("writes French with non-breaking spaces before : ; ! ?", () => {
+    for (const text of [DICE_KEYS, diceWords(record(emptyDice(), 1, [5]), 1, { dice: 1, results: [5], faces: [5] })]) {
+      expect(text).not.toMatch(/ [:;!?]/);
+    }
+    expect(DICE_KEYS).toContain("1 / 2\u00a0:");
+  });
+});

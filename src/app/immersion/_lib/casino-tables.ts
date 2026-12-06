@@ -1,0 +1,131 @@
+// The casino's tables in the 3D visit, without three.js: what the dice table's controls are, which keys drive
+// them, and what its screen and words say. The room (_three/casino-room.ts) and the page both read it.
+
+import { frequencies, lesson, theory, total, diceValues, type DiceCount, type DiceRolls, type DiceStats } from "../../(app)/table/_lib/games/dice";
+import type { CasinoObject } from "./casino";
+
+const NB = "\u00a0";
+
+/** The games played on a table in the room, not on a side panel. */
+export type TableGame = "des";
+export const TABLE_GAMES: readonly TableGame[] = ["des"];
+export const playsOnTable = (id: CasinoObject): id is TableGame => (TABLE_GAMES as readonly string[]).includes(id);
+
+/** A button of the table: the two plates choose the number of dice (pressed or not), the chips throw. */
+export type TableControl = { id: string; label: string; pressed: boolean | null; disabled: boolean };
+
+export type DiceControlId = "un-de" | "deux-des" | "x1" | "x10" | "x100";
+/** The control the keyboard starts on. */
+export const DICE_START_FOCUS: DiceControlId = "x1";
+
+export function diceControls(dice: DiceCount, busy: boolean): TableControl[] {
+  return [
+    { id: "un-de", label: "Un dé", pressed: dice === 1, disabled: busy },
+    { id: "deux-des", label: "Deux dés", pressed: dice === 2, disabled: busy },
+    { id: "x1", label: "Lancer une fois", pressed: null, disabled: busy },
+    { id: "x10", label: "Lancer 10 fois", pressed: null, disabled: busy },
+    { id: "x100", label: "Lancer 100 fois", pressed: null, disabled: busy },
+  ];
+}
+
+export type DiceIntent = { type: "dice"; dice: DiceCount } | { type: "throw"; rolls: DiceRolls } | { type: "move"; by: -1 | 1 } | { type: "activate" };
+
+/** The keys of the table; E is not one of them: it belongs to the visit and leaves the table. */
+export function diceKey(code: string): DiceIntent | null {
+  switch (code) {
+    case "Digit1":
+    case "Numpad1":
+      return { type: "dice", dice: 1 };
+    case "Digit2":
+    case "Numpad2":
+      return { type: "dice", dice: 2 };
+    case "KeyT":
+      return { type: "throw", rolls: 10 };
+    case "KeyC":
+      return { type: "throw", rolls: 100 };
+    case "ArrowLeft":
+      return { type: "move", by: -1 };
+    case "ArrowRight":
+      return { type: "move", by: 1 };
+    case "Space":
+    case "Enter":
+    case "NumpadEnter":
+      return { type: "activate" };
+    default:
+      return null;
+  }
+}
+
+export function controlIntent(id: DiceControlId): DiceIntent {
+  switch (id) {
+    case "un-de":
+      return { type: "dice", dice: 1 };
+    case "deux-des":
+      return { type: "dice", dice: 2 };
+    case "x1":
+      return { type: "throw", rolls: 1 };
+    case "x10":
+      return { type: "throw", rolls: 10 };
+    case "x100":
+      return { type: "throw", rolls: 100 };
+  }
+}
+
+/** The last throw, as the server keeps it; `faces` may be missing on an old save. */
+export type DiceLast = { dice: DiceCount; results: number[]; faces?: number[] } | null;
+
+export type DiceScreen = { title: string; big: string; values: number[]; theory: number[]; observed: number[]; throws: string; lesson: string };
+
+const countOf = (stats: DiceStats, dice: DiceCount) => total(dice === 1 ? stats.one : stats.two);
+
+const throwsText = (n: number) => (n === 0 ? "Aucun lancer" : n === 1 ? "1 lancer" : `${n} lancers`);
+
+/** The last throw's total, from its faces or (an old save) its result. */
+const lastTotal = (last: NonNullable<DiceLast>) => (last.faces?.length ? last.faces.reduce((a, b) => a + b, 0) : last.results[last.results.length - 1]);
+
+function bigText(dice: DiceCount, last: DiceLast): string {
+  if (!last || last.dice !== dice) return "Lancez les dés";
+  const faces = last.faces;
+  if (dice === 1) return String(faces?.[0] ?? last.results[last.results.length - 1]);
+  if (faces && faces.length === 2) return `${faces[0]} + ${faces[1]} = ${faces[0] + faces[1]}`;
+  return `Total ${lastTotal(last)}`;
+}
+
+export function diceScreen(stats: DiceStats, dice: DiceCount, last: DiceLast): DiceScreen {
+  return {
+    title: "Dés du Futur",
+    big: bigText(dice, last),
+    values: diceValues(dice),
+    theory: theory(dice),
+    observed: frequencies(stats, dice),
+    throws: throwsText(countOf(stats, dice)),
+    lesson: lesson(stats, dice),
+  };
+}
+
+function lastWords(last: NonNullable<DiceLast>): string {
+  const faces = last.faces;
+  if (last.dice === 1) return `Dernier lancer${NB}: ${faces?.[0] ?? lastTotal(last)}.`;
+  if (faces && faces.length === 2) return `Dernier lancer${NB}: ${faces[0]} et ${faces[1]}, total ${faces[0] + faces[1]}.`;
+  return `Dernier lancer${NB}: total ${lastTotal(last)}.`;
+}
+
+/** What the table says aloud: the number of dice, the counts, the last throw, and the lesson. */
+export function diceWords(stats: DiceStats, dice: DiceCount, last: DiceLast): string {
+  const n = countOf(stats, dice);
+  const head = dice === 1 ? "Un dé." : "Deux dés.";
+  if (n === 0) return `${head} Aucun lancer pour l’instant.`;
+  const parts = [head, `${throwsText(n)}.`];
+  if (last && last.dice === dice) parts.push(lastWords(last));
+  parts.push(lesson(stats, dice));
+  return parts.join(" ");
+}
+
+export const DICE_KEYS = `1 / 2${NB}: nombre de dés · ← →${NB}: choisir · Espace${NB}: lancer · T${NB}: 10 fois · C${NB}: 100 fois · E${NB}: quitter`;
+
+/** What the page tells the dice table to do. */
+export type DiceTableCommand =
+  | { type: "set"; dice: DiceCount; busy: boolean; focus: DiceControlId | null }
+  | { type: "throw"; faces: number[] }
+  | { type: "rest"; faces: number[] | null }
+  | { type: "screen"; screen: DiceScreen };
