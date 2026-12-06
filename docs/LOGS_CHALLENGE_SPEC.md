@@ -1,7 +1,21 @@
 # Spec — « Un café, deux sucres, trois erreurs dans les logs »
 
 Hub: Campus la Futaie (Lycée Saint-Joseph de Bressuire) · Theme: Exploitation.
-Paste the official challenge text here on Thursday: «…»
+Prize: a 50 € Fnac voucher for one team.
+
+## Official challenge (nuitdelinfo.com, défi page; paraphrased, checked 6 December 2026)
+
+- **Story:** the sysadmin arrives at 8:30 (well, 10:30), puts the coffee down and finds a note from
+  yesterday: users say « ça a planté hier ». No time, no screenshot. The admin left at 15:45 yesterday;
+  the colleague who wrote the note is on RTT.
+- **Ask:** inside the national-subject app, a system that records errors, lets the admin find them and
+  helps understand their cause. In a few minutes the admin knows what happened, which component, and has
+  enough to act or hand it to the developers.
+- **Expected 1 — record errors at several levels:** code execution errors, database failures, failed SQL
+  queries, problems reported by a web server or an API.
+- **Expected 2 — make them searchable:** the errors of the last few days, each with its date and time, the
+  component and a message useful for the diagnosis. Tools are free (home-made or a monitoring tool).
+- No judging criteria or deliverables are published on the page.
 
 ## Goal
 
@@ -29,8 +43,9 @@ when, which component, what the user was doing, and what to do next.
    - « Copier pour l'équipe dev »: Markdown summary (what, when, where, how often,
      steps to reproduce, probable cause, suggested fix, incident ID).
 5. **Timed jury scenario** — `/admin/logs/scenario`
-   - Intro: « Lundi, 8 h 02. Un message d'hier : des utilisateurs ont signalé un plantage.
-     Pas d'heure, pas de capture, le collègue est en congé. »
+   - Intro, from the official story: « 8 h 30 (enfin… plutôt 10 h 30) ». A note from yesterday: users say it
+     crashed. No time, no screenshot; the admin left at 15 h 45 and the colleague is on RTT. Every seeded crash
+     happens after 15:45 yesterday, and the board has a « Depuis hier 15 h 45 » period.
    - « Lancer le scénario » seeds a realistic history (one real crash among noise) and starts
      a cooling coffee-cup timer.
    - Three questions answered using the dashboard: when? which component? what to do?

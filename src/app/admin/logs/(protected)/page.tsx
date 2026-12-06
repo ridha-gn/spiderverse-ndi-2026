@@ -49,6 +49,7 @@ function readFilters(params: Record<string, string | string[] | undefined>, inSc
 
 const PERIOD_CAPTION: Record<Period, string> = {
   "24h": "sur les dernières 24 h",
+  depart: "depuis hier 15 h 45",
   hier: "hier",
   "7j": "sur 7 jours",
   "30j": "sur 30 jours",

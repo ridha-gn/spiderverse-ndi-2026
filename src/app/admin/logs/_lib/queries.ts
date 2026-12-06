@@ -1,13 +1,16 @@
 import { and, desc, eq, gte, ilike, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { logEvents, type LogEvent, type LogLevel } from "@/db/schema";
-import { startOfParisDay } from "./format";
+import { parisDateAt, startOfParisDay } from "./format";
 import { foldHours, lastDayStart, type HourBucket } from "./hours";
+import { DEPARTURE } from "./scenario-data";
 import type { Scope } from "./scope";
 
-export type Period = "24h" | "hier" | "7j" | "30j" | "tout";
+export type Period = "24h" | "depart" | "hier" | "7j" | "30j" | "tout";
 export const PERIODS: { value: Period; label: string }[] = [
   { value: "24h", label: "Dernières 24 h" },
+  // The défi's story: the admin left at 15:45 yesterday. Everything since then.
+  { value: "depart", label: "Depuis hier 15 h 45" },
   { value: "hier", label: "Hier" },
   { value: "7j", label: "7 derniers jours" },
   { value: "30j", label: "30 derniers jours" },
@@ -43,6 +46,8 @@ function periodConditions(period: Period): SQL[] {
   switch (period) {
     case "24h":
       return [gte(t.timestamp, new Date(now - 86_400_000))];
+    case "depart":
+      return [gte(t.timestamp, parisDateAt(1, ...DEPARTURE))];
     case "hier":
       return [gte(t.timestamp, startOfParisDay(1)), lt(t.timestamp, startOfParisDay(0))];
     case "7j":
