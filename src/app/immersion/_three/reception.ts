@@ -18,6 +18,7 @@ import {
   RECEPTION_FURNITURE,
   RECEPTION_SPAWN,
   TIMELINE,
+  TIMELINE_TODAY_T,
   TOTEM,
   nearReceptionDoors,
   receptionCeiling,
@@ -183,15 +184,15 @@ export function buildReception(rooms: RoomInfo[], highQuality: boolean, reducedM
   }
 
   // ---- The timeline, on the wall behind the receptionist ---------------------------------
-  // An arc of light from 2006, on the visitor's left, up to today at its top, and down to 2046: teal while
-  // the successes are real, violet once they are imagined. A point every five years, its year beside it.
+  // An arc of light from 2006, on the visitor's left, over its top and down to 2046: teal up to the yellow
+  // point (today, at 2046), violet after it. A point every five years, its year beside it.
   const onWall = HALF_W - 0.06;
   const arc = (from: number, to: number) => Array.from({ length: 17 }, (_, i) => {
     const p = timelinePoint(from + ((to - from) * i) / 16);
     return V(onWall, p.y, p.z);
   });
-  tube(group, arc(0, 0.5), 0.022, real).castShadow = false;
-  tube(group, arc(0.5, 1), 0.022, imagined).castShadow = false;
+  tube(group, arc(0, TIMELINE_TODAY_T), 0.022, real).castShadow = false;
+  if (TIMELINE_TODAY_T < 1) tube(group, arc(TIMELINE_TODAY_T, 1), 0.022, imagined).castShadow = false;
   const todayLight = lit(0xf2b84b);
   for (const node of timelineNodes()) {
     ball(group, node.today ? 0.085 : 0.055, node.today ? todayLight : node.imagined ? imagined : real, onWall - 0.01, node.y, node.z, 16).castShadow = false;

@@ -1,0 +1,12 @@
+{
+  "mur": {
+    "greet": "Bonjour et bienvenue au Mur de l’Oubli ! L’oubli a muré le musée : à vous de casser le mur pour rendre ses souvenirs à chaque salle.",
+    "howto": "Suivez le chemin des années jusqu’au grand écran, puis lancez la partie à la console. Chaque brique cassée laisse tomber une photo : attrapez-la pour la garder dans votre album !",
+    "tip": "Un petit secret : une brique de fait réel cède en deux coups, un souvenir du futur en trois. Bonne partie !"
+  },
+  "casino": {
+    "greet": "Bonjour et bienvenue au Casino des Souvenirs ! Ici, on joue avec des jetons virtuels : aucun argent réel.",
+    "howto": "Poker, dés, roulette ou jackpot : choisissez votre table. Nova, notre guide, vous accompagne à chaque partie.",
+    "tip": "Le secret de la maison : savoir reconnaître une vraie réussite d’un souvenir du futur imaginé. Bonne chance !"
+  }
+}

@@ -11,10 +11,12 @@ import { ExhibitCard } from "../../(app)/_components/ExhibitCard";
 import { SouvenirCard } from "../../(app)/_components/SouvenirCard";
 import { ASSET_CREDITS } from "../credits";
 import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
-import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
+import { addQuestStep, hasQuestStep, useQuestSteps } from "../../(app)/_lib/quest-store";
+import { restartQuest as restartQuestLive } from "../_lib/quest-restart";
 import { saveSouvenir, useSavedSouvenirs } from "../../(app)/_lib/visit-store";
-import { currentPrefs, updatePrefs } from "../../(app)/mur/_lib/prefs";
-import { playSound, soundOn, type MurSound } from "../../(app)/mur/_lib/sound";
+import { addToAlbum, currentPrefs, updatePrefs } from "../../(app)/mur/_lib/prefs";
+import { chordAt, noteAt } from "../../(app)/mur/_lib/song";
+import { playBell, playChord, playSound, soundOn, type MurSound } from "../../(app)/mur/_lib/sound";
 import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
 import { ArcadePanel } from "./ArcadePanel";
@@ -22,6 +24,7 @@ import { AccessScreen } from "./AccessScreen";
 import type { AccessBadgeId, AccessPhase } from "../_three/access-badges";
 import { CyberPanel } from "./CyberPanel";
 import { CasinoPanel } from "./CasinoPanel";
+import { DiceTableBar } from "./DiceTableBar";
 import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Jeton } from "../../(app)/table/_components/Jeton";
 import { useSpin } from "../../(app)/table/_components/spin";
@@ -32,6 +35,7 @@ import { RARITY_LABEL } from "../../(app)/table/_lib/data/cards";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
 import { legendaryCount } from "../../(app)/table/_lib/games/collection";
 import { CASINO_ROOM, isCasinoObject, novaView, type CasinoView } from "../_lib/casino";
+import { playsOnTable } from "../_lib/casino-tables";
 import { refresh as refreshCyber, useEscape } from "../../cyber-escape/_lib/client";
 import { EQUIPMENT, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
 import { DECOR } from "../../cyber-escape/_lib/decor";
@@ -48,6 +52,8 @@ import { SILENT, browserVoice, createNarrator, silentVoice, type Narrator, type 
 import { RECORDINGS, recordedVoice, type RecordedVoice } from "../_lib/recorded-voice";
 import { withGuardVoice } from "../_lib/guard-voice";
 import { guardLine } from "../_lib/guard-lines";
+import { hostessLine, type HostessRoom } from "../_lib/hostess-lines";
+import { withHostessVoices } from "../_lib/hostess-voice";
 import type { DialogueView, MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
 import { GALLERY_ROOMS, galleryRoom } from "../_three/gallery-plan";
@@ -58,6 +64,7 @@ import { ArchivePanel } from "./ArchivePanel";
 import { archiveDrawer } from "../_lib/archive-drawer";
 import { Ecoute } from "./Ecoute";
 import { Carnet, Digicode, Feuillet, Noyau } from "./Quete";
+import { RecommencerQuete } from "./RecommencerQuete";
 import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, voiceVolume, type Settings } from "./Reglages";
 
 type Props = {
@@ -178,6 +185,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** « Comment jouer » on the first visit to the casino room, until the visitor has read it. */
   const [casinoGuide, setCasinoGuide] = useState(false);
   const casinoView = JSON.stringify(roomView);
+  /** The dice of the table played have landed this many times (the table's bar tells the result then). */
+  const [tableLanded, setTableLanded] = useState(0);
+  /** The table's bar, for the controls clicked or tapped on the table in the room. */
+  const tableControl = useRef<((control: string) => void) | null>(null);
   useEffect(() => {
     api.current?.setCasino(JSON.parse(casinoView));
   }, [casinoView]);
@@ -219,6 +230,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** The paper the visitor is reading, and whether the journal is open. */
   const [doc, setDoc] = useState<QuestNote["id"] | null>(null);
   const [journal, setJournal] = useState(false);
+  /** « Recommencer la quête » was pressed in the top bar: the question is on screen. */
+  const [askRestart, setAskRestart] = useState(false);
   /** In the archives: the core has been woken and the last memory is coming back. */
   const [restoring, setRestoring] = useState(false);
   /** What the narrator is saying: the sentence is the subtitle. */
@@ -466,29 +479,48 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       setArcadeNote(null);
       return;
     }
-    const sound = (name: MurSound) => soundOn(currentPrefs(), visitMuted.current) && playSound(name);
+    const audible = () => soundOn(currentPrefs(), visitMuted.current);
+    const sound = (name: MurSound) => audible() && playSound(name);
+    /** A short buzz on a phone, only with the sound on and motion not reduced. */
+    const buzz = (pattern: number | number[]) => {
+      if (!audible() || !window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      navigator.vibrate?.(pattern);
+    };
     const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+    // The last note rung in this batch: a cleared room ends its phrase on the chord of that bar.
+    let note = 0;
     for (const e of happened) {
       if (e.type === "touche") sound("touche");
       else if (e.type === "raquette") sound("raquette");
       else if (e.type === "bord") sound("bord");
       else if (e.type === "casse") {
-        sound("casse");
+        // Each broken case rings the next note of the hall's lullaby.
+        note = e.note;
+        if (audible()) playBell(noteAt(e.note));
+        buzz(12);
         const found = exhibits.find((x) => x.id === e.id);
-        // The screen shows the memory's photo; screen readers hear what it shows.
-        if (found) {
-          sound("photo");
-          setArcadeNote(`Photo : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
-        }
+        // The screen shows the memory's photo falling; screen readers hear what it shows.
+        if (found) setArcadeNote(`Photo : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
+      } else if (e.type === "souvenir") {
+        updatePrefs((p) => addToAlbum(p, e.id));
+        sound("photo");
+        buzz(30);
+        const found = exhibits.find((x) => x.id === e.id);
+        if (found) setArcadeNote(`Souvenir retrouvé : ${found.title}.`);
+      } else if (e.type === "oublie") {
+        const found = exhibits.find((x) => x.id === e.id);
+        if (found) setArcadeNote(`Souvenir oublié : ${found.title}. On le retrouvera à la prochaine partie.`);
       } else if (e.type === "rangee") {
         // Every case of the room is open: its souvenirs are saved, as on the /mur page.
-        sound("rangee");
+        if (audible()) playChord(chordAt(note));
+        buzz([40, 30, 40]);
         const room = rooms.find((r) => r.slug === e.room);
         exhibits.filter((x) => x.room === e.room && x.kind === "futur").forEach((x) => saveSouvenir(x.id));
         setArcadeNote(`Salle libérée : ${room?.name ?? "une salle"}. Ses souvenirs du futur sont sauvés.`);
       } else if (e.type === "salle") {
         const room = rooms.find((r) => r.slug === e.room);
-        setArcadeNote(`Salle ${e.index + 1} sur ${state.levels} : ${room?.name ?? ""}.`);
+        // The finale is the last level, after the rooms.
+        setArcadeNote(e.room === "effaceur" ? `Finale : L’Effaceur.` : `Salle ${e.index + 1} sur ${state.levels - 1} : ${room?.name ?? ""}.`);
       } else if (e.type === "compte") {
         sound(e.n === 0 ? "raquette" : "touche");
         if (e.n === 0) setArcadeNote("C’est parti !");
@@ -496,23 +528,44 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         if (e.n >= 3) sound("bonus");
         setArcadeNote(`Combo ×${Math.min(e.n, 5)} : ${e.points} points.`);
       } else if (e.type === "bonus-tombe") {
-        setArcadeNote(`Un bonus tombe : « ${POWER_TEXT[e.power].name} ». Attrapez-le avec la raquette.`);
+        setArcadeNote(`Un bonus tombe : « ${POWER_TEXT[e.power].name} ». Attrapez-le avec la raquette.`);
       } else if (e.type === "bonus") {
         sound("bonus");
-        setArcadeNote(`« ${POWER_TEXT[e.power].name} » : ${POWER_TEXT[e.power].effect}.`);
+        setArcadeNote(`« ${POWER_TEXT[e.power].name} » : ${POWER_TEXT[e.power].effect}.`);
       } else if (e.type === "filet") {
         sound("bonus");
         setArcadeNote("La fusée réutilisable renvoie la balle en jeu.");
       } else if (e.type === "balle-perdue") {
         sound("perdue");
         if (e.lives > 0) setArcadeNote(`Balle perdue. Il vous reste ${plural(e.lives, "balle")}.`);
+      } else if (e.type === "effaceur-arrive") {
+        sound("page");
+        setArcadeNote(`L’Effaceur arrive : il efface le passé. Touchez-le ${state.boss?.max === 5 ? "cinq" : "huit"} fois.`);
+      } else if (e.type === "renfort") {
+        setArcadeNote((before) => `${before ?? ""} Le musée vous rend une balle.`.trim());
+      } else if (e.type === "effaceur-touche") {
+        sound("bonus");
+        buzz(20);
+        if (e.hp > 0) setArcadeNote(`Touché ! Encore ${e.hp}.`);
+      } else if (e.type === "gomme") {
+        sound("perdue");
+        setArcadeNote(`Une gomme ! La raquette rétrécit.`);
+      } else if (e.type === "effaceur-vaincu") {
+        sound("gagne");
+        buzz([60, 40, 60, 40, 120]);
       } else if (e.type === "perdu" || e.type === "gagne") {
-        sound(e.type === "gagne" ? "gagne" : "fin");
+        const finale = state.boss !== null;
+        if (e.type === "perdu") sound("fin");
+        else if (!finale) sound("gagne");
         updatePrefs((p) => (state.score > p.best ? { ...p, best: state.score } : p));
         setArcadeNote(
           e.type === "gagne"
-            ? `Le musée est revenu ! Score : ${state.score}.`
-            : `Le mur tient bon. Score : ${state.score}, ${plural(state.cleared.length, "salle")} libérée${state.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`,
+            ? finale
+              ? `L’Effaceur est vaincu. Le musée est sauvé ! Score : ${state.score}.`
+              : `Le musée est revenu ! Score : ${state.score}.`
+            : finale
+              ? `L’Effaceur s’enfuit… Score : ${state.score}. Vos souvenirs sauvés le restent.`
+              : `Le mur tient bon. Score : ${state.score}, ${plural(state.cleared.length, "salle")} libérée${state.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`,
         );
       }
     }
@@ -522,14 +575,17 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (!container.current) return;
     setPhase("loading");
     // Created on the visitor's click: browsers only let a page speak after one.
-    // The receptionist's lines and the guard's are their own recorded voices; everything else is said by the device's voice.
-    hostVoice.current ??= recordedVoice(browserVoice(), withGuardVoice(RECORDINGS));
+    // The receptionist's lines, the guard's and the hostesses' are their own recorded voices; everything else is said
+    // by the device's voice.
+    hostVoice.current ??= recordedVoice(browserVoice(), withHostessVoices(withGuardVoice(RECORDINGS)));
     narrator.current ??= createNarrator({ voice: hostVoice.current, silent: silentVoice() }, (state) => {
       setVoice(state);
       // The room's atmosphere steps back while the voice is heard.
       api.current?.setNarrating(state.status === "speaking" && state.voiced);
       api.current?.hostSpeaks(state.status === "speaking" && state.kind === "reception");
       api.current?.guardSpeaks(state.status === "speaking" && state.kind === "guard");
+      // « hotesse:mur:greet »: the hostess of the Mur hall is the one talking.
+      api.current?.hostessSpeaks(state.status === "speaking" && state.kind === "hostess" ? ((state.id?.split(":")[1] as HostessRoom | undefined) ?? null) : null);
     });
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
     const params = new URLSearchParams(window.location.search);
@@ -608,6 +664,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           },
           // The guard of the security room: his lines are said like the receptionist's (his recorded voice when there is one).
           onGuardLine: (line) => narrator.current?.speak(guardLine(line)),
+          // The hostesses of the Mur hall and the casino: their lines too, in their own recorded voices.
+          onHostessLine: (room, line) => narrator.current?.speak(hostessLine(room, line)),
           // The glasses given, put on or off, the key taken, the hatch tried: what changed, and a line about it.
           onPassage: (view, note) => {
             setPassage(view.passage);
@@ -617,6 +675,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             setSnacks(next);
             // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
             if (ate) say(next.eaten === 1 ? `${snackLine(1)} ${DECOR.snacks.text}` : snackLine(next.eaten));
+          },
+          // The dice table played in the room: its bar decides what a control does, and tells the result once the dice land.
+          onTableControl: (_game, control) => tableControl.current?.(control),
+          onTableLanded: (game) => {
+            if (game === "des") setTableLanded((n) => n + 1);
           },
         },
         {
@@ -670,8 +733,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   // While a paper, the journal or the words of the core are on screen the visitor stands still and the mouse is free.
   const telling = openId === "quest:core" && !quest.includes("memory");
   useEffect(() => {
-    api.current?.setReading(Boolean(doc) || journal || telling || help);
-  }, [doc, journal, telling, help]);
+    api.current?.setReading(Boolean(doc) || journal || telling || help || askRestart);
+  }, [doc, journal, telling, help, askRestart]);
 
   // Tell the engine how much of the view the panel hides, so that the examined
   // object stays centred in what is left (beside the panel, or above it on a phone).
@@ -724,7 +787,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
-      if (doc || journal || help) return; // the paper, the journal and the help have their own keys
+      if (doc || journal || help || askRestart) return; // the paper, the journal, the help and the question have their own keys
+      if (atTable) return; // at a table, the keys are the game's (E and Échap still leave it: the engine's)
       const key = event.key.toLowerCase();
       if (key === "j" && quest.length > 0 && !busy) setJournal(true);
       else if (key === "m") toggleMap();
@@ -805,13 +869,21 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** A station of the casino: its wheel, Nova, a game's table, the collection case, the golden die. */
   const casinoId = openId?.startsWith("casino:") ? openId.slice("casino:".length) : null;
   const casinoOpen = casinoId && isCasinoObject(casinoId) ? casinoId : null;
+  /** A game of the casino played on its table, not on a side panel (only the dice for now). */
+  const atTable = casinoOpen && playsOnTable(casinoOpen) ? casinoOpen : null;
+  // While it is played, the keys are the table's (the visit keeps E and Échap) and its controls answer the pointer.
+  useEffect(() => {
+    if (!atTable) return;
+    api.current?.setTable(atTable);
+    return () => api.current?.setTable(null);
+  }, [atTable]);
   /** A drawer of the archives in the Mur de l'Oubli's room: the museum room whose cards it holds. */
   const archiveSlug = openId?.startsWith("archive:") ? openId.slice("archive:".length) : null;
   const archiveRoom = archiveSlug ? rooms.find((r) => r.slug === archiveSlug) : undefined;
   /** Something covers part of the scene: an exhibit's card, an object of the quest or of the security room, or the plan of the museum. */
   const busy = Boolean(open) || Boolean(prop) || Boolean(verrou) || Boolean(casinoOpen) || Boolean(archiveRoom) || mapOpen;
-  /** ... and it is a panel beside the scene (not the words of the core, which are written under it). */
-  const beside = busy && !telling;
+  /** ... and it is a panel beside the scene (not the words of the core, which are written under it, nor a table played). */
+  const beside = busy && !telling && !atTable;
   /** An object is being turned around, with its card beside it. */
   const turning = Boolean(open) || (Boolean(prop) && !telling);
   /** A paper or the journal is on screen. */
@@ -850,6 +922,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   ? { verb: "Scanner pour entrer", label: nearby.name, joiner: " – " }
                 : nearby.kind === "choice"
                   ? { verb: nearby.index < 0 ? "Écrire" : "Choisir", label: nearby.name }
+                : nearby.kind === "casino-control"
+                  ? { verb: nearby.name }
               : nearby.open
               ? { verb: "Entrer", label: nearby.name }
               : { verb: "Fermée", label: `${nearby.name} · bientôt en 3D` };
@@ -947,11 +1021,19 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     if (api.current?.restoreMemory()) setRestoring(true);
   }
 
+  /** From the journal or the top bar: the quest starts again here and now, without a reload (quest-restart.ts). */
   function restartQuest() {
-    resetQuest();
-    setJournal(false);
-    setDoc(null);
-    say("La quête est remise à zéro : tout est de nouveau à sa place.");
+    setAskRestart(false);
+    restartQuestLive(openId, {
+      endInspect: () => api.current?.endInspect(),
+      closeQuestPanels: () => {
+        window.clearTimeout(caseTimer.current);
+        setJournal(false);
+        setDoc(null);
+        setRestoring(false);
+      },
+      say,
+    });
   }
 
   function toggleRun() {
@@ -1036,7 +1118,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 </span>
               </p>
               {areaName === CASINO_ROOM && (
-                <p className={`flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm font-semibold ${busy ? "max-sm:hidden" : ""}`}>
+                <p className={`flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm font-semibold ${busy && !atTable ? "max-sm:hidden" : ""}`}>
                   <Jeton className="size-5" />
                   {casinoNow ? `${casinoNow.chips} jeton${casinoNow.chips > 1 ? "s" : ""}` : "Jetons…"}
                   <span className="text-lavender max-sm:hidden"> · jetons virtuels</span>
@@ -1109,6 +1191,24 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 {quest.length > 0 && !busy && (
                   <button type="button" onClick={() => setJournal(true)} data-track="3D : carnet" className={button}>
                     Carnet
+                  </button>
+                )}
+                {/* Starts the quest again, after a question; shown only once the quest has begun, like the journal. */}
+                {quest.length > 0 && !busy && (
+                  <button
+                    type="button"
+                    onClick={() => setAskRestart(true)}
+                    aria-haspopup="dialog"
+                    aria-label="Recommencer la quête"
+                    data-track="3D : demander à recommencer la quête"
+                    className={`${button} max-sm:min-w-11 max-sm:justify-center`}
+                  >
+                    {/* On a phone the words do not fit beside the other buttons at 360 px: a restart arrow instead. */}
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="sm:hidden">
+                      <path d="M4 12a8 8 0 1 0 2.6-5.9" />
+                      <path d="M4 4v4.5h4.5" />
+                    </svg>
+                    <span className="max-sm:hidden">Recommencer la quête</span>
                   </button>
                 )}
                 <button
@@ -1186,7 +1286,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           <div
             className={`pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center ${
               touch ? "bottom-52" : "bottom-12"
-            } ${busy ? "max-sm:bottom-[57dvh]" : ""} ${beside ? "sm:right-[28rem]" : ""}`}
+            } ${busy && !atTable ? "max-sm:bottom-[57dvh]" : ""} ${beside ? "sm:right-[28rem]" : ""}`}
           >
             {coffee.cups > 0 && (coffee.energy > 0 || areaName === CYBER_ROOM) && <EnergyMeter energy={coffee.energy} />}
             {snacks.eaten > 0 && (snacks.health > 0 || areaName === CYBER_ROOM) && <HealthMeter health={snacks.health} />}
@@ -1224,6 +1324,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                   {voice.status === "paused" && <span className="text-lavender">En pause · </span>}
                   {voice.kind === "reception" && <span className="text-lavender">Accueil · </span>}
                   {voice.kind === "guard" && <span className="text-lavender">Agent de sécurité · </span>}
+                  {voice.kind === "hostess" && <span className="text-lavender">Hôtesse · </span>}
                   {subtitle}
                 </p>
                 <button
@@ -1504,7 +1605,19 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           onClose={() => api.current?.endInspect()}
         />
       )}
-      {casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} cards={tableCards} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />}
+      {atTable ? (
+        <DiceTableBar
+          casino={casino}
+          api={api.current}
+          touch={touch}
+          landed={tableLanded}
+          bindRoomControls={(handler) => {
+            tableControl.current = handler;
+          }}
+        />
+      ) : (
+        casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} cards={tableCards} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />
+      )}
 
       {phase === "running" && casinoGuide && areaName === CASINO_ROOM && !busy && casinoNow && (
         <aside aria-label="Comment jouer au casino" className="panel-in absolute bottom-28 left-4 right-4 max-h-[50dvh] overflow-y-auto rounded-2xl bg-night/95 p-4 text-white shadow-2xl sm:right-auto sm:max-w-sm">
@@ -1808,6 +1921,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           onReset={restartQuest}
         />
       )}
+      {phase === "running" && askRestart && <RecommencerQuete onConfirm={restartQuest} onCancel={() => setAskRestart(false)} />}
       {phase === "running" && doc && <Feuillet id={doc} touch={touch} onClose={() => setDoc(null)} />}
 
       {/* The entrance: one door to push. How to move is in « Aide et commandes ». */}

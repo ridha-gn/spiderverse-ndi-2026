@@ -20,13 +20,15 @@ import { galleryRoom, upstairs } from "./gallery-plan";
 import { FLOOR_SWITCH, type MiniFloor, floorOf } from "./miniature-floors";
 import { buildGalleryRoom } from "./gallery-rooms";
 import { emptyView, type CasinoView } from "../_lib/casino";
+import type { DiceControlId, DiceTableCommand, TableGame } from "../_lib/casino-tables";
+import { tableKeyOwner } from "./table-mode";
 import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
 import { currentPrefs } from "../../(app)/mur/_lib/prefs";
 import { FIELD } from "../../(app)/mur/_lib/wall";
 import type { IconName } from "@/content/museum";
 import { JUMP, SLIDE, SPRINT, WALK, canStepOnto, jump, newBody, newSlide, startSlide, stepBody, stepSlide, stopSlide } from "./motion";
 import { PASSAGE, inPassage, passageGloom } from "./passage";
-import { PASSAGE_SOUND, SOC_RACKS_VOICE } from "./soundscape";
+import { MUR_PLAY_SOUND, PASSAGE_SOUND, SOC_RACKS_VOICE } from "./soundscape";
 import {
   BREW_SECONDS,
   eatSnack,
@@ -46,6 +48,8 @@ import type { DialogueView } from "./dialogue";
 import type { MouthShape } from "../_lib/recorded-voice";
 import type { Gesture } from "./receptionist";
 import type { Guard } from "./guard";
+import type { Hostess } from "./hostess";
+import type { HostessLineKey, HostessRoom } from "../_lib/hostess-lines";
 import { drinkHandedCup, type Request as GuardRequest } from "./guard-plan";
 import type { GuardLine } from "../_lib/guard-lines";
 import { buildCouloir, type Couloir } from "./couloir";
@@ -147,11 +151,17 @@ export type MuseumEvents = {
   onSnacks?(snacks: Snacks, ate: boolean): void;
   /** The guard of the security room starts one of his lines: the page has the narrator say it. */
   onGuardLine?(line: GuardLine): void;
+  /** The hostess of a games' room (the Mur hall, the casino) starts one of her lines: the page has the narrator say it. */
+  onHostessLine?(room: HostessRoom, line: HostessLineKey): void;
   /**
    * The passage behind the security room's exit door changed (the glasses, the key, the hatch), or the visitor went
    * into the dark corridor or out of it; `note`: what to tell them, if anything (couloir-plan.ts, PASSAGE_NOTES).
    */
   onPassage?(view: { passage: Passage; inCorridor: boolean }, note: PassageNote | null): void;
+  /** At a table of the casino (setTable): a control of that table was clicked or tapped (its id, e.g. "x10"). */
+  onTableControl(game: TableGame, control: string): void;
+  /** The dice of a table have landed (a throw played out, or stopped). Can be called during `diceTable` itself. */
+  onTableLanded(game: TableGame): void;
 };
 
 export type QuestEvent =
@@ -227,6 +237,8 @@ export type MuseumState = {
   arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
   /** The access badges of the reception desk: the step of the sequence, the badge scanned, how far the camera has left the visitor's eyes. */
   access: { phase: AccessPhase; badge: AccessBadgeId | null; away: number };
+  /** The casino table being played (null: none), whether its dice are at rest, and what the camera looks at (tableFocus). */
+  table: { game: TableGame | null; landed: boolean; focus: "table" | "screen" };
 };
 
 export type ReceptionEvent = "greet" | "taken" | "presented" | "read" | "worn" | "locked";
@@ -247,6 +259,19 @@ export type MuseumApi = {
   setCyber(solved: readonly string[], known?: boolean): void;
   /** What the casino room shows: where its wheel stops, and the card dealt (face down, then turned over). */
   setCasino(view: CasinoView): void;
+  /**
+   * Plays at a table of the casino (null: leaves it). While set, movement and the visit's keys are ignored except
+   * E and Échap (which end the examination), and a click or a tap on that table's controls is `onTableControl`.
+   */
+  setTable(game: TableGame | null): void;
+  /** Drives the dice table of the casino room (its dice, its controls' light, its screen). */
+  diceTable(command: DiceTableCommand): void;
+  /**
+   * At the dice table: the camera glides up to its screen (`screen`: on a phone, once a result is in; held upright, the
+   * whole screen fits the view) or back down to the table (`table`). Leaving the table brings it back to `table`. At once
+   * with reduced motion.
+   */
+  tableFocus(on: "table" | "screen"): void;
   /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
   setReading(on: boolean): void;
   /** The keypad's own sounds: a key pressed, a wrong code. */
@@ -275,6 +300,8 @@ export type MuseumApi = {
   hostGesture(name: Gesture): void;
   /** The guard of the security room is the one talking: he talks with his hands and his jaw follows his voice. */
   guardSpeaks(on: boolean): void;
+  /** Which hostess of the games' rooms is talking (null: none): her hands and her lips move. */
+  hostessSpeaks(room: HostessRoom | null): void;
   /** The receptionist has asked for the badge: the visitor can take it out of their pocket. */
   askBadge(): void;
   /** The visitor's badge says who they are (null: a guest's « VISITEUR »): the held, worn and printed cards are reprinted. */
@@ -339,6 +366,8 @@ export type MuseumApi = {
    * cup he holds out, as the visitor's E would.
    */
   guard(action?: "break" | "take" | GuardRequest): ReturnType<Guard["probe"]> | null;
+  /** Test helper: what the hostess of a games' room is doing (null until her room has been entered). */
+  hostess(room: HostessRoom): ReturnType<Hostess["probe"]> | null;
   /** G on a keyboard, or the page's button: puts the night-vision glasses on, or takes them off (once given). */
   toggleGlasses(): void;
   /** Test helper: the passage behind the exit door, for the visit (`"key"` takes the key, `"open"` opens the hatch). */
@@ -346,7 +375,7 @@ export type MuseumApi = {
 };
 
 const EYE = 1.65;
-const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, access: 2.6, archive: 2.6, choice: 2 };
+const REACH = { exhibit: 3.4, door: 5.5, exit: 5.5, portal: 5, quest: 2.9, desk: 2.6, play: 2.8, arcade: 2.8, verrou: 2.8, casino: 3.0, "casino-control": 3, access: 2.6, archive: 2.6, choice: 2 };
 /** How much of the flashlight's power is left on an object examined from a metre away: enough to read a detail, not to burn it out. */
 const INSPECT_BEAM = 0.2;
 /** How close and how far the camera may be from an examined object, in metres. */
@@ -451,6 +480,14 @@ export function createMuseum(
   let cyberKnown = false;
   /** What the casino room shows, as the page last said. */
   let casinoView: CasinoView = emptyView;
+  /** The casino table being played, as the page last said (null: none); whether its dice are at rest; the control under the mouse. */
+  let table: TableGame | null = null;
+  let tableLanded = true;
+  let tableHover: DiceControlId | null = null;
+  /** What the camera looks at, at the table: the table itself, or its screen (tableFocus). */
+  let tableLook: "table" | "screen" = "table";
+  /** The framing the camera last took at the table (tableFraming's key); "" for none yet. */
+  let tableFramed = "";
   /** The passage behind the exit door (couloir-plan.ts), for this visit only; the dark corridor once built. */
   let passage: Passage = newPassage();
   let corridor: Couloir | null = null;
@@ -492,9 +529,20 @@ export function createMuseum(
     built.guard?.onSip((at) => sound.cue("sip", at));
     built.guard?.onPour(() => sound.cue("brew", built.cyber?.coffeeAt));
     built.guard?.onLine((line) => events.onGuardLine?.(line));
+    // A games' room's hostess: her lines are said by the narrator too, her lips following her recorded voice.
+    const hostess = built.hostess;
+    hostess?.onLine((line) => events.onHostessLine?.(hostess.room, line));
+    if (options.lips) hostess?.lips(options.lips);
     if (options.lips) built.guard?.lips(options.lips);
     if (cyberKnown) built.guard?.progress(cyberSolved);
     built.casino?.show(casinoView);
+    if (built.casino) {
+      // The dice have landed: the page shows the result. (With reduced motion, during the throw's own command.)
+      built.casino.onTableLanded = (game) => {
+        tableLanded = true;
+        events.onTableLanded(game);
+      };
+    }
     built.hatch?.setOpen(passage.hatchOpen, false);
     scene.add(built.group);
     rooms.set(slug, built);
@@ -774,6 +822,14 @@ export function createMuseum(
     if (!inspectOn) return;
     inspectOn = false;
     keys.clear();
+    // Leaving a table: a throw still in the air lands at once, and its keys go back to the visit (the page clears it too).
+    area.casino?.dice.stop();
+    // The page's own setTable(null) comes after this and then finds nothing to do: the cursor is reset here, as it does.
+    if (table) canvas.style.cursor = "grab";
+    table = null;
+    tableLook = "table";
+    tableFramed = "";
+    hoverControl(null);
     sound.cue("close");
     area.archives?.open(null);
     if (mapOn) {
@@ -1044,9 +1100,16 @@ export function createMuseum(
         const item = target.id;
         if (quest.collect(item, camera, () => events.onQuest({ type: "collect", item }))) sound.cue(item === "card" ? "card" : "paper");
       }
-    } else {
+    } else if (target.kind === "casino-control") {
+      // A control of the table being played (outside the table mode, pick never returns one).
+      if (table === target.game) events.onTableControl(target.game, target.control);
+    } else if (target.kind === "exhibit") {
       const found = area.stations.find((s) => s.id === target.id);
       if (found) startInspect(found);
+    } else {
+      // Every kind of target is handled above: a new one does not compile until it is.
+      const unhandled: never = target;
+      void unhandled;
     }
   }
 
@@ -1066,6 +1129,8 @@ export function createMuseum(
       const target = hit.object.userData.target as Target;
       // The check-in's panels answer only while they are shown.
       if (target.kind === "choice" && !talking) continue;
+      // A table's controls answer only while that table is played: otherwise the ray goes through them, to the station behind.
+      if (target.kind === "casino-control" && table !== target.game) continue;
       const hidden = target.kind === "quest" && target.id === "reader";
       const shared = target.kind === "quest" && target.id === "panel";
       if (!shared && hidden !== behindWall) continue;
@@ -1076,6 +1141,17 @@ export function createMuseum(
       return hit.distance <= REACH[target.kind] * reachScale ? passageTarget(target, passage, cyberSolved) : null;
     }
     return null;
+  }
+  /** The control of the table under the mouse lights up (null: none). */
+  function hoverControl(control: DiceControlId | null) {
+    if (control === tableHover) return;
+    tableHover = control;
+    area.casino?.dice.hover(control);
+  }
+  /** The control of the table being played under the pointer, if any. */
+  function controlAt(event: { clientX: number; clientY: number }): Extract<Target, { kind: "casino-control" }> | null {
+    const target = pick(toNdc(event, new THREE.Vector2()), 1.6);
+    return target?.kind === "casino-control" ? target : null;
   }
   const toNdc = (event: { clientX: number; clientY: number }, out: THREE.Vector2) => {
     const rect = canvas.getBoundingClientRect();
@@ -1211,7 +1287,11 @@ export function createMuseum(
     tap = pointers.size === 1 ? { id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() } : null;
     if (pointers.size === 2) pinch = pinchDistance();
     canvas.setPointerCapture(event.pointerId);
-    if (inspectOn) canvas.style.cursor = "grabbing";
+    if (inspectOn) {
+      canvas.style.cursor = "grabbing";
+      // A press starts a drag around the table: the control the mouse was over goes dark.
+      hoverControl(null);
+    }
     // One press on the scene captures the mouse: from then on, moving it is enough to look around.
     // (A press on a display case or a door is a click on that object instead.)
     const free = event.pointerType === "mouse" && event.button === 0 && !inspectOn && blend === 0;
@@ -1241,6 +1321,12 @@ export function createMuseum(
       const slug = roomAt(event);
       rotunda.overview.setHover(slug);
       canvas.style.cursor = slug ? "pointer" : "grab";
+    }
+    if (table && inspectOn && !last && event.pointerType === "mouse") {
+      // The mouse moves over the table being played: the control under it lights up.
+      const control = controlAt(event);
+      hoverControl(control?.game === "des" ? (control.control as DiceControlId) : null);
+      canvas.style.cursor = control ? "pointer" : "grab";
     }
     if (!last || locked) return;
     const dx = event.clientX - last.x;
@@ -1275,13 +1361,34 @@ export function createMuseum(
       pickRoom(roomAt(event));
       return;
     }
+    if (table) {
+      // At a table: a tap or a click on one of its controls plays it (the page decides what it does); elsewhere, nothing.
+      const control = controlAt(event);
+      if (control) events.onTableControl(control.game, control.control);
+      return;
+    }
     if (inspectOn || blend > 0) return;
     // A tap or a plain click on a display case or a door. (A click on anything else has already
     // captured the mouse, when the button went down.)
     const target = pick(toNdc(event, new THREE.Vector2()), 1.6);
     if (target) activate(target);
   };
-  const onPointerLeave = () => (pointerInside = false);
+  /** The browser took the pointer back (a system gesture...). At a table only the bookkeeping is cleared, so a
+   *  cancelled touch never plays a control; elsewhere it ends like a release, as before. */
+  const onPointerCancel = (event: PointerEvent) => {
+    if (!table) {
+      onPointerUp(event);
+      return;
+    }
+    if (!pointers.delete(event.pointerId)) return;
+    pinch = 0;
+    canvas.style.cursor = "grab";
+    if (tap?.id === event.pointerId) tap = null;
+  };
+  const onPointerLeave = () => {
+    pointerInside = false;
+    hoverControl(null);
+  };
   const onWheel = (event: WheelEvent) => {
     if (!inspectOn) return;
     event.preventDefault();
@@ -1306,6 +1413,8 @@ export function createMuseum(
       endInspect();
       return;
     }
+    // At a table, the page plays with the keys (arrows, Entrée, Espace, 1, 2, T, C...): the visit keeps only E and Échap.
+    if (tableKeyOwner(event.code, table) === "page") return;
     if (inText(event) || (NAVIGATION.test(event.code) && onControl(event))) return;
     if (arcadeOn) {
       // At the wall: left and right move the paddle, Space launches, P pauses, Escape steps back.
@@ -1350,7 +1459,7 @@ export function createMuseum(
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerup", onPointerUp);
-  canvas.addEventListener("pointercancel", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerCancel);
   canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   document.addEventListener("pointerlockchange", onLockChange);
@@ -1395,6 +1504,25 @@ export function createMuseum(
   let sprintKick = 0;
   let time = 0; // simulated seconds, drives every animation
   let lastView = "";
+
+  /**
+   * What the camera frames at the dice table being played (null: no table). On a wide screen, the table and its whole
+   * screen (the table's subject); on a phone held upright (narrower than 640 px), the tray alone above the bar; and
+   * after a result there (tableFocus), the whole screen, side to side. `key` tells one framing from another.
+   */
+  function tableFraming(): { key: string; centre: THREE.Vector3; elevation: number; distance: number } | null {
+    const views = area.casino?.diceViews;
+    if (!table || !subject || "object" in subject || !views) return null;
+    const upright = width < 640 && height > width;
+    if (tableLook === "screen") {
+      const { size } = views.screen;
+      const lens = Math.tan(THREE.MathUtils.degToRad(inspectFov) / 2);
+      const whole = Math.max(size.h / 2 / lens, size.w / 2 / (lens * (width / height))) * 1.06;
+      return { key: upright ? "screen-upright" : "screen", centre: views.screen.centre, elevation: views.screen.elevation, distance: upright ? whole : orbitGoal.distance };
+    }
+    if (upright) return { key: "upright", ...views.upright };
+    return { key: "table", centre: subject.centre, elevation: subject.elevation ?? 0.1, distance: subject.distance + (options.touch ? 0.2 : 0) };
+  }
 
   /** Puts the camera where it belongs: at the visitor's eyes, at the object, or in between. */
   function place() {
@@ -1561,9 +1689,23 @@ export function createMuseum(
       // The miniature museum is heavier than an exhibit: the camera moves around it more slowly.
       const ease = 1 - Math.exp(-dt * (mapShown ? 4.5 : 11));
       if (mapShown) orbitCentre.lerp(orbitCentreGoal, ease);
+      let rise = ease;
+      const framing = tableFraming();
+      if (framing) {
+        // At the dice table: the camera frames the table, the tray on a phone held upright, or the screen (tableFocus),
+        // and glides from one to the other.
+        orbitGoal.elevation = framing.elevation;
+        if (framing.key !== tableFramed) {
+          // A new framing also sets the distance (afterwards the visitor may zoom).
+          tableFramed = framing.key;
+          orbitGoal.distance = framing.distance;
+        }
+        rise = options.reducedMotion ? 1 : 1 - Math.exp(-dt * 3.5);
+        orbitCentre.lerp(framing.centre, rise);
+      }
       orbit.azimuth += (orbitGoal.azimuth - orbit.azimuth) * ease;
-      orbit.elevation += (orbitGoal.elevation - orbit.elevation) * ease;
-      orbit.distance += (orbitGoal.distance - orbit.distance) * ease;
+      orbit.elevation += (orbitGoal.elevation - orbit.elevation) * rise;
+      orbit.distance += (orbitGoal.distance - orbit.distance) * rise;
     }
 
     if (watch) {
@@ -1822,7 +1964,7 @@ export function createMuseum(
     under += (deep - under) * (1 - Math.exp(-dt * 3));
     if (under < 0.001) under = 0;
     scene.environmentIntensity = 0.28 * (1 - (area === corridor ? 0.97 : highQuality ? 0.92 : 0.5) * under);
-    const hearing = way && inPassage(position.x) ? PASSAGE_SOUND : area.id;
+    const hearing = way && inPassage(position.x) ? PASSAGE_SOUND : arcadeOn ? MUR_PLAY_SOUND : area.id;
     if (hearing !== heard) {
       heard = hearing;
       sound.area(hearing);
@@ -1932,6 +2074,9 @@ export function createMuseum(
     guardSpeaks(on) {
       for (const room of rooms.values()) room.guard?.speaking(on);
     },
+    hostessSpeaks(which) {
+      for (const room of rooms.values()) room.hostess?.speaking(room.hostess.room === which);
+    },
     hostGesture(name) {
       hall?.host.gesture(name);
     },
@@ -2037,6 +2182,9 @@ export function createMuseum(
       else if (action) guard?.request(action);
       return guard?.probe() ?? null;
     },
+    hostess(which) {
+      return [...rooms.values()].find((room) => room.hostess?.room === which)?.hostess?.probe() ?? null;
+    },
     toggleGlasses,
     passage(action) {
       if (action === "key") setPassage(takeKey(passage), "key");
@@ -2100,6 +2248,28 @@ export function createMuseum(
     setCasino(view) {
       casinoView = view;
       for (const room of rooms.values()) room.casino?.show(view);
+    },
+    setTable(game) {
+      if (table === game) return;
+      table = game;
+      tableLook = "table";
+      tableFramed = "";
+      // A movement key held when the table opened would otherwise stay held: its keyup is the page's no more than its keydown.
+      keys.clear();
+      if (!game) {
+        hoverControl(null);
+        canvas.style.cursor = "grab";
+      }
+    },
+    diceTable(command) {
+      // A throw leaves the rest; the room says when the dice land (with reduced motion, inside the command itself).
+      if (command.type === "throw") tableLanded = false;
+      for (const room of rooms.values()) room.casino?.dice.command(command);
+      // A throw refused by the table (faces it cannot show) leaves the dice as they were: read them back.
+      if (command.type === "throw") tableLanded = [...rooms.values()].every((room) => room.casino?.dice.landed() ?? true);
+    },
+    tableFocus(on) {
+      if (table) tableLook = on;
     },
     setReading(on) {
       if (reading === on) return;
@@ -2198,6 +2368,7 @@ export function createMuseum(
         light: { on: torch.lit(), mode: torch.mode(), beam: round(torch.level() * beamShown), uv: round(torch.uvLevel() * beamShown) },
         host: hall?.host.probe() ?? null,
         access: { phase: access.phase, badge: access.badge, away: round(accessAway) },
+        table: { game: table, landed: tableLanded, focus: tableLook },
         badge: { step: badgeStep, carried: hand.carried(), worn: worn.worn(), doors: round(hall?.doorsOpen() ?? 0), talking },
         hand: { ready: hand.ready(), wanted: hand.wanted(), raised: round(hand.raised()) },
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
@@ -2212,7 +2383,7 @@ export function createMuseum(
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
-      canvas.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerCancel);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       document.removeEventListener("pointerlockchange", onLockChange);

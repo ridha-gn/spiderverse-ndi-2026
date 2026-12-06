@@ -311,11 +311,11 @@ export function buildMiniature(rooms: MiniRoom[], exhibits: MiniExhibit[], floor
     const { side, index } = flights[i];
     const [from, to] = stepArc(index, side);
     const angle = (from + to) / 2;
-    const middle = (GALLERY.inner + R) / 2;
+    const middle = (GALLERY.stairsInner + R) / 2;
     const height = index * RISE;
     o.position.set(Math.cos(angle) * middle, 0.3 + height / 2, Math.sin(angle) * middle);
     o.rotation.y = -angle;
-    o.scale.set(R - GALLERY.inner, height, Math.max(0.3, (to - from) * middle));
+    o.scale.set(R - GALLERY.stairsInner, height, Math.max(0.3, (to - from) * middle));
   });
   for (const room of GALLERY_ROOMS) {
     const mark = box(rotunda, 0.5, 2.4, DOOR_W, glow(GALLERY_TINTS[room.slug].accent, 2.4), Math.cos(room.angle) * (R - 0.2), 0.3 + GALLERY.floor + 1.2, Math.sin(room.angle) * (R - 0.2));

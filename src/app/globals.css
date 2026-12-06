@@ -136,6 +136,47 @@ html {
   }
 }
 
+/* Glass surfaces of the logs (opacities mirrored and contrast-checked in src/app/admin/logs/_lib/theme.ts). */
+.logs-glass {
+  background-color: color-mix(in srgb, var(--color-panel) 85%, transparent);
+  border: 1px solid var(--color-thread);
+  backdrop-filter: blur(6px);
+}
+.logs-glass-card {
+  background-color: color-mix(in srgb, var(--color-panel) 60%, transparent);
+  border: 1px solid var(--color-thread);
+  backdrop-filter: blur(6px);
+}
+/* A quiet, static web behind the logs pages: a few long threads from a hub off the top-left corner and two
+   faint rings, never brighter than the thread colour, never animated. */
+.logs-backdrop {
+  background-color: var(--color-night);
+  background-image:
+    radial-gradient(circle at -8% -12%, transparent 0 34rem, var(--color-thread) 34rem 34.07rem, transparent 34.07rem),
+    radial-gradient(circle at -8% -12%, transparent 0 58rem, var(--color-thread) 58rem 58.07rem, transparent 58.07rem),
+    repeating-conic-gradient(from 100deg at -8% -12%, transparent 0 8.6deg, color-mix(in srgb, var(--color-thread) 45%, transparent) 8.6deg 8.75deg);
+  background-attachment: fixed;
+}
+/* Text never sits on the web: text areas get solid night, and the web shows only in their padding and in the
+   page's margins (the edges). */
+.logs-solid {
+  background-color: var(--color-night);
+  background-clip: content-box;
+}
+
+/* The logs' main buttons: a soft light on hover and keyboard focus. */
+.logs-cta:hover,
+.logs-cta:focus-visible {
+  box-shadow: 0 0 0 1px var(--color-glow), 0 0 22px -4px var(--color-glow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .logs-cta {
+    transition:
+      background-color 0.15s,
+      box-shadow 0.2s;
+  }
+}
+
 /* ---- The museum in 3D (no library: CSS transforms only) ------------------ */
 
 /* Rotunda: room doors on a ring that the visitor spins. */

@@ -23,6 +23,7 @@ import { CONSOLE, HALL } from "./mur-hall-plan";
 import type { BrickSpec } from "../../(app)/mur/_lib/wall";
 import { buildSocRoom, type SocRoom } from "./soc-room";
 import { buildGuard, type Guard } from "./guard";
+import { buildHostess, type Hostess } from "./hostess";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
 import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
@@ -74,6 +75,8 @@ type Decor = {
   guard?: Guard;
   /** The casino, played at its wheel and with Nova. */
   casino?: CasinoRoom;
+  /** The hostess who welcomes the visitor by the way in (the Mur hall, the casino). */
+  hostess?: Hostess;
   /** The archive cabinets of the brick room. */
   archives?: MurArchives;
   /** The brick room's floor hatch, down to « Le couloir sombre ». */
@@ -133,13 +136,20 @@ function casino(group: THREE.Group, w: number, d: number, highQuality: boolean, 
   const high = CASINO_SIZE.high; // taller than the usual rooms: the sign stays in sight above the wheel
   const room = buildCasinoRoom(group, w, d, high, reducedMotion, highQuality);
   const { console: at } = casinoLayout(w, d);
+  // By the way in, the casino's hostess welcomes the visitor.
+  const hostess = buildHostess("casino", reducedMotion);
+  group.add(hostess.group);
   return {
     high,
     ...casinoShell(highQuality),
     console: at,
-    colliders: room.colliders,
+    colliders: [...room.colliders, hostess.collider],
     casino: room,
-    tick: room.tick,
+    hostess,
+    tick: (time, dt, look) => {
+      room.tick(time, dt, look);
+      if (look) hostess.tick(time, dt, look);
+    },
   };
 }
 
@@ -187,6 +197,9 @@ function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, content:
   // In the far-left corner, a hatch in the floor: locked, it does not open from this side (couloir-plan.ts).
   const hatch = buildHatch({ side: "floor", at: { x: MUR_HATCH.x, y: 0, z: MUR_HATCH.z }, size: MUR_HATCH.size, target: HATCH_ABOVE_TARGET, reducedMotion });
   group.add(hatch.group);
+  // By the way in, beside the path of years, the hall's hostess welcomes the visitor.
+  const hostess = buildHostess("mur", reducedMotion);
+  group.add(hostess.group);
   return {
     high,
     walls: std(0x2e2119, 0.72),
@@ -194,15 +207,17 @@ function wall(group: THREE.Group, highQuality: boolean, arcade: Arcade, content:
     floor: std(0x2b2422, 0.8),
     ceiling: hall.ceiling,
     ambient: [0xb08a78, 0x0c0806, highQuality ? 0.4 : 0.7],
-    colliders: [...archives.colliders, ...hall.colliders, hatch.collider],
+    colliders: [...archives.colliders, ...hall.colliders, hatch.collider, hostess.collider],
     console: CONSOLE,
     archives,
     hatch,
+    hostess,
     arrivals: { [COULOIR.id]: MUR_FROM_COULOIR },
     tick: (time, dt, look) => {
       archives.tick(dt);
       hall.tick(time, dt, look);
       hatch.tick(dt);
+      if (look) hostess.tick(time, dt, look);
     },
   };
 }
@@ -348,6 +363,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     arcade,
     cyber: decor.cyber,
     guard: decor.guard,
+    hostess: decor.hostess,
     casino: decor.casino,
     archives: decor.archives,
     hatch: decor.hatch,

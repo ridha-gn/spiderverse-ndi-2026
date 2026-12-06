@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, openRooms } from "@/content/museum";
-import { AMBIENCES, MACHINES, SOC_RACKS_VOICE, VOICES, surfaceOf } from "./soundscape";
+import { AMBIENCES, MACHINES, MUR_PLAY_SOUND, SOC_RACKS_VOICE, VOICES, surfaceOf } from "./soundscape";
 
 describe("museum soundscape", () => {
   it("gives the rotunda and every open room an atmosphere of its own", () => {
@@ -41,6 +41,15 @@ describe("museum soundscape", () => {
     const hall = AMBIENCES["galerie-mur"];
     expect(hall.echo).toBeGreaterThanOrEqual(0.5);
     expect(hall.layers.map((layer) => layer.kind)).toContain("song");
+  });
+
+  it("lets the hall's song step back while the wall is played: the wall rings the tune itself", () => {
+    const hall = AMBIENCES["galerie-mur"];
+    const playing = AMBIENCES[MUR_PLAY_SOUND];
+    expect(playing).toBeDefined();
+    expect(playing.layers.map((layer) => layer.kind)).not.toContain("song");
+    expect(playing.layers).toEqual(hall.layers.filter((layer) => layer.kind !== "song"));
+    expect({ ...playing, layers: [] }).toEqual({ ...hall, layers: [] });
   });
 
   it("plays a quiet song in the reception hall, softer than the Mur de l’Oubli's", () => {
