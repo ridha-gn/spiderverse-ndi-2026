@@ -266,3 +266,45 @@ three period colours.
 ## 8. Open
 
 Nothing open. The model work (§5.9) lands with the roulette and jackpot PRs, not with the dice PR.
+
+## 9. Addendum — 6 December, afternoon (the user's new request)
+
+The user, after the dice PR (#61) merged: « make the room of casino has more good texture and fancy and make
+all the games not just the dice game feel real, all of them I can play them on interactive, not on the
+interface … and if you have further more improvement go for it ». So:
+
+### 9.1 Every game is played at its table, the Roue des Connaissances too
+
+- The roulette (§5.6), the jackpot (§5.7) and the poker (§5.8) as designed above.
+- **The Roue des Connaissances** (« La Table du Temps », the casino's first game) also leaves its panel, which
+  §2 had kept. Its wheel on the stage and its card already exist in the room; what moves to the table:
+  - a croupier's table at the foot of the stage, in the room's new wood and felt (§9.2): a brass plate
+    « Tourner la roue », the visitor's stack of three chips, and two zones on the felt « Fait réel » and
+    « Souvenir du futur »;
+  - « Tourner la roue » (or N): the server deals (`{ type: "deal" }`), the stage's wheel turns to the card's
+    room (its existing spin), and the card is laid face down on the felt, title and room showing;
+  - 1, 2, 3 (or clicking the stack) take 1 to 3 chips (up to `maxBet`); clicking a zone, or R / F, pushes
+    them there and bets (`{ type: "bet", game, guess, bet }`); the card turns over to its year and kind, the
+    chips slide to the house or come back with their gain;
+  - the screen: before, the room's odds (`roomOdds`) and the round (« Carte 3 sur 10 »); after, the verdict
+    and `outcomeText`; the hidden words say the same.
+- Nova, the collection case, the progress board and the golden die keep their panel: they are not games.
+- Order of the PRs: the room's look (§9.2) first, since the new tables use its materials; then the roulette,
+  the jackpot, the poker and the Roue. One PR each, each leaving the room working.
+
+### 9.2 The room's look (*builder's call*, as the user handed it over: « go for it »)
+
+The room keeps its 70 % science fiction / 30 % Tunisian balance (2026-12-04 design §6) and its layout. It
+gains the materials of a real casino hall, all drawn in code (canvas textures in `textures.ts`, no download):
+- **Floor**: a deep-navy casino carpet with a fine gold and teal lattice of eight-pointed stars (the zellige's
+  star, toned down), tiled; the red runner, the stage's zellige ring and the station rings stay on top.
+- **Walls**: a dark walnut wainscot to about 1.3 m with a brass rail, above it a deep-plum fabric with a faint
+  star damask; brass sconces with a warm glow between the columns (emissive, no extra lights).
+- **Ceiling**: coffers with a soft cyan cove line, so the neon circuits read as part of a designed ceiling.
+- **The tables**: one set of shared materials (`casino-materials.ts`): walnut with a grain, green baize with a
+  fine nap, brass, a padded leather rail. The dice table, which is a plain dark box today, is re-dressed in
+  them; the roulette, poker and Roue tables are built with them.
+- **Light**: a warm pool of light over each game table (one shared spotlight per table on high quality, an
+  emissive disc on the felt otherwise), so the eye goes to where one plays.
+- Budget: textures 512–1024 px, made once and shared; nothing new when `highQuality` is off but the
+  textures; the room's frame time is checked in the headless proof against today's.
