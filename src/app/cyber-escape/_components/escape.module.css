@@ -183,3 +183,66 @@
     transition: none;
   }
 }
+
+/* forensic-01's terminal: the screen powers on when the player sits down, a block cursor that blinks
+   (hollow when the line is not focused), the focus drawn around the line, and the key bar of touch screens. */
+.powerOn {
+  animation: esc-power 0.45s ease-out;
+  transform-origin: center;
+}
+
+@keyframes esc-power {
+  0% {
+    transform: scaleY(0.004);
+    filter: brightness(4);
+    opacity: 0.6;
+  }
+  45% {
+    transform: scaleY(0.04);
+  }
+  100% {
+    transform: none;
+    filter: none;
+    opacity: 1;
+  }
+}
+
+.cursor {
+  background: var(--esc-green);
+  color: var(--esc-bg);
+  animation: esc-cursor 1.05s steps(1) infinite;
+}
+
+@keyframes esc-cursor {
+  50% {
+    background: transparent;
+    color: inherit;
+  }
+}
+
+.cursorIdle {
+  outline: 1px solid var(--esc-green);
+  outline-offset: -1px;
+}
+
+.promptLine:focus-within {
+  outline: 2px solid var(--esc-teal);
+  outline-offset: -2px;
+}
+
+.chips {
+  display: flex;
+}
+
+@media (pointer: fine) and (min-width: 640px) {
+  .chips {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .powerOn,
+  .cursor {
+    animation: none;
+  }
+}

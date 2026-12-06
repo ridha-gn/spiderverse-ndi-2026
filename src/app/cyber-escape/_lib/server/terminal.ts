@@ -7,6 +7,7 @@
 // the page with every line and checked here: a folder that is not in the table means ~/cas-0417.
 
 import { DOMAIN, EVIDENCE_LABEL, HOSTS, wallClock, type DockState } from "../game";
+import { CASE, HOME } from "../shell";
 import { ARCHIVE_ENTRY, unzipEntry, type Evidence } from "./evidence";
 import type { Puzzle } from "./secrets";
 
@@ -37,8 +38,7 @@ export const COMMANDS = [
   "history",
   "exit",
 ] as const;
-export const HOME = "/home/archiviste";
-export const CASE = `${HOME}/cas-0417`;
+export { CASE, HOME };
 export const PROMPT_HOST = `archiviste@${HOSTS.forensic.name}`;
 const MOUNT = "/mnt/usb";
 const LINE_MAX = 200;
@@ -172,9 +172,6 @@ export function resolve(path: string, cwd: string = CASE): string {
 }
 
 const base = (path: string) => path.split("/").filter(Boolean).pop() ?? "/";
-
-/** The folder as the prompt shows it: ~ for the home folder. */
-export const tilde = (path: string) => (path === HOME ? "~" : path.startsWith(`${HOME}/`) ? `~${path.slice(HOME.length)}` : path);
 
 /** The working folder the page sent, if it is a folder of the station; ~/cas-0417 otherwise. */
 export function workingFolder(cwd: unknown, tree: Map<string, Node>): string {
