@@ -30,3 +30,15 @@ export function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+/** Opacity of `panel` in the glass surfaces (.logs-glass-card on the login, .logs-glass on the board). */
+export const GLASS = { card: 0.6, panel: 0.85 } as const;
+
+/** "#RRGGBB" of `over` painted at `alpha` (0 to 1) on top of `under`. */
+export function mix(over: string, under: string, alpha: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `#${[1, 3, 5]
+    .map((i) => Math.round(channel(over, i) * alpha + channel(under, i) * (1 - alpha)))
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("")}`;
+}

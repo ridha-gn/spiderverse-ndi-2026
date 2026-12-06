@@ -2,7 +2,7 @@ import { and, desc, eq, gte, ilike, isNull, lt, ne, or, sql, type SQL } from "dr
 import { getDb } from "@/db";
 import { logEvents, type LogEvent, type LogLevel } from "@/db/schema";
 import { startOfParisDay } from "./format";
-import { foldHours, type HourBucket } from "./hours";
+import { foldHours, lastDayStart, type HourBucket } from "./hours";
 import type { Scope } from "./scope";
 
 export type Period = "24h" | "hier" | "7j" | "30j" | "tout";
@@ -101,6 +101,17 @@ export async function hourlyCounts(scope: Scope, filters: Filters): Promise<Hour
     .select({ hour, level: t.level, n: sql<number>`count(*)`.mapWith(Number) })
     .from(t)
     .where(and(...filterConditions(scope, filters)))
+    .groupBy(sql`1`, t.level);
+  return foldHours(rows);
+}
+
+/** Errors per hour of the day since `lastDayStart(now)`, for the board's sparkline (ignores the filters). */
+export async function lastDayErrorHours(scope: Scope, now = new Date()): Promise<HourBucket[]> {
+  const hour = sql<number>`extract(hour from ${t.timestamp} at time zone 'Europe/Paris')::int`.mapWith(Number);
+  const rows = await getDb()
+    .select({ hour, level: t.level, n: sql<number>`count(*)`.mapWith(Number) })
+    .from(t)
+    .where(and(scopeCondition(scope), eq(t.level, "error"), gte(t.timestamp, lastDayStart(now))))
     .groupBy(sql`1`, t.level);
   return foldHours(rows);
 }

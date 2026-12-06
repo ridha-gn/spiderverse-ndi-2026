@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { LogLevel } from "@/db/schema";
 import { diagnose } from "@/lib/logger/diagnose";
 import { LOG_LEVELS } from "@/lib/logger/shared";
 import { AutoRefresh } from "../_components/AutoRefresh";
+import { CountUp } from "../_components/CountUp";
+import { ErrorSparkline } from "../_components/ErrorSparkline";
 import { FilterDisclosure } from "../_components/FilterDisclosure";
 import { HourStrip } from "../_components/HourStrip";
 import { IncidentWeb } from "../_components/IncidentWeb";
 import { LevelBadge } from "../_components/LevelBadge";
 import { TriggerErrorButton } from "../_components/TriggerErrorButton";
-import { LEVEL_LABEL, formatAgo, formatDateTime, formatTime } from "../_lib/format";
+import { LEVEL_LABEL, formatAgo, formatDateTime, formatTime, parisClock } from "../_lib/format";
+import { lastDayBars } from "../_lib/hours";
 import {
   PERIODS,
   getKpis,
   hourlyCounts,
+  lastDayErrorHours,
   listComponents,
   listIncidents,
   type Filters,
@@ -59,18 +64,20 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
   const filters = readFilters(await searchParams, inScenario);
   const filtering = Boolean(filters.q || filters.component || filters.level);
 
-  const [kpis, incidents, components, hours] = await Promise.all([
+  // The sparkline under « Erreurs (24 h) » always shows the last 24 hours of errors, whatever the filters.
+  const [kpis, incidents, components, hours, errorHours] = await Promise.all([
     getKpis(scope),
     listIncidents(scope, filters),
     listComponents(scope),
     hourlyCounts(scope, filters),
+    inScenario ? null : lastDayErrorHours(scope),
   ]);
 
   const worst = worstIncident(incidents);
   const diagnosis = worst ? diagnose(worst.message) : null;
 
   return (
-    <main id="contenu" className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">
+    <main id="contenu" className="logs-solid mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">
       {/* The question, then its answer in one sentence. */}
       <section aria-labelledby="page-title">
         <h1 id="page-title" className="text-base text-mist">
@@ -104,7 +111,7 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
         </div>
       )}
 
-      <div className="mt-8 grid overflow-hidden rounded-[12px] border border-thread bg-panel lg:grid-cols-[1fr_17rem]">
+      <div className="logs-glass mt-8 grid overflow-hidden rounded-[12px] lg:grid-cols-[1fr_17rem]">
         <section aria-labelledby="web-heading" className="p-4 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
             <h2 id="web-heading" className="font-display text-lg font-extrabold text-silk">
@@ -130,8 +137,10 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
 
         <section aria-label="Chiffres clés" className="border-t border-thread lg:border-l lg:border-t-0">
           <dl className="grid grid-cols-2 lg:grid-cols-1 [&>div]:border-thread [&>div:nth-child(n+3)]:border-t [&>div:nth-child(odd)]:border-r lg:[&>div:nth-child(odd)]:border-r-0 lg:[&>div:nth-child(n+2)]:border-t">
-            <Figure label={inScenario ? "Erreurs (partie)" : "Erreurs (24 h)"} value={String(kpis.errors)} />
-            <Figure label="Incidents groupés" value={String(kpis.incidents)} />
+            <Figure label={inScenario ? "Erreurs (partie)" : "Erreurs (24 h)"} value={kpis.errors}>
+              {errorHours && <ErrorSparkline bars={lastDayBars(errorHours, Math.floor(parisClock(new Date())))} />}
+            </Figure>
+            <Figure label="Incidents groupés" value={kpis.incidents} />
             <Figure label="Composant le plus touché" value={kpis.topComponent ?? "—"} small />
             <div className="px-5 py-4">
               <dt className="text-sm text-mist">Statut actuel</dt>
@@ -185,11 +194,24 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
   );
 }
 
-function Figure({ label, value, small }: { label: string; value: string; small?: boolean }) {
+function Figure({
+  label,
+  value,
+  small,
+  children,
+}: {
+  label: string;
+  value: string | number;
+  small?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <div className="px-5 py-4">
       <dt className="text-sm text-mist">{label}</dt>
-      <dd className={`mt-1 break-words font-display font-extrabold tabular-nums text-silk ${small ? "text-xl" : "text-4xl"}`}>{value}</dd>
+      <dd className={`mt-1 break-words font-display font-extrabold tabular-nums text-silk ${small ? "text-xl" : "text-4xl"}`}>
+        {typeof value === "number" ? <CountUp value={value} /> : value}
+        {children}
+      </dd>
     </div>
   );
 }
@@ -237,7 +259,7 @@ function period(i: IncidentRow) {
 function IncidentTable({ incidents, highlight }: { incidents: IncidentRow[]; highlight?: string }) {
   const head = "px-4 py-2.5 text-left text-sm font-normal text-mist";
   return (
-    <div className="mt-3 overflow-hidden rounded-[12px] border border-thread bg-panel">
+    <div className="logs-glass mt-3 overflow-hidden rounded-[12px]">
       <table className="w-full border-collapse">
         <thead className="max-sm:sr-only">
           <tr className="border-b border-thread">
