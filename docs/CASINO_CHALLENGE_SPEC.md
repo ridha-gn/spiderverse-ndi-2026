@@ -168,10 +168,16 @@ its rim: two brass plates « 1 dé » / « 2 dés » and three chips « ×1 », 
 played with the keys (← → to choose, Entrée or Espace to play, 1 and 2, T for ten throws, C for a hundred; E or
 Échap leaves). The server still throws the dice and now says which faces fell on the last throw (`faces`); the
 dice in the tray are thrown so that they land on those faces (a scripted arc with bounces, about 1.6 s, no physics
-engine), and nothing is told before they land: the screen, the chips and a live region for screen readers wait for
-the landing. With reduced motion the dice are placed at once. On a phone the controls are also a row of buttons
-at the bottom; on a computer they appear when tabbed to. The other stations still open their panel; the
-roulette, the jackpot and the poker will move onto their tables in the next PRs.
+engine), always in the back part of the tray where the front wall does not hide them, and nothing is told before
+they land: the screen, the chips and a live region for screen readers wait for the landing. Once the dice have
+landed, the screen's histogram fills from the old counts to the new ones in about 0.8 s (the result and the lesson
+show at once; with ×10 and ×100 the bars visibly grow). With reduced motion the dice are placed and the histogram
+drawn at once. The control lit by the pointer or the keys rises a little over a halo of light. On a touch screen
+the controls are also two rows of 44 px buttons at the bottom, labelled as on the table (« 1 dé », « 2 dés »,
+« ×1 », « ×10 », « ×100 », « Reculer »); on a phone held upright the bar also writes the lesson, and the camera
+rises to the screen after each result and comes back to the tray at the next throw. On a computer the buttons
+appear when tabbed to. The other stations still open their panel; the roulette, the jackpot and the poker will
+move onto their tables in the next PRs.
 
 ## Rules kept
 

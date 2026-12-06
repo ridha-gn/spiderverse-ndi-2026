@@ -1,9 +1,12 @@
 "use client";
 
 // Over the view while a game of the casino is played on its table in the 3D visit: no panel, the table and its
-// floating screen are the game. Here are the table's moves as real buttons (a row of buttons on a phone; on a
-// computer they show only when tabbed to, the keys' reminder shows instead), « Reculer », and for screen readers
-// the table in words with a live status that says each result.
+// floating screen are the game. Here are the table's moves as real buttons, « Reculer », and for screen readers the
+// table in words with a live status that says each result. On a touch screen the buttons are two rows of 44 px
+// buttons labelled as on the table (« 1 dé », « 2 dés », « ×1 », « ×10 », « ×100 », « Reculer »); on a phone held
+// upright the bar also writes the screen's lesson (and the camera rises to the screen after each result, back to the
+// tray at the next throw: DiceTableBar). On a computer they show only when tabbed to, and the keys' reminder shows
+// instead; the control lit on the table has a halo.
 
 import { useEffect, useRef } from "react";
 import type { TableControl } from "../_lib/casino-tables";
@@ -73,6 +76,8 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
         {lesson && (
           <p
             aria-hidden="true"
+            // Scrollable, but not a tab stop: recent Chrome makes a scroller focusable, and this one is hidden from screen readers.
+            tabIndex={-1}
             data-table-lesson=""
             className="pointer-events-auto hidden max-h-[30dvh] w-full overflow-y-auto rounded-lg bg-black/75 px-3 py-2 text-left text-sm leading-snug text-white max-[639px]:portrait:block"
           >
