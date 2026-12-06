@@ -3,19 +3,16 @@
 // years and the same museum pieces. Our own drawings: no image file here.
 
 import type { IconName } from "@/content/museum";
-import { BALL_R, FIELD, PADDLE_Y, type Kind } from "./wall";
+import { FIELD, TIME, type Kind } from "./wall";
 
 // ---- The year that follows the ball -------------------------------------------------------------
 
-/** The museum's span: 2006 at the paddle (the past), 2046 at the top of the wall (the future). */
+/** The museum's span: 2006 at the foot of the wall of years (the past), 2046 at its top (the future). */
 export const YEARS = { from: 2006, to: 2046 } as const;
-/** The ball's centre when it rests on the paddle, and when it touches the top of the field. */
-const LOW = PADDLE_Y - BALL_R;
-const HIGH = BALL_R;
 
-/** The year at a height of the field: linear from 2006 (paddle) to 2046 (top), rounded, never outside. */
+/** The year at a height of the field, on the wall of years' own scale (wall.ts yearY): rounded, never outside. */
 export function yearAt(y: number): number {
-  const k = Math.min(1, Math.max(0, (LOW - y) / (LOW - HIGH)));
+  const k = Math.min(1, Math.max(0, (TIME.bottom - y) / (TIME.bottom - TIME.top)));
   return Math.round(YEARS.from + k * (YEARS.to - YEARS.from));
 }
 

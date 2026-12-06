@@ -24,10 +24,9 @@ export const POWER_TEXT: Record<Power, { name: string; label: string; effect: st
 
 export const FIELD = { w: 800, h: 600 } as const;
 const TOP = 0;
-const ROW_TOP = 64;
-const BRICK_H = 34;
 const GAP = 6;
-const SIDE = 16;
+/** The left margin is wider: the scale of years is written there. */
+const SIDE = { left: 44, right: 16 } as const;
 export const PADDLE_Y = FIELD.h - 44;
 const PADDLE_H = 14;
 export const BALL_R = 8;
@@ -39,7 +38,56 @@ const PADDLE_SPEED = 720;
 
 export const POINTS = { touche: 10, casse: 50, rangee: 200, bonus: 25 } as const;
 
-export type MurBrick = Target & { id: string; room: string; kind: Kind; left: number; max: number };
+export type MurBrick = Target & { id: string; room: string; kind: Kind; year: number; left: number; max: number; fog?: boolean };
+
+/**
+ * The wall of years: 2046 at `top`, 2006 at `bottom` (field units), every brick at the height of its year.
+ * The band above 2046 is left free for L'Effaceur; `brick` is a brick's height on the /mur page.
+ */
+export const TIME = { top: 96, bottom: 440, brick: 22, gap: 3 } as const;
+const SPAN = { from: 2006, to: 2046 } as const;
+
+/** The height of a year on the wall (not clamped: 2026.5 is the line between the real and the imagined). */
+export const yearY = (year: number): number => TIME.bottom - ((year - SPAN.from) / (SPAN.to - SPAN.from)) * (TIME.bottom - TIME.top);
+
+/**
+ * Lays bricks on the wall of years, in place: each brick centred on its year's height, in the column of
+ * `keyOf(brick)`. Bricks of a column that would overlap go side by side in lanes (the first lane with room
+ * above its last brick, else a new one); the column is split into as many equal lanes as it needs, no wider
+ * than `maxLaneW`, centred.
+ */
+export function placeOnTimeline(
+  bricks: MurBrick[],
+  columns: readonly { key: string; x: number; w: number }[],
+  keyOf: (b: MurBrick) => string,
+  size: { h: number; maxLaneW?: number },
+): void {
+  const LANE_GAP = 4;
+  for (const column of columns) {
+    const mine = bricks.filter((b) => keyOf(b) === column.key).sort((a, b) => a.year - b.year || a.id.localeCompare(b.id));
+    // The top of the last brick in each lane, and each brick's lane.
+    const lanes: number[] = [];
+    const laneOf = new Map<MurBrick, number>();
+    for (const b of mine) {
+      const y = yearY(b.year) - size.h / 2;
+      let lane = lanes.findIndex((lastTop) => lastTop >= y + size.h + TIME.gap);
+      if (lane < 0) {
+        lane = lanes.length;
+        lanes.push(y);
+      } else lanes[lane] = y;
+      laneOf.set(b, lane);
+      b.y = y;
+      b.h = size.h;
+    }
+    const n = Math.max(1, lanes.length);
+    const w = Math.min(size.maxLaneW ?? Infinity, (column.w - (n - 1) * LANE_GAP) / n);
+    const left = column.x + (column.w - (n * w + (n - 1) * LANE_GAP)) / 2;
+    for (const b of mine) {
+      b.x = left + (laneOf.get(b) ?? 0) * (w + LANE_GAP);
+      b.w = w;
+    }
+  }
+}
 export type Falling = Rect & { power: Power; from: string };
 export type Phase = "pret" | "jeu" | "perdu" | "gagne";
 
@@ -96,22 +144,25 @@ export function rowOrder<T extends { kind: Kind; year: number }>(row: readonly T
 
 export function createMur(specs: readonly BrickSpec[], rooms: readonly string[], options: { slow: boolean }): Mur {
   const rows = rooms.filter((room) => specs.some((s) => s.room === room));
-  const cols = Math.max(...rows.map((room) => specs.filter((s) => s.room === room).length));
-  const width = (FIELD.w - 2 * SIDE - (cols - 1) * GAP) / cols;
-  const bricks: MurBrick[] = rows.flatMap((room, r) =>
-    rowOrder(specs.filter((s) => s.room === room)).map((spec, c) => ({
+  const bricks: MurBrick[] = rows.flatMap((room) =>
+    rowOrder(specs.filter((s) => s.room === room)).map((spec) => ({
       id: spec.id,
       room,
       kind: spec.kind,
-      x: SIDE + c * (width + GAP),
-      y: ROW_TOP + r * (BRICK_H + GAP),
-      w: width,
-      h: BRICK_H,
+      year: spec.year,
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
       alive: true,
       left: hitsFor(spec.kind),
       max: hitsFor(spec.kind),
     })),
   );
+  // One column per room, side by side across the wall.
+  const width = (FIELD.w - SIDE.left - SIDE.right - (rows.length - 1) * GAP) / Math.max(1, rows.length);
+  const columns = rows.map((room, i) => ({ key: room, x: SIDE.left + i * (width + GAP), w: width }));
+  placeOnTimeline(bricks, columns, (b) => b.room, { h: TIME.brick });
   const base = options.slow ? 150 : 120;
   const mur: Mur = {
     bricks,

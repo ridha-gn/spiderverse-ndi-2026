@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, findExhibit, openRooms } from "@/content/museum";
+import { yearAt } from "./art";
 import {
   FIELD,
   LIVES,
   POWERS,
+  TIME,
   WIDE_SECONDS,
   createMur,
+  placeOnTimeline,
+  yearY,
   fadeTitle,
   hitsFor,
   launch,
@@ -13,6 +17,7 @@ import {
   rowProgress,
   step,
   type Mur,
+  type MurBrick,
   type MurEvent,
 } from "./wall";
 
@@ -38,7 +43,7 @@ function breakBrick(mur: Mur, id: string): MurEvent[] {
 }
 
 describe("Le Mur de l’Oubli", () => {
-  it("builds the wall from the museum: one row per room, one brick per exhibit", () => {
+  it("builds the wall from the museum: one column per room, one brick per exhibit", () => {
     const mur = fresh();
     expect(mur.rows).toEqual(ROOMS);
     expect(mur.bricks).toHaveLength(SPECS.length);
@@ -156,5 +161,59 @@ describe("Le Mur de l’Oubli", () => {
     expect(fadeTitle(title, 0.5)).toBe(fadeTitle(title, 0.5));
     const shown = (s: string) => [...s].filter((c) => c !== "░").length;
     expect(shown(fadeTitle(title, 0.3))).toBeLessThanOrEqual(shown(fadeTitle(title, 0.7)));
+  });
+});
+
+describe("the wall of years", () => {
+  const overlap = (a: MurBrick, b: MurBrick) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  it("never lays two bricks over each other, and keeps them all inside the wall", () => {
+    const { bricks } = fresh();
+    for (let i = 0; i < bricks.length; i += 1) for (let j = i + 1; j < bricks.length; j += 1) expect(overlap(bricks[i], bricks[j]), `${bricks[i].id} ${bricks[j].id}`).toBe(false);
+    for (const b of bricks) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.w).toBeLessThanOrEqual(FIELD.w);
+      expect(b.y).toBeGreaterThanOrEqual(TIME.top - TIME.brick);
+      expect(b.y + b.h).toBeLessThanOrEqual(TIME.bottom + TIME.brick);
+    }
+  });
+
+  it("stands each brick at the height of its year", () => {
+    for (const b of fresh().bricks) {
+      const year = SPECS.find((s) => s.id === b.id)!.year;
+      expect(Math.abs(yearAt(b.y + b.h / 2) - year), b.id).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("puts every souvenir du futur above today, behind the real facts", () => {
+    for (const b of fresh().bricks) {
+      if (b.kind === "futur") expect(b.y + b.h / 2).toBeLessThan(yearY(2026.5));
+      else expect(b.y + b.h / 2).toBeGreaterThan(yearY(2026.5));
+    }
+  });
+
+  it("gives each room its own column", () => {
+    const { bricks } = fresh();
+    const span = (room: string) => {
+      const row = bricks.filter((b) => b.room === room);
+      return [Math.min(...row.map((b) => b.x)), Math.max(...row.map((b) => b.x + b.w))];
+    };
+    ROOMS.forEach((room, i) => {
+      if (i === 0) return;
+      expect(span(ROOMS[i - 1])[1]).toBeLessThanOrEqual(span(room)[0]);
+    });
+  });
+
+  it("spreads a room's cases across a whole screen, in lanes no wider than a case", () => {
+    const mur = fresh();
+    const row = mur.bricks.filter((b) => b.room === "espace");
+    placeOnTimeline(row, [{ key: "espace", x: 24, w: 752 }], (b) => b.room, { h: 60, maxLaneW: 108 });
+    for (let i = 0; i < row.length; i += 1) for (let j = i + 1; j < row.length; j += 1) expect(overlap(row[i], row[j])).toBe(false);
+    for (const b of row) {
+      expect(b.w).toBeLessThanOrEqual(108);
+      expect(b.h).toBe(60);
+      expect(b.x).toBeGreaterThanOrEqual(24);
+      expect(b.x + b.w).toBeLessThanOrEqual(776);
+    }
   });
 });

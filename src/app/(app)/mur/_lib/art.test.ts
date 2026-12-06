@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, openRooms, type IconName } from "@/content/museum";
 import { PIECES, TRAIL, YEARS, createTrail, drawMoon, drawPhoto, drawPiece, followBall, pieceFor, yearAt } from "./art";
-import { BALL_R, FIELD, PADDLE_Y, createMur } from "./wall";
+import { BALL_R, FIELD, PADDLE_Y, TIME, createMur, yearY } from "./wall";
 
 /** A canvas that draws nothing but remembers every point it was asked to reach, and every text. */
 function recorder() {
@@ -53,26 +53,24 @@ function recorder() {
 const ICONS = [...new Set(EXHIBITS.map((e) => e.icon))] as IconName[];
 
 describe("the year that follows the ball", () => {
-  it("is 2006 at the paddle and 2046 at the top of the field", () => {
-    expect(yearAt(PADDLE_Y - BALL_R)).toBe(YEARS.from);
-    expect(yearAt(BALL_R)).toBe(YEARS.to);
+  it("follows the wall of years: 2006 at its foot, 2046 at its top, the year each brick stands at", () => {
+    expect(yearAt(TIME.bottom)).toBe(YEARS.from);
+    expect(yearAt(TIME.top)).toBe(YEARS.to);
     expect(YEARS).toEqual({ from: 2006, to: 2046 });
+    for (const year of [2006, 2012, 2026, 2038, 2046]) expect(yearAt(yearY(year))).toBe(year);
   });
 
   it("goes up evenly in between, rounded to a whole year", () => {
-    const low = PADDLE_Y - BALL_R;
-    const middle = (low + BALL_R) / 2;
-    expect(yearAt(middle)).toBe(2026);
-    expect(yearAt(low - (low - BALL_R) / 4)).toBe(2016);
-    for (let y = low; y >= BALL_R; y -= 7) expect(Number.isInteger(yearAt(y))).toBe(true);
+    expect(yearAt((TIME.top + TIME.bottom) / 2)).toBe(2026);
+    for (let y = TIME.bottom; y >= TIME.top; y -= 7) expect(Number.isInteger(yearAt(y))).toBe(true);
     // Higher on the screen, never an earlier year.
-    for (let y = low; y > BALL_R; y -= 3) expect(yearAt(y - 3)).toBeGreaterThanOrEqual(yearAt(y));
+    for (let y = FIELD.h; y > 0; y -= 3) expect(yearAt(y - 3)).toBeGreaterThanOrEqual(yearAt(y));
   });
 
-  it("stays between 2006 and 2046 when the ball is below the paddle or touching the top", () => {
+  it("stays 2006 below the wall (down to the paddle) and 2046 above it", () => {
     expect(yearAt(FIELD.h + 40)).toBe(2006);
-    expect(yearAt(PADDLE_Y + 5)).toBe(2006);
-    expect(yearAt(0)).toBe(2046);
+    expect(yearAt(PADDLE_Y - BALL_R)).toBe(2006);
+    expect(yearAt(BALL_R)).toBe(2046);
     expect(yearAt(-50)).toBe(2046);
   });
 
@@ -130,7 +128,7 @@ describe("the bricks drawn as museum pieces", () => {
     const before = mur.bricks.map(({ x, y, w, h }) => ({ x, y, w, h }));
     for (const b of mur.bricks) drawPiece(recorder().ctx, "fusee", b, { time: 0, flash: 0.5 });
     expect(mur.bricks.map(({ x, y, w, h }) => ({ x, y, w, h }))).toEqual(before);
-    expect(before[0].h).toBe(34);
+    expect(before[0].h).toBe(TIME.brick);
   });
 });
 
