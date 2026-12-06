@@ -248,6 +248,20 @@ describe("the roulette table", () => {
     expect(table.landed()).toBe(false);
   });
 
+  it("never lights « Lancer la bille » while no period is chosen, even with the highlight on it", () => {
+    const { table, wheel } = setUp();
+    // The plate's ring of light: the only plain cyan plane at 0.95 opacity on the table.
+    const plateHalo = wheel.parent!.children.find(
+      (o): o is THREE.Mesh => o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.opacity === 0.95,
+    )!;
+    table.command({ type: "set", busy: false, focus: "lancer" });
+    expect(plateHalo.visible).toBe(false);
+    table.command({ type: "choose", period: "2017-2026" });
+    expect(plateHalo.visible).toBe(true);
+    table.command({ type: "set", busy: true, focus: "lancer" });
+    expect(plateHalo.visible).toBe(false);
+  });
+
   it("ignores a change of period while the ball runs: the chips stay on the zone played", () => {
     const { table, wheel } = setUp();
     table.command({ type: "choose", period: "2006-2016" });

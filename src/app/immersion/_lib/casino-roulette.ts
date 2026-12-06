@@ -183,6 +183,9 @@ const cardsText = (n: number) => (n === 0 ? "Aucune carte" : n === 1 ? "1 carte"
 const nature = (period: PeriodId) => (periodOf(period).fictional ? "Souvenirs du futur — scénarios fictifs" : "Faits réels, sourcés");
 const headingOf = (period: PeriodId) => `${periodOf(period).label} · ${nature(period)}`;
 
+/** The wheel's model and its licence (CREDITS.md), said at the table: CC BY asks for the title, the author and the licence. */
+export const ROULETTE_CREDIT = `Roue${NB}: ${quoted("Roulette Wheel")}, sipulitrader, CC BY 4.0`;
+
 /** The result shown, if any: the last spin's card, unless another period has been chosen since. */
 function landed(state: RouletteState): { result: RouletteShown; card: RouletteCard } | null {
   const { result, period } = state;

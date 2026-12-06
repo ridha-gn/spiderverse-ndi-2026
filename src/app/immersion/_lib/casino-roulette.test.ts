@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PERIODS, type PeriodId } from "../../(app)/table/_lib/games/roulette";
 import {
   RING,
+  ROULETTE_CREDIT,
   ROULETTE_KEYS,
   ROULETTE_SIZES,
   ROULETTE_START_FOCUS,
@@ -409,5 +410,11 @@ describe("the roulette's refused spin", () => {
       lines: [message],
     });
     expect(rouletteRefusedScreen(null, message).heading).toBe("Faits réels ou souvenirs du futur");
+  });
+});
+
+describe("the roulette's credit", () => {
+  it("names the wheel's model, its author and its licence, as CREDITS.md does", () => {
+    expect(ROULETTE_CREDIT).toBe(`Roue${NB}: «${NB}Roulette Wheel${NB}», sipulitrader, CC BY 4.0`);
   });
 });

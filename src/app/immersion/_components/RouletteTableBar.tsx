@@ -13,6 +13,7 @@ import type { PeriodId } from "../../(app)/table/_lib/games/roulette";
 import { GAME_SOUND } from "../../(app)/table/_lib/sound";
 import type { TableView } from "../../(app)/table/_lib/store/view";
 import {
+  ROULETTE_CREDIT,
   ROULETTE_KEYS,
   ROULETTE_START_FOCUS,
   SPIN_SECONDS,
@@ -32,6 +33,8 @@ import type { MuseumApi } from "../_three/engine";
 import { CasinoTableBar, REFUSED, keyBelongsToPage } from "./CasinoTableBar";
 
 const COMPONENT = "Musée · Casino des Souvenirs";
+/** A launch with no period chosen yet. */
+const CHOOSE_FIRST = "Choisissez d’abord une période.";
 const NB = " ";
 
 const CONTROL_IDS: readonly string[] = rouletteControls(null, false).map((c) => c.id);
@@ -82,6 +85,8 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
   const [asking, setAsking] = useState(false);
   /** How many results this bar has told (each one, on a phone, sends the camera up to the screen). */
   const [told, setTold] = useState(0);
+  /** A period chosen since the last result (even the same one): the screen shows its odds, not that result's card (§5.6). */
+  const [choosing, setChoosing] = useState(false);
   // Read by the launch itself and by a landing that comes back during `rouletteTable` (before React renders again).
   const pendingRef = useRef<TableView | null>(null);
   const launching = useRef(false);
@@ -96,10 +101,16 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
     result: game?.roulette ?? null,
   });
 
-  /** What the bar's last cleanup needs: the table, the deck and the rooms. */
-  const leaving = useRef({ api, cards, slugs, holdView });
+  /** The card of the last result shows only once it is in, and until a period is chosen again: never during a spin. */
+  const hideResult = choosing || asking || pending !== null;
+  const shownState: RouletteState = { ...stateOf(shown, period), result: hideResult ? null : (shown?.roulette ?? null) };
+  /** The screen as the table shows it when no spin is refused. */
+  const normalScreen = rouletteScreen(shownState);
+
+  /** What the bar's last cleanup needs: the table, the deck, the rooms and the screen it shows. */
+  const leaving = useRef({ api, cards, slugs, holdView, normalScreen });
   useEffect(() => {
-    leaving.current = { api, cards, slugs, holdView };
+    leaving.current = { api, cards, slugs, holdView, normalScreen };
   });
   useEffect(() => {
     alive.current = true;
@@ -107,10 +118,13 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
       alive.current = false;
       // Left while the ball ran: it has settled at once (endInspect), so the screen shows that spin's card too.
       const left = pendingRef.current;
-      const { api: table, cards: deck, slugs: roomSlugs, holdView: hold } = leaving.current;
+      const { api: table, cards: deck, slugs: roomSlugs, holdView: hold, normalScreen: screenNow } = leaving.current;
       if (left?.roulette) {
         const state: RouletteState = { cards: deck, rooms: roomSlugs, owned: Object.keys(left.collection), period: left.roulette.period, result: left.roulette };
         table?.rouletteTable({ type: "screen", screen: rouletteScreen(state) });
+      } else {
+        // Nothing ran: the screen leaves a refusal behind, and shows the game (the odds, or the last card) as it is.
+        table?.rouletteTable({ type: "screen", screen: screenNow });
       }
       // ... and the visit shows the game as it is now.
       hold(null);
@@ -124,7 +138,10 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
       const last = view.roulette.period;
       setPeriod((p) => p ?? last);
     }
-    if (view.roulette?.id !== shown?.roulette?.id) setRestOn(view);
+    if (view.roulette?.id !== shown?.roulette?.id) {
+      setRestOn(view);
+      setChoosing(false);
+    }
     setShown(view);
   }
   // The ball has landed: now the table tells the result.
@@ -134,6 +151,7 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
     if (pending) {
       setPending(null);
       setShown(pending);
+      setChoosing(false);
       setStatus(rouletteWords(stateOf(pending, pending.roulette?.period ?? period)));
       setTold((n) => n + 1);
     }
@@ -145,7 +163,6 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
   /** Every control waits while a move is on its way or the ball runs: no period change mid-spin, no second launch. */
   const locked = busy || asking || pending !== null;
   const controls = rouletteControls(period, locked);
-  const shownState = stateOf(shown, period);
 
   // Once nothing is on its way and the ball rests, the visit shows the game as it is (the chip count after the spin).
   useEffect(() => {
@@ -165,7 +182,7 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
     return () => api?.rouletteTable({ type: "set", busy: false, focus: null });
   }, [api, locked, focus]);
   // The screen: the period's odds, or the card the ball landed on (once it has); a refused spin, until the next move.
-  const screen = refused ? rouletteRefusedScreen(period, refused) : rouletteScreen(shownState);
+  const screen = refused ? rouletteRefusedScreen(period, refused) : normalScreen;
   const screenKey = JSON.stringify(screen);
   useEffect(() => {
     api?.rouletteTable({ type: "screen", screen: JSON.parse(screenKey) });
@@ -191,8 +208,18 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
     pendingRef.current = null;
     setPending(null);
     setShown(next);
+    setChoosing(false);
     setStatus(rouletteWords(stateOf(next, next.roulette?.period ?? period)));
     setTold((n) => n + 1);
+  }
+
+  /** The casino's sounds never stop a spin: a sound that fails is logged, and the ball runs on. */
+  function soundSafely(name: Parameters<typeof sound>[0], seconds?: number) {
+    try {
+      sound(name, seconds);
+    } catch (error) {
+      clientLogger.error(COMPONENT, "Son de la roulette 3D impossible", { error: error instanceof Error ? error.message : String(error), sound: name });
+    }
   }
 
   /** A refused spin: the server's words in the live region, above the buttons and on the table's screen. */
@@ -206,13 +233,15 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
     launching.current = true;
     setAsking(true);
     setAlert(null);
+    // Emptied first: the next result or refusal is a change, so it is said even when it is the same words again.
+    setStatus("");
     setRefused(null);
     /** The server's answer once it waits for the ball: told at once if the table fails while launching it. */
     let running: TableView | null = null;
     // The chip count in the visit's bar waits for the ball, as the screen does.
     holdView(view);
-    sound("jeton");
     try {
+      sound("jeton");
       const result = await play({ type: "roulette", period: chosen });
       // The visitor left the table meanwhile: no ball runs in an empty room (a bar opened again shows the game).
       if (!alive.current) return;
@@ -236,7 +265,7 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
       else {
         // The ball runs: the camera comes down to the wheel, and back to the table and its screen at the landing.
         api.tableFocus("spin");
-        sound(GAME_SOUND.roulette, SPIN_SECONDS);
+        soundSafely(GAME_SOUND.roulette, SPIN_SECONDS);
       }
     } catch (error) {
       clientLogger.error(COMPONENT, "Lancer la bille de la roulette 3D impossible", { error: error instanceof Error ? error.message : String(error), period: chosen });
@@ -268,10 +297,16 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
       // The chips go to that zone, and the highlight to « Lancer la bille »: « 2, then Entrée » launches. The screen
       // shows the period's odds again, not a refusal.
       setRefused(null);
+      setAlert(null);
       setPeriod(intent.period);
+      setChoosing(true);
       setFocus("lancer");
     } else if (period) {
       void launch(period);
+    } else {
+      // The wheel or « Lancer la bille » clicked before any period: the table says what to do first.
+      setStatus(CHOOSE_FIRST);
+      setAlert(CHOOSE_FIRST);
     }
   }
 
@@ -318,6 +353,7 @@ export function RouletteTableBar({ casino, api, touch, cards, rooms, landed, bin
       alert={alert}
       // On a phone held upright, the screen in words: the period's odds, or the card the ball landed on.
       lesson={words}
+      credit={ROULETTE_CREDIT}
     />
   );
 }

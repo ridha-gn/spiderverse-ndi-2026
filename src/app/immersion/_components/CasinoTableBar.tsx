@@ -32,6 +32,8 @@ type Props = {
   alert?: string | null;
   /** The screen's lesson, also written in the bar on a phone held upright, where the screen is too small to read it. */
   lesson?: string | null;
+  /** The credit of the table's model (its licence asks for it): small under the keys on a computer, in the words for screen readers. */
+  credit?: string | null;
 };
 
 const NB = " ";
@@ -52,7 +54,7 @@ export function keyBelongsToPage(event: KeyboardEvent): boolean {
 const BUTTON =
   "min-h-11 rounded-full border-2 border-white/80 px-4 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
-export function CasinoTableBar({ label, words, status, controls, focus, keys, touch, onControl, onLeave, onFocusControl, alert = null, lesson = null }: Props) {
+export function CasinoTableBar({ label, words, status, controls, focus, keys, touch, onControl, onLeave, onFocusControl, alert = null, lesson = null, credit = null }: Props) {
   const section = useRef<HTMLElement>(null);
 
   // On opening, the focus comes into the table (as it came into a station's panel), not on a button: a visit
@@ -76,6 +78,7 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
       {/* The table in words, for screen readers. */}
       <div className="sr-only">
         <p>{words}</p>
+        {credit && <p>{credit}</p>}
         <p role="status">{status}</p>
       </div>
 
@@ -124,6 +127,12 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
           <span aria-hidden="true">←{NB}</span>Reculer
         </button>
         {!touch && <p className="rounded-lg bg-black/60 px-3 py-1.5 text-xs text-lavender max-sm:hidden">{keys}</p>}
+        {/* The model's credit, under the keys (screen readers have it in the words above); left out on a small screen. */}
+        {!touch && credit && (
+          <p aria-hidden="true" data-table-credit="" className="w-full max-sm:hidden">
+            <span className="inline-block rounded-md bg-black/60 px-2 py-0.5 text-[11px] text-lavender">{credit}</span>
+          </p>
+        )}
       </div>
     </section>
   );

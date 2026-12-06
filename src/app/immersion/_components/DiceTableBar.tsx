@@ -59,10 +59,10 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
   const throwing = useRef(false);
   /** The bar is still open: a server answer that comes back after it closed throws nothing. */
   const alive = useRef(true);
-  /** What the bar's last cleanup needs: the table and the number of dice played. */
-  const leaving = useRef({ api, dice });
+  /** What the bar's last cleanup needs: the table, the number of dice played and the game shown. */
+  const leaving = useRef({ api, dice, shown });
   useEffect(() => {
-    leaving.current = { api, dice };
+    leaving.current = { api, dice, shown };
   });
   useEffect(() => {
     alive.current = true;
@@ -70,8 +70,10 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
       alive.current = false;
       // Left in the middle of a throw: the dice have landed at once (endInspect), so the screen shows that throw too.
       const left = pendingRef.current;
-      const { api: table, dice: count } = leaving.current;
+      const { api: table, dice: count, shown: game } = leaving.current;
       if (left) table?.diceTable({ type: "screen", screen: diceScreen(left.dice, count, left.diceLast) });
+      // Nothing in the air: the screen leaves a refusal behind, and shows the game as it is.
+      else if (game) table?.diceTable({ type: "screen", screen: diceScreen(game.dice, count, game.diceLast) });
     };
   }, []);
 
@@ -144,11 +146,13 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
     throwing.current = true;
     setAsking(true);
     setAlert(null);
+    // Emptied first: the next result or refusal is a change, so it is said even when it is the same words again.
+    setStatus("");
     setRefused(null);
-    sound("jeton");
     /** The server's answer once it waits for the dice: told at once if the table fails while throwing them. */
     let inAir: TableView | null = null;
     try {
+      sound("jeton");
       const result = await play({ type: "dice", dice, rolls });
       // The visitor left the table meanwhile: nothing is thrown in an empty room (a bar opened again shows the game).
       if (!alive.current) return;
@@ -169,7 +173,12 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
       // The dice are thrown in the tray: the camera comes back down to it (a refused move leaves it where it is).
       api.tableFocus("table");
       api.diceTable({ type: "throw", faces });
-      sound(GAME_SOUND.des);
+      // A sound that fails is logged: it never tells the result while the dice are in the air.
+      try {
+        sound(GAME_SOUND.des);
+      } catch (error) {
+        clientLogger.error(COMPONENT, "Son des dés 3D impossible", { error: error instanceof Error ? error.message : String(error) });
+      }
       // Faces the table cannot show, or a landing already told: nothing is in the air, so the result is told now.
       if (api.state().table.landed) land(result.view);
     } catch (error) {

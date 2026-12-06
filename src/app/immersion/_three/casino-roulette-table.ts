@@ -478,8 +478,9 @@ export function buildRouletteTable(
       zone.glow.color.setHex(lit ? 0x67e8f9 : 0xfbbf24);
       zone.glow.opacity = lit ? 1 : 0.7;
     }
-    const lit = !busy && (hovered === "lancer" || focus === "lancer");
+    // « Lancer la bille » lights up only when it can be used: never with no period chosen.
     const off = busy || period === null;
+    const lit = !off && (hovered === "lancer" || focus === "lancer");
     const level = lit ? 1 : off ? 0.04 : 0.35;
     plateFace.emissiveIntensity = level;
     plateEdge.emissiveIntensity = level * 0.5;

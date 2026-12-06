@@ -409,6 +409,12 @@ const MAP_ORBIT = { min: 1.0, max: 4.4, low: 0.22, high: 1.3 };
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+/** How far a camera of `fovDeg` (vertical) stands for a region of `size` metres to fill a view of `aspect`, side to side or top to bottom. */
+function fitDistance(size: { w: number; h: number }, fovDeg: number, aspect: number): number {
+  const lens = Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2);
+  return Math.max(size.h / 2 / lens, size.w / 2 / (lens * aspect));
+}
+
 export function createMuseum(
   container: HTMLElement,
   content: MuseumContent,
@@ -1639,15 +1645,10 @@ export function createMuseum(
     const views = table === "roulette" ? area.casino?.rouletteViews : area.casino?.diceViews;
     if (!table || !subject || "object" in subject || !views) return null;
     const upright = width < 640 && height > width;
-    /** How far the camera stands for a region of `size` metres to fill the view, side to side or top to bottom. */
-    const fitting = (size: { w: number; h: number }) => {
-      const lens = Math.tan(THREE.MathUtils.degToRad(inspectFov) / 2);
-      return Math.max(size.h / 2 / lens, size.w / 2 / (lens * (width / height)));
-    };
     const spin = table === "roulette" ? area.casino?.rouletteViews.spin : undefined;
-    if (tableLook === "spin" && spin) return { key: upright ? "spin-upright" : "spin", centre: spin.centre, elevation: spin.elevation, distance: fitting(spin.size) };
+    if (tableLook === "spin" && spin) return { key: upright ? "spin-upright" : "spin", centre: spin.centre, elevation: spin.elevation, distance: fitDistance(spin.size, inspectFov, width / height) };
     if (tableLook === "screen") {
-      const whole = fitting(views.screen.size) * 1.06;
+      const whole = fitDistance(views.screen.size, inspectFov, width / height) * 1.06;
       return { key: upright ? "screen-upright" : "screen", centre: views.screen.centre, elevation: views.screen.elevation, distance: upright ? whole : orbitGoal.distance };
     }
     if (upright) return { key: "upright", ...views.upright };
