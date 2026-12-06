@@ -48,12 +48,13 @@ export const TOTEM = {
 } as const;
 
 /**
- * « 2006 – 2046 » on the wall behind the receptionist: an arc of light, a point every five years. The real
- * successes run up to today, at the top; the imagined souvenirs du futur come down the other side.
+ * « 2006 – 2046 » on the wall behind the receptionist: an arc of light, a point every five years. The yellow
+ * point, with « aujourd’hui » under its year, sits on `today`: the arc's last year, 2046, so the whole arc
+ * before it reads as the past.
  */
 export const TIMELINE = {
   first: 2006,
-  today: 2026,
+  today: 2046,
   last: 2046,
   step: 5,
   /** Half its width (along z), the height of its two ends, and how much higher its top is. */
@@ -64,6 +65,9 @@ export const TIMELINE = {
   inset: 0.3,
   label: 0.55,
 } as const;
+
+/** Where the yellow point sits along the arc, from 0 (its first year) to 1 (its last). */
+export const TIMELINE_TODAY_T = (TIMELINE.today - TIMELINE.first) / (TIMELINE.last - TIMELINE.first);
 
 /** A point of the arc, from its first year (t = 0, the visitor's left as they face the wall) to its last (t = 1). */
 export function timelinePoint(t: number): { z: number; y: number } {
