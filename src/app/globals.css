@@ -136,6 +136,19 @@ html {
   }
 }
 
+/* The logs' main buttons: a soft light on hover and keyboard focus. */
+.logs-cta:hover,
+.logs-cta:focus-visible {
+  box-shadow: 0 0 0 1px var(--color-glow), 0 0 22px -4px var(--color-glow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .logs-cta {
+    transition:
+      background-color 0.15s,
+      box-shadow 0.2s;
+  }
+}
+
 /* ---- The museum in 3D (no library: CSS transforms only) ------------------ */
 
 /* Rotunda: room doors on a ring that the visitor spins. */
