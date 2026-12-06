@@ -24,11 +24,12 @@ async function currentScenario() {
 function Story() {
   return (
     <>
-      <p className="font-display text-3xl font-extrabold text-crema">Lundi, 8&nbsp;h&nbsp;02</p>
+      <p className="font-display text-3xl font-extrabold text-crema">8&nbsp;h&nbsp;30 (enfin… plutôt 10&nbsp;h&nbsp;30)</p>
       <p className="mt-3 leading-relaxed text-silk">
-        Un message d’hier&nbsp;: <em>«&nbsp;Des utilisateurs ont signalé un plantage.&nbsp;»</em>
+        Vous posez votre café. Un message laissé hier&nbsp;: <em>«&nbsp;Des utilisateurs disent que ça a planté hier.&nbsp;»</em>
         <br />
-        Pas d’heure. Pas de capture. Le collègue est <strong className="text-warning">en congé</strong>.
+        Pas d’heure. Pas de capture. Vous avez quitté le bureau à 15&nbsp;h&nbsp;45, et le collègue qui a laissé le message est{" "}
+        <strong className="text-warning">en RTT</strong>.
       </p>
       <p className="mt-4 leading-relaxed text-silk">À vous de retrouver ce qui s’est passé avant que le café ne refroidisse.</p>
     </>

@@ -49,6 +49,7 @@ function readFilters(params: Record<string, string | string[] | undefined>, inSc
 
 const PERIOD_CAPTION: Record<Period, string> = {
   "24h": "sur les dernières 24 h",
+  depart: "depuis votre départ (hier 15 h 45)",
   hier: "hier",
   "7j": "sur 7 jours",
   "30j": "sur 30 jours",
@@ -157,7 +158,7 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
       </div>
 
       <FilterDisclosure active={filtering}>
-        <form method="get" className="mt-3 grid gap-3 sm:mt-0 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+        <form method="get" className="mt-3 grid gap-3 sm:mt-0 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1.5fr_auto]">
           <div className="sm:col-span-2 lg:col-span-1">
             <label htmlFor="q" className="block text-sm text-mist">
               Rechercher

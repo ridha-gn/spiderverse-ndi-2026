@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { diagnose } from "@/lib/logger/diagnose";
-import { VARIANTS, findVariant } from "./scenario-data";
+import { DEPARTURE, VARIANTS, findVariant } from "./scenario-data";
 
 const hhmm = ([h, m]: [number, number]) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 
@@ -41,6 +41,11 @@ describe.each(VARIANTS.map((v) => [v.key, v] as const))("scenario variant %s", (
   it("is diagnosed with the cause the scenario expects", () => {
     expect(diagnose(v.crash.message, { cause: v.crash.cause }).key).toBe(v.crash.cause);
     expect(diagnose(v.crash.message).key).toBe(v.crash.cause);
+  });
+
+  it("crashes after the admin left at 15:45, as in the défi's story", () => {
+    const minutes = ([h, m]: [number, number]) => h * 60 + m;
+    expect(minutes(v.crash.at)).toBeGreaterThan(minutes(DEPARTURE));
   });
 
   it("never has more sessions than occurrences", () => {
