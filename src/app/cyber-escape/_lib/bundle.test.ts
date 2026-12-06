@@ -37,9 +37,10 @@ describe("what reaches the browser", () => {
     }
   });
 
-  it("keeps three.js inside the immersive visit", () => {
+  // CLAUDE.md §3: three.js is allowed in the immersive visit and in the logs login scene only.
+  it("keeps three.js inside the immersive visit and the logs login scene", () => {
     for (const file of all) {
-      if (/[\\/]immersion[\\/]/.test(file)) continue;
+      if (/[\\/]immersion[\\/]/.test(file) || /[\\/]admin[\\/]logs[\\/]connexion[\\/]_three[\\/]/.test(file)) continue;
       for (const line of runtimeImports(read(file))) expect(line, file).not.toMatch(/from "three/);
     }
   });
