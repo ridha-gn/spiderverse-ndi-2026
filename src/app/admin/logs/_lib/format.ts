@@ -25,6 +25,8 @@ export const formatTime = (d: Date) => timeFmt.format(d);
 export const formatTimeSec = (d: Date) => timeSecFmt.format(d);
 /** "lun. 30 nov., 02:13" */
 export const formatDateTime = (d: Date) => dateTimeFmt.format(d);
+/** "lun. 30 nov., 02:13:07" (one occurrence, to the second) */
+export const formatDateTimeSec = (d: Date) => `${formatDateTime(d).split(",")[0]}, ${formatTimeSec(d)}`;
 
 /** "il y a 3 min", "il y a 2 h", "il y a 1 j" */
 export function formatAgo(d: Date, now = new Date()): string {
