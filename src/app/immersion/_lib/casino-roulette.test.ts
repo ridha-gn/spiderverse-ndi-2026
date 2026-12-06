@@ -20,6 +20,7 @@ import {
   rouletteWords,
   slotAngle,
   spinPoseAt,
+  spinSlot,
   wrapAngle,
   type RouletteCard,
   type RouletteSizes,
@@ -95,6 +96,19 @@ describe("the roulette's ring", () => {
         seen.add(slot);
       }
       expect(seen.size).toBeGreaterThan(6); // and not always the same one
+    }
+  });
+  it("gives each spin its own pocket of its period, always the same for the same spin", () => {
+    for (const p of PERIODS) {
+      const seen = new Set<number>();
+      for (let i = 0; i < 60; i++) {
+        const spin = { id: `0f3c9a2e-${i}-4b1d-9e77-${p.id}`, period: p.id };
+        const slot = spinSlot(spin);
+        expect(pocketsOf(p.id)).toContain(slot);
+        expect(spinSlot({ ...spin })).toBe(slot);
+        seen.add(slot);
+      }
+      expect(seen.size).toBeGreaterThan(6);
     }
   });
 });
@@ -285,8 +299,8 @@ describe("the roulette's controls and keys", () => {
     expect(rouletteControlIntent("p3")).toEqual({ type: "period", period: "2027-2046" });
     expect(rouletteControlIntent("lancer")).toEqual({ type: "launch" });
   });
-  it("is not played on its table yet: the room learns it in a later step", () => {
-    expect(playsOnTable("roulette")).toBe(false);
+  it("is played on its table, as the dice are", () => {
+    expect(playsOnTable("roulette")).toBe(true);
     expect(playsOnTable("des")).toBe(true);
   });
 });

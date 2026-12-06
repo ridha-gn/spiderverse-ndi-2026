@@ -406,10 +406,14 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   const rouletteBody = { w: ROULETTE_TABLE_BOX.x1 - ROULETTE_TABLE_BOX.x0, d: 0.98 };
   interactables.push(proxy(group, [rouletteBody.w, 0.84, rouletteBody.d], [roulette.x, 0.42, roulette.z], target("roulette")));
   interactables.push(proxy(group, [ROULETTE_SCREEN_AT.w, ROULETTE_SCREEN_AT.h, 0.1], [roulette.x, ROULETTE_SCREEN_AT.y, roulette.z + ROULETTE_SCREEN_AT.z], target("roulette")));
-  // The camera takes in the wheel, the felt and the big screen behind them.
-  subject("roulette", [roulette.x, 1.35, roulette.z - 0.2], 2.6, 0, 0.3, 4.5);
+  // The camera takes in the wheel, the felt and the whole big screen behind them, between the page's header and the
+  // table's bar (checked at 1280 × 800 and 1024 × 768).
+  subject("roulette", [roulette.x, 1.4, roulette.z - 0.2], 3.0, 0, 0.28, 4.5);
   const rouletteViews = {
-    upright: { centre: new THREE.Vector3(roulette.x, 0.8, roulette.z + 0.05), distance: 2.2, elevation: 0.5 },
+    // On a phone held upright: the whole table across the view (its felt and its wheel), high above the bar's words
+    // and buttons (checked at 360 × 740) ...
+    upright: { centre: new THREE.Vector3(roulette.x, 0.45, roulette.z), distance: 4.0, elevation: 0.75 },
+    // ... and after a result, its screen alone, seen almost straight on.
     screen: {
       centre: new THREE.Vector3(roulette.x, ROULETTE_SCREEN_AT.y, roulette.z + ROULETTE_SCREEN_AT.z),
       elevation: 0.05,

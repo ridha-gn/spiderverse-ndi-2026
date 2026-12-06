@@ -74,6 +74,21 @@ export function chooseSlot(period: PeriodId, seed: number): number {
   return pockets[Math.floor(seeded(seed)() * pockets.length)];
 }
 
+/** A whole number from a spin's id (FNV-1a), the seed of its pocket. */
+function seedOf(id: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+/**
+ * The pocket a spin's ball lands in: one of its period's, seeded by the spin's own id, so that the same spin always
+ * shows the same pocket (the landing, and the ball at rest when the table is opened again).
+ */
+export function spinSlot(spin: Pick<RouletteResult, "id" | "period">): number {
+  return chooseSlot(spin.period, seedOf(spin.id));
+}
+
 // ─── Controls and keys ───────────────────────────────────────────────────────────────────────────────────────────
 
 export type RouletteControlId = "p1" | "p2" | "p3" | "lancer";

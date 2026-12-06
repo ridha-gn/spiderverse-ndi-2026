@@ -9,10 +9,10 @@ const NB = "\u00a0";
 /** The games that can be played on a table in the room, not on a side panel (the roulette's rules: casino-roulette.ts). */
 export type TableGame = "des" | "roulette";
 /**
- * The games actually played on their table today. The roulette is in the type already, but the room and the page do
- * not build or drive its table yet, so it keeps its side panel until they do (it joins this list then).
+ * The games actually played on their table today: the dice and the roulette. Every other station of the casino (the
+ * Roue, the poker, the jackpot, Nova, the case, the board, the golden die) keeps its side panel.
  */
-export const TABLE_GAMES: readonly TableGame[] = ["des"];
+export const TABLE_GAMES: readonly TableGame[] = ["des", "roulette"];
 export const playsOnTable = (id: CasinoObject): id is TableGame => (TABLE_GAMES as readonly string[]).includes(id);
 
 /**
