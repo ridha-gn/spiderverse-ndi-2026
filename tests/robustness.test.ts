@@ -77,6 +77,26 @@ describe("withLogging", () => {
     expect(JSON.stringify(body)).not.toContain("kaboom"); // no internals leaked
   });
 
+  it("logs a refused request as a warning with the API's reason, and passes it through untouched", async () => {
+    const handler = withLogging("API /refus", async () => Response.json({ error: "Demande illisible." }, { status: 400 }));
+    const res = await handler(new Request("https://x.test/api/refus", { method: "POST" }), {});
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Demande illisible." });
+    expect(console.warn).toHaveBeenCalledWith("[warning] API /refus: Requête refusée (400) : Demande illisible.");
+  });
+
+  it("logs an error answer (5xx) as an error, even without a JSON body", async () => {
+    const handler = withLogging("API /panne", async () => new Response(null, { status: 503 }));
+    expect((await handler(new Request("https://x.test/api/panne"), {})).status).toBe(503);
+    expect(console.error).toHaveBeenCalledWith("[error] API /panne: Réponse en erreur (503)");
+  });
+
+  it("does not log the Cyber Escape portal's staged refusals", async () => {
+    const handler = withLogging("Cyber Escape · Portail", async () => new Response("<h1>403</h1>", { status: 403 }));
+    expect((await handler(new Request("https://x.test/escape/admin"), {})).status).toBe(403);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
   it("survives a garbage breadcrumbs header", async () => {
     const handler = withLogging("API /boom", async () => {
       throw "string thrown";

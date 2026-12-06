@@ -155,8 +155,49 @@ export function requestMeta(request: Request): LogMeta {
 type RouteHandler<C> =(request: Request, context: C) => Promise<Response> | Response;
 
 /**
+ * Components whose refusals are staged on purpose and must not be logged: the Cyber Escape's fake
+ * portal answers 403 and 404 pages as part of the game (docs/CYBER_ESCAPE_SPEC.md).
+ */
+const STAGED_REFUSALS: ReadonlySet<string> = new Set(["Cyber Escape · Portail"]);
+
+/** The `error` text of a JSON error answer, if there is one. Never throws. */
+async function errorText(response: Response): Promise<string | null> {
+  try {
+    if (!response.headers.get("content-type")?.includes("application/json")) return null;
+    const body: unknown = await response.clone().json();
+    const text = body && typeof body === "object" ? (body as { error?: unknown }).error : null;
+    return typeof text === "string" ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A handler that answered an error without throwing: a refused request (4xx) is stored as a warning,
+ * an error answer (5xx) as an error, with the reason the API gave. Never throws.
+ */
+export async function logErrorResponse(component: string, request: Request, response: Response, meta: LogMeta = {}): Promise<void> {
+  try {
+    const { status } = response;
+    if (status < 400 || STAGED_REFUSALS.has(component)) return;
+    const reason = await errorText(response);
+    const what = status >= 500 ? "Réponse en erreur" : "Requête refusée";
+    await log(
+      status >= 500 ? "error" : "warning",
+      component,
+      `${what} (${status})${reason ? ` : ${reason}` : ""}`,
+      { kind: "http", status },
+      { ...requestMeta(request), ...meta },
+    );
+  } catch (error) {
+    console.error("[logger] could not record an error answer:", describeError(error).message);
+  }
+}
+
+/**
  * Wraps a route handler: any thrown error is logged (with route, request id
  * and user agent) and turned into a clean JSON 500 instead of a crash.
+ * Error answers the handler returns itself (4xx, 5xx) are logged too.
  *
  * @example export const GET = withLogging("API /questions", async (req) => { ... })
  */
@@ -164,7 +205,9 @@ export function withLogging<C>(component: string, handler: RouteHandler<C>): Rou
   return async (request, context) => {
     const requestId = crypto.randomUUID();
     try {
-      return await handler(request, context);
+      const response = await handler(request, context);
+      if (response.status >= 400) await logErrorResponse(component, request, response, { requestId });
+      return response;
     } catch (error) {
       await logError(component, error, { ...requestMeta(request), requestId });
       return Response.json(

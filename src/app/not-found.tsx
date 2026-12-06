@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { openRooms } from "@/content/museum";
+import { NotFoundReport } from "@/lib/logger/NotFoundReport";
 import { Jeton } from "./(app)/table/_components/Jeton";
 import { RandomRoom } from "./(app)/table/_components/RandomRoom";
 
@@ -11,6 +12,7 @@ export default function NotFound() {
   const rooms = openRooms().map((room) => ({ slug: room.slug, name: room.name }));
   return (
     <main id="contenu" data-component="Musée · Page introuvable" className="flex min-h-dvh items-center justify-center bg-night px-4 py-16 text-white">
+      <NotFoundReport component="Musée · Page introuvable" />
       <div className="max-w-xl text-center">
         <Jeton className="mx-auto size-16" />
         <p className="mt-6 text-sm font-bold uppercase tracking-widest text-lavender">Erreur 404</p>
