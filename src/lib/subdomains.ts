@@ -3,26 +3,21 @@
 //
 // `home` is the page shown at the root of the subdomain. Every other path on a
 // subdomain is the same app, so links between pages keep working.
-// `text` is what a terminal (curl) gets at the root instead, when it differs.
 
 // `pages` are the challenge's own pages, given a short address on its subdomain:
 // cyber-escape.spiderverse-ndi.xyz/mission is /cyber-escape/mission, and the long
 // address on that subdomain sends to the short one. The main domain keeps the long ones.
 
-export type Subdomain = { challenge: string; home?: string; text?: string; pages?: readonly string[] };
+export type Subdomain = { challenge: string; home?: string; pages?: readonly string[] };
 
 export const SUBDOMAINS: Record<string, Subdomain> = {
-  // « curl-moi ça »: like the main domain, a browser gets the museum and curl gets the text version.
-  "curl-moi-ca": { challenge: "curl-moi ça" },
   // « Un café, deux sucres, trois erreurs dans les logs »: the challenge's own entry page,
   // which leads to the dashboard (behind its login) and to the museum it watches.
   "un-cafe-deux-sucres": { challenge: "Un café, deux sucres, trois erreurs dans les logs", home: "/un-cafe-deux-sucres" },
   // « Cyber Escape Challenge »: the challenge's own entry page, which leads to the mission.
   "cyber-escape": { challenge: "Cyber Escape Challenge", home: "/cyber-escape", pages: ["mission", "securite"] },
-  // A section kept empty for now, to be filled later (src/app/interface/README.md).
-  interface: { challenge: "Interface", home: "/interface" },
   // Not a challenge: the Jury Hub.
-  jury: { challenge: "Jury Hub", home: "/jury", text: "/terminal/jury" },
+  jury: { challenge: "Jury Hub", home: "/jury" },
 };
 
 /** The subdomain a request came to (« jury » for jury.spiderverse-ndi.xyz), or null for the main domain. */

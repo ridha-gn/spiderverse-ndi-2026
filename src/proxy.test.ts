@@ -17,17 +17,15 @@ function route(host: string, path: string, headers: Record<string, string>) {
 }
 
 describe("one subdomain per challenge", () => {
-  it("keeps the main domain as the museum, text for curl", () => {
+  it("keeps the main domain as the museum, the same page for curl as for a browser", () => {
     expect(route("spiderverse-ndi.xyz", "/", BROWSER)).toBe("next");
-    expect(route("spiderverse-ndi.xyz", "/", CURL)).toBe("/terminal");
-    expect(route("spiderverse-ndi.xyz", "/salles/espace", CURL)).toBe("/terminal/salles/espace");
-    expect(route("spiderverse-ndi.xyz", "/salles/espace/espace-f1/1", BROWSER)).toBe("redirect /salles/espace#espace-f1");
+    expect(route("spiderverse-ndi.xyz", "/", CURL)).toBe("next");
+    expect(route("spiderverse-ndi.xyz", "/salles/espace", CURL)).toBe("next");
   });
 
-  it("serves « curl-moi ça » at curl-moi-ca.", () => {
-    expect(route("curl-moi-ca.spiderverse-ndi.xyz", "/", CURL)).toBe("/terminal");
-    expect(route("curl-moi-ca.spiderverse-ndi.xyz", "/salles", CURL)).toBe("/terminal/salles");
-    expect(route("curl-moi-ca.spiderverse-ndi.xyz", "/", BROWSER)).toBe("next");
+  it("no longer knows the removed « curl-moi ça » subdomain", () => {
+    expect(subdomainOf("curl-moi-ca.spiderverse-ndi.xyz")).toBeNull();
+    expect(route("curl-moi-ca.spiderverse-ndi.xyz", "/", CURL)).toBe("next");
   });
 
   it("serves the logs challenge's entry page at un-cafe-deux-sucres.", () => {
@@ -70,16 +68,13 @@ describe("one subdomain per challenge", () => {
     expect(response.status).toBe(307); // not permanent: easy to change later
   });
 
-  it("serves the empty « Interface » section at interface.", () => {
-    expect(route("interface.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/interface");
-    expect(route("interface.spiderverse-ndi.xyz", "/", CURL)).toBe("/interface");
-    expect(route("interface.spiderverse-ndi.xyz", "/salles", BROWSER)).toBe("next");
-    expect(subdomainOf("interface.spiderverse-ndi.xyz")).toBe(SUBDOMAINS.interface);
+  it("leaves interface. to the Interface's own Vercel project", () => {
+    expect(subdomainOf("interface.spiderverse-ndi.xyz")).toBeNull();
   });
 
   it("keeps the Jury Hub at jury.", () => {
     expect(route("jury.spiderverse-ndi.xyz", "/", BROWSER)).toBe("/jury");
-    expect(route("jury.spiderverse-ndi.xyz", "/", CURL)).toBe("/terminal/jury");
+    expect(route("jury.spiderverse-ndi.xyz", "/", CURL)).toBe("/jury");
   });
 
   it("only knows its own subdomains", () => {
