@@ -73,6 +73,19 @@ describe("the wall's sounds", () => {
     }
   });
 
+  it("rings a bell for a note of the lullaby, and a soft chord when a room is cleared", async () => {
+    const { playBell, playChord } = await import("./sound");
+    playBell(440);
+    expect(audio.FakeContext.made).toBe(0);
+    activation.hasBeenActive = true;
+    let before = audio.built.oscillators;
+    playBell(440);
+    expect(audio.built.oscillators).toBeGreaterThan(before);
+    before = audio.built.oscillators;
+    playChord([293.66, 369.99, 440]);
+    expect(audio.built.oscillators - before).toBeGreaterThanOrEqual(3);
+  });
+
   it("stays silent when the wall's sound is off, or when the 3D visit is muted", async () => {
     const { soundOn } = await import("./sound");
     expect(soundOn({ sound: true })).toBe(true);

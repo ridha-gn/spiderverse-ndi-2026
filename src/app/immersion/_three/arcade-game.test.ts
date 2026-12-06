@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FIELD, LIVES, POINTS, type BrickSpec, type MurEvent } from "../../(app)/mur/_lib/wall";
-import { MAX_COMBO, TIMES, advanceGame, applyCombo, arcadeState, createGame, layout, leave, press, setPaused, wake, type ArcadeEvent, type Game } from "./arcade-game";
+import { FIELD, LIVES, yearY, type BrickSpec } from "../../(app)/mur/_lib/wall";
+import { MAX_COMBO, TIMES, advanceGame, arcadeState, createGame, leave, press, setPaused, wake, type ArcadeEvent, type Game } from "./arcade-game";
 
 const ROOMS = ["espace", "sante", "climat"];
 const LEVELS = ROOMS.map((room, i) => ({ room, name: `Salle ${i + 1}` }));
@@ -24,6 +24,9 @@ function toPlay(game: Game) {
 /** Opens every case of the room at once: the next frame sees the wall down. */
 function clearRoom(game: Game): ArcadeEvent[] {
   for (const b of game.mur.bricks) b.alive = false;
+  // The room ends once its last photos are caught or gone.
+  game.mur.memories = [];
+  game.mur.falling = [];
   game.mur.cleared.push(game.levels[game.level].room);
   return run(game, 1 / 60);
 }
@@ -45,22 +48,18 @@ describe("Le Mur de l’Oubli on the museum screen: one game", () => {
     expect(game.mur.phase).toBe("jeu");
   });
 
-  it("lays each room's cases out as a pattern inside the field, none overlapping", () => {
-    for (const index of [0, 1, 2, 3]) {
-      const game = createGame(SPECS, LEVELS);
-      const bricks = game.mur.bricks.map((b) => ({ ...b }));
-      layout(bricks, index);
-      const rows = new Set(bricks.map((b) => b.y));
-      expect(rows.size).toBe(index % 2 === 0 ? 2 : 3);
-      for (const b of bricks) {
-        expect(b.x).toBeGreaterThanOrEqual(0);
-        expect(b.x + b.w).toBeLessThanOrEqual(FIELD.w);
-        expect(b.y + b.h).toBeLessThan(FIELD.h * 0.55); // the lower half stays free for the ball
-        for (const o of bricks) {
-          if (o === b) continue;
-          const apart = o.x >= b.x + b.w || b.x >= o.x + o.w || o.y >= b.y + b.h || b.y >= o.y + o.h;
-          expect(apart).toBe(true);
-        }
+  it("lays each room's cases on its own wall of years: each at its year, none overlapping, no wider than a case", () => {
+    const game = createGame(SPECS, LEVELS);
+    const bricks = game.mur.bricks;
+    for (const b of bricks) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.w).toBeLessThanOrEqual(FIELD.w);
+      expect(b.w).toBeLessThanOrEqual(108);
+      expect(Math.abs(b.y + b.h / 2 - yearY(b.year))).toBeLessThan(0.01);
+      for (const o of bricks) {
+        if (o === b) continue;
+        const apart = o.x >= b.x + b.w || b.x >= o.x + o.w || o.y >= b.y + b.h || b.y >= o.y + o.h;
+        expect(apart).toBe(true);
       }
     }
   });
@@ -86,19 +85,57 @@ describe("Le Mur de l’Oubli on the museum screen: one game", () => {
     expect(arcadeState(game).cleared).toEqual(["espace"]);
   });
 
-  it("ends on the results after the last room, and only then says the game is won", () => {
+  it("ends with L’Effaceur after the last room, and only beating it wins the game", () => {
+    const game = createGame(SPECS, LEVELS);
+    expect(game.levels).toHaveLength(LEVELS.length + 1);
+    expect(game.levels[LEVELS.length]).toEqual({ room: "effaceur", name: "L’Effaceur", boss: true });
+    wake(game, false);
+    press(game, SPECS, 0);
+    let card: ArcadeEvent[] = [];
+    for (let level = 0; level < LEVELS.length; level += 1) {
+      toPlay(game);
+      if (level === LEVELS.length - 1) {
+        game.mur.score = 999;
+        game.mur.notes = 7;
+      }
+      const events = clearRoom(game);
+      expect(events).toContainEqual({ type: "salle-libre", room: ROOMS[level] });
+      expect(events.some((e) => e.type === "gagne")).toBe(false);
+      card = press(game, SPECS, 0); // « Continuer »: no need to wait
+    }
+    // The finale's card: L'Effaceur is there, the score and the tune carried on.
+    expect(card).toContainEqual({ type: "salle", index: LEVELS.length, room: "effaceur" });
+    expect(card).toContainEqual({ type: "effaceur-arrive" });
+    expect(game.screen).toBe("salle");
+    expect(game.mur.stage).toBe("effaceur");
+    expect(game.mur.score).toBe(999);
+    expect(game.mur.notes).toBe(7);
+    expect(arcadeState(game).boss).toEqual({ hp: game.mur.effaceur!.max, max: game.mur.effaceur!.max });
+    expect(arcadeState(game).cleared).toEqual(ROOMS);
+
+    toPlay(game);
+    const boss = game.mur.effaceur!;
+    boss.hp = 1;
+    game.mur.balls = [{ x: boss.x + boss.w / 2, y: boss.y + boss.h + 9, vx: 0, vy: -game.mur.speed, r: 8 }];
+    const end = run(game, 1 / 60);
+    expect(end).toContainEqual({ type: "effaceur-vaincu" });
+    expect(end).toContainEqual({ type: "gagne" });
+    expect(game.screen).toBe("resultats");
+    expect(game.mur.phase).toBe("gagne");
+    expect(arcadeState(game).cleared).toEqual(ROOMS);
+  });
+
+  it("counts the photos caught in the game", () => {
     const game = createGame(SPECS, LEVELS);
     wake(game, false);
     press(game, SPECS, 0);
-    for (let level = 0; level < LEVELS.length; level += 1) {
-      toPlay(game);
-      const events = clearRoom(game);
-      const won = events.some((e) => e.type === "gagne");
-      expect(won).toBe(level === LEVELS.length - 1);
-      if (!won) press(game, SPECS, 0); // « Continuer »: no need to wait
-    }
-    expect(game.screen).toBe("resultats");
-    expect(arcadeState(game).cleared).toEqual(ROOMS);
+    toPlay(game);
+    expect(game.caught).toBe(0);
+    const p = game.mur.paddle;
+    game.mur.memories = [{ id: "espace-1", x: p.x, y: p.y - 20, w: 56, h: 56, x0: p.x, age: 0, seed: 0 }];
+    expect(run(game, 1 / 60)).toContainEqual({ type: "souvenir", id: "espace-1" });
+    expect(game.caught).toBe(1);
+    expect(arcadeState(game).boss).toBeNull();
   });
 
   it("ends on the results when the last ball is lost, and « Rejouer » starts again from the first room", () => {
@@ -118,18 +155,33 @@ describe("Le Mur de l’Oubli on the museum screen: one game", () => {
     expect(game.bestBefore).toBe(500);
   });
 
-  it("counts combos: every case after the first in one rally earns its points again, up to ×5", () => {
+  it("keeps the wall's combos, best combo and tune from room to room", () => {
+    expect(MAX_COMBO).toBe(5);
     const game = createGame(SPECS, LEVELS);
-    const breaks = (n: number): MurEvent[] => Array.from({ length: n }, (_, i) => ({ type: "casse", id: `espace-${i}` }));
-    const out = applyCombo(game, breaks(7));
-    const combos = out.filter((e) => e.type === "combo");
-    expect(combos.map((e) => (e as { n: number }).n)).toEqual([2, 3, 4, 5, 6, 7]);
-    // Extra points: ×2 → +50, ×3 → +100, ×4 → +150, then ×5 → +200 three times.
-    expect(game.mur.score).toBe(POINTS.casse * (1 + 2 + 3 + 4 * (7 - MAX_COMBO + 1)));
-    expect(game.opened).toBe(7);
-    expect(game.bestChain).toBe(7);
-    applyCombo(game, [{ type: "raquette" }, ...breaks(1)]);
-    expect(game.chain).toBe(1); // the paddle starts a new rally
+    wake(game, false);
+    press(game, SPECS, 0);
+    toPlay(game);
+    game.mur.bestChain = 4;
+    game.mur.notes = 9;
+    clearRoom(game);
+    run(game, TIMES.salleFinie + 0.05);
+    expect(game.level).toBe(1);
+    expect(game.mur.bestChain).toBe(4);
+    expect(game.mur.notes).toBe(9);
+    expect(game.mur.chain).toBe(0);
+  });
+
+  it("lets the photos fall straight down in every room with reduced motion", () => {
+    const game = createGame(SPECS, LEVELS, false, true);
+    expect(game.mur.still).toBe(true);
+    wake(game, false);
+    press(game, SPECS, 0);
+    toPlay(game);
+    clearRoom(game);
+    run(game, TIMES.salleFinie + 0.05);
+    expect(game.level).toBe(1);
+    expect(game.mur.still).toBe(true);
+    expect(createGame(SPECS, LEVELS).mur.still).toBe(false);
   });
 
   it("pauses during play only, and a visitor who walks away finds the game waiting", () => {

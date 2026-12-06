@@ -40,7 +40,7 @@ export default async function ScenarioPage() {
 
   if (!current) {
     return (
-      <main id="contenu" className="mx-auto max-w-3xl px-4 py-8 md:px-8">
+      <main id="contenu" className="logs-solid mx-auto max-w-3xl px-4 py-8 md:px-8">
         <h1 className="font-display text-3xl font-extrabold tracking-tight text-silk sm:text-4xl">
           <Icon name="cafe" className="mr-2 text-crema" />
           Scénario jury chronométré
@@ -78,7 +78,7 @@ export default async function ScenarioPage() {
   ];
 
   return (
-    <main id="contenu" className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+    <main id="contenu" className="logs-solid mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-extrabold tracking-tight text-silk sm:text-4xl">Scénario jury</h1>
         <div className="flex flex-wrap items-center gap-3">

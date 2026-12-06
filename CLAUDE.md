@@ -62,7 +62,8 @@ Do not build features for any other challenge unless a human adds it to this tab
   on its subdomain (`cyber-escape.…/mission`).
 
 Do not add a dependency unless it saves real work; say why when you add one.
-Three.js (`three`) is allowed for the immersive visit only and must stay lazy-loaded from `src/app/immersion/`.
+Three.js (`three`) is allowed for the immersive visit (`src/app/immersion/`) and the logs login scene
+(`src/app/admin/logs/connexion/_three/`) only, and must stay lazy-loaded (dynamic `import()`) from those folders.
 No paid APIs, no API keys in the client, no runtime LLM calls.
 
 ## 4. Non-negotiable rules

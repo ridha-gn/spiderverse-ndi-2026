@@ -22,6 +22,19 @@ and are declared as CSS variables in the `.theme-toile` block of `src/app/global
 that both lists match and that every text colour reaches 4.5:1). The design is written up in
 `docs/superpowers/specs/2026-12-04-logs-redesign-design.md`.
 
+## Login scene
+
+The login page (`/admin/logs/connexion`) shows the same web in 3D: a lit, tilted web with a few errors
+caught in it as glowing drops, the largest one sending a red ripple. `three` is loaded only on that page,
+through a dynamic `import()` of `src/app/admin/logs/connexion/_three/web-scene.ts` (CLAUDE.md §3); the form
+works before it arrives. Three modes (`sceneMode` in `src/app/admin/logs/_lib/login-scene.ts`): **flat**
+(no WebGL or Save-Data: the entry page's drawing, nothing downloaded), **still** (reduced motion: one 3D
+frame) and **live**. The drops are decorative (`WEB_DROPS`, shared with the entry page's drawing), never real
+incidents, because the page is public. If the scene fails (lost WebGL context, build error, download
+error) it is logged as a **warning** under « Logs · Scène de connexion », so it never counts as an error or
+becomes the board's headline, and the flat drawing comes back. Design:
+`docs/superpowers/specs/2026-12-06-logs-3d-login-design.md`.
+
 ## Link with the museum
 
 The museum is the site being watched. Each part of it logs under its own name (`Musée · Salle`,

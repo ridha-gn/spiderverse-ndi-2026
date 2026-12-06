@@ -13,8 +13,9 @@ import { ASSET_CREDITS } from "../credits";
 import { LAST_MEMORY, type QuestNote } from "../../(app)/_lib/quest";
 import { addQuestStep, hasQuestStep, resetQuest, useQuestSteps } from "../../(app)/_lib/quest-store";
 import { saveSouvenir, useSavedSouvenirs } from "../../(app)/_lib/visit-store";
-import { currentPrefs, updatePrefs } from "../../(app)/mur/_lib/prefs";
-import { playSound, soundOn, type MurSound } from "../../(app)/mur/_lib/sound";
+import { addToAlbum, currentPrefs, updatePrefs } from "../../(app)/mur/_lib/prefs";
+import { chordAt, noteAt } from "../../(app)/mur/_lib/song";
+import { playBell, playChord, playSound, soundOn, type MurSound } from "../../(app)/mur/_lib/sound";
 import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
 import { ArcadePanel } from "./ArcadePanel";
@@ -468,29 +469,48 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       setArcadeNote(null);
       return;
     }
-    const sound = (name: MurSound) => soundOn(currentPrefs(), visitMuted.current) && playSound(name);
+    const audible = () => soundOn(currentPrefs(), visitMuted.current);
+    const sound = (name: MurSound) => audible() && playSound(name);
+    /** A short buzz on a phone, only with the sound on and motion not reduced. */
+    const buzz = (pattern: number | number[]) => {
+      if (!audible() || !window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      navigator.vibrate?.(pattern);
+    };
     const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+    // The last note rung in this batch: a cleared room ends its phrase on the chord of that bar.
+    let note = 0;
     for (const e of happened) {
       if (e.type === "touche") sound("touche");
       else if (e.type === "raquette") sound("raquette");
       else if (e.type === "bord") sound("bord");
       else if (e.type === "casse") {
-        sound("casse");
+        // Each broken case rings the next note of the hall's lullaby.
+        note = e.note;
+        if (audible()) playBell(noteAt(e.note));
+        buzz(12);
         const found = exhibits.find((x) => x.id === e.id);
-        // The screen shows the memory's photo; screen readers hear what it shows.
-        if (found) {
-          sound("photo");
-          setArcadeNote(`Photo : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
-        }
+        // The screen shows the memory's photo falling; screen readers hear what it shows.
+        if (found) setArcadeNote(`Photo : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
+      } else if (e.type === "souvenir") {
+        updatePrefs((p) => addToAlbum(p, e.id));
+        sound("photo");
+        buzz(30);
+        const found = exhibits.find((x) => x.id === e.id);
+        if (found) setArcadeNote(`Souvenir retrouvé : ${found.title}.`);
+      } else if (e.type === "oublie") {
+        const found = exhibits.find((x) => x.id === e.id);
+        if (found) setArcadeNote(`Souvenir oublié : ${found.title}. On le retrouvera à la prochaine partie.`);
       } else if (e.type === "rangee") {
         // Every case of the room is open: its souvenirs are saved, as on the /mur page.
-        sound("rangee");
+        if (audible()) playChord(chordAt(note));
+        buzz([40, 30, 40]);
         const room = rooms.find((r) => r.slug === e.room);
         exhibits.filter((x) => x.room === e.room && x.kind === "futur").forEach((x) => saveSouvenir(x.id));
         setArcadeNote(`Salle libérée : ${room?.name ?? "une salle"}. Ses souvenirs du futur sont sauvés.`);
       } else if (e.type === "salle") {
         const room = rooms.find((r) => r.slug === e.room);
-        setArcadeNote(`Salle ${e.index + 1} sur ${state.levels} : ${room?.name ?? ""}.`);
+        // The finale is the last level, after the rooms.
+        setArcadeNote(e.room === "effaceur" ? `Finale : L’Effaceur.` : `Salle ${e.index + 1} sur ${state.levels - 1} : ${room?.name ?? ""}.`);
       } else if (e.type === "compte") {
         sound(e.n === 0 ? "raquette" : "touche");
         if (e.n === 0) setArcadeNote("C’est parti !");
@@ -498,23 +518,44 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         if (e.n >= 3) sound("bonus");
         setArcadeNote(`Combo ×${Math.min(e.n, 5)} : ${e.points} points.`);
       } else if (e.type === "bonus-tombe") {
-        setArcadeNote(`Un bonus tombe : « ${POWER_TEXT[e.power].name} ». Attrapez-le avec la raquette.`);
+        setArcadeNote(`Un bonus tombe : « ${POWER_TEXT[e.power].name} ». Attrapez-le avec la raquette.`);
       } else if (e.type === "bonus") {
         sound("bonus");
-        setArcadeNote(`« ${POWER_TEXT[e.power].name} » : ${POWER_TEXT[e.power].effect}.`);
+        setArcadeNote(`« ${POWER_TEXT[e.power].name} » : ${POWER_TEXT[e.power].effect}.`);
       } else if (e.type === "filet") {
         sound("bonus");
         setArcadeNote("La fusée réutilisable renvoie la balle en jeu.");
       } else if (e.type === "balle-perdue") {
         sound("perdue");
         if (e.lives > 0) setArcadeNote(`Balle perdue. Il vous reste ${plural(e.lives, "balle")}.`);
+      } else if (e.type === "effaceur-arrive") {
+        sound("page");
+        setArcadeNote(`L’Effaceur arrive : il efface le passé. Touchez-le ${state.boss?.max === 5 ? "cinq" : "huit"} fois.`);
+      } else if (e.type === "renfort") {
+        setArcadeNote((before) => `${before ?? ""} Le musée vous rend une balle.`.trim());
+      } else if (e.type === "effaceur-touche") {
+        sound("bonus");
+        buzz(20);
+        if (e.hp > 0) setArcadeNote(`Touché ! Encore ${e.hp}.`);
+      } else if (e.type === "gomme") {
+        sound("perdue");
+        setArcadeNote(`Une gomme ! La raquette rétrécit.`);
+      } else if (e.type === "effaceur-vaincu") {
+        sound("gagne");
+        buzz([60, 40, 60, 40, 120]);
       } else if (e.type === "perdu" || e.type === "gagne") {
-        sound(e.type === "gagne" ? "gagne" : "fin");
+        const finale = state.boss !== null;
+        if (e.type === "perdu") sound("fin");
+        else if (!finale) sound("gagne");
         updatePrefs((p) => (state.score > p.best ? { ...p, best: state.score } : p));
         setArcadeNote(
           e.type === "gagne"
-            ? `Le musée est revenu ! Score : ${state.score}.`
-            : `Le mur tient bon. Score : ${state.score}, ${plural(state.cleared.length, "salle")} libérée${state.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`,
+            ? finale
+              ? `L’Effaceur est vaincu. Le musée est sauvé ! Score : ${state.score}.`
+              : `Le musée est revenu ! Score : ${state.score}.`
+            : finale
+              ? `L’Effaceur s’enfuit… Score : ${state.score}. Vos souvenirs sauvés le restent.`
+              : `Le mur tient bon. Score : ${state.score}, ${plural(state.cleared.length, "salle")} libérée${state.cleared.length > 1 ? "s" : ""}, et vos souvenirs sauvés le restent.`,
         );
       }
     }
