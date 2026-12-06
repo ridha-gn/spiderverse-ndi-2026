@@ -21,11 +21,15 @@ const REFUSED = "Le casino n’a pas compris ce coup.";
 
 const isDiceControl = (id: string): id is DiceControlId => diceControls(2, false).some((c) => c.id === id);
 
-/** Keys typed in a field are the field's; Entrée / Espace on a button of the table's own bar are that button's. */
+/** Keys typed in a field are the field's. Entrée and Espace are the table's only when nothing that takes them has
+ *  the focus: the page itself, the 3D view, or the table's bar (not one of its buttons). A focused button or link,
+ *  in the bar or elsewhere in the visit, keeps them. */
 function keyBelongsToPage(event: KeyboardEvent): boolean {
   const target = event.target as HTMLElement | null;
   if (target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=dialog]")) return true;
-  return /^(Space|Enter|NumpadEnter)$/.test(event.code) && Boolean(target?.closest?.("[data-table-bar] button, [data-table-bar] a"));
+  if (!/^(Space|Enter|NumpadEnter)$/.test(event.code) || !target) return false;
+  const free = target === document.body || target === document.documentElement || target.tagName === "CANVAS" || Boolean(target.closest?.("[data-table-bar]"));
+  return !free || Boolean(target.closest?.("button, a"));
 }
 
 /** What the table shows of a game: its dice statistics and last throw (other changes, chips…, do not move it). */
