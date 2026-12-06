@@ -9,12 +9,13 @@
 // close and the page opens its panel (CasinoPanel.tsx). The page tells the room what to show (`show`).
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { copies } from "./kit";
 import { signTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import { buildNova } from "./nova";
 import { buildCasinoDecor } from "./casino-decor";
-import { CASINO_TILE, casinoMaterials, repeated } from "./casino-materials";
+import { CASINO_TILE, casinoMaterials, repeated, tileUvs } from "./casino-materials";
 import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, novaBubbleTexture, wheelTexture } from "./textures";
 import type { Look } from "./world";
 import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
@@ -301,7 +302,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   const centreOfRoom = { x: 0, z: -0.32 * d };
   /** The angle (0 = from +z) from which the camera looks at something at x, z: from the middle of the room. */
   const towardCentre = (x: number, z: number) => Math.atan2(centreOfRoom.x - x, centreOfRoom.z - z);
-  const felt = std(0x0f4a3a, 0.85, 0);
+  const hall = casinoMaterials(highQuality);
   const rimWood = std(0x3a2414, 0.45, 0.2);
   const chipColours = [0xf59e0b, 0x8b5cf6, 0x22d3ee, 0xf43f5e];
   function station(id: CasinoObject, x: number, z: number, radius: number, colour: number, screen: { title: string; line: string; y: number; turn: number; offset?: [number, number] } | null) {
@@ -328,11 +329,14 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     stations.push({ id, ring, screen: plane, base: screen?.y ?? 0 });
   }
 
-  // The Poker des Souvenirs: a round table of green felt, chips and two cards face down.
+  // The Poker des Souvenirs: a round table of green baize in a padded leather rail, on a walnut pedestal with brass
+  // collar and foot (casino-materials.ts), chips and two cards face down.
   const poker = L.poker;
-  mesh(group, new THREE.CylinderGeometry(0.62, 0.62, 0.06, 48), felt, poker.x, 0.86, poker.z);
-  mesh(group, new THREE.TorusGeometry(0.62, 0.05, 10, 64), rimWood, poker.x, 0.89, poker.z).rotation.x = Math.PI / 2;
-  mesh(group, new THREE.CylinderGeometry(0.1, 0.22, 0.83, 16), std(0x1a1225, 0.5, 0.4), poker.x, 0.42, poker.z);
+  mesh(group, tileUvs(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 48), 1.24, 1.24, CASINO_TILE.baize), hall.baize, poker.x, 0.86, poker.z);
+  mesh(group, tileUvs(new THREE.TorusGeometry(0.62, 0.05, 10, 64), 3.9, 0.31, CASINO_TILE.leather), hall.leather, poker.x, 0.89, poker.z).rotation.x = Math.PI / 2;
+  mesh(group, new THREE.CylinderGeometry(0.1, 0.22, 0.83, 16), hall.walnut, poker.x, 0.42, poker.z);
+  mesh(group, new THREE.CylinderGeometry(0.13, 0.13, 0.04, 24), hall.brass, poker.x, 0.81, poker.z).castShadow = false;
+  mesh(group, new THREE.CylinderGeometry(0.3, 0.33, 0.035, 32), hall.brass, poker.x, 0.0175, poker.z).castShadow = false;
   chipColours.forEach((colour, i) => {
     const a = (i / chipColours.length) * Math.PI * 2 + 0.4;
     for (let k = 0; k < 3 + i; k += 1) {
@@ -355,7 +359,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   const diceTurn = towardCentre(dice.x, dice.z);
   /** A point of the dice table's own frame (the visitor at +z), in the room. */
   const onDiceTable = (x: number, z: number) => ({ x: dice.x + x * Math.cos(diceTurn) + z * Math.sin(diceTurn), z: dice.z - x * Math.sin(diceTurn) + z * Math.cos(diceTurn) });
-  const diceTable = buildDiceTable(group, dice, diceTurn, { reduced: reducedMotion, onLanded: () => room.onTableLanded("des") });
+  const diceTable = buildDiceTable(group, dice, diceTurn, { reduced: reducedMotion, highQuality, onLanded: () => room.onTableLanded("des") });
   interactables.push(...diceTable.interactables);
   // The station's own target covers the table behind its controls, so that at the table the controls are pointed at first.
   const diceBody = onDiceTable(0, -0.14);
@@ -521,6 +525,51 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   );
   welcome.position.set(0, 3.2, L.welcomeZ);
   group.add(welcome);
+
+  // ---- A warm pool of light over each game table ---------------------------------------------------------
+  // Each hangs from a brass pendant lamp, 3.2 m above the table. On capable devices, one warm spotlight each, aimed
+  // straight down, without shadows (four lights: the Roue's pool is the stage, lit by its own three spotlights); on a
+  // phone, no light at all, but a soft warm glow laid on the table instead.
+  const LAMP_Y = 4.15;
+  const pools = L.tablePools.filter((p) => p.id !== "roue");
+  /** Where each table's playing surface is, how high, and how wide its glow on a phone (the jackpot's is the floor). */
+  const surface = (p: (typeof pools)[number]) =>
+    p.id === "des" ? { x: diceTray.x, z: diceTray.z, y: 0.862, r: 0.7 } : p.id === "poker" ? { x: p.x, z: p.z, y: 0.893, r: 0.6 } : p.id === "roulette" ? { x: p.x, z: p.z, y: 0.963, r: 0.5 } : { x: p.x, z: p.z, y: 0.016, r: p.r };
+  // The pendant lamps: a brass rod and shade, and the warm glass under it (two draw calls for all four).
+  const rod = high - LAMP_Y - 0.11;
+  const lampGeometry = mergeGeometries([
+    new THREE.CylinderGeometry(0.012, 0.012, rod, 8).translate(0, 0.11 + rod / 2, 0),
+    new THREE.CylinderGeometry(0.07, 0.3, 0.2, 28).translate(0, 0.01, 0),
+  ]);
+  const lampGlass = new THREE.CircleGeometry(0.27, 28).rotateX(Math.PI / 2).translate(0, -0.093, 0);
+  const placeLamp = (i: number, o: THREE.Object3D) => {
+    const at = surface(pools[i]);
+    o.position.set(at.x, LAMP_Y, at.z);
+  };
+  copies(group, lampGeometry, hall.brass, pools.length, placeLamp);
+  copies(group, lampGlass, new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }), pools.length, placeLamp);
+  if (highQuality) {
+    for (const p of pools) {
+      const at = surface(p);
+      const drop = LAMP_Y - Math.max(at.y, 0.8);
+      const light = new THREE.SpotLight(0xffd9a0, 16, 7, Math.atan(p.r / drop) + 0.08, 0.6, 1.6);
+      light.position.set(at.x, LAMP_Y - 0.1, at.z);
+      light.target.position.set(at.x, 0, at.z);
+      group.add(light, light.target);
+    }
+  } else {
+    copies(
+      group,
+      new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: glowTexture("255,214,160"), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+      pools.length,
+      (i, o) => {
+        const at = surface(pools[i]);
+        o.position.set(at.x, at.y, at.z);
+        o.scale.set(at.r, 1, at.r);
+      },
+    );
+  }
 
   // ---- The spotlights: violet, cyan and gold, on the stage ----------------------------------------------
   const beams: THREE.Mesh[] = [];
