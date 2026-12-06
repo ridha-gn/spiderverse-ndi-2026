@@ -84,8 +84,6 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
             key={c.id}
             type="button"
             data-control={c.id}
-            // The piece's own short label (« ×10 ») is shown; the full words are the button's name.
-            aria-label={c.label}
             // aria-disabled, not disabled: a button that has the focus keeps it while the dice are in the air.
             aria-disabled={c.disabled || undefined}
             aria-pressed={c.pressed === null ? undefined : c.pressed}
@@ -98,7 +96,9 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
               touch ? "" : "sr-only focus:not-sr-only"
             }`}
           >
+            {/* The piece's own label (« ×10 »), then a chip's words for screen readers: the name starts with what is seen. */}
             {c.short}
+            {c.detail && <span className="sr-only">{` — ${c.detail}`}</span>}
           </button>
         ))}
         <button type="button" onClick={onLeave} data-track="3D : casino, quitter la table" className={`pointer-events-auto ${BUTTON} bg-black/60 text-white`}>

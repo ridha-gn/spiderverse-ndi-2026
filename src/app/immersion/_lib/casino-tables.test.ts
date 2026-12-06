@@ -13,6 +13,9 @@ describe("the casino tables", () => {
     expect(free.map((c) => c.label)).toEqual(["Un dé", "Deux dés", "Lancer une fois", "Lancer 10 fois", "Lancer 100 fois"]);
     // The short labels are the ones written on the plates and chips in the room.
     expect(free.map((c) => c.short)).toEqual(["1\u00a0dé", "2\u00a0dés", "×1", "×10", "×100"]);
+    // A button's name starts with what it shows (WCAG 2.5.3): the plates are named by it alone, the chips add their words.
+    expect(free.map((c) => (c.detail ? `${c.short} — ${c.detail}` : c.short)).slice(2)).toEqual(["×1 — Lancer une fois", "×10 — Lancer 10 fois", "×100 — Lancer 100 fois"]);
+    expect(free.slice(0, 2).map((c) => c.detail)).toEqual([null, null]);
     expect(free.map((c) => c.pressed)).toEqual([false, true, null, null, null]);
     expect(free.some((c) => c.disabled)).toBe(false);
     expect(diceControls(2, true).every((c) => c.disabled)).toBe(true);
