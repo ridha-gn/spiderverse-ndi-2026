@@ -10,7 +10,7 @@ import type { CasinoHook } from "../../(app)/table/_components/useCasino";
 import type { DiceCount, DiceRolls } from "../../(app)/table/_lib/games/dice";
 import { GAME_SOUND } from "../../(app)/table/_lib/sound";
 import type { TableView } from "../../(app)/table/_lib/store/view";
-import { DICE_KEYS, DICE_START_FOCUS, controlIntent, diceControls, diceKey, diceScreen, diceWords, type DiceControlId, type DiceIntent } from "../_lib/casino-tables";
+import { DICE_KEYS, DICE_START_FOCUS, controlIntent, diceControls, diceKey, diceScreen, diceWords, restingFaces, type DiceControlId, type DiceIntent } from "../_lib/casino-tables";
 import { CASINO_OBJECTS } from "../_lib/casino";
 import type { MuseumApi } from "../_three/engine";
 import { CasinoTableBar } from "./CasinoTableBar";
@@ -113,7 +113,7 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
 
   // The dice at rest on the last throw, when the table opens or shows a game it did not throw.
   useEffect(() => {
-    if (restOn) api?.diceTable({ type: "rest", faces: restOn.diceLast?.faces ?? null });
+    if (restOn) api?.diceTable({ type: "rest", faces: restingFaces(restOn.diceLast) });
   }, [api, restOn]);
   // The number of dice, whether the controls wait, and the lit control; on leaving, nothing stays lit.
   useEffect(() => {

@@ -108,6 +108,29 @@ export function diceScreen(stats: DiceStats, dice: DiceCount, last: DiceLast): D
   };
 }
 
+/** The faces the dice show before any throw. */
+export const DICE_IDLE_FACES = [5, 3] as const;
+
+/**
+ * The faces the dice lie on at rest for the last throw: its own faces; on an old save without them, the server's face
+ * with one die, and with two the idle faces if they add up to its total, else the first pair a ≤ b that does (so the
+ * dice never contradict the screen). Null: no throw, the dice show the idle faces.
+ */
+export function restingFaces(last: DiceLast): number[] | null {
+  if (!last) return null;
+  if (last.faces?.length) return last.faces;
+  const result = last.results[last.results.length - 1];
+  if (result === undefined) return null;
+  if (last.dice === 1) return [result];
+  const [a, b] = DICE_IDLE_FACES;
+  if (a + b === result) return [a, b];
+  for (let low = 1; low <= 6; low++) {
+    const high = result - low;
+    if (high >= low && high <= 6) return [low, high];
+  }
+  return null;
+}
+
 function lastWords(last: NonNullable<DiceLast>): string {
   const faces = last.faces;
   if (last.dice === 1) return `Dernier lancer${NB}: ${faces?.[0] ?? lastTotal(last)}.`;
@@ -126,7 +149,7 @@ export function diceWords(stats: DiceStats, dice: DiceCount, last: DiceLast): st
   return parts.join(" ");
 }
 
-export const DICE_KEYS = `1 / 2${NB}: nombre de dés · ← →${NB}: choisir · Espace${NB}: lancer · T${NB}: 10 fois · C${NB}: 100 fois · E${NB}: quitter`;
+export const DICE_KEYS = `1 / 2${NB}: nombre de dés · ← →${NB}: choisir · Entrée / Espace${NB}: jouer · T${NB}: 10 fois · C${NB}: 100 fois · E${NB}: quitter`;
 
 /** What the page tells the dice table to do. */
 export type DiceTableCommand =

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyDice, record } from "../../(app)/table/_lib/games/dice";
-import { DICE_KEYS, DICE_START_FOCUS, controlIntent, diceControls, diceKey, diceScreen, diceWords, playsOnTable } from "./casino-tables";
+import { DICE_IDLE_FACES, DICE_KEYS, DICE_START_FOCUS, controlIntent, diceControls, diceKey, diceScreen, diceWords, playsOnTable, restingFaces } from "./casino-tables";
 
 describe("the casino tables", () => {
   it("plays only the dice on their table in this version", () => {
@@ -65,5 +65,28 @@ describe("the casino tables", () => {
       expect(text).not.toMatch(/ [:;!?]/);
     }
     expect(DICE_KEYS).toContain("1 / 2\u00a0:");
+    // Entrée and Espace play the lit control (they throw only when a chip is lit).
+    expect(DICE_KEYS).toContain("Entrée / Espace\u00a0: jouer");
+    expect(DICE_KEYS).not.toContain("lancer");
+  });
+  it("rests the dice on the last throw, even from an old save without faces", () => {
+    expect(restingFaces(null)).toBeNull();
+    expect(restingFaces({ dice: 2, results: [7], faces: [4, 3] })).toEqual([4, 3]);
+    // One die: the server's result is its face.
+    expect(restingFaces({ dice: 1, results: [2, 4] })).toEqual([4]);
+    // Two dice: the idle faces when they make the total, else the first pair a ≤ b that does.
+    expect(DICE_IDLE_FACES[0] + DICE_IDLE_FACES[1]).toBe(8);
+    expect(restingFaces({ dice: 2, results: [3, 8] })).toEqual([5, 3]);
+    expect(restingFaces({ dice: 2, results: [7] })).toEqual([1, 6]);
+    expect(restingFaces({ dice: 2, results: [2] })).toEqual([1, 1]);
+    expect(restingFaces({ dice: 2, results: [12] })).toEqual([6, 6]);
+    expect(restingFaces({ dice: 2, results: [11] })).toEqual([5, 6]);
+    for (let sum = 2; sum <= 12; sum++) {
+      const faces = restingFaces({ dice: 2, results: [sum] }) ?? [];
+      expect(faces).toHaveLength(2);
+      expect(faces[0] + faces[1]).toBe(sum);
+      for (const f of faces) expect(f >= 1 && f <= 6).toBe(true);
+    }
+    expect(restingFaces({ dice: 2, results: [] })).toBeNull();
   });
 });

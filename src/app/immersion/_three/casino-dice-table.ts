@@ -10,7 +10,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { FACE_NORMALS, THROW_SECONDS, planThrow, poseAt, restingQuaternion, type DieFace, type DieThrow, type Tray } from "./dice-throw";
 import { chipLabel, chipTexture, diceScreenTexture, plateLabel, plateTexture } from "./casino-screens";
-import { diceControls, diceScreen, type DiceControlId, type DiceTableCommand, type DiceScreen } from "../_lib/casino-tables";
+import { DICE_IDLE_FACES, diceControls, diceScreen, type DiceControlId, type DiceTableCommand, type DiceScreen } from "../_lib/casino-tables";
 import { emptyDice, type DiceCount } from "../../(app)/table/_lib/games/dice";
 import type { Target } from "./world";
 
@@ -50,7 +50,7 @@ const REST = [
 /** The copper cup on the left rim, where the second die waits with « un dé ». */
 const CUP = { x: -0.54, z: -0.12, bottom: TOP + 0.005 };
 /** The faces shown before any throw. */
-const IDLE_FACES: DieFace[] = [5, 3];
+const IDLE_FACES: DieFace[] = [...DICE_IDLE_FACES];
 
 /** The controls on the visitor's rim, left to right: the plates choose the number of dice, the chips throw. */
 const CONTROLS: { id: DiceControlId; x: number; kind: "plate" | "chip"; label: string; colour: string }[] = [
