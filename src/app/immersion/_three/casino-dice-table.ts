@@ -1,4 +1,5 @@
-// « Dés du Futur », played on its table in the casino room: a deep tray with walls of copper over felt, two dice
+// « Dés du Futur », played on its table in the casino room: a walnut table with a padded leather edge and brass trim,
+// a deep tray with walnut walls over green baize (casino-materials.ts), two dice
 // with rounded edges and all six faces, a copper cup on the rim where the second die waits when one die is played,
 // the controls on the visitor's rim (two brass plates « 1 dé » / « 2 dés », three chips « ×1 », « ×10 », « ×100 »)
 // and a big screen behind the tray. The page drives it with commands (DiceTableCommand): the faces come from the
@@ -12,6 +13,7 @@ import { FACE_NORMALS, THROW_SECONDS, planThrow, poseAt, restingQuaternion, type
 import { chipLabel, chipTexture, diceScreenTexture, paintDiceScreen, plateLabel, plateTexture } from "./casino-screens";
 import { DICE_IDLE_FACES, canFill, diceControls, diceScreen, fillScreen, type DiceControlId, type DiceTableCommand, type DiceScreen } from "../_lib/casino-tables";
 import { emptyDice, type DiceCount } from "../../(app)/table/_lib/games/dice";
+import { CASINO_TILE, casinoMaterials, tileUvs } from "./casino-materials";
 import type { Target } from "./world";
 
 export type DiceTable = {
@@ -110,27 +112,34 @@ function pipsGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
-export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }, turn: number, options: { reduced: boolean; onLanded: () => void }): DiceTable {
+export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }, turn: number, options: { reduced: boolean; highQuality: boolean; onLanded: () => void }): DiceTable {
   const table = new THREE.Group();
   table.position.set(at.x, 0, at.z);
   table.rotation.y = turn;
   parent.add(table);
 
-  // ---- The table and its tray -------------------------------------------------------------------------
-  const felt = std(0x0f4a3a, 0.85, 0);
+  // ---- The table and its tray: walnut, baize, leather and brass, the casino's own materials -------------
+  const m = casinoMaterials(options.highQuality);
+  const felt = m.baize;
   const copper = std(0xb8693a, 0.3, 0.85);
-  const wood = std(0x3a2414, 0.45, 0.2);
-  // The body, from the back of the tray to the visitor's rim, with a wooden top.
+  const wood = m.walnut;
+  // The body, from the back of the tray to the visitor's rim, with a walnut top.
   const depth = { back: BACK, front: 0.47 };
   const width = 1.24;
   const long = depth.front - depth.back;
   const middle = (depth.front + depth.back) / 2;
-  mesh(table, new THREE.BoxGeometry(width, TOP - 0.02, long), std(0x1a1225, 0.5, 0.4), 0, (TOP - 0.02) / 2, middle);
-  mesh(table, new THREE.BoxGeometry(width, 0.02, long), wood, 0, TOP - 0.01, middle);
-  // The felt floor of the tray.
+  const box = (x: number, y: number, z: number, tile: readonly [number, number], across = x, up = y) => tileUvs(new THREE.BoxGeometry(x, y, z), across, up, tile);
+  mesh(table, box(width, TOP - 0.02, long, CASINO_TILE.walnut), wood, 0, (TOP - 0.02) / 2, middle);
+  mesh(table, box(width, 0.02, long, CASINO_TILE.walnut, width, long), wood, 0, TOP - 0.01, middle);
+  // A brass band just under the top, all round, and a padded leather edge along the visitor's side, flush with the
+  // top so the chips stay in sight.
+  mesh(table, new THREE.BoxGeometry(width + 0.006, 0.018, long + 0.006), m.brass, 0, TOP - 0.012, middle).castShadow = false;
+  const pad = mesh(table, tileUvs(new THREE.CylinderGeometry(0.045, 0.045, width + 0.02, 20), 0.28, width + 0.02, CASINO_TILE.leather), m.leather, 0, TOP - 0.04, depth.front);
+  pad.rotation.z = Math.PI / 2;
+  // The baize floor of the tray.
   const inside = { w: TRAY.x1 - TRAY.x0, d: TRAY.z1 - TRAY.z0, x: (TRAY.x0 + TRAY.x1) / 2, z: (TRAY.z0 + TRAY.z1) / 2 };
-  mesh(table, new THREE.BoxGeometry(inside.w, TRAY.floor - TOP, inside.d), felt, inside.x, (TOP + TRAY.floor) / 2, inside.z);
-  // Four walls of copper, padded with felt on the inside.
+  mesh(table, box(inside.w, TRAY.floor - TOP, inside.d, CASINO_TILE.baize, inside.w, inside.d), felt, inside.x, (TOP + TRAY.floor) / 2, inside.z);
+  // Four walls of walnut, padded with baize on the inside.
   const high = WALL.top - TOP;
   const y = (WALL.top + TOP) / 2;
   const out = WALL.pad + WALL.thick / 2;
@@ -138,11 +147,11 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
   for (const side of [-1, 1]) {
     // Back and front.
     const z = side < 0 ? TRAY.z0 - out : TRAY.z1 + out;
-    mesh(table, new THREE.BoxGeometry(across, high, WALL.thick), copper, inside.x, y, z);
+    mesh(table, new THREE.BoxGeometry(across, high, WALL.thick), wood, inside.x, y, z);
     mesh(table, new THREE.BoxGeometry(inside.w, high, WALL.pad), felt, inside.x, y, side < 0 ? TRAY.z0 - WALL.pad / 2 : TRAY.z1 + WALL.pad / 2);
     // Left and right.
     const x = side < 0 ? TRAY.x0 - out : TRAY.x1 + out;
-    mesh(table, new THREE.BoxGeometry(WALL.thick, high, inside.d + 2 * WALL.pad), copper, x, y, inside.z);
+    mesh(table, new THREE.BoxGeometry(WALL.thick, high, inside.d + 2 * WALL.pad), wood, x, y, inside.z);
     mesh(table, new THREE.BoxGeometry(WALL.pad, high, inside.d), felt, side < 0 ? TRAY.x0 - WALL.pad / 2 : TRAY.x1 + WALL.pad / 2, y, inside.z);
   }
 
