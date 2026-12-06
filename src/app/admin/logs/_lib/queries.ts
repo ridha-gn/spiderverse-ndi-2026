@@ -10,7 +10,7 @@ export type Period = "24h" | "depart" | "hier" | "7j" | "30j" | "tout";
 export const PERIODS: { value: Period; label: string }[] = [
   { value: "24h", label: "Dernières 24 h" },
   // The défi's story: the admin left at 15:45 yesterday. Everything since then.
-  { value: "depart", label: "Depuis hier 15 h 45" },
+  { value: "depart", label: "Depuis mon départ (hier 15 h 45)" },
   { value: "hier", label: "Hier" },
   { value: "7j", label: "7 derniers jours" },
   { value: "30j", label: "30 derniers jours" },

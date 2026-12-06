@@ -45,7 +45,7 @@ when, which component, what the user was doing, and what to do next.
 5. **Timed jury scenario** — `/admin/logs/scenario`
    - Intro, from the official story: « 8 h 30 (enfin… plutôt 10 h 30) ». A note from yesterday: users say it
      crashed. No time, no screenshot; the admin left at 15 h 45 and the colleague is on RTT. Every seeded crash
-     happens after 15:45 yesterday, and the board has a « Depuis hier 15 h 45 » period.
+     happens after 15:45 yesterday, and the board has a « Depuis mon départ (hier 15 h 45) » period.
    - « Lancer le scénario » seeds a realistic history (one real crash among noise) and starts
      a cooling coffee-cup timer.
    - Three questions answered using the dashboard: when? which component? what to do?
