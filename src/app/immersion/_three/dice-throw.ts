@@ -33,6 +33,8 @@ const BOUNCE_HEIGHTS = [0.22, 0.08, 0.03]; // metres, each hop lower than the la
 const BOUNCE_SHARES = [0.4, 0.35, 0.25]; // share of the bouncing time taken by each hop
 const START_LIFT = 0.05; // how far above its rest height the die starts
 const WOBBLE_RADIANS = 0.07; // about 4 degrees
+/** How far a die's centre ends from the front wall's limit, in die sizes: clear of the wall, in the camera's sight. */
+const FRONT_CLEAR = 1.5;
 
 /** The die's pose when it lies on the floor with `face` up, turned `yaw` about the vertical. */
 export function restingQuaternion(face: DieFace, yaw: number): THREE.Quaternion {
@@ -88,7 +90,9 @@ export function planThrow(faces: readonly DieFace[], tray: Tray, size: number, s
     const laneLo = loX + i * lane + (i > 0 ? margin : 0);
     const laneHi = loX + (i + 1) * lane - (i < faces.length - 1 ? margin : 0);
     const endX = between(laneLo, laneHi);
-    const endZ = between(loZ, hiZ);
+    // The die ends in the back part of the tray: by the front wall (the visitor's side, +z), the wall would hide all
+    // but its top from the camera, which looks down only a little.
+    const endZ = between(loZ, Math.max(loZ, hiZ - FRONT_CLEAR * size));
     const startX = (laneLo + laneHi) / 2;
     const startZ = hiZ - between(0, size * 0.5); // above the visitor's edge
 

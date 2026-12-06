@@ -48,6 +48,21 @@ describe("a throw planned to end on the server's faces", () => {
     }
   });
 
+  it("ends every die in the back part of the tray, at least 1.5 sizes from the front wall's limit", () => {
+    // The visitor and the camera are at +z: the front bound of a die's centre is tray.z1 - HALF.
+    const front = tray.z1 - HALF;
+    const pose = newPose();
+    for (let seed = 1; seed <= 200; seed++) {
+      for (const faces of [[4, 3], [6]] as DieFace[][]) {
+        for (const die of planThrow(faces, tray, SIZE, seed)) {
+          poseAt(die, THROW_SECONDS, pose);
+          expect(pose.position.z).toBeLessThanOrEqual(front - 1.5 * SIZE + 1e-9);
+          expect(pose.position.z).toBeGreaterThanOrEqual(tray.z0 + HALF - 1e-9);
+        }
+      }
+    }
+  });
+
   it("plans one die for one face", () => {
     const plan = planThrow([6], tray, SIZE, 7);
     expect(plan).toHaveLength(1);
