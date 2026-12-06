@@ -49,7 +49,7 @@ function beside(angle: number, radius: number, side: number) {
 /** True when a circle would stand on the balcony's stairs (or right next to them). */
 function onStairs(c: Circle): boolean {
   const distance = Math.hypot(c.x, c.z);
-  if (distance + c.r < GALLERY.inner - PLAYER_RADIUS * 2) return false;
+  if (distance + c.r < GALLERY.stairsInner - PLAYER_RADIUS * 2) return false;
   const margin = Math.asin(Math.min(1, (c.r + PLAYER_RADIUS * 2) / distance));
   return Math.abs(angleGap(Math.atan2(c.z, c.x), STAIRS_ANGLE)) <= GALLERY.span + margin;
 }

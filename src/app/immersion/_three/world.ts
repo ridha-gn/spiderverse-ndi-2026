@@ -39,9 +39,10 @@ import type { MurArchives } from "./mur-archives";
 import {
   GALLERY,
   GALLERY_ROOMS,
-  alongDoor,
   balconySpawn,
   galleryRoom,
+  hallwayClamp,
+  hallwayEnd,
   parapetConstrain,
   rotundaCeiling,
   rotundaGround,
@@ -115,7 +116,8 @@ export type Target =
  * Something solid, seen from above: a circle or a box. `below`: it only stops feet lower than that height (the
  * rotunda's planters stand under the balcony's walkway, and must not be an invisible wall up there).
  */
-export type Collider = ({ x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number }) & { below?: number };
+/** `below`: only feet lower than that height are stopped; `above`: only feet higher (the balcony's furniture). */
+export type Collider = ({ x: number; z: number; r: number } | { x0: number; x1: number; z0: number; z1: number }) & { below?: number; above?: number };
 
 export type Station = {
   id: string;
@@ -203,6 +205,7 @@ function proxy(geometry: THREE.BufferGeometry, target: Target) {
 export function collide(p: THREE.Vector3, colliders: Collider[], feet = 0) {
   for (const c of colliders) {
     if (c.below !== undefined && feet > c.below) continue;
+    if (c.above !== undefined && feet < c.above) continue;
     if ("r" in c) {
       const dx = p.x - c.x;
       const dz = p.z - c.z;
@@ -370,6 +373,7 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
   const gallery = buildGallery(highQuality);
   group.add(gallery.group);
   interactables.push(...gallery.interactables);
+  colliders.push(...gallery.colliders);
 
   // Under the oculus: the podium, its stairs, and the portal that shows the whole museum in miniature.
   const podium = buildPodium(doors.map((d) => d.angle), highQuality);
@@ -517,18 +521,8 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       const distance = Math.hypot(p.x, p.z);
       if (distance <= limit) return;
       if (upstairs(feet)) {
-        // On the balcony: the wall, except in front of the games' doors.
-        for (const room of GALLERY_ROOMS) {
-          const { forward, lateral, dx, dz } = alongDoor(p, room.angle);
-          const side = GALLERY.doorW / 2 - PLAYER_RADIUS + 0.05;
-          if (forward > 0 && Math.abs(lateral) < side + 0.25) {
-            const l = clamp(lateral, -side, side);
-            const f = Math.min(forward, R + GALLERY.lane - 0.9);
-            p.x = dx * f - dz * l;
-            p.z = dz * f + dx * l;
-            return;
-          }
-        }
+        // On the balcony: the wall, except through the games' doors and along their hallways.
+        if (hallwayClamp(p)) return;
         p.x *= limit / distance;
         p.z *= limit / distance;
         return;
@@ -550,11 +544,9 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
     },
     trigger(p, feet = 0) {
       if (upstairs(feet)) {
-        for (const room of GALLERY_ROOMS) {
-          const { forward, lateral } = alongDoor(p, room.angle);
-          if (forward > R + 0.7 && Math.abs(lateral) < GALLERY.doorW / 2) return { kind: "door", slug: room.slug, name: room.name, open: true };
-        }
-        return null;
+        // The game's room opens at the far end of its hallway.
+        const room = hallwayEnd(p);
+        return room ? { kind: "door", slug: room.slug, name: room.name, open: true } : null;
       }
       for (const door of doors) {
         if (!door.room.open) continue;
