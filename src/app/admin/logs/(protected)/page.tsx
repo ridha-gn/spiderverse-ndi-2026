@@ -4,6 +4,7 @@ import type { LogLevel } from "@/db/schema";
 import { diagnose } from "@/lib/logger/diagnose";
 import { LOG_LEVELS } from "@/lib/logger/shared";
 import { AutoRefresh } from "../_components/AutoRefresh";
+import { CountUp } from "../_components/CountUp";
 import { FilterDisclosure } from "../_components/FilterDisclosure";
 import { HourStrip } from "../_components/HourStrip";
 import { IncidentWeb } from "../_components/IncidentWeb";
@@ -130,8 +131,8 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
 
         <section aria-label="Chiffres clés" className="border-t border-thread lg:border-l lg:border-t-0">
           <dl className="grid grid-cols-2 lg:grid-cols-1 [&>div]:border-thread [&>div:nth-child(n+3)]:border-t [&>div:nth-child(odd)]:border-r lg:[&>div:nth-child(odd)]:border-r-0 lg:[&>div:nth-child(n+2)]:border-t">
-            <Figure label={inScenario ? "Erreurs (partie)" : "Erreurs (24 h)"} value={String(kpis.errors)} />
-            <Figure label="Incidents groupés" value={String(kpis.incidents)} />
+            <Figure label={inScenario ? "Erreurs (partie)" : "Erreurs (24 h)"} value={kpis.errors} />
+            <Figure label="Incidents groupés" value={kpis.incidents} />
             <Figure label="Composant le plus touché" value={kpis.topComponent ?? "—"} small />
             <div className="px-5 py-4">
               <dt className="text-sm text-mist">Statut actuel</dt>
@@ -185,11 +186,13 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
   );
 }
 
-function Figure({ label, value, small }: { label: string; value: string; small?: boolean }) {
+function Figure({ label, value, small }: { label: string; value: string | number; small?: boolean }) {
   return (
     <div className="px-5 py-4">
       <dt className="text-sm text-mist">{label}</dt>
-      <dd className={`mt-1 break-words font-display font-extrabold tabular-nums text-silk ${small ? "text-xl" : "text-4xl"}`}>{value}</dd>
+      <dd className={`mt-1 break-words font-display font-extrabold tabular-nums text-silk ${small ? "text-xl" : "text-4xl"}`}>
+        {typeof value === "number" ? <CountUp value={value} /> : value}
+      </dd>
     </div>
   );
 }
