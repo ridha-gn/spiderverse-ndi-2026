@@ -36,6 +36,13 @@ const BUTTON =
 export function CasinoTableBar({ label, words, status, controls, focus, keys, touch, onControl, onLeave, onFocusControl, alert = null }: Props) {
   const section = useRef<HTMLElement>(null);
 
+  // On opening, the focus comes into the table (as it came into a station's panel), not on a button: a visit
+  // button clicked earlier would otherwise take Espace and Entrée away from the table.
+  useEffect(() => {
+    const root = section.current;
+    if (root && !root.contains(document.activeElement)) root.focus({ preventScroll: true });
+  }, []);
+
   // The arrows moved the highlight while a button of the bar had the focus: the focus follows the highlight.
   useEffect(() => {
     const root = section.current;
@@ -46,7 +53,7 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
   }, [focus]);
 
   return (
-    <section ref={section} aria-label={label} className="pointer-events-none absolute inset-0 text-center">
+    <section ref={section} aria-label={label} tabIndex={-1} data-table-bar="" className="pointer-events-none absolute inset-0 text-center outline-none">
       {/* The table in words, for screen readers. */}
       <div className="sr-only">
         <p>{words}</p>

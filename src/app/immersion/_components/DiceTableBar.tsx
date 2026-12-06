@@ -21,12 +21,15 @@ const REFUSED = "Le casino n’a pas compris ce coup.";
 
 const isDiceControl = (id: string): id is DiceControlId => diceControls(2, false).some((c) => c.id === id);
 
-/** Keys typed in a field, or Entrée / Espace on a button or a link, are theirs, not the table's. */
+/** Keys typed in a field are the field's; Entrée / Espace on a button of the table's own bar are that button's. */
 function keyBelongsToPage(event: KeyboardEvent): boolean {
   const target = event.target as HTMLElement | null;
   if (target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=dialog]")) return true;
-  return /^(Space|Enter|NumpadEnter)$/.test(event.code) && Boolean(target?.closest?.("button, a"));
+  return /^(Space|Enter|NumpadEnter)$/.test(event.code) && Boolean(target?.closest?.("[data-table-bar] button, [data-table-bar] a"));
 }
+
+/** What the table shows of a game: its dice statistics and last throw (other changes, chips…, do not move it). */
+const diceSign = (v: TableView | null) => (v ? JSON.stringify([v.dice, v.diceLast]) : null);
 
 type Props = {
   casino: CasinoHook;
@@ -48,14 +51,28 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
   const [pending, setPending] = useState<TableView | null>(null);
   const [status, setStatus] = useState("");
   const [alert, setAlert] = useState<string | null>(null);
+  /** The game whose last throw the dice lie on, at rest (not after a throw of this bar: they landed there). */
+  const [restOn, setRestOn] = useState<TableView | null>(view);
+  /** A throw of this bar is on its way to the server. */
+  const [asking, setAsking] = useState(false);
   // Read by the throw itself and by a landing that comes back during `diceTable` (before React renders again).
   const pendingRef = useRef<TableView | null>(null);
   const throwing = useRef(false);
+  /** The bar is still open: a server answer that comes back after it closed throws nothing. */
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
-  // The game arrives after the table was opened (first visit): the table shows it.
-  if (!shown && view && !pending) {
+  // The game arrives, or changes, without a throw of this bar (the first visit; a throw sent by a bar closed
+  // before its answer came): the table shows it at once, the dice at rest on its last throw.
+  if (view && !pending && !asking && diceSign(view) !== diceSign(shown)) {
+    if (!shown) setDice(view.diceLast?.dice ?? 2);
     setShown(view);
-    setDice(view.diceLast?.dice ?? 2);
+    setRestOn(view);
   }
   // The dice have landed: now the table tells the result.
   const [seenLanded, setSeenLanded] = useState(landed);
@@ -75,13 +92,10 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
   const locked = busy || pending !== null;
   const controls = diceControls(dice, locked);
 
-  // The table at rest on the last throw, once, when the game is known.
-  const rested = useRef(false);
+  // The dice at rest on the last throw, when the table opens or shows a game it did not throw.
   useEffect(() => {
-    if (rested.current || !shown) return;
-    rested.current = true;
-    api?.diceTable({ type: "rest", faces: shown.diceLast?.faces ?? null });
-  }, [api, shown]);
+    if (restOn) api?.diceTable({ type: "rest", faces: restOn.diceLast?.faces ?? null });
+  }, [api, restOn]);
   // The number of dice, whether the controls wait, and the lit control; on leaving, nothing stays lit.
   useEffect(() => {
     api?.diceTable({ type: "set", dice, busy: locked, focus });
@@ -100,10 +114,13 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
 
   async function throwDice(rolls: DiceRolls) {
     throwing.current = true;
+    setAsking(true);
     setAlert(null);
     sound("jeton");
     try {
       const result = await play({ type: "dice", dice, rolls });
+      // The visitor left the table meanwhile: nothing is thrown in an empty room (a bar opened again shows the game).
+      if (!alive.current) return;
       const faces = result.view?.diceLast?.faces;
       if (!result.ok || !result.view) {
         // Refused: the server's words; the table keeps what it shows.
@@ -125,11 +142,13 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
       if (api.state().table.landed) land(result.view);
     } catch (error) {
       clientLogger.error(COMPONENT, "Lancer des dés sur la table 3D impossible", { error: error instanceof Error ? error.message : String(error), dice, rolls });
+      if (!alive.current) return;
       const message = `Les dés n’ont pas pu être lancés${NB}: réessayez.`;
       setStatus(message);
       setAlert(message);
     } finally {
       throwing.current = false;
+      if (alive.current) setAsking(false);
     }
   }
 
