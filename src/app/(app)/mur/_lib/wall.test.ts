@@ -4,6 +4,7 @@ import { yearAt } from "./art";
 import {
   FIELD,
   LIVES,
+  MEMORY,
   POINTS,
   POWERS,
   TIME,
@@ -40,7 +41,10 @@ function shoot(mur: Mur, id: string): MurEvent[] {
 function breakBrick(mur: Mur, id: string): MurEvent[] {
   const events: MurEvent[] = [];
   const brick = mur.bricks.find((b) => b.id === id)!;
-  while (brick.alive) events.push(...shoot(mur, id));
+  for (let shot = 0; brick.alive; shot += 1) {
+    if (shot > 10) throw new Error(`${id} cannot be reached from below`);
+    events.push(...shoot(mur, id));
+  }
   return events;
 }
 
@@ -152,6 +156,8 @@ describe("Le Mur de l’Oubli", () => {
     const last = mur.bricks.find((b) => b.room === "societe")!;
     for (const b of mur.bricks) if (b !== last) b.alive = false;
     const events = breakBrick(mur, last.id);
+    // Its photo falls first: the game is won once it is caught or gone.
+    for (let t = 0; t < 10 && mur.phase !== "gagne"; t += 0.02) events.push(...step(mur, 0.02, still));
     expect(events).toContainEqual({ type: "gagne" });
     expect(mur.phase).toBe("gagne");
   });
@@ -269,5 +275,106 @@ describe("combos, the tune and the last brick", () => {
     row[1].alive = true;
     mur.balls = [{ x: cx, y: below, vx: 0, vy: -300, r: 8 }];
     expect(lastBrickNear(mur)).toBe(false);
+  });
+});
+
+describe("catch the memory", () => {
+  /** Steps the wall for `seconds`, the paddle following `aim` (a function of the wall) or standing still. */
+  function play(mur: Mur, seconds: number, aim?: (mur: Mur) => number | null): MurEvent[] {
+    const events: MurEvent[] = [];
+    for (let t = 0; t < seconds; t += 0.02) events.push(...step(mur, 0.02, { move: 0, aim: aim ? aim(mur) : null }));
+    return events;
+  }
+  /** A real exhibit without a bonus, with nothing just under it (so a ball can be sent at it from below). */
+  const plain = (mur: Mur) =>
+    mur.bricks.find(
+      (b) =>
+        b.kind === "reel" &&
+        !POWERS[b.id] &&
+        !mur.bricks.some((o) => o !== b && o.alive && o.x < b.x + b.w && b.x < o.x + o.w && o.y > b.y && o.y < b.y + b.h + 30),
+    )!;
+
+  it("lets a broken brick's photo fall from where the brick was", () => {
+    const mur = fresh();
+    const brick = plain(mur);
+    breakBrick(mur, brick.id);
+    expect(mur.memories).toHaveLength(1);
+    const memory = mur.memories[0];
+    expect(memory.id).toBe(brick.id);
+    expect(memory.w).toBe(MEMORY.size);
+    expect(memory.x0 + MEMORY.size / 2).toBeCloseTo(brick.x + brick.w / 2);
+    expect(memory.y + MEMORY.size / 2).toBeGreaterThanOrEqual(brick.y + brick.h / 2);
+  });
+
+  it("drops a bonus, not a photo, from a bonus brick", () => {
+    const mur = fresh();
+    for (const b of mur.bricks) if (b.id !== "espace-05") b.alive = false;
+    breakBrick(mur, "espace-05");
+    expect(mur.memories).toHaveLength(0);
+    expect(mur.falling).toHaveLength(1);
+  });
+
+  it("forgets a photo nobody catches, once it falls below the wall", () => {
+    const mur = fresh();
+    const brick = plain(mur);
+    breakBrick(mur, brick.id);
+    mur.balls = [{ x: 400, y: 200, vx: 0, vy: -1, r: 8 }];
+    mur.paddle.x = 0;
+    const events = play(mur, 8, (m) => (m.memories[0] && m.memories[0].x0 > FIELD.w / 2 ? 60 : FIELD.w - 60));
+    expect(events).toContainEqual({ type: "oublie", id: brick.id });
+    expect(events).not.toContainEqual({ type: "souvenir", id: brick.id });
+    expect(mur.memories).toHaveLength(0);
+  });
+
+  it("puts a caught photo in the album, for its points", () => {
+    const mur = fresh();
+    const brick = plain(mur);
+    breakBrick(mur, brick.id);
+    mur.balls = [{ x: 400, y: 200, vx: 0, vy: -1, r: 8 }];
+    const before = mur.score;
+    const events = play(mur, 8, (m) => (m.memories[0] ? m.memories[0].x + MEMORY.size / 2 : null));
+    expect(events).toContainEqual({ type: "souvenir", id: brick.id });
+    expect(events).not.toContainEqual({ type: "oublie", id: brick.id });
+    expect(mur.score).toBeGreaterThanOrEqual(before + POINTS.souvenir);
+    expect(mur.memories).toHaveLength(0);
+  });
+
+  it("counts a caught bonus capsule in the album too", () => {
+    const mur = fresh();
+    launch(mur);
+    mur.balls[0].y = 300;
+    mur.falling = [{ x: mur.paddle.x, y: mur.paddle.y - 10, w: 60, h: 20, power: "large", from: "espace-05" }];
+    expect(step(mur, 0.01, still)).toContainEqual({ type: "souvenir", id: "espace-05" });
+  });
+
+  it("keeps a photo falling after a lost ball, while the next ball waits", () => {
+    const mur = fresh();
+    breakBrick(mur, plain(mur).id);
+    mur.balls = [{ x: 400, y: FIELD.h + 20, vx: 0, vy: 300, r: 8 }];
+    expect(step(mur, 0.02, still)).toContainEqual({ type: "balle-perdue", lives: LIVES - 1 });
+    expect(mur.phase).toBe("pret");
+    expect(mur.memories).toHaveLength(1);
+    const y = mur.memories[0].y;
+    step(mur, 0.1, still);
+    expect(mur.memories[0].y).toBeGreaterThan(y);
+  });
+
+  it("waits for the last photos before the wall is won, without losing a life", () => {
+    const mur = createMur(SPECS, ROOMS, { slow: false, effaceur: false });
+    const last = plain(mur);
+    for (const b of mur.bricks) if (b !== last) b.alive = false;
+    const events = breakBrick(mur, last.id);
+    expect(events).not.toContainEqual({ type: "gagne" });
+    expect(mur.stage).toBe("vide");
+    expect(mur.balls).toHaveLength(0);
+    mur.paddle.x = 0;
+    const later = play(mur, 3, (m) => (m.memories[0] && m.memories[0].x0 > FIELD.w / 2 ? 60 : FIELD.w - 60));
+    expect(mur.lives).toBe(LIVES);
+    later.push(...play(mur, 6, (m) => (m.memories[0] && m.memories[0].x0 > FIELD.w / 2 ? 60 : FIELD.w - 60)));
+    const forgot = later.findIndex((e) => e.type === "oublie");
+    const won = later.findIndex((e) => e.type === "gagne");
+    expect(forgot).toBeGreaterThanOrEqual(0);
+    expect(won).toBeGreaterThan(forgot);
+    expect(mur.phase).toBe("gagne");
   });
 });

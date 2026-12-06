@@ -24,6 +24,9 @@ function toPlay(game: Game) {
 /** Opens every case of the room at once: the next frame sees the wall down. */
 function clearRoom(game: Game): ArcadeEvent[] {
   for (const b of game.mur.bricks) b.alive = false;
+  // The room ends once its last photos are caught or gone.
+  game.mur.memories = [];
+  game.mur.falling = [];
   game.mur.cleared.push(game.levels[game.level].room);
   return run(game, 1 / 60);
 }

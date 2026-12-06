@@ -36,7 +36,7 @@ const MAX_BALLS = 6;
 const FALL_SPEED = 170;
 const PADDLE_SPEED = 720;
 
-export const POINTS = { touche: 10, casse: 50, rangee: 200, bonus: 25 } as const;
+export const POINTS = { touche: 10, casse: 50, rangee: 200, bonus: 25, souvenir: 100 } as const;
 /** The highest combo multiplier. */
 export const MAX_COMBO = 5;
 
@@ -91,6 +91,13 @@ export function placeOnTimeline(
   }
 }
 export type Falling = Rect & { power: Power; from: string };
+
+/** A broken brick's photo, falling: its size, its speed, how far and how fast it sways (field units, seconds). */
+export const MEMORY = { size: 56, fall: 110, sway: 18, rate: 2.2 } as const;
+/** `x0`: where it would be without swaying; `age`: seconds since it began to fall; `seed`: its own sway (0–1). */
+export type Memory = Rect & { id: string; x0: number; age: number; seed: number };
+/** The wall's acts: its bricks, then the wall empty while the last photos fall, then L'Effaceur. */
+export type Stage = "mur" | "vide" | "effaceur";
 export type Phase = "pret" | "jeu" | "perdu" | "gagne";
 
 export type Mur = {
@@ -102,6 +109,11 @@ export type Mur = {
   lives: number;
   score: number;
   falling: Falling[];
+  /** The photos of broken bricks, falling for the paddle to catch. */
+  memories: Memory[];
+  stage: Stage;
+  /** Whether L'Effaceur comes once the wall is empty (else the game is won then). */
+  finale: boolean;
   /** Seconds of « Vue large » left. */
   wide: number;
   /** « Fusée réutilisable » caught: the next lost ball is sent back up. */
@@ -126,6 +138,10 @@ export type MurEvent =
   | { type: "rangee"; room: string }
   | { type: "bonus-tombe"; power: Power; from: string }
   | { type: "bonus"; power: Power; from: string }
+  /** A photo caught by the paddle (a bonus capsule counts too): it goes in the album. */
+  | { type: "souvenir"; id: string }
+  /** A photo nobody caught: it fell below the wall. */
+  | { type: "oublie"; id: string }
   | { type: "filet" }
   | { type: "raquette" }
   | { type: "bord" }
@@ -152,7 +168,7 @@ export function rowOrder<T extends { kind: Kind; year: number }>(row: readonly T
   return out;
 }
 
-export function createMur(specs: readonly BrickSpec[], rooms: readonly string[], options: { slow: boolean }): Mur {
+export function createMur(specs: readonly BrickSpec[], rooms: readonly string[], options: { slow: boolean; effaceur?: boolean }): Mur {
   const rows = rooms.filter((room) => specs.some((s) => s.room === room));
   const bricks: MurBrick[] = rows.flatMap((room) =>
     rowOrder(specs.filter((s) => s.room === room)).map((spec) => ({
@@ -182,6 +198,9 @@ export function createMur(specs: readonly BrickSpec[], rooms: readonly string[],
     lives: LIVES,
     score: 0,
     falling: [],
+    memories: [],
+    stage: "mur",
+    finale: options.effaceur === true,
     wide: 0,
     net: false,
     phase: "pret",
@@ -235,6 +254,40 @@ function catchPower(mur: Mur, power: Power, events: MurEvent[], from: string): v
   }
 }
 
+/** A fixed sway for each photo, from its id (no randomness: the same photo always sways the same way). */
+function swayOf(id: string): number {
+  let h = 2166136261;
+  for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return (h >>> 0) / 4294967296;
+}
+
+/** Bonuses and photos fall; the paddle catches them, or they are lost below the wall. */
+function fall(mur: Mur, dt: number, events: MurEvent[]): void {
+  for (const item of mur.falling) item.y += FALL_SPEED * dt;
+  const kept: Falling[] = [];
+  for (const item of mur.falling) {
+    if (touches(item, mur.paddle)) {
+      catchPower(mur, item.power, events, item.from);
+      events.push({ type: "souvenir", id: item.from });
+    } else if (item.y < FIELD.h) kept.push(item);
+  }
+  mur.falling = kept;
+
+  const memories: Memory[] = [];
+  for (const memory of mur.memories) {
+    memory.age += dt;
+    memory.y += MEMORY.fall * dt;
+    const sway = Math.sin(memory.age * MEMORY.rate + memory.seed * 2 * Math.PI) * MEMORY.sway;
+    memory.x = Math.min(FIELD.w - memory.w, Math.max(0, memory.x0 + sway));
+    if (touches(memory, mur.paddle)) {
+      mur.score += POINTS.souvenir;
+      events.push({ type: "souvenir", id: memory.id });
+    } else if (memory.y > FIELD.h) events.push({ type: "oublie", id: memory.id });
+    else memories.push(memory);
+  }
+  mur.memories = memories;
+}
+
 /** One frame: dt seconds (the page keeps it under 1/30 s). Returns what happened, in order. */
 export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
   const events: MurEvent[] = [];
@@ -242,6 +295,7 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
 
   mur.wide = Math.max(0, mur.wide - dt);
   movePaddle(mur, dt, input);
+  fall(mur, dt, events);
 
   if (mur.phase === "pret") {
     for (const ball of mur.balls) {
@@ -275,6 +329,11 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
       if (power) {
         mur.falling.push({ x: brick.x + brick.w / 2 - 30, y: brick.y, w: 60, h: 20, power, from: brick.id });
         events.push({ type: "bonus-tombe", power, from: brick.id });
+      } else if (!brick.fog) {
+        // The exhibit's photo comes out of the wall and falls, for the paddle to catch.
+        const x0 = brick.x + brick.w / 2 - MEMORY.size / 2;
+        const y = brick.y + brick.h / 2 - MEMORY.size / 2;
+        mur.memories.push({ id: brick.id, x: x0, y, w: MEMORY.size, h: MEMORY.size, x0, age: 0, seed: swayOf(brick.id) });
       }
       const row = mur.bricks.filter((b) => b.room === brick.room);
       if (row.every((b) => !b.alive)) {
@@ -302,17 +361,16 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
   }
   mur.balls = survivors;
 
-  for (const item of mur.falling) item.y += FALL_SPEED * dt;
-  const kept: Falling[] = [];
-  for (const item of mur.falling) {
-    if (touches(item, mur.paddle)) catchPower(mur, item.power, events, item.from);
-    else if (item.y < FIELD.h) kept.push(item);
+  // The wall is empty: no more balls, the last photos fall, then the finale or the win.
+  if (mur.stage === "mur" && mur.bricks.every((b) => !b.alive || b.fog)) {
+    mur.stage = "vide";
+    mur.balls = [];
   }
-  mur.falling = kept;
-
-  if (mur.bricks.every((b) => !b.alive)) {
-    mur.phase = "gagne";
-    events.push({ type: "gagne" });
+  if (mur.stage === "vide") {
+    if (mur.memories.length === 0 && mur.falling.length === 0) {
+      mur.phase = "gagne";
+      events.push({ type: "gagne" });
+    }
     return events;
   }
 
