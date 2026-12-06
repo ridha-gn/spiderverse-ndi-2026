@@ -24,10 +24,11 @@ museum. Typing « casse » on any page of the museum turns that page into the wa
 | `_lib/sound.ts` | Sounds, synthesised (and the lullaby's bells and chords); never before the visitor's first gesture |
 | `_lib/song.ts` | The lullaby's notes and chords, read from the 3D hall's tune (`immersion/_three/mur-song.ts`) |
 | `_lib/art.ts` | How it looks, shared with the 3D visit's screen: the moon, the years, the scale of years, the museum pieces, the photos (falling, forgotten), L'Effaceur, fog and erasers |
+| `_lib/words.ts` | A few words that depend on the game (the blows that beat L'Effaceur, the end title), shared with the 3D screen |
 | `_lib/pictures.ts` | Each memory's picture (`public/mur-photos/`, and the black hole's real photo) |
 
 Tests: `_lib/physics.test.ts`, `_lib/wall.test.ts`, `_lib/page-smash.test.ts`, `_lib/art.test.ts`,
-`_lib/pictures.test.ts`, `_lib/sound.test.ts`, `_lib/song.test.ts`, `_lib/prefs.test.ts`. When an exhibit's drawing changes, write its picture again with
+`_lib/pictures.test.ts`, `_lib/sound.test.ts`, `_lib/song.test.ts`, `_lib/prefs.test.ts`, `_lib/words.test.ts`. When an exhibit's drawing changes, write its picture again with
 `MUR_PICTURES=write npx vitest run pictures`. The 3D visit's screen (`src/app/immersion/_three/mur-screen.ts`)
 draws with `_lib/art.ts` too. `/mur?debug=1` exposes
 `window.__mur()`, the game's state.

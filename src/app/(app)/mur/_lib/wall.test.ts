@@ -491,4 +491,90 @@ describe("L’Effaceur", () => {
     expect(mur.erasers).toEqual([]);
     expect(mur.shrink).toBe(0);
   });
+
+  it("takes no blow from a ball caught above it, between it and the ceiling", () => {
+    const { mur } = toEffaceur();
+    const boss = mur.effaceur!;
+    mur.phase = "jeu";
+    mur.balls = [{ x: boss.x + boss.w / 2, y: Math.max(8, boss.y - 9), vx: 0, vy: -mur.speed, r: 8 }];
+    for (let t = 0; t < 1; t += 1 / 60) step(mur, 1 / 60, { move: 0, aim: 40 });
+    expect(boss.hp).toBe(EFFACEUR.hp);
+  });
+
+  it("brings its fog and its erasers more slowly in slow mode", () => {
+    const fast = toEffaceur().mur;
+    const slow = toEffaceur(true).mur;
+    for (const mur of [fast, slow]) {
+      waiting(mur);
+      mur.paddle.x = 0;
+      for (let t = 0; t < EFFACEUR.fogEvery + 0.1; t += 0.02) step(mur, 0.02, { move: 0, aim: 40 });
+    }
+    expect(fast.bricks.some((b) => b.alive && b.fog)).toBe(true);
+    expect(slow.bricks.some((b) => b.alive && b.fog)).toBe(false);
+    expect(slow.effaceur!.eraser).toBeGreaterThan(0);
+    expect(EFFACEUR.eraserEverySlow).toBeGreaterThan(EFFACEUR.eraserEvery);
+  });
+});
+
+describe("a whole game, played by the rules alone", () => {
+  /** A player who keeps the paddle under the first ball, a little off centre so the ball goes everywhere. */
+  function play(mur: Mur, seconds: number): { events: MurEvent[]; at: Map<string, number> } {
+    const events: MurEvent[] = [];
+    const at = new Map<string, number>();
+    launch(mur);
+    for (let t = 0; t < seconds && mur.phase !== "gagne" && mur.phase !== "perdu"; t += 1 / 60) {
+      if (mur.phase === "pret") launch(mur);
+      const ball = mur.balls[0];
+      const memory = mur.memories[0];
+      const aim = ball ? ball.x + Math.sin(t * 0.9) * mur.paddle.w * 0.35 : memory ? memory.x + memory.w / 2 : null;
+      for (const e of step(mur, 1 / 60, { move: 0, aim })) {
+        events.push(e);
+        if (!at.has(e.type)) at.set(e.type, t);
+      }
+    }
+    return { events, at };
+  }
+
+  it("breaks the wall, lets the last photos fall, then fights L’Effaceur for a while before winning", () => {
+    const mur = createMur(SPECS, ROOMS, { slow: false, effaceur: true });
+    const { events, at } = play(mur, 1200);
+    expect(mur.phase).toBe("gagne");
+    expect(events.filter((e) => e.type === "rangee")).toHaveLength(ROOMS.length);
+    expect(events.some((e) => e.type === "souvenir")).toBe(true);
+    const arrive = events.findIndex((e) => e.type === "effaceur-arrive");
+    expect(arrive).toBeGreaterThan(events.findLastIndex((e) => e.type === "rangee"));
+    expect(events.filter((e) => e.type === "effaceur-touche")).toHaveLength(EFFACEUR.hp);
+    // A real fight, not a ball rattling between it and the ceiling.
+    expect(at.get("gagne")! - at.get("effaceur-arrive")!).toBeGreaterThan(8);
+  });
+
+  it("lets a photo still falling finish before L’Effaceur comes down", () => {
+    const mur = createMur(SPECS, ROOMS, { slow: false, effaceur: true });
+    const last = mur.bricks.find((b) => b.kind === "reel" && !POWERS[b.id] && b.y > 300)!;
+    for (const b of mur.bricks) if (b !== last) b.alive = false;
+    const events = breakBrick(mur, last.id);
+    expect(mur.stage).toBe("vide");
+    expect(events).not.toContainEqual({ type: "effaceur-arrive" });
+    mur.paddle.x = 0;
+    for (let t = 0; t < 8 && mur.stage === "vide"; t += 0.02) events.push(...step(mur, 0.02, { move: 0, aim: mur.memories[0] && mur.memories[0].x0 > 400 ? 60 : 740 }));
+    const gone = events.findIndex((e) => e.type === "oublie");
+    expect(gone).toBeGreaterThanOrEqual(0);
+    expect(events.findIndex((e) => e.type === "effaceur-arrive")).toBeGreaterThan(gone);
+    expect(mur.lives).toBe(LIVES);
+  });
+});
+
+describe("reduced motion", () => {
+  it("lets the photos fall straight down", () => {
+    const mur = createMur(SPECS, ROOMS, { slow: false, still: true });
+    const brick = mur.bricks.find((b) => b.kind === "reel" && !POWERS[b.id] && b.y > 300)!;
+    for (const b of mur.bricks) if (b !== brick && b.room === brick.room) continue;
+    breakBrick(mur, brick.id);
+    const memory = mur.memories[0];
+    mur.paddle.x = memory.x0 > 400 ? 0 : 700;
+    for (let t = 0; t < 1; t += 0.02) {
+      step(mur, 0.02, still);
+      expect(memory.x).toBe(memory.x0);
+    }
+  });
 });

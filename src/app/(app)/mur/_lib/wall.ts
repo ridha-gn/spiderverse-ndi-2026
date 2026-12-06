@@ -138,6 +138,8 @@ export type Mur = {
   /** Whether L'Effaceur comes once the wall is empty (else the game is won then). */
   finale: boolean;
   slow: boolean;
+  /** Reduced motion: the photos fall straight down, without swaying. */
+  still: boolean;
   effaceur: Effaceur | null;
   /** Erasers dropped by L'Effaceur, falling; seconds the paddle stays small after catching one. */
   erasers: Rect[];
@@ -205,7 +207,7 @@ export function rowOrder<T extends { kind: Kind; year: number }>(row: readonly T
   return out;
 }
 
-export function createMur(specs: readonly BrickSpec[], rooms: readonly string[], options: { slow: boolean; effaceur?: boolean }): Mur {
+export function createMur(specs: readonly BrickSpec[], rooms: readonly string[], options: { slow: boolean; effaceur?: boolean; still?: boolean }): Mur {
   const rows = rooms.filter((room) => specs.some((s) => s.room === room));
   const bricks: MurBrick[] = rows.flatMap((room) =>
     rowOrder(specs.filter((s) => s.room === room)).map((spec) => ({
@@ -239,6 +241,7 @@ export function createMur(specs: readonly BrickSpec[], rooms: readonly string[],
     stage: "mur",
     finale: options.effaceur === true,
     slow: options.slow,
+    still: options.still === true,
     effaceur: null,
     erasers: [],
     shrink: 0,
@@ -318,7 +321,7 @@ function fall(mur: Mur, dt: number, events: MurEvent[]): void {
   for (const memory of mur.memories) {
     memory.age += dt;
     memory.y += MEMORY.fall * dt;
-    const sway = Math.sin(memory.age * MEMORY.rate + memory.seed * 2 * Math.PI) * MEMORY.sway;
+    const sway = mur.still ? 0 : Math.sin(memory.age * MEMORY.rate + memory.seed * 2 * Math.PI) * MEMORY.sway;
     memory.x = Math.min(FIELD.w - memory.w, Math.max(0, memory.x0 + sway));
     if (touches(memory, mur.paddle)) {
       mur.score += POINTS.souvenir;
@@ -419,8 +422,9 @@ export function step(mur: Mur, dt: number, input: Input): MurEvent[] {
     let struck = false;
     const moved = advance(ball, dt, world, (i) => {
       if (boss && i === mur.bricks.length) {
-        // Each ball wounds it once a frame, however it bounces.
-        if (struck || boss.hp <= 0) return;
+        // Each ball wounds it once a frame, however it bounces, and only from below: a ball caught between it
+        // and the ceiling would otherwise wound it on every frame.
+        if (struck || boss.hp <= 0 || ball.y < boss.y + boss.h / 2) return;
         struck = true;
         boss.hp -= 1;
         boss.hurt = 0.3;

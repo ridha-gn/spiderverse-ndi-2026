@@ -28,6 +28,7 @@ import {
 import { loadPictures, pictureUrl } from "../_lib/pictures";
 import { COMPONENT, addToAlbum, toggleSound, updatePrefs, useMurPrefs } from "../_lib/prefs";
 import { chordAt, noteAt } from "../_lib/song";
+import { blows, endTitle } from "../_lib/words";
 import { playBell, playChord, playSound, soundOn, type MurSound } from "../_lib/sound";
 import {
   FIELD,
@@ -202,7 +203,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
     floats.current.push({ text, x: Math.min(FIELD.w - 90, Math.max(90, x)), y, life: 1.2, color });
 
   function newGame(slow = prefs.slow) {
-    murRef.current = createMur(specs, order, { slow, effaceur: true });
+    murRef.current = createMur(specs, order, { slow, effaceur: true, still: settings.current.reduced });
     particles.current = [];
     trails.current = [];
     hits.current.clear();
@@ -317,7 +318,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
           break;
         case "effaceur-arrive":
           sound("page");
-          setMessage(`L’Effaceur arrive${N}: il efface le passé. Touchez-le ${mur.slow ? "cinq" : "huit"} fois.`);
+          setMessage(`L’Effaceur arrive${N}: il efface le passé. Touchez-le ${blows(mur.slow)} fois.`);
           changed = true;
           break;
         case "renfort":
@@ -541,7 +542,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
 
   return (
     <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-      {guideOpen && <HowToPlay titleRef={guideTitle} onClose={closeGuide} />}
+      {guideOpen && <HowToPlay titleRef={guideTitle} onClose={closeGuide} slow={prefs.slow} />}
 
       <section aria-labelledby="mur-titre" className="min-w-0">
         <h2 id="mur-titre" className="sr-only">
@@ -602,7 +603,7 @@ export function MurDeLOubli({ bricks, rooms, powers }: { bricks: WallBrick[]; ro
             <div className="absolute inset-0 flex items-center justify-center rounded-b-2xl bg-night-deep/85 p-4 text-center text-white">
               <div>
                 <p className="font-display text-3xl font-extrabold sm:text-4xl">
-                  {hud.phase === "gagne" ? (hud.stage === "effaceur" ? "Le musée est sauvé" : "Le mur est tombé") : "Le mur tient bon"}
+                  {endTitle(hud.phase, hud.stage)}
                 </p>
                 <p className="mt-2 text-mist">
                   Score&nbsp;: {hud.score} · {hud.cleared.length} salle{hud.cleared.length > 1 ? "s" : ""} libérée{hud.cleared.length > 1 ? "s" : ""}
@@ -1017,7 +1018,7 @@ function Bonuses({ powers, fact }: { powers: PowerFact[]; fact: PowerFact | null
 }
 
 /** « Comment jouer », open on the first visit until the player closes it. */
-function HowToPlay({ titleRef, onClose }: { titleRef: React.RefObject<HTMLHeadingElement | null>; onClose: () => void }) {
+function HowToPlay({ titleRef, onClose, slow }: { titleRef: React.RefObject<HTMLHeadingElement | null>; onClose: () => void; slow: boolean }) {
   return (
     <section aria-labelledby="mur-regles" className="rounded-2xl border-2 border-primary bg-surface p-4 sm:p-6 lg:col-span-2">
       <h2 id="mur-regles" ref={titleRef} tabIndex={-1} className="font-display text-2xl font-extrabold">
@@ -1037,7 +1038,7 @@ function HowToPlay({ titleRef, onClose }: { titleRef: React.RefObject<HTMLHeadin
           </li>
         ))}
       </ol>
-      <p className="mt-4 font-semibold">Au sommet vous attend L’Effaceur&nbsp;: touchez-le huit fois pour sauver le musée.</p>
+      <p className="mt-4 font-semibold">Au sommet vous attend L’Effaceur&nbsp;: touchez-le {blows(slow)} fois pour sauver le musée.</p>
       <button type="button" onClick={onClose} className="mt-4 min-h-11 rounded-xl bg-ink px-5 font-bold text-white hover:bg-primary">
         J’ai compris
       </button>
