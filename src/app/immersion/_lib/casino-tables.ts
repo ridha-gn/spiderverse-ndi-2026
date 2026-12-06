@@ -6,8 +6,12 @@ import type { CasinoObject } from "./casino";
 
 const NB = "\u00a0";
 
-/** The games played on a table in the room, not on a side panel. */
-export type TableGame = "des";
+/** The games that can be played on a table in the room, not on a side panel (the roulette's rules: casino-roulette.ts). */
+export type TableGame = "des" | "roulette";
+/**
+ * The games actually played on their table today. The roulette is in the type already, but the room and the page do
+ * not build or drive its table yet, so it keeps its side panel until they do (it joins this list then).
+ */
 export const TABLE_GAMES: readonly TableGame[] = ["des"];
 export const playsOnTable = (id: CasinoObject): id is TableGame => (TABLE_GAMES as readonly string[]).includes(id);
 
