@@ -21,7 +21,7 @@ export type VoiceEngine = {
 };
 
 /** What is being said: an exhibit's description, a room's welcome, the receptionist, the guard of the security room. */
-export type LineKind = "exhibit" | "room" | "reception" | "guard";
+export type LineKind = "exhibit" | "room" | "reception" | "guard" | "hostess";
 export type Line = {
   id: string;
   kind: LineKind;
