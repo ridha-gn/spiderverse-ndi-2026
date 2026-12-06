@@ -50,6 +50,8 @@ import { withGuardVoice } from "../_lib/guard-voice";
 import { guardLine } from "../_lib/guard-lines";
 import type { DialogueView, MuseumApi, ReceptionEvent, RoomInfo, Target } from "../_three/engine";
 import { RECEPTION } from "../_three/reception-plan";
+import { GALLERY_ROOMS, galleryRoom } from "../_three/gallery-plan";
+import { FLOORS, UPPER_INTROS, type MiniFloor } from "../_three/miniature-floors";
 import { PASSAGE_NOTES, type Passage } from "../_three/couloir-plan";
 import { Aide } from "./Aide";
 import { ArchivePanel } from "./ArchivePanel";
@@ -187,6 +189,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [mapOpen, setMapOpen] = useState(false);
   /** The room chosen on the miniature museum. */
   const [mapRoom, setMapRoom] = useState<string | null>(null);
+  /** The floor the miniature museum shows: the rotunda's rooms, or the games' rooms of the « Galerie haute ». */
+  const [mapLevel, setMapLevel] = useState<MiniFloor>("bas");
   const [locked, setLocked] = useState(false);
   const [dark, setDark] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -552,6 +556,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           },
           onOverview: setMapOpen,
           onRoomPick: setMapRoom,
+          onMapFloor: setMapLevel,
           onChoice: confirmChoice,
           onChoiceHover: selectChoice,
           onClosedDoor: (name) => say(`${name} n’est pas encore ouverte en 3D. Elle vous attend dans la visite classique.`),
@@ -701,7 +706,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   // The plan shows another room, or the whole museum again: back to the top of the panel.
   useEffect(() => {
     panel.current?.scrollTo(0, 0);
-  }, [mapRoom]);
+  }, [mapRoom, mapLevel]);
 
   // Leaving the browser's full screen (Esc, a system gesture) leaves the immersive mode too.
   useEffect(() => {
@@ -814,6 +819,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** An access badge's sequence is playing, or its challenge's screen is shown: the view is not the visitor's. */
   const accessing = access.phase !== "idle";
   const picked = mapRoom ? rooms.find((r) => r.slug === mapRoom) : undefined;
+  const pickedUpper = mapRoom ? galleryRoom(mapRoom) : undefined;
   const count = (slug: string, kind: Exhibit["kind"]) => exhibits.filter((e) => e.room === slug && e.kind === kind).length;
   const savedIn = (slug: string) => exhibits.filter((e) => e.room === slug && e.kind === "futur" && saved.includes(e.id)).length;
   const plural = (n: number, one: string, many: string) => `${n}\u00a0${n > 1 ? many : one}`;
@@ -1583,7 +1589,73 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           >
             <span aria-hidden="true">← </span>Refermer le portail
           </button>
-          {picked ? (
+          <div role="group" aria-label="Étage de la maquette" className="mb-5 grid grid-cols-2 gap-2">
+            {(["bas", "haut"] as const).map((level) => (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={mapLevel === level}
+                onClick={() => api.current?.setMapFloor(level)}
+                data-track={`3D : plan, étage · ${FLOORS[level].label}`}
+                className={`min-h-12 rounded-xl border-2 px-3 text-left font-semibold leading-tight ${
+                  mapLevel === level ? "border-primary bg-primary text-white" : "border-ink/15 hover:border-ink hover:bg-surface"
+                }`}
+              >
+                {FLOORS[level].label}
+                <span className={`block text-xs font-normal ${mapLevel === level ? "text-white/85" : "text-ink/75"}`}>
+                  {level === "bas" ? plural(rooms.length, "salle", "salles") : plural(GALLERY_ROOMS.length, "salle de jeu", "salles de jeu")}
+                </span>
+              </button>
+            ))}
+          </div>
+          {pickedUpper ? (
+            <>
+              <p className="text-sm font-semibold text-primary">Galerie haute · {pickedUpper.game}</p>
+              <h2 className="mt-1 font-display text-3xl font-extrabold">{pickedUpper.name}</h2>
+              <p className="mt-3 leading-relaxed">{UPPER_INTROS[pickedUpper.slug]}</p>
+              <div className="mt-6 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => api.current?.enterRoom(pickedUpper.slug)}
+                  data-track={`3D : plan, entrer · ${pickedUpper.name}`}
+                  className="min-h-12 rounded-xl bg-primary px-5 font-semibold text-white hover:bg-primary-700"
+                >
+                  Entrer dans la salle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => api.current?.pickRoom(null)}
+                  data-track="3D : plan, toute la galerie"
+                  className="min-h-12 rounded-xl border-2 border-ink px-5 font-semibold hover:bg-surface"
+                >
+                  Voir toute la galerie
+                </button>
+              </div>
+            </>
+          ) : mapLevel === "haut" ? (
+            <>
+              <h2 className="font-display text-3xl font-extrabold">La Galerie haute</h2>
+              <p className="mt-3 leading-relaxed">
+                Au-dessus de la rotonde, le balcon mène aux salles des jeux du musée. Choisissez-en une pour la découvrir et y
+                entrer.
+              </p>
+              <ul className="mt-5 space-y-2">
+                {GALLERY_ROOMS.map((room) => (
+                  <li key={room.slug}>
+                    <button
+                      type="button"
+                      onClick={() => api.current?.pickRoom(room.slug)}
+                      data-track={`3D : plan · ${room.name}`}
+                      className="flex min-h-14 w-full flex-col justify-center rounded-xl border-2 border-ink/15 px-4 py-2 text-left hover:border-ink hover:bg-surface"
+                    >
+                      <span className="font-display text-lg font-extrabold">{room.name}</span>
+                      <span className="text-sm text-ink/75">{room.game}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : picked ? (
             <>
               <p className="text-sm font-semibold text-primary">Le musée en miniature</p>
               <h2 className="mt-1 font-display text-3xl font-extrabold">{picked.name}</h2>
@@ -1639,7 +1711,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               <p className="mt-3 leading-relaxed">
                 Voici tout le musée, tel qu’il est construit&nbsp;: la rotonde où vous vous trouvez et ses{" "}
                 {plural(rooms.length, "salle", "salles")}. Faites glisser la maquette pour la tourner, puis choisissez une salle
-                pour la découvrir et y entrer.
+                pour la découvrir et y entrer. Le levier doré, au bord de la maquette, mène à la Galerie haute.
               </p>
               <ul className="mt-5 space-y-2">
                 {rooms.map((room) => (
