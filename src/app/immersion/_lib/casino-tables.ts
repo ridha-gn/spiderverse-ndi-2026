@@ -11,8 +11,11 @@ export type TableGame = "des";
 export const TABLE_GAMES: readonly TableGame[] = ["des"];
 export const playsOnTable = (id: CasinoObject): id is TableGame => (TABLE_GAMES as readonly string[]).includes(id);
 
-/** A button of the table: the two plates choose the number of dice (pressed or not), the chips throw. */
-export type TableControl = { id: string; label: string; pressed: boolean | null; disabled: boolean };
+/**
+ * A button of the table: the two plates choose the number of dice (pressed or not), the chips throw. `label` is its
+ * full name (what a screen reader says); `short` is what is written on the piece in the room, and on the phone's button.
+ */
+export type TableControl = { id: string; label: string; short: string; pressed: boolean | null; disabled: boolean };
 
 export type DiceControlId = "un-de" | "deux-des" | "x1" | "x10" | "x100";
 /** The control the keyboard starts on. */
@@ -20,11 +23,11 @@ export const DICE_START_FOCUS: DiceControlId = "x1";
 
 export function diceControls(dice: DiceCount, busy: boolean): TableControl[] {
   return [
-    { id: "un-de", label: "Un dé", pressed: dice === 1, disabled: busy },
-    { id: "deux-des", label: "Deux dés", pressed: dice === 2, disabled: busy },
-    { id: "x1", label: "Lancer une fois", pressed: null, disabled: busy },
-    { id: "x10", label: "Lancer 10 fois", pressed: null, disabled: busy },
-    { id: "x100", label: "Lancer 100 fois", pressed: null, disabled: busy },
+    { id: "un-de", label: "Un dé", short: `1${NB}dé`, pressed: dice === 1, disabled: busy },
+    { id: "deux-des", label: "Deux dés", short: `2${NB}dés`, pressed: dice === 2, disabled: busy },
+    { id: "x1", label: "Lancer une fois", short: "×1", pressed: null, disabled: busy },
+    { id: "x10", label: "Lancer 10 fois", short: "×10", pressed: null, disabled: busy },
+    { id: "x100", label: "Lancer 100 fois", short: "×100", pressed: null, disabled: busy },
   ];
 }
 

@@ -27,13 +27,15 @@ type Props = {
   onFocusControl?(id: string): void;
   /** A refused move, also shown (the status only says it). */
   alert?: string | null;
+  /** The screen's lesson, also written in the bar on a phone held upright, where the screen is too small to read it. */
+  lesson?: string | null;
 };
 
 const NB = " ";
 const BUTTON =
   "min-h-11 rounded-full border-2 border-white/80 px-4 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
-export function CasinoTableBar({ label, words, status, controls, focus, keys, touch, onControl, onLeave, onFocusControl, alert = null }: Props) {
+export function CasinoTableBar({ label, words, status, controls, focus, keys, touch, onControl, onLeave, onFocusControl, alert = null, lesson = null }: Props) {
   const section = useRef<HTMLElement>(null);
 
   // On opening, the focus comes into the table (as it came into a station's panel), not on a button: a visit
@@ -61,11 +63,29 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
       </div>
 
       <div className="absolute inset-x-0 bottom-2 flex flex-wrap items-center justify-center gap-2 px-3">
+        {/* A refused move, above the buttons: the buttons and the table's pieces stay where they were. */}
+        {alert && (
+          <p aria-hidden="true" className="w-full">
+            <span className="inline-block rounded-lg bg-[#3a2e14] px-3 py-1.5 text-sm font-medium text-white">{alert}</span>
+          </p>
+        )}
+        {/* On a phone held upright: the screen's lesson, readable (the words above already say it to screen readers). */}
+        {lesson && (
+          <p
+            aria-hidden="true"
+            data-table-lesson=""
+            className="pointer-events-auto hidden max-h-[30dvh] w-full overflow-y-auto rounded-lg bg-black/75 px-3 py-2 text-left text-sm leading-snug text-white max-[639px]:portrait:block"
+          >
+            {lesson}
+          </p>
+        )}
         {controls.map((c) => (
           <button
             key={c.id}
             type="button"
             data-control={c.id}
+            // The piece's own short label (« ×10 ») is shown; the full words are the button's name.
+            aria-label={c.label}
             // aria-disabled, not disabled: a button that has the focus keeps it while the dice are in the air.
             aria-disabled={c.disabled || undefined}
             aria-pressed={c.pressed === null ? undefined : c.pressed}
@@ -78,17 +98,12 @@ export function CasinoTableBar({ label, words, status, controls, focus, keys, to
               touch ? "" : "sr-only focus:not-sr-only"
             }`}
           >
-            {c.label}
+            {c.short}
           </button>
         ))}
         <button type="button" onClick={onLeave} data-track="3D : casino, quitter la table" className={`pointer-events-auto ${BUTTON} bg-black/60 text-white`}>
           <span aria-hidden="true">←{NB}</span>Reculer
         </button>
-        {alert && (
-          <p aria-hidden="true" className="w-full">
-            <span className="inline-block rounded-lg bg-[#3a2e14] px-3 py-1.5 text-sm font-medium text-white">{alert}</span>
-          </p>
-        )}
         {!touch && <p className="rounded-lg bg-black/60 px-3 py-1.5 text-xs text-lavender max-sm:hidden">{keys}</p>}
       </div>
     </section>

@@ -234,6 +234,7 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
       }}
       onLeave={() => api?.endInspect()}
       alert={alert}
+      lesson={shown ? diceScreen(shown.dice, dice, shown.diceLast).lesson : null}
     />
   );
 }

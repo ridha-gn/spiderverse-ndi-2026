@@ -11,6 +11,8 @@ describe("the casino tables", () => {
     const free = diceControls(2, false);
     expect(free.map((c) => c.id)).toEqual(["un-de", "deux-des", "x1", "x10", "x100"]);
     expect(free.map((c) => c.label)).toEqual(["Un dé", "Deux dés", "Lancer une fois", "Lancer 10 fois", "Lancer 100 fois"]);
+    // The short labels are the ones written on the plates and chips in the room.
+    expect(free.map((c) => c.short)).toEqual(["1\u00a0dé", "2\u00a0dés", "×1", "×10", "×100"]);
     expect(free.map((c) => c.pressed)).toEqual([false, true, null, null, null]);
     expect(free.some((c) => c.disabled)).toBe(false);
     expect(diceControls(2, true).every((c) => c.disabled)).toBe(true);
