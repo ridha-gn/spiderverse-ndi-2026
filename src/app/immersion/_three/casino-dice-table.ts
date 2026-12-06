@@ -9,8 +9,8 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { FACE_NORMALS, THROW_SECONDS, planThrow, poseAt, restingQuaternion, type DieFace, type DieThrow, type Tray } from "./dice-throw";
-import { chipLabel, chipTexture, diceScreenTexture, plateLabel, plateTexture } from "./casino-screens";
-import { DICE_IDLE_FACES, diceControls, diceScreen, type DiceControlId, type DiceTableCommand, type DiceScreen } from "../_lib/casino-tables";
+import { chipLabel, chipTexture, diceScreenTexture, paintDiceScreen, plateLabel, plateTexture } from "./casino-screens";
+import { DICE_IDLE_FACES, canFill, diceControls, diceScreen, fillScreen, type DiceControlId, type DiceTableCommand, type DiceScreen } from "../_lib/casino-tables";
 import { emptyDice, type DiceCount } from "../../(app)/table/_lib/games/dice";
 import type { Target } from "./world";
 
@@ -20,7 +20,8 @@ export type DiceTable = {
   command(c: DiceTableCommand): void;
   /** The control under the pointer, lit; null for none. */
   hover(control: DiceControlId | null): void;
-  /** Puts a throw in flight at its final pose and calls `onLanded` once; does nothing with no throw in flight. */
+  /** Puts a throw in flight at its final pose and calls `onLanded` once (nothing with no throw in flight), and shows a
+   *  histogram still filling as it ends. */
   stop(): void;
   /** True when no throw is in flight. */
   landed(): boolean;
@@ -51,6 +52,9 @@ const REST = [
 const CUP = { x: -0.54, z: -0.12, bottom: TOP + 0.005 };
 /** The faces shown before any throw. */
 const IDLE_FACES: DieFace[] = [...DICE_IDLE_FACES];
+/** After a landing, the screen's histogram fills from the old counts to the new ones: in this time, in this many redraws. */
+const FILL_SECONDS = 0.8;
+const FILL_STEPS = 12;
 
 /** The controls on the visitor's rim, left to right: the plates choose the number of dice, the chips throw. */
 const CONTROLS: { id: DiceControlId; x: number; kind: "plate" | "chip"; label: string; colour: string }[] = [
@@ -177,8 +181,9 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
 
   // ---- The throw -----------------------------------------------------------------------------------------
   let flight: { plans: DieThrow[]; t: number } | null = null;
-  /** Ends the throw in flight: every die at its final pose, then the page is told, once. */
+  /** Ends the throw in flight: every die at its final pose, then the page is told, once. A filling histogram ends too. */
   function stop() {
+    endFill();
     if (!flight) return;
     flight.plans.forEach((plan, i) => poseAt(plan, THROW_SECONDS, dice[i]));
     flight = null;
@@ -266,10 +271,46 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
   const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(DICE_SCREEN_AT.w, DICE_SCREEN_AT.h), screenMaterial);
   screenPlane.position.set(0, DICE_SCREEN_AT.y, DICE_SCREEN_AT.z);
   table.add(screenPlane);
+  /** The screen shown, or being filled up to; and the histogram's fill under way (canFill / fillScreen). */
+  let shown: DiceScreen;
+  let fill: { from: DiceScreen; to: DiceScreen; t: number; step: number } | null = null;
+  let screenCanvas: HTMLCanvasElement;
   function draw(screen: DiceScreen) {
+    fill = null;
+    shown = screen;
     screenMaterial.map?.dispose();
-    screenMaterial.map = diceScreenTexture(screen, COLOUR);
+    const texture = diceScreenTexture(screen, COLOUR);
+    screenCanvas = texture.image as HTMLCanvasElement;
+    screenMaterial.map = texture;
     screenMaterial.needsUpdate = true;
+  }
+  /** A step of the fill: the same canvas and texture, drawn again. */
+  function repaint(screen: DiceScreen) {
+    const g = screenCanvas.getContext("2d");
+    if (!g || !screenMaterial.map) return;
+    paintDiceScreen(g, screen, COLOUR);
+    screenMaterial.map.needsUpdate = true;
+  }
+  /** A fill under way jumps to its end (the visitor leaves, or throws again). */
+  function endFill() {
+    if (!fill) return;
+    const { to } = fill;
+    fill = null;
+    repaint(to);
+  }
+  /** Shows a screen. With `filling` (a result has just landed), its histogram fills from the one shown, in the
+   *  room's time (tick), never before the landing; with reduced motion, or another histogram, it shows at once. */
+  function showScreen(screen: DiceScreen, filling: boolean) {
+    // The same screen again (the page drawing what it drew): a fill under way goes on.
+    if (JSON.stringify(screen) === JSON.stringify(shown)) return;
+    const from = shown;
+    if (!filling || options.reduced || !canFill(from, screen)) {
+      draw(screen);
+      return;
+    }
+    draw(fillScreen(from, screen, 0));
+    shown = screen;
+    fill = { from, to: screen, t: 0, step: 0 };
   }
   // Before the page speaks: no throw yet, two dice.
   draw(diceScreen(emptyDice(), 2, null));
@@ -297,7 +338,7 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
           return;
         }
         case "screen":
-          draw(c.screen);
+          showScreen(c.screen, c.fill === true);
           return;
       }
     },
@@ -308,6 +349,16 @@ export function buildDiceTable(parent: THREE.Group, at: { x: number; z: number }
     stop,
     landed: () => flight === null,
     tick(dt) {
+      if (fill) {
+        fill.t += dt;
+        const t = Math.min(1, fill.t / FILL_SECONDS);
+        const step = Math.floor(t * FILL_STEPS);
+        if (step !== fill.step) {
+          fill.step = step;
+          repaint(fillScreen(fill.from, fill.to, step / FILL_STEPS));
+        }
+        if (t >= 1) fill = null;
+      }
       if (!flight) return;
       flight.t += dt;
       const t = flight.t;

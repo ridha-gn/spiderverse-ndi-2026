@@ -120,9 +120,14 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
     api?.diceTable({ type: "set", dice, busy: locked, focus });
     return () => api?.diceTable({ type: "set", dice, busy: false, focus: null });
   }, [api, dice, locked, focus]);
+  // The screen shows the game landed; a result just told fills its histogram from the one before (after the landing).
+  const drawnTold = useRef(0);
   useEffect(() => {
-    if (shown) api?.diceTable({ type: "screen", screen: diceScreen(shown.dice, dice, shown.diceLast) });
-  }, [api, shown, dice]);
+    if (!shown) return;
+    const fill = told !== drawnTold.current;
+    drawnTold.current = told;
+    api?.diceTable({ type: "screen", screen: diceScreen(shown.dice, dice, shown.diceLast), fill });
+  }, [api, shown, dice, told]);
   // A result is in: on a phone held upright, the camera rises to the screen to read it (back to the table at the next throw).
   useEffect(() => {
     if (told > 0 && window.matchMedia(PHONE_UPRIGHT).matches) api?.tableFocus("screen");

@@ -79,7 +79,8 @@ export function controlIntent(id: DiceControlId): DiceIntent {
 /** The last throw, as the server keeps it; `faces` may be missing on an old save. */
 export type DiceLast = { dice: DiceCount; results: number[]; faces?: number[] } | null;
 
-export type DiceScreen = { title: string; big: string; values: number[]; theory: number[]; observed: number[]; throws: string; lesson: string };
+/** What the dice table's screen shows; `counts` are the throws behind `observed`, one per value (the fill reads them). */
+export type DiceScreen = { title: string; big: string; values: number[]; theory: number[]; observed: number[]; counts: number[]; throws: string; lesson: string };
 
 const countOf = (stats: DiceStats, dice: DiceCount) => total(dice === 1 ? stats.one : stats.two);
 
@@ -96,6 +97,27 @@ function bigText(dice: DiceCount, last: DiceLast): string {
   return `Total ${lastTotal(last)}`;
 }
 
+/** True when `to` can fill from `from`: the same histogram (same values), with other counts. */
+export function canFill(from: DiceScreen, to: DiceScreen): boolean {
+  return from.values.join() === to.values.join() && from.counts.join() !== to.counts.join();
+}
+
+/**
+ * The screen `to` while its histogram fills from `from`'s, at `t` from 0 to 1: each value's count goes from the old one
+ * to the new one in whole throws, and the bars show the frequencies of those counts. Everything else is `to`'s already
+ * (the result and the lesson show at once). At 1 it is `to`; histograms that differ (another number of dice) do not fill.
+ */
+export function fillScreen(from: DiceScreen, to: DiceScreen, t: number): DiceScreen {
+  if (t >= 1 || from.values.join() !== to.values.join()) return to;
+  const k = Math.max(0, t);
+  const counts = to.counts.map((c, i) => {
+    const before = from.counts[i] ?? 0;
+    return before + Math.round((c - before) * k);
+  });
+  const n = counts.reduce((a, b) => a + b, 0);
+  return { ...to, counts, observed: counts.map((c) => (n > 0 ? c / n : 0)) };
+}
+
 export function diceScreen(stats: DiceStats, dice: DiceCount, last: DiceLast): DiceScreen {
   return {
     title: "Dés du Futur",
@@ -103,6 +125,7 @@ export function diceScreen(stats: DiceStats, dice: DiceCount, last: DiceLast): D
     values: diceValues(dice),
     theory: theory(dice),
     observed: frequencies(stats, dice),
+    counts: [...(dice === 1 ? stats.one : stats.two)],
     throws: throwsText(countOf(stats, dice)),
     lesson: lesson(stats, dice),
   };
@@ -156,4 +179,5 @@ export type DiceTableCommand =
   | { type: "set"; dice: DiceCount; busy: boolean; focus: DiceControlId | null }
   | { type: "throw"; faces: number[] }
   | { type: "rest"; faces: number[] | null }
-  | { type: "screen"; screen: DiceScreen };
+  /** `fill`: a result has just landed, and the histogram fills from the screen shown (canFill / fillScreen). */
+  | { type: "screen"; screen: DiceScreen; fill?: boolean };

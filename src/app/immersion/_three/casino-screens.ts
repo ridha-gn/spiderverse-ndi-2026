@@ -20,14 +20,23 @@ function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: nu
   return size;
 }
 
+const DICE_SCREEN_PX = { w: 1024, h: 576 };
+
 /**
  * The dice table's screen, 1024 × 576 (shown on a plane of 1.8 × 1.0 m): the title, the last result in large type,
  * the histogram (observed frequencies as bars, theory as a dashed gold line), the number of throws and the lesson.
  */
 export function diceScreenTexture(screen: DiceScreen, colour: string): THREE.CanvasTexture {
-  const W = 1024;
-  const H = 576;
-  const { element, g } = canvas(W, H);
+  const { element, g } = canvas(DICE_SCREEN_PX.w, DICE_SCREEN_PX.h);
+  paintDiceScreen(g, screen, colour);
+  return finish(element);
+}
+
+/** Draws the dice table's screen over the whole canvas of `g` (1024 × 576): the histogram's fill redraws the same texture. */
+export function paintDiceScreen(g: CanvasRenderingContext2D, screen: DiceScreen, colour: string): void {
+  const W = DICE_SCREEN_PX.w;
+  const H = DICE_SCREEN_PX.h;
+  g.clearRect(0, 0, W, H); // the background is not opaque: a redraw starts from nothing
   g.fillStyle = "rgba(8,12,30,0.9)";
   g.fillRect(0, 0, W, H);
   g.strokeStyle = colour;
@@ -119,7 +128,6 @@ export function diceScreenTexture(screen: DiceScreen, colour: string): THREE.Can
   g.fillStyle = "#e7e5fb";
   g.textBaseline = "top";
   lines.slice(0, Math.floor(box.height / (size * 1.25))).forEach((line, i) => g.fillText(line, 56, box.top + i * size * 1.25));
-  return finish(element);
 }
 
 /** A brass plate's engraving (« 1 dé », « 2 dés »), 256 × 128, read from the visitor's side. */

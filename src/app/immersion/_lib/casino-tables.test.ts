@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyDice, record } from "../../(app)/table/_lib/games/dice";
-import { DICE_IDLE_FACES, DICE_KEYS, DICE_START_FOCUS, controlIntent, diceControls, diceKey, diceScreen, diceWords, playsOnTable, restingFaces } from "./casino-tables";
+import { DICE_IDLE_FACES, DICE_KEYS, DICE_START_FOCUS, canFill, controlIntent, diceControls, diceKey, diceScreen, diceWords, fillScreen, playsOnTable, restingFaces } from "./casino-tables";
 
 describe("the casino tables", () => {
   it("plays only the dice on their table in this version", () => {
@@ -88,5 +88,35 @@ describe("the casino tables", () => {
       for (const f of faces) expect(f >= 1 && f <= 6).toBe(true);
     }
     expect(restingFaces({ dice: 2, results: [] })).toBeNull();
+  });
+  it("fills the histogram from the old counts to the new ones", () => {
+    const before = record(emptyDice(), 2, [7, 7, 8, 2]);
+    const after = record(before, 2, [7, 12, 12, 12]);
+    const from = diceScreen(before, 2, { dice: 2, results: [2], faces: [1, 1] });
+    const to = diceScreen(after, 2, { dice: 2, results: [12], faces: [6, 6] });
+    expect(to.counts).toEqual(after.two);
+    expect(canFill(from, to)).toBe(true);
+    expect(canFill(to, to)).toBe(false);
+    // t = 0: the old bars, but already the new result and lesson.
+    const start = fillScreen(from, to, 0);
+    expect(start.counts).toEqual(from.counts);
+    expect(start.observed).toEqual(from.observed);
+    expect(start.big).toBe(to.big);
+    expect(start.lesson).toBe(to.lesson);
+    // t = 0.5: halfway, in whole throws (7: 2 → 3 is 2.5, rounded to 3; 12: 0 → 3 is 1.5, rounded to 2).
+    const half = fillScreen(from, to, 0.5);
+    expect(half.counts[7 - 2]).toBe(3);
+    expect(half.counts[12 - 2]).toBe(2);
+    expect(half.counts.every(Number.isInteger)).toBe(true);
+    const n = half.counts.reduce((a, b) => a + b, 0);
+    expect(half.observed.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+    expect(half.observed[12 - 2]).toBeCloseTo(2 / n, 9);
+    expect(half.big).toBe(to.big);
+    // t = 1: the new screen itself.
+    expect(fillScreen(from, to, 1)).toBe(to);
+    // Another number of dice: no fill, the new screen at once.
+    const one = diceScreen(record(emptyDice(), 1, [3]), 1, { dice: 1, results: [3], faces: [3] });
+    expect(canFill(from, one)).toBe(false);
+    expect(fillScreen(from, one, 0.3)).toBe(one);
   });
 });
