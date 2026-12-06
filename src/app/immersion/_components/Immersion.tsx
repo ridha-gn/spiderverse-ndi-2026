@@ -50,6 +50,7 @@ import {
   merge,
   reconcile,
   saveProgress,
+  archivesEntry,
   startingProgress,
   storedProgress,
   withRoom,
@@ -660,7 +661,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     // The badge's progress, before the engine enters its first area (which may count a room). A visitor who
     // reached the archives before levels existed gets the MVP card quietly, without the cutscene.
     const stored = storedProgress();
-    const kept = startingProgress(stored, hasQuestStep("archives"));
+    const kept = startingProgress(stored, hasQuestStep("archives"), savedCode());
     if (kept !== stored) saveProgress(kept);
     progressRef.current = kept;
     setProgress(kept);
@@ -699,8 +700,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               const first = !hasQuestStep("archives");
               addQuestStep("archives");
               // The UV mission is complete: the gold MVP card, in a cutscene; the line follows it (mvpDone).
-              if (first && !progressRef.current.mvp) earnMvp();
-              else if (first) say("Vous avez trouvé les Archives Oubliées. Le musée lui-même ne s’en souvenait plus.");
+              const entry = archivesEntry(progressRef.current, first);
+              if (entry === "mvp") earnMvp();
+              else if (entry === "line") say("Vous avez trouvé les Archives Oubliées. Le musée lui-même ne s’en souvenait plus.");
             } else if (event.type === "read") {
               // The sheet beside the panel: read where it hangs, kept in the journal.
               addQuestStep(event.what);

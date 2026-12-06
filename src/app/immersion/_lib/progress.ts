@@ -70,7 +70,8 @@ export function reconcile(
   visitor: { code: string } & Earned,
   how: "new" | "existing",
 ): { progress: Progress; post: Earned | null } {
-  const owned = how === "new" || local.owner === visitor.code;
+  // A new badge takes over a guest's progress only, never another visitor's.
+  const owned = (how === "new" && local.owner === null) || local.owner === visitor.code;
   if (!owned) {
     const theirs = merge(visitor, EMPTY);
     return { progress: { owner: visitor.code, ...theirs }, post: null };
@@ -89,9 +90,21 @@ const COMPONENT = "Musée · Badge visiteur";
  * quietly. Only then: once progress is kept, the journal (one per browser) must not give the card to whoever's
  * badge comes next on a shared computer.
  */
-export function startingProgress(stored: Progress | null, archivesInJournal: boolean): Progress {
+export function startingProgress(stored: Progress | null, archivesInJournal: boolean, savedCode: string | null = null): Progress {
   if (stored) return stored;
-  return archivesInJournal ? { ...withRoom(EMPTY, "archives"), mvp: true } : EMPTY;
+  // Owned by the visitor ID this browser kept, if any: recognition then sends it rather than replacing it.
+  const start = savedCode ? { ...EMPTY, owner: savedCode } : EMPTY;
+  return archivesInJournal ? { ...withRoom(start, "archives"), mvp: true } : start;
+}
+
+/**
+ * The visitor walks into the Archives Oubliées: "mvp" when their badge is not gold yet (the cutscene plays,
+ * whatever the quest journal says: on a shared computer it may hold someone else's visit), "line" for the
+ * first entry of a badge already gold, null otherwise.
+ */
+export function archivesEntry(progress: Progress, firstInJournal: boolean): "mvp" | "line" | null {
+  if (!progress.mvp) return "mvp";
+  return firstInJournal ? "line" : null;
 }
 
 /** What this browser keeps, null if it has never kept anything (an unreadable copy counts as an empty one). */

@@ -9,6 +9,7 @@ import {
   parseProgress,
   reconcile,
   saveProgress,
+  archivesEntry,
   startingProgress,
   storedProgress,
   withRoom,
@@ -131,6 +132,33 @@ describe("when the register answers", () => {
         post: null,
       });
     }
+  });
+});
+
+describe("review fixes", () => {
+  it("a new badge never takes over progress that belongs to another visitor", () => {
+    const theirs = { owner: "V-2222-2222", rooms: ["sante"], mvp: true };
+    expect(reconcile(theirs, visitor([]), "new")).toEqual({ progress: { owner: CODE, rooms: [], mvp: false }, post: null });
+  });
+
+  it("a visitor whose ID this browser kept owns the journal's quiet MVP card, so recognition sends it instead of erasing it", () => {
+    const start = startingProgress(null, true, CODE);
+    expect(start).toEqual({ owner: CODE, rooms: ["archives"], mvp: true });
+    expect(reconcile(start, visitor([]), "existing")).toEqual({
+      progress: { owner: CODE, rooms: ["archives"], mvp: true },
+      post: { rooms: ["archives"], mvp: true },
+    });
+  });
+
+  it("a first load with a kept ID starts owned by it, so a room counted before recognition is not lost", () => {
+    expect(startingProgress(null, false, CODE)).toEqual({ ...EMPTY, owner: CODE });
+  });
+
+  it("entering the archives without the gold card plays the cutscene, even when the journal already holds them", () => {
+    expect(archivesEntry({ ...EMPTY }, false)).toBe("mvp");
+    expect(archivesEntry({ ...EMPTY }, true)).toBe("mvp");
+    expect(archivesEntry({ ...EMPTY, mvp: true }, true)).toBe("line");
+    expect(archivesEntry({ ...EMPTY, mvp: true }, false)).toBeNull();
   });
 });
 
