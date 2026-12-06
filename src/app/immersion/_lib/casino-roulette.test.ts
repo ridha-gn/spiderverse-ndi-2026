@@ -5,6 +5,9 @@ import {
   ROULETTE_KEYS,
   ROULETTE_SIZES,
   ROULETTE_START_FOCUS,
+  HOP_START,
+  PERIOD_SHORT,
+  SPIRAL_START,
   SPIN_SECONDS,
   angleOnRotor,
   chooseSlot,
@@ -99,6 +102,51 @@ describe("the roulette's ring", () => {
 describe("the spin", () => {
   const custom: RouletteSizes = { track: 0.45, pockets: 0.27, cone: 0.33, rimY: 0.3, pocketY: 0.2 };
 
+  it("is sized for an ordered wheel, frozen, and refuses sizes out of order", () => {
+    expect(ROULETTE_SIZES.track).toBeGreaterThan(ROULETTE_SIZES.cone);
+    expect(ROULETTE_SIZES.cone).toBeGreaterThan(ROULETTE_SIZES.pockets);
+    expect(ROULETTE_SIZES.rimY).toBeGreaterThanOrEqual(ROULETTE_SIZES.pocketY);
+    expect(Object.isFrozen(ROULETTE_SIZES)).toBe(true);
+    expect(Object.isFrozen(PERIOD_SHORT)).toBe(true);
+    expect(Object.isFrozen(RING)).toBe(true);
+    expect(RING.every((slot) => Object.isFrozen(slot))).toBe(true);
+    expect(() => planSpin(1, 1, { ...custom, rimY: 0.1 })).toThrow(/rimY/);
+    expect(() => planSpin(1, 1, { ...custom, cone: 0.5 })).toThrow(/track > cone > pockets/);
+    expect(() => planSpin(1, 1, { ...custom, pockets: 0.4 })).toThrow(/track > cone > pockets/);
+  });
+  it("refuses to land in a house pocket or off the ring", () => {
+    for (const slot of [0, 19]) expect(() => planSpin(slot, 1)).toThrow(/house/);
+    for (const slot of [-1, 38, 2.5]) expect(() => planSpin(slot, 1)).toThrow(/slot/);
+  });
+  it("moves the ball inwards without a kink, from the track down to the pocket", () => {
+    // The radial speed, just before and just after each change of phase, by finite differences: no stop then jump.
+    const dt = 1e-4;
+    const radius = (plan: ReturnType<typeof planSpin>, t: number) => {
+      const out = pose();
+      spinPoseAt(plan, t, out);
+      return out.ballRadius;
+    };
+    for (const sizes of [ROULETTE_SIZES, custom]) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const plan = planSpin(4, seed, sizes);
+        for (const at of [SPIRAL_START, HOP_START, SPIN_SECONDS]) {
+          const before = (radius(plan, at) - radius(plan, at - dt)) / dt;
+          const after = (radius(plan, at + dt) - radius(plan, at)) / dt;
+          expect(Math.abs(after - before)).toBeLessThan(0.005);
+        }
+        // Inwards all along, and never stalled between the track and the pocket.
+        let stalls = 0;
+        let outwards = 0;
+        for (let t = SPIRAL_START + 0.05; t < SPIN_SECONDS - 0.05; t += 0.005) {
+          const v = (radius(plan, t + dt) - radius(plan, t)) / dt;
+          if (v > 0) outwards++;
+          if (v > -0.005) stalls++;
+        }
+        expect(outwards).toBe(0);
+        expect(stalls).toBe(0);
+      }
+    }
+  });
   it("lasts about 5 s", () => {
     expect(SPIN_SECONDS).toBeGreaterThanOrEqual(4.5);
     expect(SPIN_SECONDS).toBeLessThanOrEqual(5.5);
@@ -106,7 +154,7 @@ describe("the spin", () => {
   it("ends exactly in the pocket, at its radius and height, and says it has settled", () => {
     for (const sizes of [ROULETTE_SIZES, custom]) {
       for (let seed = 1; seed <= 40; seed++) {
-        const slot = (seed * 7) % 38;
+        const slot = pocketsOf(PERIODS[seed % 3].id)[seed % 12];
         const plan = planSpin(slot, seed, sizes);
         const out = pose();
         expect(planSpin(slot, seed, sizes)).toEqual(plan); // the same seed, the same spin
@@ -145,7 +193,7 @@ describe("the spin", () => {
   });
   it("never reverses the ball against the rotor before it drops in", () => {
     for (let seed = 1; seed <= 30; seed++) {
-      const plan = planSpin(seed % 38 === 0 || seed % 38 === 19 ? 1 : seed % 38, seed);
+      const plan = planSpin(pocketsOf(PERIODS[seed % 3].id)[seed % 12], seed);
       const out = pose();
       spinPoseAt(plan, 0, out);
       let before = angleOnRotor(out);
@@ -267,7 +315,9 @@ describe("the roulette's screen and words", () => {
     const screen = rouletteScreen({ cards, rooms, owned: [], period: null, result: null });
     expect(screen.title).toBe("Roulette Souvenir");
     expect(screen.big).toBe("Choisissez une période");
-    expect(rouletteWords({ cards, rooms, owned: [], period: null, result: null })).toContain("Choisissez une période");
+    expect(rouletteWords({ cards, rooms, owned: [], period: null, result: null })).toBe(
+      `Roulette Souvenir. Choisissez une période${NB}: 2006–2016, 2017–2026 ou 2027–2046 (souvenirs du futur imaginés). La bille coûte 2 jetons.`,
+    );
   });
   it("shows the chosen period's odds and the cost", () => {
     const screen = rouletteScreen({ cards, rooms, owned: ["a"], period: "2006-2016", result: null });

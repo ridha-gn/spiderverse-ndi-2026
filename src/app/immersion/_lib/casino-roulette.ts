@@ -18,7 +18,7 @@ const TAU = Math.PI * 2;
 // ─── The ring ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The short label of each period, written on its pockets and its zone of the felt. */
-export const PERIOD_SHORT: Record<PeriodId, string> = { "2006-2016": "06–16", "2017-2026": "17–26", "2027-2046": "27–46" };
+export const PERIOD_SHORT: Readonly<Record<PeriodId, string>> = Object.freeze({ "2006-2016": "06–16", "2017-2026": "17–26", "2027-2046": "27–46" });
 
 export type RingSlot = { kind: "period"; period: PeriodId; label: string } | { kind: "house"; label: "0" | "00" };
 
@@ -36,14 +36,14 @@ export const RING: readonly RingSlot[] = (() => {
   const slots: RingSlot[] = [];
   let k = 0;
   for (let slot = 0; slot < RING_SLOTS; slot++) {
-    if (slot === HOUSE_ZERO) slots.push({ kind: "house", label: "0" });
-    else if (slot === HOUSE_DOUBLE_ZERO) slots.push({ kind: "house", label: "00" });
+    if (slot === HOUSE_ZERO) slots.push(Object.freeze({ kind: "house", label: "0" }));
+    else if (slot === HOUSE_DOUBLE_ZERO) slots.push(Object.freeze({ kind: "house", label: "00" }));
     else {
       const period = PERIODS[k++ % PERIODS.length].id;
-      slots.push({ kind: "period", period, label: PERIOD_SHORT[period] });
+      slots.push(Object.freeze({ kind: "period", period, label: PERIOD_SHORT[period] }));
     }
   }
-  return slots;
+  return Object.freeze(slots);
 })();
 
 /** The slots of a period, in wheel order: always 12. */
@@ -242,7 +242,7 @@ export function rouletteWords(state: RouletteState): string {
   const period = state.period;
   if (!period) {
     const labels = PERIODS.map((p) => p.label);
-    return `${TITLE}. Choisissez une période${NB}: ${labels[0]}, ${labels[1]} ou ${labels[2]}, les souvenirs du futur imaginés. La bille coûte ${COST}.`;
+    return `${TITLE}. Choisissez une période${NB}: ${labels[0]}, ${labels[1]} ou ${labels[2]} (souvenirs du futur imaginés). La bille coûte ${COST}.`;
   }
   const { odds, rooms } = oddsOf(state, period);
   const head = `${TITLE}, période ${periodOf(period).label}, ${nature(period).toLowerCase()}${NB}:`;
@@ -275,9 +275,10 @@ export type RouletteTableCommand =
  * - `cone`: the radius where, having dropped off the rim, it meets the ring and starts hopping over the frets;
  * - `pockets`: the radius of the pockets, where it ends;
  * - `pocketY`: its height in a pocket, the lowest it ever goes.
- * Expect pockets < cone < track and pocketY ≤ rimY. The code-built stand-in and the model share them.
+ * They must keep track > cone > pockets and rimY ≥ pocketY (planSpin checks). The code-built stand-in and the model
+ * share them.
  */
-export type RouletteSizes = { track: number; pockets: number; cone: number; rimY: number; pocketY: number };
+export type RouletteSizes = Readonly<{ track: number; pockets: number; cone: number; rimY: number; pocketY: number }>;
 
 /** The ball's radius, in metres. */
 export const ROULETTE_BALL_RADIUS = 0.009;
@@ -288,20 +289,25 @@ export const ROULETTE_BALL_RADIUS = 0.009;
  * centre is one ball radius above the rim and the number band; `pocketY` keeps the number band's height, so in a pocket
  * the ball sits about 5 mm into the sloping pocket band, as if in a hollow (the pockets exist only in the texture).
  */
-export const ROULETTE_SIZES: RouletteSizes = {
+export const ROULETTE_SIZES: RouletteSizes = Object.freeze({
   track: 0.2973 - ROULETTE_BALL_RADIUS,
   rimY: 0.2353 + ROULETTE_BALL_RADIUS,
   cone: 0.221,
   pockets: 0.177,
   pocketY: 0.1584 + ROULETTE_BALL_RADIUS,
-};
+});
 
 /** How long a spin lasts, in seconds, from the launch to the ball settled in its pocket. */
 export const SPIN_SECONDS = 5;
 
-// Timeline, in seconds before the end.
+// Timeline: how long each last part lasts, and when it starts (seconds after the launch).
 const SPIRAL_SECONDS = 1.2; // the ball leaves the track and spirals in to its pocket
 const HOP_SECONDS = 0.75; // the last part of it: hops over the frets
+/** When the ball leaves the track. */
+export const SPIRAL_START = SPIN_SECONDS - SPIRAL_SECONDS;
+/** When it meets the ring (radius `cone`) and starts hopping. */
+export const HOP_START = SPIN_SECONDS - HOP_SECONDS;
+const DROP_SECONDS = HOP_START - SPIRAL_START; // off the rim and down onto the ring
 
 const ROTOR_SPEED = 2.6; // rad/s at the launch (about 0.4 turns a second)
 const ROTOR_IDLE = 0.5; // rad/s once the ball is in: the slow turn the wheel keeps
@@ -320,6 +326,8 @@ export type SpinPlan = {
   travel: number;
   speed0: number;
   speed1: number;
+  /** The ball's inward speed (m/s, ≥ 0) when it meets the ring: the drop ends with it and the hops start with it. */
+  meetSpeed: number;
   /** The hops over the frets: when each starts and ends (seconds) and how high it goes (metres). */
   hops: readonly { from: number; to: number; height: number }[];
 };
@@ -332,8 +340,16 @@ export type SpinPose = { rotor: number; ballAngle: number; ballRadius: number; b
  * runs the other way round the track, slows, leaves it over the last 1.2 s, spirals in, hops two or three times over
  * the frets and ends exactly on the slot, then turns with the rotor. `rotor` is the rotor's angle at the launch (the
  * wheel's current one, so it does not jump); by default the seed picks it. The same arguments give the same spin.
+ * `slot` must be a period's pocket (chooseSlot gives one): the ball never lands in « 0 » or « 00 ». Throws on a house
+ * pocket, a slot off the ring, or sizes out of order.
  */
 export function planSpin(slot: number, seed: number, sizes: RouletteSizes = ROULETTE_SIZES, rotor?: number): SpinPlan {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= RING_SLOTS) throw new Error(`planSpin: slot ${slot} is not on the ring (0 to ${RING_SLOTS - 1})`);
+  if (RING[slot].kind === "house") throw new Error(`planSpin: slot ${slot} is a house pocket (« 0 » or « 00 »); the ball lands only in a period's pocket`);
+  if (!(sizes.rimY >= sizes.pocketY)) throw new Error(`planSpin: RouletteSizes out of order, needs rimY >= pocketY (${sizes.rimY} < ${sizes.pocketY})`);
+  if (!(sizes.track > sizes.cone && sizes.cone > sizes.pockets)) {
+    throw new Error(`planSpin: RouletteSizes out of order, needs track > cone > pockets (${sizes.track}, ${sizes.cone}, ${sizes.pockets})`);
+  }
   const rand = seeded(seed);
   const between = (a: number, b: number) => a + (b - a) * rand();
   const rotor0 = rotor ?? between(0, TAU);
@@ -343,9 +359,12 @@ export function planSpin(slot: number, seed: number, sizes: RouletteSizes = ROUL
   const travel = MIN_TRAVEL + wrapAngle(ballStart - rotor0 - slotAngle(slot));
   // Its speed on the rotor falls in a straight line from speed0 to speed1 while on the track, then to 0 as
   // (1 − u)² over the spiral. The distance covered is the area under that curve.
-  const onTrack = SPIN_SECONDS - SPIRAL_SECONDS;
-  const speed0 = travel / (((1 + SPEED_KEPT) / 2) * onTrack + (SPEED_KEPT * SPIRAL_SECONDS) / 3);
+  const speed0 = travel / (((1 + SPEED_KEPT) / 2) * SPIRAL_START + (SPEED_KEPT * SPIRAL_SECONDS) / 3);
   const speed1 = SPEED_KEPT * speed0;
+  // The inward speed where the drop meets the hops, the same on both sides so the spiral has no kink. Below 2 × the
+  // distance over the time on both sides, each part's radius keeps going inwards (and on the hops' side it is exactly
+  // the old ease-out when that bound is the smaller one).
+  const meetSpeed = Math.min((2 * (sizes.track - sizes.cone)) / DROP_SECONDS, (2 * (sizes.cone - sizes.pockets)) / HOP_SECONDS);
 
   const count = rand() < 0.5 ? 2 : 3;
   const drop = sizes.rimY - sizes.pocketY;
@@ -353,14 +372,14 @@ export function planSpin(slot: number, seed: number, sizes: RouletteSizes = ROUL
   // A hop lasts as the square root of its height, as a ball thrown up does.
   const weights = heights.map(Math.sqrt);
   const sum = weights.reduce((a, b) => a + b, 0);
-  let from = SPIN_SECONDS - HOP_SECONDS;
+  let from = HOP_START;
   const hops = heights.map((height, i) => {
     const to = i === count - 1 ? SPIN_SECONDS : from + (HOP_SECONDS * weights[i]) / sum;
     const hop = { from, to, height };
     from = to;
     return hop;
   });
-  return { slot, sizes, rotor0, rotorSpeed, travel, speed0, speed1, hops };
+  return { slot, sizes, rotor0, rotorSpeed, travel, speed0, speed1, meetSpeed, hops };
 }
 
 /** The rotor's angle: its speed falls from rotorSpeed to the idle speed as (1 − t/T)², then stays there. */
@@ -372,14 +391,21 @@ function rotorAt(plan: SpinPlan, t: number): number {
 
 /** How far the ball still has to travel round the rotor at `t` (the area under its speed from t to the end). */
 function travelLeft(plan: SpinPlan, t: number): number {
-  const onTrack = SPIN_SECONDS - SPIRAL_SECONDS;
   if (t >= SPIN_SECONDS) return 0;
-  if (t >= onTrack) return (plan.speed1 * SPIRAL_SECONDS * (1 - (t - onTrack) / SPIRAL_SECONDS) ** 3) / 3;
-  const speed = plan.speed0 + ((plan.speed1 - plan.speed0) * t) / onTrack;
-  return (plan.speed1 * SPIRAL_SECONDS) / 3 + ((onTrack - t) * (speed + plan.speed1)) / 2;
+  if (t >= SPIRAL_START) return (plan.speed1 * SPIRAL_SECONDS * (1 - (t - SPIRAL_START) / SPIRAL_SECONDS) ** 3) / 3;
+  const speed = plan.speed0 + ((plan.speed1 - plan.speed0) * t) / SPIRAL_START;
+  return (plan.speed1 * SPIRAL_SECONDS) / 3 + ((SPIRAL_START - t) * (speed + plan.speed1)) / 2;
 }
 
-const smoothstep = (x: number) => x * x * (3 - 2 * x);
+/**
+ * A cubic from `from` to `to` over `seconds`, leaving at speed `v0` and arriving at speed `v1` (units per second),
+ * at `x` from 0 to 1 (cubic Hermite).
+ */
+function hermite(from: number, v0: number, to: number, v1: number, seconds: number, x: number): number {
+  const x2 = x * x;
+  const x3 = x2 * x;
+  return (2 * x3 - 3 * x2 + 1) * from + (x3 - 2 * x2 + x) * seconds * v0 + (-2 * x3 + 3 * x2) * to + (x3 - x2) * seconds * v1;
+}
 
 /**
  * Places the rotor and the ball at `t` seconds after the launch. Returns true once the ball has settled; from then on
@@ -396,23 +422,22 @@ export function spinPoseAt(plan: SpinPlan, t: number, out: SpinPose): boolean {
     out.ballHeight = sizes.pocketY;
     return true;
   }
-  const spiral = SPIN_SECONDS - SPIRAL_SECONDS;
-  const hopping = SPIN_SECONDS - HOP_SECONDS;
-  if (t < spiral) {
+  if (t < SPIRAL_START) {
     // On the track.
     out.ballRadius = sizes.track;
     out.ballHeight = sizes.rimY;
-  } else if (t < hopping) {
-    // Off the rim and down onto the ring, falling faster and faster.
-    const v = (t - spiral) / (hopping - spiral);
-    out.ballRadius = sizes.track + (sizes.cone - sizes.track) * smoothstep(v);
+  } else if (t < HOP_START) {
+    // Off the rim and down onto the ring, falling faster and faster; inwards from a standstill to the meeting speed.
+    const v = (t - SPIRAL_START) / DROP_SECONDS;
+    out.ballRadius = hermite(sizes.track, 0, sizes.cone, -plan.meetSpeed, DROP_SECONDS, v);
     out.ballHeight = sizes.pocketY + (sizes.rimY - sizes.pocketY) * (1 - v * v);
   } else {
-    // Over the frets into the pocket, each hop lower than the last.
-    const u = (t - hopping) / HOP_SECONDS;
-    out.ballRadius = sizes.cone + (sizes.pockets - sizes.cone) * (1 - (1 - u) ** 2);
+    // Over the frets into the pocket, each hop lower than the last; inwards from the meeting speed to a standstill.
+    const u = (t - HOP_START) / HOP_SECONDS;
+    out.ballRadius = hermite(sizes.cone, -plan.meetSpeed, sizes.pockets, 0, HOP_SECONDS, u);
     out.ballHeight = sizes.pocketY;
-    for (const hop of plan.hops) {
+    for (let i = 0; i < plan.hops.length; i++) {
+      const hop = plan.hops[i];
       if (t >= hop.from && t < hop.to) {
         const w = (t - hop.from) / (hop.to - hop.from);
         out.ballHeight = sizes.pocketY + hop.height * 4 * w * (1 - w);
