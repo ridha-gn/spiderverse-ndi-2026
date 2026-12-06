@@ -211,19 +211,20 @@ export function rouletteScreenTexture(screen: RouletteScreen, colour: string): T
   fit(g, screen.heading, 600, 30, 20, 920);
   g.fillText(screen.heading, W / 2, 106);
 
-  // The big line: wrapped on two lines at most (a card's title can be long), in the largest type that fits.
+  // The big line: wrapped on two lines at most (a card's title can be long), in the largest type that fits. Two lines
+  // take 56 px type at most, so that the second ends above the lines underneath (box.top).
   let size = 72;
   let big: string[] = [];
   for (; size >= 40; size -= 4) {
     g.font = `800 ${size}px ${fontFamily()}`;
     big = wrap(g, screen.big, 900);
-    if (big.length <= 2) break;
+    if (big.length === 1 || (big.length === 2 && size <= 56)) break;
   }
   big = big.slice(0, 2);
   g.shadowColor = colour;
   g.shadowBlur = 20;
   g.fillStyle = "#ffffff";
-  const bigTop = big.length === 1 ? 182 : 158;
+  const bigTop = big.length === 1 ? 182 : 152;
   big.forEach((line, i) => g.fillText(line, W / 2, bigTop + i * size * 1.1));
   g.shadowBlur = 0;
 
