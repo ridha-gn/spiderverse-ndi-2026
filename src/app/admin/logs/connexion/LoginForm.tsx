@@ -40,6 +40,10 @@ export function LoginForm() {
             name="password"
             type={shown ? "text" : "password"}
             autoComplete="current-password"
+            // Shown as text, it must still never reach a cloud spellchecker nor be "corrected" on a phone.
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
             required
             aria-describedby={state.error ? "login-error" : undefined}
             className="min-h-11 w-full rounded-[6px] border border-thread bg-panel py-2.5 pl-3 pr-24 text-base text-silk focus:border-glow"

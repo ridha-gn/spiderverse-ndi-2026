@@ -26,8 +26,17 @@ export function busiestHour(hours: HourBucket[]): HourBucket | null {
 }
 
 /**
+ * Where the sparkline's 24 hours start: the top of the hour, 23 hours back. The newest bar then holds only the
+ * current hour, never the same hour of yesterday. (Paris is a whole number of hours from UTC.)
+ */
+export function lastDayStart(now: Date): Date {
+  const hour = 3_600_000;
+  return new Date(Math.floor(now.getTime() / hour) * hour - 23 * hour);
+}
+
+/**
  * The last 24 hours of errors, oldest first, the last bar being `currentHour` (Paris time). `hours` is the
- * fold of a 24-hour period, so each hour of the day appears exactly once.
+ * fold of the errors since `lastDayStart`, so each hour of the day appears exactly once.
  */
 export function lastDayBars(hours: HourBucket[], currentHour: number): number[] {
   const errorsAt = new Map(hours.map((b) => [b.hour, b.error]));

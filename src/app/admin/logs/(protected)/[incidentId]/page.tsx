@@ -29,7 +29,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
   const markdown = devSummary(incident, diagnosis, crumbs);
 
   return (
-    <main id="contenu" className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
+    <main id="contenu" className="logs-solid mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
       <Link href="/admin/logs" className="inline-flex min-h-11 items-center text-sm font-semibold text-glow underline underline-offset-4">
         ← Tous les incidents
       </Link>

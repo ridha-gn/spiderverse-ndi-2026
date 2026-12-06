@@ -157,6 +157,12 @@ html {
     repeating-conic-gradient(from 100deg at -8% -12%, transparent 0 8.6deg, color-mix(in srgb, var(--color-thread) 45%, transparent) 8.6deg 8.75deg);
   background-attachment: fixed;
 }
+/* Text never sits on the web: text areas get solid night, and the web shows only in their padding and in the
+   page's margins (the edges). */
+.logs-solid {
+  background-color: var(--color-night);
+  background-clip: content-box;
+}
 
 /* The logs' main buttons: a soft light on hover and keyboard focus. */
 .logs-cta:hover,

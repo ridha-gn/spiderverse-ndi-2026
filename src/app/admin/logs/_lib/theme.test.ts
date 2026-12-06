@@ -77,4 +77,19 @@ describe("glass panels", () => {
     expect(alpha("logs-glass")).toBe(GLASS.panel);
     expect(alpha("logs-glass-card")).toBe(GLASS.card);
   });
+
+  it("keeps the backdrop from under text: text areas sit on solid night, the web shows only around them", () => {
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    const solid = css.match(/\.logs-solid\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(solid).toMatch(/background-color:\s*var\(--color-night\)/);
+    expect(solid).toMatch(/background-clip:\s*content-box/);
+    const dir = join(process.cwd(), "src/app/admin/logs/(protected)");
+    for (const file of ["page.tsx", "scenario/page.tsx", "[incidentId]/page.tsx"]) {
+      const mains = readFileSync(join(dir, file), "utf8").match(/<main [^>]*>/g) ?? [];
+      expect(mains.length, file).toBeGreaterThan(0);
+      for (const main of mains) expect(main, file).toContain("logs-solid");
+    }
+    const layout = readFileSync(join(dir, "layout.tsx"), "utf8");
+    expect(layout.match(/logs-solid/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
 });

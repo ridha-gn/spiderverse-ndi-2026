@@ -18,6 +18,7 @@ import {
   PERIODS,
   getKpis,
   hourlyCounts,
+  lastDayErrorHours,
   listComponents,
   listIncidents,
   type Filters,
@@ -69,14 +70,14 @@ export default async function LogsDashboardPage({ searchParams }: { searchParams
     listIncidents(scope, filters),
     listComponents(scope),
     hourlyCounts(scope, filters),
-    inScenario ? null : hourlyCounts(scope, { period: "24h", level: "error" }),
+    inScenario ? null : lastDayErrorHours(scope),
   ]);
 
   const worst = worstIncident(incidents);
   const diagnosis = worst ? diagnose(worst.message) : null;
 
   return (
-    <main id="contenu" className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">
+    <main id="contenu" className="logs-solid mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">
       {/* The question, then its answer in one sentence. */}
       <section aria-labelledby="page-title">
         <h1 id="page-title" className="text-base text-mist">

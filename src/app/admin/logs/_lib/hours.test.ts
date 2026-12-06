@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busiestHour, foldHours, hourTotal, lastDayBars } from "./hours";
+import { busiestHour, foldHours, hourTotal, lastDayBars, lastDayStart } from "./hours";
 
 describe("foldHours", () => {
   it("always gives the 24 hours of the day, in order", () => {
@@ -77,5 +77,12 @@ describe("lastDayBars", () => {
 
   it("is flat when nothing happened", () => {
     expect(lastDayBars(foldHours([]), 9)).toEqual(Array(24).fill(0));
+  });
+});
+
+describe("lastDayStart", () => {
+  it("starts at the top of the hour 23 hours back, so the newest bar holds only this hour", () => {
+    expect(lastDayStart(new Date("2026-12-06T13:25:10Z")).toISOString()).toBe("2026-12-05T14:00:00.000Z");
+    expect(lastDayStart(new Date("2026-12-06T14:00:00Z")).toISOString()).toBe("2026-12-05T15:00:00.000Z");
   });
 });
