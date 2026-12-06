@@ -1,7 +1,33 @@
-import { describe, expect, it } from "vitest";
-import { ROULETTE_TABLE_BOX, chipSpot, isLandingSlot, zoneBox } from "./casino-roulette-table";
+import { describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+
+// The table's canvases need a document, which the tests do not have: textures, materials and screens are stubbed with
+// empty three.js objects (their pure parts are kept), and the model arrives when a test says so.
+let arrive: (scene: THREE.Group | null) => void = () => {};
+vi.mock("./assets", () => ({ loadScene: () => new Promise<THREE.Group | null>((ok) => (arrive = ok)) }));
+vi.mock("@/lib/logger/client", () => ({ clientLogger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
+vi.mock("./casino-screens", () => ({
+  chipTexture: () => new THREE.Texture(),
+  plateTexture: () => new THREE.Texture(),
+  rouletteScreenTexture: () => new THREE.Texture(),
+  zoneFrameTexture: () => new THREE.Texture(),
+}));
+vi.mock("./textures", async (original) => ({
+  ...(await original<typeof import("./textures")>()),
+  rouletteRingTexture: () => new THREE.Texture(),
+  rouletteLayoutTexture: () => new THREE.Texture(),
+}));
+vi.mock("./casino-materials", async (original) => {
+  const plain = () => new THREE.MeshStandardMaterial();
+  return {
+    ...(await original<typeof import("./casino-materials")>()),
+    casinoMaterials: () => ({ carpet: plain(), fabric: plain(), walnut: plain(), baize: plain(), brass: plain(), leather: plain(), wainscot: plain() }),
+  };
+});
+
+import { ROULETTE_TABLE_BOX, buildRouletteTable, chipSpot, isLandingSlot, zoneBox } from "./casino-roulette-table";
 import { HOUSE_COLOURS, LAYOUT_FELT, PERIOD_COLOURS, RING_CANVAS, ROULETTE_LAYOUT, ringCanvasAngle, ringUv, ringUvRadius } from "./textures";
-import { RING, slotAngle } from "../_lib/casino-roulette";
+import { RING, ROULETTE_BALL_RADIUS, pocketsOf, slotAngle, wrapAngle } from "../_lib/casino-roulette";
 import { PERIODS } from "../../(app)/table/_lib/games/roulette";
 import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 
@@ -115,5 +141,159 @@ describe("the felt", () => {
     expect(box.x1).toBeCloseTo(L.roulette.x + ROULETTE_TABLE_BOX.x1, 9);
     expect(box.z0).toBeCloseTo(L.roulette.z + ROULETTE_TABLE_BOX.z0, 9);
     expect(box.z1).toBeCloseTo(L.roulette.z + ROULETTE_TABLE_BOX.z1, 9);
+  });
+});
+
+// ─── The table's contract (three.js objects, canvases stubbed) ───────────────────────────────────────────────────
+
+/** A model as the prepared file loads: `roulette-bowl` and `roulette-rotor`, the ring found by its material's name. */
+function fakeModel() {
+  const scene = new THREE.Group();
+  const bowl = new THREE.Group();
+  bowl.name = "roulette-bowl";
+  bowl.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()));
+  const rotor = new THREE.Group();
+  rotor.name = "roulette-rotor";
+  const ring = new THREE.MeshStandardMaterial();
+  ring.name = "roulette-ring";
+  rotor.add(new THREE.Mesh(new THREE.BufferGeometry(), ring));
+  scene.add(bowl, rotor);
+  return { scene, bowl, rotor, ring };
+}
+
+/** A table, its ball, its wheel and its rotor as it turns now (the stand-in's, then the model's). */
+function setUp(reduced = false) {
+  const parent = new THREE.Group();
+  const onLanded = vi.fn();
+  const table = buildRouletteTable(parent, { x: 0, z: 0 }, 0, { reduced, highQuality: true, onLanded });
+  let ball: THREE.Mesh | undefined;
+  parent.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.geometry instanceof THREE.SphereGeometry && o.geometry.parameters.radius === ROULETTE_BALL_RADIUS) ball = o;
+  });
+  const wheel = ball!.parent!;
+  /** The stand-in's rotor: the second group of the wheel (the bowl, then the rotor). */
+  const standInRotor = wheel.children.filter((o) => o instanceof THREE.Group)[1];
+  return { table, onLanded, ball: ball!, wheel, standInRotor };
+}
+
+const run = (table: { tick(dt: number): void }, seconds: number) => {
+  for (let t = 0; t < seconds; t += 1 / 60) table.tick(1 / 60);
+};
+/** The ball's angle about +y in the wheel's frame. */
+const ballAngle = (ball: THREE.Object3D) => wrapAngle(Math.atan2(-ball.position.z, ball.position.x));
+
+describe("the roulette table", () => {
+  it("tells the page once per spin, when the ball has settled in its pocket", () => {
+    const { table, onLanded, ball, standInRotor } = setUp();
+    const slot = pocketsOf("2017-2026")[3];
+    table.command({ type: "spin", slot });
+    expect(table.landed()).toBe(false);
+    run(table, 2);
+    expect(onLanded).not.toHaveBeenCalled();
+    run(table, 3.5);
+    expect(onLanded).toHaveBeenCalledTimes(1);
+    expect(table.landed()).toBe(true);
+    // In its pocket, turning with the rotor.
+    expect(Math.abs(wrapAngle(ballAngle(ball) - standInRotor.rotation.y) - slotAngle(slot))).toBeLessThan(1e-6);
+    run(table, 2);
+    expect(Math.abs(wrapAngle(ballAngle(ball) - standInRotor.rotation.y) - slotAngle(slot))).toBeLessThan(1e-6);
+    expect(onLanded).toHaveBeenCalledTimes(1);
+  });
+
+  it("lands at once under reduced motion, inside the command, and never turns", () => {
+    const { table, onLanded, standInRotor } = setUp(true);
+    table.command({ type: "spin", slot: pocketsOf("2006-2016")[2] });
+    expect(onLanded).toHaveBeenCalledTimes(1);
+    expect(table.landed()).toBe(true);
+    const angle = standInRotor.rotation.y;
+    run(table, 3);
+    expect(standInRotor.rotation.y).toBe(angle);
+  });
+
+  it("stop() puts the ball in its pocket and tells the page once; a second stop() tells nothing", () => {
+    const { table, onLanded } = setUp();
+    table.command({ type: "spin", slot: pocketsOf("2027-2046")[0] });
+    run(table, 1);
+    table.stop();
+    expect(onLanded).toHaveBeenCalledTimes(1);
+    expect(table.landed()).toBe(true);
+    table.stop();
+    expect(onLanded).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a house pocket or a slot off the ring, and lands a running spin before the next", () => {
+    const { table, onLanded } = setUp();
+    for (const slot of [0, 19, -1, 38, 2.5]) table.command({ type: "spin", slot });
+    expect(table.landed()).toBe(true);
+    table.command({ type: "spin", slot: pocketsOf("2027-2046")[0] });
+    table.command({ type: "spin", slot: pocketsOf("2027-2046")[1] });
+    expect(onLanded).toHaveBeenCalledTimes(1);
+    expect(table.landed()).toBe(false);
+  });
+
+  it("ignores a change of period while the ball runs: the chips stay on the zone played", () => {
+    const { table, wheel } = setUp();
+    table.command({ type: "choose", period: "2006-2016" });
+    run(table, 1);
+    const chipsAt = () => {
+      // The chips: the two groups of the table (the wheel's parent) at the stack's height, outside the wheel.
+      const chips = wheel.parent!.children.filter((o) => o instanceof THREE.Group && o !== wheel && o.children.length === 2 && o.position.y > 0.84);
+      return chips.map((c) => [c.position.x, c.position.z]);
+    };
+    const before = chipsAt();
+    expect(before).toHaveLength(2);
+    expect(before[0][0]).toBeCloseTo(chipSpot("2006-2016").x, 6);
+    table.command({ type: "spin", slot: pocketsOf("2006-2016")[0] });
+    table.command({ type: "choose", period: "2027-2046" });
+    run(table, 1);
+    expect(chipsAt()).toEqual(before);
+    // Once landed, it is allowed again.
+    table.stop();
+    table.command({ type: "choose", period: "2027-2046" });
+    run(table, 1);
+    expect(chipsAt()[0][0]).toBeCloseTo(chipSpot("2027-2046").x, 6);
+  });
+
+  it("stands still before any spin, and after a landing coasts to a stop", () => {
+    const { table, standInRotor } = setUp();
+    run(table, 3);
+    expect(standInRotor.rotation.y).toBe(0);
+    table.command({ type: "spin", slot: pocketsOf("2017-2026")[0] });
+    run(table, 5.2);
+    expect(table.landed()).toBe(true);
+    const a0 = standInRotor.rotation.y;
+    run(table, 0.5);
+    const a1 = standInRotor.rotation.y;
+    expect(Math.abs(wrapAngle(a1 - a0))).toBeGreaterThan(0.1); // still turning just after
+    run(table, 6);
+    const a2 = standInRotor.rotation.y;
+    run(table, 2);
+    expect(standInRotor.rotation.y).toBe(a2); // still within about 6 s
+    // A rest without a pocket: still too.
+    table.command({ type: "rest", slot: null });
+    run(table, 2);
+    expect(standInRotor.rotation.y).toBe(a2);
+  });
+
+  it("swaps the model in only once the ball has landed, and paints its ring", async () => {
+    const { table, onLanded, ball, wheel, standInRotor } = setUp();
+    const slot = pocketsOf("2006-2016")[5];
+    table.command({ type: "spin", slot });
+    run(table, 1);
+    const model = fakeModel();
+    arrive(model.scene);
+    await new Promise((ok) => setTimeout(ok, 0));
+    run(table, 1);
+    expect(wheel.children).not.toContain(model.rotor);
+    expect(wheel.children).toContain(standInRotor);
+    run(table, 3.5);
+    expect(onLanded).toHaveBeenCalledTimes(1);
+    table.tick(1 / 60);
+    expect(wheel.children).toContain(model.rotor);
+    expect(wheel.children).toContain(model.bowl);
+    expect(wheel.children).not.toContain(standInRotor);
+    expect(model.ring.map).toBeTruthy();
+    // Same angle, the ball still in its pocket on the model's rotor.
+    expect(Math.abs(wrapAngle(ballAngle(ball) - model.rotor.rotation.y) - slotAngle(slot))).toBeLessThan(1e-6);
   });
 });

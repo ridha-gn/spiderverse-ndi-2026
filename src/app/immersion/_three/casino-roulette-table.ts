@@ -37,6 +37,12 @@ import {
 import type { PeriodId } from "../../(app)/table/_lib/games/roulette";
 import type { Target } from "./world";
 
+/**
+ * The roulette table, driven by the page. While a spin runs, `choose` does nothing (the chips stay on the zone played,
+ * the glow does not move), and a new `spin` first lands the one under way, then starts (as the dice table does). The
+ * page refuses both while it is busy anyway. The wheel moves only when played: still before the first spin (and after
+ * a `rest` without a pocket), it coasts to a stop after each landing, the ball turning with it; never under reduced motion.
+ */
 export type RouletteTable = {
   /** The controls' invisible targets, of kind `casino-control` (game « roulette »): the three zones, the plate, the wheel. */
   interactables: THREE.Object3D[];
@@ -75,6 +81,10 @@ export const ROULETTE_TABLE_BOX = { x0: -0.86, x1: 0.86, z0: -0.65, z1: 0.52 };
 /** A chip, and how long the two take to slide to a zone. */
 const CHIP = { r: 0.03, h: 0.008 };
 const CHIP_SECONDS = 0.35;
+/** After a landing the rotor coasts from its idle speed to a stop: its speed falls by e every this many seconds, and it
+ * stops below `COAST_STOP` (rad/s), within about 6 s. */
+const COAST_SECONDS = 1.5;
+const COAST_STOP = 0.01;
 /** Where the ball waits before the first spin: on the bowl's flat rim, on the visitor's side (wheel frame). */
 const BALL_WAITING = { x: 0, y: 0.284 + ROULETTE_BALL_RADIUS, z: 0.328 };
 
@@ -246,6 +256,8 @@ export function buildRouletteTable(
   // ---- The spin --------------------------------------------------------------------------------------------
   /** The rotor's angle (rotation.y), kept between spins so that a launch starts from it. */
   let rotorAngle = 0;
+  /** Its speed at rest (rad/s): 0 before any spin, ROTOR_IDLE at a landing, coasting down to 0. */
+  let rotorSpeed = 0;
   /** The pocket the ball rests in (null: no spin yet, it waits on the bowl's rim). */
   let restSlot: number | null = null;
   let flight: { plan: SpinPlan; t: number } | null = null;
@@ -266,6 +278,8 @@ export function buildRouletteTable(
     flight = null;
     restSlot = plan.slot;
     rotorAngle = wrapAngle(pose.rotor);
+    // The spin ends at the idle speed (spinPoseAt): the wheel coasts on from it, unless motion is reduced.
+    rotorSpeed = options.reduced ? 0 : ROTOR_IDLE;
     placeAtRest();
     api.onLanded();
   }
@@ -279,7 +293,7 @@ export function buildRouletteTable(
   function spin(slot: number) {
     stop(); // a ball still running lands first
     // The pocket is the page's (a pocket of the period played); the seed only chooses how the spin looks. It starts
-    // from the rotor's angle now, so the turning wheel never jumps.
+    // from the rotor's angle now, so the wheel never jumps.
     const plan = planSpin(slot, Math.floor(Math.random() * 2 ** 31), ROULETTE_SIZES, rotorAngle);
     flight = { plan, t: 0 };
     spinPoseAt(plan, 0, pose);
@@ -316,17 +330,32 @@ export function buildRouletteTable(
       paint.emissiveIntensity = 0.12;
       paint.needsUpdate = true;
       model = { bowl, rotor: turning };
-      if (!flight) swapIn();
     } catch (error) {
       clientLogger.error(COMPONENT, "Roue de roulette réelle inutilisable : la roue construite par l’équipe reste", {
         file: MODEL,
         error: error instanceof Error ? error.message : String(error),
       });
     }
+    if (!flight) swapIn();
   });
-  /** The model takes the stand-in's place, at the same spot and the same angle; called only while the ball rests. */
+  /**
+   * The model takes the stand-in's place, at the same spot and the same angle; called only while the ball rests. The
+   * stand-in leaves only once the model is in: a failure keeps the stand-in, never an empty wheel.
+   */
   function swapIn() {
-    if (!model) return;
+    const next = model;
+    if (!next) return;
+    model = null;
+    try {
+      wheel.add(next.bowl, next.rotor);
+    } catch (error) {
+      wheel.remove(next.bowl, next.rotor);
+      clientLogger.error(COMPONENT, "Roue de roulette réelle inutilisable : la roue construite par l’équipe reste", {
+        file: MODEL,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
     wheel.remove(standIn.bowl, standIn.rotor);
     for (const part of [standIn.bowl, standIn.rotor]) {
       part.traverse((child) => {
@@ -336,9 +365,7 @@ export function buildRouletteTable(
     standInWalnut.dispose();
     standInBrass.dispose();
     ringMaterial.dispose(); // its map is the model's ring's now: kept
-    wheel.add(model.bowl, model.rotor);
-    rotor = model.rotor;
-    model = null;
+    rotor = next.rotor;
     placeAtRest();
   }
 
@@ -469,6 +496,7 @@ export function buildRouletteTable(
     command(c) {
       switch (c.type) {
         case "choose":
+          if (flight) return; // not while the ball runs: the chips stay where they were played
           period = c.period;
           moveChips(c.period);
           light();
@@ -480,6 +508,8 @@ export function buildRouletteTable(
           if (c.slot !== null && !isLandingSlot(c.slot)) return;
           stop();
           restSlot = c.slot;
+          // Placed at once: the wheel stands still (it moves only when played).
+          rotorSpeed = 0;
           placeAtRest();
           return;
         case "set":
@@ -511,10 +541,13 @@ export function buildRouletteTable(
         else placePose();
         return;
       }
-      // At rest: a model that has arrived takes the stand-in's place, and the wheel keeps its slow turn, the ball in it.
+      // At rest: a model that has arrived takes the stand-in's place, and after a landing the wheel coasts to a stop,
+      // the ball turning with it.
       if (model) swapIn();
-      if (options.reduced) return;
-      rotorAngle = wrapAngle(rotorAngle + ROTOR_IDLE * dt);
+      if (rotorSpeed === 0) return;
+      rotorAngle = wrapAngle(rotorAngle + rotorSpeed * dt);
+      rotorSpeed *= Math.exp(-dt / COAST_SECONDS);
+      if (rotorSpeed < COAST_STOP) rotorSpeed = 0;
       placeAtRest();
     },
   };
