@@ -1,0 +1,89 @@
+"use client";
+
+// Over the view while a game of the casino is played on its table in the 3D visit: no panel, the table and its
+// floating screen are the game. Here are the table's moves as real buttons (a row of buttons on a phone; on a
+// computer they show only when tabbed to, the keys' reminder shows instead), « Reculer », and for screen readers
+// the table in words with a live status that says each result.
+
+import { useEffect, useRef } from "react";
+import type { TableControl } from "../_lib/casino-tables";
+
+type Props = {
+  /** The name of the table, for the region. */
+  label: string;
+  /** The table's state in words (screen readers). */
+  words: string;
+  /** Each result and its explanation, or a refused move: said as it changes. */
+  status: string;
+  controls: TableControl[];
+  /** The control lit on the table (the keyboard's highlight). */
+  focus: string | null;
+  /** The keys' reminder, shown on a computer. */
+  keys: string;
+  touch: boolean;
+  onControl(id: string): void;
+  onLeave(): void;
+  /** A button of the bar received the focus (Tab): the table lights the same control. */
+  onFocusControl?(id: string): void;
+  /** A refused move, also shown (the status only says it). */
+  alert?: string | null;
+};
+
+const NB = " ";
+const BUTTON =
+  "min-h-11 rounded-full border-2 border-white/80 px-4 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+
+export function CasinoTableBar({ label, words, status, controls, focus, keys, touch, onControl, onLeave, onFocusControl, alert = null }: Props) {
+  const section = useRef<HTMLElement>(null);
+
+  // The arrows moved the highlight while a button of the bar had the focus: the focus follows the highlight.
+  useEffect(() => {
+    const root = section.current;
+    const active = document.activeElement;
+    if (!root || !focus || !(active instanceof HTMLElement) || !root.contains(active)) return;
+    if (!active.dataset.control || active.dataset.control === focus) return;
+    root.querySelector<HTMLButtonElement>(`[data-control="${focus}"]`)?.focus({ preventScroll: true });
+  }, [focus]);
+
+  return (
+    <section ref={section} aria-label={label} className="pointer-events-none absolute inset-0 text-center">
+      {/* The table in words, for screen readers. */}
+      <div className="sr-only">
+        <p>{words}</p>
+        <p role="status">{status}</p>
+      </div>
+
+      <div className="absolute inset-x-0 bottom-2 flex flex-wrap items-center justify-center gap-2 px-3">
+        {controls.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            data-control={c.id}
+            // aria-disabled, not disabled: a button that has the focus keeps it while the dice are in the air.
+            aria-disabled={c.disabled || undefined}
+            aria-pressed={c.pressed === null ? undefined : c.pressed}
+            onClick={() => {
+              if (!c.disabled) onControl(c.id);
+            }}
+            onFocus={() => onFocusControl?.(c.id)}
+            data-track={`3D : casino, table, ${c.label.toLowerCase()}`}
+            className={`pointer-events-auto ${BUTTON} ${c.pressed ? "bg-warning text-ink" : "bg-black/60 text-white"} ${c.disabled ? "opacity-60" : ""} ${
+              touch ? "" : "sr-only focus:not-sr-only"
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
+        <button type="button" onClick={onLeave} data-track="3D : casino, quitter la table" className={`pointer-events-auto ${BUTTON} bg-black/60 text-white`}>
+          <span aria-hidden="true">←{NB}</span>Reculer
+        </button>
+        {alert && (
+          <p aria-hidden="true" className="w-full">
+            <span className="inline-block rounded-lg bg-[#3a2e14] px-3 py-1.5 text-sm font-medium text-white">{alert}</span>
+          </p>
+        )}
+        {!touch && <p className="rounded-lg bg-black/60 px-3 py-1.5 text-xs text-lavender max-sm:hidden">{keys}</p>}
+      </div>
+    </section>
+  );
+}

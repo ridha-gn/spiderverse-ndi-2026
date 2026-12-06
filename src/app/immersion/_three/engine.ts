@@ -796,6 +796,8 @@ export function createMuseum(
     keys.clear();
     // Leaving a table: a throw still in the air lands at once, and its keys go back to the visit (the page clears it too).
     area.casino?.dice.stop();
+    // The page's own setTable(null) comes after this and then finds nothing to do: the cursor is reset here, as it does.
+    if (table) canvas.style.cursor = "grab";
     table = null;
     hoverControl(null);
     sound.cue("close");
@@ -1226,7 +1228,11 @@ export function createMuseum(
     tap = pointers.size === 1 ? { id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() } : null;
     if (pointers.size === 2) pinch = pinchDistance();
     canvas.setPointerCapture(event.pointerId);
-    if (inspectOn) canvas.style.cursor = "grabbing";
+    if (inspectOn) {
+      canvas.style.cursor = "grabbing";
+      // A press starts a drag around the table: the control the mouse was over goes dark.
+      hoverControl(null);
+    }
     // One press on the scene captures the mouse: from then on, moving it is enough to look around.
     // (A press on a display case or a door is a click on that object instead.)
     const free = event.pointerType === "mouse" && event.button === 0 && !inspectOn && blend === 0;
@@ -1308,6 +1314,18 @@ export function createMuseum(
     const target = pick(toNdc(event, new THREE.Vector2()), 1.6);
     if (target) activate(target);
   };
+  /** The browser took the pointer back (a system gesture...). At a table only the bookkeeping is cleared, so a
+   *  cancelled touch never plays a control; elsewhere it ends like a release, as before. */
+  const onPointerCancel = (event: PointerEvent) => {
+    if (!table) {
+      onPointerUp(event);
+      return;
+    }
+    if (!pointers.delete(event.pointerId)) return;
+    pinch = 0;
+    canvas.style.cursor = "grab";
+    if (tap?.id === event.pointerId) tap = null;
+  };
   const onPointerLeave = () => {
     pointerInside = false;
     hoverControl(null);
@@ -1382,7 +1400,7 @@ export function createMuseum(
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerup", onPointerUp);
-  canvas.addEventListener("pointercancel", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerCancel);
   canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   document.addEventListener("pointerlockchange", onLockChange);
@@ -2261,7 +2279,7 @@ export function createMuseum(
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
-      canvas.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerCancel);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       document.removeEventListener("pointerlockchange", onLockChange);

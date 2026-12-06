@@ -22,6 +22,7 @@ import { AccessScreen } from "./AccessScreen";
 import type { AccessBadgeId, AccessPhase } from "../_three/access-badges";
 import { CyberPanel } from "./CyberPanel";
 import { CasinoPanel } from "./CasinoPanel";
+import { DiceTableBar } from "./DiceTableBar";
 import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Jeton } from "../../(app)/table/_components/Jeton";
 import { useSpin } from "../../(app)/table/_components/spin";
@@ -32,6 +33,7 @@ import { RARITY_LABEL } from "../../(app)/table/_lib/data/cards";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
 import { legendaryCount } from "../../(app)/table/_lib/games/collection";
 import { CASINO_ROOM, isCasinoObject, novaView, type CasinoView } from "../_lib/casino";
+import { playsOnTable } from "../_lib/casino-tables";
 import { refresh as refreshCyber, useEscape } from "../../cyber-escape/_lib/client";
 import { EQUIPMENT, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
 import { DECOR } from "../../cyber-escape/_lib/decor";
@@ -176,6 +178,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** « Comment jouer » on the first visit to the casino room, until the visitor has read it. */
   const [casinoGuide, setCasinoGuide] = useState(false);
   const casinoView = JSON.stringify(roomView);
+  /** The dice of the table played have landed this many times (the table's bar tells the result then). */
+  const [tableLanded, setTableLanded] = useState(0);
+  /** The table's bar, for the controls clicked or tapped on the table in the room. */
+  const tableControl = useRef<((control: string) => void) | null>(null);
   useEffect(() => {
     api.current?.setCasino(JSON.parse(casinoView));
   }, [casinoView]);
@@ -613,9 +619,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
             if (ate) say(next.eaten === 1 ? `${snackLine(1)} ${DECOR.snacks.text}` : snackLine(next.eaten));
           },
-          // The dice table played in the room: the page does not open a table yet (setTable), so nothing comes here.
-          onTableControl: () => {},
-          onTableLanded: () => {},
+          // The dice table played in the room: its bar decides what a control does, and tells the result once the dice land.
+          onTableControl: (_game, control) => tableControl.current?.(control),
+          onTableLanded: (game) => {
+            if (game === "des") setTableLanded((n) => n + 1);
+          },
         },
         {
           touch: isTouch,
@@ -723,6 +731,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
       if (doc || journal || help) return; // the paper, the journal and the help have their own keys
+      if (atTable) return; // at a table, the keys are the game's (E and Échap still leave it: the engine's)
       const key = event.key.toLowerCase();
       if (key === "j" && quest.length > 0 && !busy) setJournal(true);
       else if (key === "m") toggleMap();
@@ -803,13 +812,21 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** A station of the casino: its wheel, Nova, a game's table, the collection case, the golden die. */
   const casinoId = openId?.startsWith("casino:") ? openId.slice("casino:".length) : null;
   const casinoOpen = casinoId && isCasinoObject(casinoId) ? casinoId : null;
+  /** A game of the casino played on its table, not on a side panel (only the dice for now). */
+  const atTable = casinoOpen && playsOnTable(casinoOpen) ? casinoOpen : null;
+  // While it is played, the keys are the table's (the visit keeps E and Échap) and its controls answer the pointer.
+  useEffect(() => {
+    if (!atTable) return;
+    api.current?.setTable(atTable);
+    return () => api.current?.setTable(null);
+  }, [atTable]);
   /** A drawer of the archives in the Mur de l'Oubli's room: the museum room whose cards it holds. */
   const archiveSlug = openId?.startsWith("archive:") ? openId.slice("archive:".length) : null;
   const archiveRoom = archiveSlug ? rooms.find((r) => r.slug === archiveSlug) : undefined;
   /** Something covers part of the scene: an exhibit's card, an object of the quest or of the security room, or the plan of the museum. */
   const busy = Boolean(open) || Boolean(prop) || Boolean(verrou) || Boolean(casinoOpen) || Boolean(archiveRoom) || mapOpen;
-  /** ... and it is a panel beside the scene (not the words of the core, which are written under it). */
-  const beside = busy && !telling;
+  /** ... and it is a panel beside the scene (not the words of the core, which are written under it, nor a table played). */
+  const beside = busy && !telling && !atTable;
   /** An object is being turned around, with its card beside it. */
   const turning = Boolean(open) || (Boolean(prop) && !telling);
   /** A paper or the journal is on screen. */
@@ -1035,7 +1052,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                 </span>
               </p>
               {areaName === CASINO_ROOM && (
-                <p className={`flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm font-semibold ${busy ? "max-sm:hidden" : ""}`}>
+                <p className={`flex items-center gap-2 rounded-lg bg-black/55 px-3 py-1.5 text-sm font-semibold ${busy && !atTable ? "max-sm:hidden" : ""}`}>
                   <Jeton className="size-5" />
                   {casinoNow ? `${casinoNow.chips} jeton${casinoNow.chips > 1 ? "s" : ""}` : "Jetons…"}
                   <span className="text-lavender max-sm:hidden"> · jetons virtuels</span>
@@ -1185,7 +1202,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           <div
             className={`pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center ${
               touch ? "bottom-52" : "bottom-12"
-            } ${busy ? "max-sm:bottom-[57dvh]" : ""} ${beside ? "sm:right-[28rem]" : ""}`}
+            } ${busy && !atTable ? "max-sm:bottom-[57dvh]" : ""} ${beside ? "sm:right-[28rem]" : ""}`}
           >
             {coffee.cups > 0 && (coffee.energy > 0 || areaName === CYBER_ROOM) && <EnergyMeter energy={coffee.energy} />}
             {snacks.eaten > 0 && (snacks.health > 0 || areaName === CYBER_ROOM) && <HealthMeter health={snacks.health} />}
@@ -1503,7 +1520,19 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           onClose={() => api.current?.endInspect()}
         />
       )}
-      {casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} cards={tableCards} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />}
+      {atTable ? (
+        <DiceTableBar
+          casino={casino}
+          api={api.current}
+          touch={touch}
+          landed={tableLanded}
+          bindRoomControls={(handler) => {
+            tableControl.current = handler;
+          }}
+        />
+      ) : (
+        casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} cards={tableCards} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />
+      )}
 
       {phase === "running" && casinoGuide && areaName === CASINO_ROOM && !busy && casinoNow && (
         <aside aria-label="Comment jouer au casino" className="panel-in absolute bottom-28 left-4 right-4 max-h-[50dvh] overflow-y-auto rounded-2xl bg-night/95 p-4 text-white shadow-2xl sm:right-auto sm:max-w-sm">
