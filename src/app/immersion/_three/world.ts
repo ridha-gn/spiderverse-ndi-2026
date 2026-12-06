@@ -38,9 +38,10 @@ import type { MurArchives } from "./mur-archives";
 import {
   GALLERY,
   GALLERY_ROOMS,
-  alongDoor,
   balconySpawn,
   galleryRoom,
+  hallwayClamp,
+  hallwayEnd,
   parapetConstrain,
   rotundaCeiling,
   rotundaGround,
@@ -511,18 +512,8 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
       const distance = Math.hypot(p.x, p.z);
       if (distance <= limit) return;
       if (upstairs(feet)) {
-        // On the balcony: the wall, except in front of the games' doors.
-        for (const room of GALLERY_ROOMS) {
-          const { forward, lateral, dx, dz } = alongDoor(p, room.angle);
-          const side = GALLERY.doorW / 2 - PLAYER_RADIUS + 0.05;
-          if (forward > 0 && Math.abs(lateral) < side + 0.25) {
-            const l = clamp(lateral, -side, side);
-            const f = Math.min(forward, R + GALLERY.lane - 0.9);
-            p.x = dx * f - dz * l;
-            p.z = dz * f + dx * l;
-            return;
-          }
-        }
+        // On the balcony: the wall, except through the games' doors and along their hallways.
+        if (hallwayClamp(p)) return;
         p.x *= limit / distance;
         p.z *= limit / distance;
         return;
@@ -544,11 +535,9 @@ export function buildRotunda(rooms: RoomInfo[], exhibits: Exhibit3D[], highQuali
     },
     trigger(p, feet = 0) {
       if (upstairs(feet)) {
-        for (const room of GALLERY_ROOMS) {
-          const { forward, lateral } = alongDoor(p, room.angle);
-          if (forward > R + 0.7 && Math.abs(lateral) < GALLERY.doorW / 2) return { kind: "door", slug: room.slug, name: room.name, open: true };
-        }
-        return null;
+        // The game's room opens at the far end of its hallway.
+        const room = hallwayEnd(p);
+        return room ? { kind: "door", slug: room.slug, name: room.name, open: true } : null;
       }
       for (const door of doors) {
         if (!door.room.open) continue;

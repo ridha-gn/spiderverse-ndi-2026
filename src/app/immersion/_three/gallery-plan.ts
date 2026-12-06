@@ -17,15 +17,21 @@ export const GALLERY = {
   /** Height of the balcony's floor; its slab is 22 cm thick, just above the frames of the rooms' doors (3.72 m). */
   floor: 4,
   slab: 0.22,
-  /** Radius of the balcony's inner edge, just behind the ring of columns: the balcony (and its stairs) is 2.2 m deep. */
-  inner: R - 2.2,
+  /**
+   * Radius of the balcony's inner edge: the balcony is 3.2 m deep, and the ring of columns rises through its
+   * edge as if it held it up. Its stairs keep 2.2 m, clear of the columns and of the visitor's arrival.
+   */
+  inner: R - 3.2,
+  stairsInner: R - 2.2,
   /** The parapet along the inner edge: its thickness and its height above the floor. */
   parapet: 0.18,
   parapetHeight: 1.05,
-  /** The doors on the balcony, and the short passage behind each. */
+  /** The doors on the balcony, and the hallway behind each: wider than its door, 7 m long, the game's room at its end. */
   doorW: 2.2,
   doorH: 3,
-  lane: 2.2,
+  lane: 7,
+  hallW: 3.4,
+  hallH: 3.4,
   /**
    * Each flight of stairs: sixteen rises of 25 cm over the 25° of wall left between the arrival and the
    * next room's door. The lowest step is shared by both flights and wide enough (8°) to step onto from the floor.
@@ -84,7 +90,7 @@ export const upstairs = (feet: number) => feet > UPSTAIRS_FEET;
 
 /** On the stairs: which step the point is on (1 = the lowest, `steps` = level with the balcony), or 0 off them. */
 export function stairStep(x: number, z: number): number {
-  if (Math.hypot(x, z) < GALLERY.inner) return 0;
+  if (Math.hypot(x, z) < GALLERY.stairsInner) return 0;
   const away = Math.abs(angleGap(Math.atan2(z, x), STAIRS_ANGLE));
   if (away > GALLERY.span) return 0;
   if (away <= GALLERY.foot) return 1;
@@ -107,7 +113,7 @@ export function stepArc(index: number, side: -1 | 1): [number, number] {
 export function rotundaGround(x: number, z: number, feet = 0): number {
   const step = stairStep(x, z);
   if (step) return step * RISE;
-  if (upstairs(feet) && Math.hypot(x, z) >= GALLERY.inner) return GALLERY.floor;
+  if (upstairs(feet) && onBalcony(x, z)) return GALLERY.floor;
   return podiumHeight(x, z);
 }
 
@@ -117,21 +123,32 @@ export function rotundaCeiling(x: number, z: number, feet = 0): number {
   if (upstairs(feet)) return distance > R - 0.3 ? GALLERY.floor + GALLERY.doorH : Infinity;
   if (stairStep(x, z)) return Infinity;
   if (distance > R - 0.3) return DOOR_H;
-  if (distance >= GALLERY.inner - 0.05) return GALLERY.floor - GALLERY.slab;
+  if (distance >= GALLERY.inner - 0.05 && !besideStairs(x, z)) return GALLERY.floor - GALLERY.slab;
   return Infinity;
 }
 
-/** Where the visitor's centre may come closest to the rotunda's centre while on the stairs or the balcony. */
-export const PARAPET_EDGE = GALLERY.inner + GALLERY.parapet + PLAYER_RADIUS;
+/** In the directions of the stairs, where the balcony stops (and leaves the stairs their own, narrower parapet). */
+const besideStairs = (x: number, z: number) => Math.abs(angleGap(Math.atan2(z, x), STAIRS_ANGLE)) <= GALLERY.span;
 
-/** The parapet: from the second step up, and all along the balcony, nobody leans or falls over it. */
+/** Over the balcony's floor (anywhere from its edge to the wall, except where the stairs arrive). */
+const onBalcony = (x: number, z: number) => Math.hypot(x, z) >= GALLERY.inner && !besideStairs(x, z);
+
+/** Where the visitor's centre may come closest to the rotunda's centre while on the balcony, and on the stairs. */
+export const PARAPET_EDGE = GALLERY.inner + GALLERY.parapet + PLAYER_RADIUS;
+export const STAIRS_PARAPET_EDGE = GALLERY.stairsInner + GALLERY.parapet + PLAYER_RADIUS;
+
+/**
+ * The parapet: from the second step up, and all along the balcony, nobody leans or falls over it. Where the
+ * stairs arrive the balcony is narrower; the short piece of parapet between the two holds the same way.
+ */
 export function parapetConstrain(p: { x: number; z: number }, feet: number): void {
   if (feet < RISE * 1.5) return;
   const distance = Math.hypot(p.x, p.z);
+  const edge = besideStairs(p.x, p.z) ? STAIRS_PARAPET_EDGE : PARAPET_EDGE;
   // On the podium the feet are high too, but far from the parapet.
-  if (distance <= PODIUM.radius + 2 || distance >= PARAPET_EDGE) return;
-  p.x *= PARAPET_EDGE / distance;
-  p.z *= PARAPET_EDGE / distance;
+  if (distance <= PODIUM.radius + 2 || distance >= edge) return;
+  p.x *= edge / distance;
+  p.z *= edge / distance;
 }
 
 /** A doorway seen from the centre: how far along its direction a point is, and how far to its side. */
@@ -139,6 +156,43 @@ export function alongDoor(p: { x: number; z: number }, angle: number) {
   const dx = Math.cos(angle);
   const dz = Math.sin(angle);
   return { forward: p.x * dx + p.z * dz, lateral: -p.x * dz + p.z * dx, dx, dz };
+}
+
+/** The thickness of the rotunda's wall at a doorway: the door is this deep, then the hallway widens. */
+const DOORWAY_DEPTH = 0.4;
+
+/**
+ * Upstairs, in a game's doorway or its hallway: keeps the visitor between its walls (as wide as the door in the
+ * doorway, as wide as the hallway beyond) and short of its far end, and says so. False anywhere else.
+ */
+export function hallwayClamp(p: { x: number; z: number }): boolean {
+  for (const room of GALLERY_ROOMS) {
+    const { forward, lateral, dx, dz } = alongDoor(p, room.angle);
+    const door = GALLERY.doorW / 2 - PLAYER_RADIUS + 0.05;
+    if (forward <= 0 || Math.abs(lateral) >= door + 0.25) {
+      // Already past the doorway, in the wider hallway?
+      if (!(forward > R + DOORWAY_DEPTH && Math.abs(lateral) < GALLERY.hallW / 2 + 0.25)) continue;
+    }
+    const inHall = forward > R + DOORWAY_DEPTH;
+    const side = inHall ? GALLERY.hallW / 2 - PLAYER_RADIUS : door;
+    const l = Math.min(side, Math.max(-side, lateral));
+    // Coming back from the hallway into the doorway, the door's frame stops a visitor walking along a wall.
+    const f = Math.min(forward, R + GALLERY.lane - 0.4);
+    const back = !inHall || Math.abs(lateral) <= door ? f : Math.max(f, R + DOORWAY_DEPTH + PLAYER_RADIUS);
+    p.x = dx * back - dz * l;
+    p.z = dz * back + dx * l;
+    return true;
+  }
+  return false;
+}
+
+/** Upstairs, at the far end of a game's hallway: the room it leads to. */
+export function hallwayEnd(p: { x: number; z: number }): GalleryRoom | null {
+  for (const room of GALLERY_ROOMS) {
+    const { forward, lateral } = alongDoor(p, room.angle);
+    if (forward > R + GALLERY.lane - 1.6 && Math.abs(lateral) < GALLERY.hallW / 2) return room;
+  }
+  return null;
 }
 
 /** Where a visitor coming out of a room of the gallery stands: on the balcony, in front of its door, facing the centre. */
