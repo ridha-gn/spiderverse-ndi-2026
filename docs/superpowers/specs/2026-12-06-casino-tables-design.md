@@ -129,7 +129,8 @@ The server's result is known before the animation starts, so each motion is plan
 - **Roulette**: the wheel's rotor spins one way, the ball the other along the outer track, slows, drops
   onto the cone, hops over two or three frets and settles in a pocket of the period played; the rotor keeps
   turning slowly with the ball in it. The pocket is chosen among the period's pockets so that the ball's
-  path is smooth. About 5 s.
+  path is smooth. About 5 s. *Built as: the wheel rests until played, and after a landing it coasts to a
+  stop in about 6 s (never under reduced motion).*
 - **Jackpot**: the lever is pulled down and springs back; the three reels spin with motion blur (a
   faster-scrolling strip), and stop left to right on the server's Salle, Année, Impact, with a small
   overshoot. About 3 s.
@@ -180,9 +181,13 @@ The same words go to the live region. At 360 px the close view frames the screen
   (contrast ≥ 4.5:1 for the labels).
 - Controls: click a zone to place the two chips there (they slide across), then click the wheel (or its
   « Lancer la bille » plate) to launch. Keys: 1, 2, 3 choose the period; Espace or Entrée launches.
+  *Built as: Entrée and Espace activate the focused control, and choosing a period moves the focus to
+  « Lancer la bille », which stays off until a period is chosen.*
 - The screen before: the odds of the chosen period (`periodOdds`: cards, chance of each, chance of a new card,
   share of each room) and the cost (2 jetons). After: the card the ball landed on, its rarity, whether it is
   new, its room.
+- *Built as: the ball keeps its true size (9 mm) with a faint warm halo, bright in flight and fading after the
+  landing, and the view comes closer to the wheel during the spin.*
 
 ### 5.7 The jackpot (PR 3)
 

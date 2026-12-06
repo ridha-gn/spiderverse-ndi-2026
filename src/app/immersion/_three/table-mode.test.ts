@@ -8,5 +8,8 @@ describe("table mode", () => {
     expect(tableKeyOwner("ArrowLeft", "des")).toBe("page");
     expect(tableKeyOwner("KeyW", "des")).toBe("page");
     expect(tableKeyOwner("KeyW", null)).toBe("visit");
+    expect(tableKeyOwner("Escape", "roulette")).toBe("visit");
+    expect(tableKeyOwner("Digit3", "roulette")).toBe("page");
+    expect(tableKeyOwner("Enter", "roulette")).toBe("page");
   });
 });

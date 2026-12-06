@@ -3,8 +3,9 @@
 // the web pages say the same thing. Drawn with the house helpers of textures.ts.
 
 import type * as THREE from "three";
-import { canvas, finish, fontFamily, wrap } from "./textures";
+import { canvas, finish, fontFamily, stamp, wrap } from "./textures";
 import type { DiceScreen } from "../_lib/casino-tables";
+import type { RouletteScreen } from "../_lib/casino-roulette";
 
 const NB = " ";
 const GOLD = "#fbbf24"; // the dashed line of theory, as on /table/des
@@ -130,22 +131,25 @@ export function paintDiceScreen(g: CanvasRenderingContext2D, screen: DiceScreen,
   lines.slice(0, Math.floor(box.height / (size * 1.25))).forEach((line, i) => g.fillText(line, 56, box.top + i * size * 1.25));
 }
 
-/** A brass plate's engraving (« 1 dé », « 2 dés »), 256 × 128, read from the visitor's side. */
-export function plateTexture(label: string): THREE.CanvasTexture {
-  const { element, g } = canvas(256, 128);
+/**
+ * A brass plate's engraving (« 1 dé », « 2 dés », « Lancer la bille »), `width` × 128 (256 by default, for a plate twice
+ * as wide as it is deep), read from the visitor's side.
+ */
+export function plateTexture(label: string, width = 256): THREE.CanvasTexture {
+  const { element, g } = canvas(width, 128);
   const brass = g.createLinearGradient(0, 0, 0, 128);
   brass.addColorStop(0, "#f0c95a");
   brass.addColorStop(1, "#c08a24");
   g.fillStyle = brass;
-  g.fillRect(0, 0, 256, 128);
+  g.fillRect(0, 0, width, 128);
   g.strokeStyle = "#7a4e0e";
   g.lineWidth = 8;
-  g.strokeRect(6, 6, 244, 116);
+  g.strokeRect(6, 6, width - 12, 116);
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = "#2a1405"; // dark brown on brass: well above 4.5:1
-  fit(g, label, 800, 64, 32, 220);
-  g.fillText(label, 128, 68);
+  fit(g, label, 800, 64, 32, width - 36);
+  g.fillText(label, width / 2, 68);
   return finish(element);
 }
 
@@ -180,3 +184,77 @@ export function chipTexture(label: string, colour: string): THREE.CanvasTexture 
 export const chipLabel = (times: number) => `×${times}`;
 /** The French label of a plate: « 1 dé », « 2 dés ». */
 export const plateLabel = (dice: 1 | 2) => (dice === 1 ? `1${NB}dé` : `2${NB}dés`);
+
+const ROULETTE_SCREEN_PX = { w: 1024, h: 576 };
+
+/**
+ * The roulette table's screen, 1024 × 576 (shown on a plane of 1.6 × 0.9 m): the title, the period and its nature, in
+ * large type the number of cards (before) or the card won (after), then its lines (odds and stake, or year, room, rarity
+ * and gain), and the « SCÉNARIO FICTIF » stamp for 2027–2046.
+ */
+export function rouletteScreenTexture(screen: RouletteScreen, colour: string): THREE.CanvasTexture {
+  const W = ROULETTE_SCREEN_PX.w;
+  const H = ROULETTE_SCREEN_PX.h;
+  const { element, g } = canvas(W, H);
+  g.fillStyle = "rgba(8,12,30,0.9)";
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = colour;
+  g.lineWidth = 8;
+  g.strokeRect(12, 12, W - 24, H - 24);
+
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = colour;
+  g.font = `800 40px ${fontFamily()}`;
+  g.fillText(screen.title, W / 2, 56);
+  g.fillStyle = MIST;
+  fit(g, screen.heading, 600, 30, 20, 920);
+  g.fillText(screen.heading, W / 2, 106);
+
+  // The big line: wrapped on two lines at most (a card's title can be long), in the largest type that fits. Two lines
+  // take 56 px type at most, so that the second ends above the lines underneath (box.top).
+  let size = 72;
+  let big: string[] = [];
+  for (; size >= 40; size -= 4) {
+    g.font = `800 ${size}px ${fontFamily()}`;
+    big = wrap(g, screen.big, 900);
+    if (big.length === 1 || (big.length === 2 && size <= 56)) break;
+  }
+  big = big.slice(0, 2);
+  g.shadowColor = colour;
+  g.shadowBlur = 20;
+  g.fillStyle = "#ffffff";
+  const bigTop = big.length === 1 ? 182 : 152;
+  big.forEach((line, i) => g.fillText(line, W / 2, bigTop + i * size * 1.1));
+  g.shadowBlur = 0;
+
+  // The lines underneath, each wrapped, in the largest type that fits the box (and room for the stamp).
+  const box = { top: 262, bottom: screen.fictional ? 470 : 540, width: 900 };
+  let lineSize = 38;
+  let rows: string[] = [];
+  for (; lineSize >= 20; lineSize -= 2) {
+    g.font = `500 ${lineSize}px ${fontFamily()}`;
+    rows = screen.lines.flatMap((line) => wrap(g, line, box.width));
+    if (rows.length * lineSize * 1.35 <= box.bottom - box.top) break;
+  }
+  lineSize = Math.max(lineSize, 20);
+  const step = lineSize * 1.35;
+  g.fillStyle = "#e7e5fb";
+  rows.slice(0, Math.floor((box.bottom - box.top) / step)).forEach((row, i) => g.fillText(row, W / 2, box.top + step / 2 + i * step));
+  if (screen.fictional) stamp(g, W / 2, 512, 420, -0.04);
+  return finish(element);
+}
+
+/** The glow round a zone of the roulette's felt when it is pointed at, focused or chosen: a soft white frame on nothing, tinted by its material. */
+export function zoneFrameTexture(): THREE.CanvasTexture {
+  const { element, g } = canvas(256, 640);
+  g.shadowColor = "#ffffff";
+  g.shadowBlur = 18;
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 12;
+  g.strokeRect(14, 14, 228, 612);
+  g.shadowBlur = 0;
+  g.fillStyle = "rgba(255,255,255,0.10)";
+  g.fillRect(20, 20, 216, 600);
+  return finish(element);
+}

@@ -1,0 +1,29 @@
+These two files are NOT covered by the MIT licence of the code. Each keeps its own licence, CC BY 4.0.
+
+roulette.glb — the roulette wheel of the 3D casino room
+Title    : « Roulette Wheel »
+Author   : sipulitrader (https://sketchfab.com/sipulitrader)
+Source   : https://sketchfab.com/3d-models/roulette-wheel-841a9636a82f49d9b66f0add39b0df1a
+Licence  : Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Retrieved: 6 December 2026
+Changes  : prepared by the team with Blender 5.3 (scripts/prepare-casino-models.py): the single node split by
+           its loose pieces into the turning rotor (`roulette-rotor`) and the fixed bowl (`roulette-bowl`), the
+           number ring's texture (an American wheel) removed and replaced at display time by a ring drawn by our
+           code, the materials renamed, the wood texture re-encoded as a JPEG, the model scaled to 80 cm across,
+           the camera and the light of the source scene left out, the meshes Draco-compressed.
+
+slot-machine.glb — the slot machine of the 3D casino room
+Title    : « Slot-machine »
+Author   : nermin (https://sketchfab.com/nermin)
+Source   : https://sketchfab.com/3d-models/slot-machine-b853ed93538a4405949800ab501606d8
+Licence  : Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Retrieved: 6 December 2026
+Changes  : prepared by the team with Blender 5.3 (scripts/prepare-casino-models.py): only the first of the two
+           machines kept (the second, with a third-party logo, left out entirely), the three reel strips removed
+           (the reels are drawn by our code) and replaced by empty markers, the textures of the top sign, the
+           front display, the lower pay glass and the button caps removed (English words, dollar signs and a
+           logo; our code paints French artwork onto them), the lever split from its base so it can turn about
+           its pivot, the other textures reduced to 1024 pixels and saved as JPEG, the model converted from
+           centimetres to metres, the materials renamed, the meshes Draco-compressed.
+
+Neither author endorses this project or the use made of their work.

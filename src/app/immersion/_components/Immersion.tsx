@@ -25,6 +25,7 @@ import type { AccessBadgeId, AccessPhase } from "../_three/access-badges";
 import { CyberPanel } from "./CyberPanel";
 import { CasinoPanel } from "./CasinoPanel";
 import { DiceTableBar } from "./DiceTableBar";
+import { RouletteTableBar } from "./RouletteTableBar";
 import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Jeton } from "../../(app)/table/_components/Jeton";
 import { useSpin } from "../../(app)/table/_components/spin";
@@ -33,6 +34,7 @@ import { useCasinoMusic } from "../../(app)/table/_components/useCasinoMusic";
 import { novaLine } from "../../(app)/table/_lib/ai/nova";
 import { RARITY_LABEL } from "../../(app)/table/_lib/data/cards";
 import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
+import type { TableView } from "../../(app)/table/_lib/store/view";
 import { legendaryCount } from "../../(app)/table/_lib/games/collection";
 import { CASINO_ROOM, isCasinoObject, novaView, type CasinoView } from "../_lib/casino";
 import { playsOnTable } from "../_lib/casino-tables";
@@ -173,7 +175,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     casinoRef.current = casino;
   });
   const spin = useSpin();
-  const casinoNow = casino.view;
+  /**
+   * While the roulette's ball runs, the game as it was before the spin (RouletteTableBar): the chip count in the bar
+   * and the room's case and board wait for the ball to land, as its screen does (nothing is told before). Null otherwise.
+   */
+  const [heldView, setHeldView] = useState<TableView | null>(null);
+  const casinoNow = heldView ?? casino.view;
   const dealtNow = casinoNow?.round.current ?? null;
   const dealtCard = dealtNow ? casino.byId.get(dealtNow.card) : undefined;
   const wheelTurning = Boolean(dealtNow && spin.spinning && spin.card === dealtNow.card);
@@ -202,6 +209,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const casinoView = JSON.stringify(roomView);
   /** The dice of the table played have landed this many times (the table's bar tells the result then). */
   const [tableLanded, setTableLanded] = useState(0);
+  /** The same for the roulette's ball. */
+  const [rouletteLanded, setRouletteLanded] = useState(0);
   /** The table's bar, for the controls clicked or tapped on the table in the room. */
   const tableControl = useRef<((control: string) => void) | null>(null);
   useEffect(() => {
@@ -816,10 +825,12 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
             if (ate) say(next.eaten === 1 ? `${snackLine(1)} ${DECOR.snacks.text}` : snackLine(next.eaten));
           },
-          // The dice table played in the room: its bar decides what a control does, and tells the result once the dice land.
+          // The table played in the room (the dice, the roulette): its bar decides what a control does, and tells the
+          // result once the dice or the ball land.
           onTableControl: (_game, control) => tableControl.current?.(control),
           onTableLanded: (game) => {
             if (game === "des") setTableLanded((n) => n + 1);
+            else if (game === "roulette") setRouletteLanded((n) => n + 1);
           },
         },
         {
@@ -1011,7 +1022,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** A station of the casino: its wheel, Nova, a game's table, the collection case, the golden die. */
   const casinoId = openId?.startsWith("casino:") ? openId.slice("casino:".length) : null;
   const casinoOpen = casinoId && isCasinoObject(casinoId) ? casinoId : null;
-  /** A game of the casino played on its table, not on a side panel (only the dice for now). */
+  /** A game of the casino played on its table, not on a side panel (the dice and the roulette). */
   const atTable = casinoOpen && playsOnTable(casinoOpen) ? casinoOpen : null;
   // While it is played, the keys are the table's (the visit keeps E and Échap) and its controls answer the pointer.
   useEffect(() => {
@@ -1777,7 +1788,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           onClose={() => api.current?.endInspect()}
         />
       )}
-      {atTable ? (
+      {atTable === "des" ? (
         <DiceTableBar
           casino={casino}
           api={api.current}
@@ -1786,6 +1797,19 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           bindRoomControls={(handler) => {
             tableControl.current = handler;
           }}
+        />
+      ) : atTable === "roulette" ? (
+        <RouletteTableBar
+          casino={casino}
+          api={api.current}
+          touch={touch}
+          cards={tableCards}
+          rooms={tableRooms}
+          landed={rouletteLanded}
+          bindRoomControls={(handler) => {
+            tableControl.current = handler;
+          }}
+          holdView={setHeldView}
         />
       ) : (
         casinoOpen && <CasinoPanel ref={panel} casino={casino} what={casinoOpen} cards={tableCards} rooms={tableRooms} onLeave={() => api.current?.endInspect()} />

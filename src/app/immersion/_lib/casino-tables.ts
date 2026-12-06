@@ -6,9 +6,13 @@ import type { CasinoObject } from "./casino";
 
 const NB = "\u00a0";
 
-/** The games played on a table in the room, not on a side panel. */
-export type TableGame = "des";
-export const TABLE_GAMES: readonly TableGame[] = ["des"];
+/** The games that can be played on a table in the room, not on a side panel (the roulette's rules: casino-roulette.ts). */
+export type TableGame = "des" | "roulette";
+/**
+ * The games actually played on their table today: the dice and the roulette. Every other station of the casino (the
+ * Roue, the poker, the jackpot, Nova, the case, the board, the golden die) keeps its side panel.
+ */
+export const TABLE_GAMES: readonly TableGame[] = ["des", "roulette"];
 export const playsOnTable = (id: CasinoObject): id is TableGame => (TABLE_GAMES as readonly string[]).includes(id);
 
 /**
@@ -129,6 +133,18 @@ export function diceScreen(stats: DiceStats, dice: DiceCount, last: DiceLast): D
     throws: throwsText(countOf(stats, dice)),
     lesson: lesson(stats, dice),
   };
+}
+
+/** The big line of a table's screen when the casino refuses a move (spec §5.1: the refusal shows on the screen too). */
+export const REFUSED_BIG = "Mise refusée";
+
+/**
+ * The dice screen while a move is refused: the same histogram (nothing was thrown), « Mise refusée » in large type, the
+ * number of dice where the throws are counted, and the server's French message where the lesson goes. The bar shows the
+ * normal screen again at the next choice or throw.
+ */
+export function diceRefusedScreen(stats: DiceStats, dice: DiceCount, last: DiceLast, message: string): DiceScreen {
+  return { ...diceScreen(stats, dice, last), big: REFUSED_BIG, throws: dice === 1 ? "Un dé" : "Deux dés", lesson: message };
 }
 
 /** The faces the dice show before any throw. */

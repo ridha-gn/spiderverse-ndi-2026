@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { emptyDice, record } from "../../(app)/table/_lib/games/dice";
-import { DICE_IDLE_FACES, DICE_KEYS, DICE_START_FOCUS, canFill, controlIntent, diceControls, diceKey, diceScreen, diceWords, fillScreen, playsOnTable, restingFaces } from "./casino-tables";
+import { DICE_IDLE_FACES, DICE_KEYS, DICE_START_FOCUS, canFill, controlIntent, diceControls, diceKey, diceRefusedScreen, diceScreen, diceWords, fillScreen, playsOnTable, restingFaces } from "./casino-tables";
 
 describe("the casino tables", () => {
-  it("plays only the dice on their table in this version", () => {
+  it("plays the dice and the roulette on their tables; every other station keeps its panel", () => {
     expect(playsOnTable("des")).toBe(true);
-    for (const id of ["roue", "poker", "roulette", "jackpot", "nova", "collection"] as const) expect(playsOnTable(id)).toBe(false);
+    expect(playsOnTable("roulette")).toBe(true);
+    for (const id of ["roue", "poker", "jackpot", "nova", "collection", "progression", "de-dore"] as const) expect(playsOnTable(id)).toBe(false);
   });
   it("lists the dice controls in order, the count pressed, the throws off while busy", () => {
     const free = diceControls(2, false);
@@ -88,6 +89,21 @@ describe("the casino tables", () => {
       for (const f of faces) expect(f >= 1 && f <= 6).toBe(true);
     }
     expect(restingFaces({ dice: 2, results: [] })).toBeNull();
+  });
+  it("shows a refused move on the screen: « Mise refusée », the number of dice, the server's message; the bars unchanged", () => {
+    const stats = record(emptyDice(), 2, [7, 8]);
+    const last = { dice: 2 as const, results: [8], faces: [3, 5] };
+    const normal = diceScreen(stats, 2, last);
+    const message = "Le casino ne répond pas : vérifiez votre connexion, puis réessayez.";
+    const refused = diceRefusedScreen(stats, 2, last, message);
+    expect(refused.title).toBe("Dés du Futur");
+    expect(refused.big).toBe("Mise refusée");
+    expect(refused.throws).toBe("Deux dés");
+    expect(refused.lesson).toBe(message);
+    expect(refused.counts).toEqual(normal.counts);
+    expect(refused.observed).toEqual(normal.observed);
+    expect(canFill(normal, refused)).toBe(false);
+    expect(diceRefusedScreen(stats, 1, last, message).throws).toBe("Un dé");
   });
   it("fills the histogram from the old counts to the new ones", () => {
     const before = record(emptyDice(), 2, [7, 7, 8, 2]);

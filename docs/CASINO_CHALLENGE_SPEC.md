@@ -176,8 +176,9 @@ drawn at once. The control lit by the pointer or the keys rises a little over a 
 the controls are also two rows of 44 px buttons at the bottom, labelled as on the table (« 1 dé », « 2 dés »,
 « ×1 », « ×10 », « ×100 », « Reculer »); on a phone held upright the bar also writes the lesson, and the camera
 rises to the screen after each result and comes back to the tray at the next throw. On a computer the buttons
-appear when tabbed to. The other stations still open their panel; the roulette, the jackpot and the poker will
-move onto their tables in the next PRs.
+appear when tabbed to. The roulette (« La Roulette Souvenir ») is played the same way on its table: keys 1, 2 and 3 choose the
+period, Entrée or Espace launches the ball, and the spin ends in a pocket of that period. The other stations
+still open their panel; the jackpot, the poker and the Roue will move onto their tables in the next PRs.
 
 The room's look (same design, §9.2) is now that of a real casino hall, still about 70 % science fiction and 30 %
 Tunisian, its layout unchanged: a deep-navy carpet woven with a lattice of eight-pointed stars in muted gold and

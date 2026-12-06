@@ -85,7 +85,9 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
     { id: "poker", box: box(poker.x, poker.z, 0.65, 0.65), onWall: false },
     // The dice table turns to face the middle of the room, its big screen behind it: a box for any turn.
     { id: "dice", box: box(dice.x, dice.z, 1.1, 1.1), onWall: false },
-    { id: "roulette", box: box(roulette.x, roulette.z, 0.58, 0.58), onWall: false },
+    // The roulette table faces the entrance (casino-roulette-table.ts, ROULETTE_TABLE_BOX): 1.72 m across with its rail,
+    // from its big screen behind (0.65 m) to its rail in front (0.52 m).
+    { id: "roulette", box: { x0: roulette.x - 0.86, x1: roulette.x + 0.86, z0: roulette.z - 0.65, z1: roulette.z + 0.52 }, onWall: false },
     { id: "jackpot", box: box(jackpot.x, jackpot.z, 0.42, 0.32), onWall: false },
     { id: "case", box: { x0: caseAt.x - 0.3, x1: w / 2, z0: caseAt.z - 0.9, z1: caseAt.z + 0.9 }, onWall: true },
     { id: "console", box: { x0: -w / 2, x1: console.x + 0.35, z0: console.z - 0.75, z1: console.z + 0.75 }, onWall: true },
@@ -120,12 +122,12 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
       { x: 0.26 * w, z: -0.86 * d },
     ],
     sconces,
-    // Each radius: the table's half-width (the dice table's half-diagonal, the poker's rail, the roulette's bowl, the
-    // jackpot's cabinet, the stage) and 0.4 m. The Roue's pool is the stage, lit by its own spotlights.
+    // Each radius: the table's half-width (the dice table's half-diagonal, the poker's rail, the roulette table's
+    // half-diagonal, the jackpot's cabinet, the stage) and 0.4 m. The Roue's pool is the stage, lit by its own spotlights.
     tablePools: [
       { id: "des", x: dice.x, z: dice.z, r: 0.77 + 0.4 },
       { id: "poker", x: poker.x, z: poker.z, r: 0.67 + 0.4 },
-      { id: "roulette", x: roulette.x, z: roulette.z, r: 0.58 + 0.4 },
+      { id: "roulette", x: roulette.x, z: roulette.z, r: 0.99 + 0.4 },
       { id: "jackpot", x: jackpot.x, z: jackpot.z, r: 0.5 + 0.4 },
       { id: "roue", x: stage.x, z: stage.z, r: stage.r + 0.4 },
     ],

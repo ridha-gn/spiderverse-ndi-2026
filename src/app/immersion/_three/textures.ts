@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { GOLD, badgeLines, type BadgeFace } from "./badge-face";
 import { ZELLIGE, starPoints } from "../_lib/zellige";
 import type { Surface } from "./soundscape";
+import { PERIOD_SHORT, RING, slotAngle, wrapAngle } from "../_lib/casino-roulette";
+import { PERIODS, ROULETTE_COST, periodOf, type PeriodId } from "../../(app)/table/_lib/games/roulette";
 
 export const fontFamily = () => getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
 
@@ -2372,4 +2374,243 @@ export function leatherTexture() {
   }
   grain(g, S, S, 7, 67);
   return tile(element);
+}
+
+// ─── The roulette table (casino-roulette-table.ts) ──────────────────────────────────────────────────────────────
+
+/**
+ * The colours of the three periods on the wheel and the felt, each with the ink of its label (contrast ≥ 4.5:1, checked
+ * in casino-roulette-table.test.ts). Colour is never alone: every pocket and zone carries its period's label too.
+ */
+export const PERIOD_COLOURS: Readonly<Record<PeriodId, { fill: string; ink: string }>> = Object.freeze({
+  "2006-2016": { fill: "#1d4ed8", ink: "#ffffff" },
+  "2017-2026": { fill: "#0f766e", ink: "#ffffff" },
+  "2027-2046": { fill: "#a21caf", ink: "#ffffff" },
+});
+/** The gold house pockets « 0 » and « 00 », where the ball never lands. */
+export const HOUSE_COLOURS = Object.freeze({ fill: "#d9a93a", ink: "#2a1405" });
+/** The felt of the roulette's layout, under its white labels. */
+export const LAYOUT_FELT = "#0f5a43";
+const STAMP = "#e9d5ff"; // the « SCÉNARIO FICTIF » stamp on the dark felt and screens
+
+/**
+ * The roulette ring's canvas, as the model's ring reads it (casino-models-report.md): a square canvas left at three's
+ * default `flipY = true`, drawn the right way round and seen from above with +z at the bottom. Its centre is at
+ * (0.498, 0.501) of the canvas; the coloured pockets lie between radius 0.29 and 0.40 of its width, the labels between
+ * 0.40 and 0.49. `uv` is the model's own mapping from the ring's radius (metres) to the canvas radius: the stand-in
+ * builds its ring with the same, so both look alike.
+ */
+export const RING_CANVAS = Object.freeze({
+  size: 1024,
+  centre: Object.freeze([0.498, 0.501] as const),
+  pockets: Object.freeze([0.285, 0.4] as const),
+  labels: Object.freeze([0.4, 0.495] as const),
+  uv: Object.freeze([
+    [0.1684, 0.2907],
+    [0.1883, 0.4042],
+    [0.1906, 0.4091],
+    [0.1929, 0.4148],
+    [0.2115, 0.4593],
+    [0.2201, 0.4854],
+  ] as const),
+});
+
+/**
+ * Where slot `slot` is drawn on the ring's canvas: its angle as the canvas measures it (`arc`, y down), seen from above
+ * with +z at the bottom. A point at rotor angle a (three's rotation.y: (cos a, −sin a) in x, z) lies on the canvas in
+ * the direction (cos a, −sin a) (canvas y is the wheel's z): the canvas angle is −a. Slot 0 is straight down.
+ */
+export function ringCanvasAngle(slot: number): number {
+  return wrapAngle(-slotAngle(slot));
+}
+
+/** The canvas radius (a share of its width) that the ring's radius `r` (metres) is mapped to: linear between the model's rings. */
+export function ringUvRadius(r: number): number {
+  const rings = RING_CANVAS.uv;
+  if (r <= rings[0][0]) return rings[0][1];
+  for (let i = 1; i < rings.length; i++) {
+    const [r1, u1] = rings[i];
+    if (r <= r1) {
+      const [r0, u0] = rings[i - 1];
+      return u0 + ((u1 - u0) * (r - r0)) / (r1 - r0);
+    }
+  }
+  return rings[rings.length - 1][1];
+}
+
+/**
+ * The uv of the point of the ring at rotor angle `a` and radius `r` (metres), for a canvas at `flipY = true` (uv y up
+ * from the canvas's bottom row): the stand-in's ring reads its canvas exactly as the model's does.
+ */
+export function ringUv(a: number, r: number): [number, number] {
+  const rho = ringUvRadius(r);
+  const [cx, cy] = RING_CANVAS.centre;
+  // On the canvas (y down): (cx + ρ cos a, cy − ρ sin a); uv y = 1 − canvas y.
+  return [cx + rho * Math.cos(a), 1 - (cy - rho * Math.sin(a))];
+}
+
+/**
+ * The roulette's ring of 38 pockets, drawn for the model's `roulette-ring` and the stand-in's ring alike: each slot of
+ * RING in its period's colour with its short label (« 06–16 »), « 0 » and « 00 » in gold, brass frets between them.
+ * Labels lie along the ring, their tops towards the middle, so the pockets nearest the visitor read upright.
+ */
+export function rouletteRingTexture(): THREE.CanvasTexture {
+  const S = RING_CANVAS.size;
+  const { element, g } = canvas(S, S);
+  const cx = RING_CANVAS.centre[0] * S;
+  const cy = RING_CANVAS.centre[1] * S;
+  const [inner, middle] = RING_CANVAS.pockets.map((f) => f * S);
+  const outer = RING_CANVAS.labels[1] * S;
+  g.fillStyle = "#1a1208";
+  g.fillRect(0, 0, S, S);
+  const half = Math.PI / RING.length;
+  const labelR = ((RING_CANVAS.labels[0] + RING_CANVAS.labels[1]) / 2) * S;
+  const width = 2 * labelR * Math.sin(half) * 0.9; // the label's room along the ring
+  RING.forEach((slot, i) => {
+    const a = ringCanvasAngle(i);
+    const colours = slot.kind === "house" ? HOUSE_COLOURS : PERIOD_COLOURS[slot.period];
+    g.beginPath();
+    g.arc(cx, cy, outer, a - half, a + half);
+    g.arc(cx, cy, inner, a + half, a - half, true);
+    g.closePath();
+    g.fillStyle = colours.fill;
+    g.fill();
+    // The pocket a shade deeper than its number band.
+    g.beginPath();
+    g.arc(cx, cy, middle, a - half, a + half);
+    g.arc(cx, cy, inner, a + half, a - half, true);
+    g.closePath();
+    g.fillStyle = "rgba(0,0,0,0.22)";
+    g.fill();
+    g.save();
+    g.translate(cx + labelR * Math.cos(a), cy + labelR * Math.sin(a));
+    g.rotate(a - Math.PI / 2);
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = colours.ink;
+    let size = slot.kind === "house" ? 40 : 30;
+    g.font = `800 ${size}px ${fontFamily()}`;
+    while (g.measureText(slot.label).width > width && size > 14) {
+      size -= 1;
+      g.font = `800 ${size}px ${fontFamily()}`;
+    }
+    g.fillText(slot.label, 0, 0);
+    g.restore();
+  });
+  // The brass: frets between the pockets, a line between the pockets and their labels, and both edges.
+  g.strokeStyle = "#e3b54a";
+  g.lineWidth = 4;
+  for (let i = 0; i < RING.length; i++) {
+    const a = ringCanvasAngle(i) + half;
+    g.beginPath();
+    g.moveTo(cx + inner * Math.cos(a), cy + inner * Math.sin(a));
+    g.lineTo(cx + outer * Math.cos(a), cy + outer * Math.sin(a));
+    g.stroke();
+  }
+  for (const r of [inner, middle, outer]) {
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const texture = finish(element);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/**
+ * The roulette's betting layout, on the felt beside the wheel: three zones side by side, left to right 2006–2016,
+ * 2017–2026 and 2027–2046 (the keys 1, 2, 3 and ← →). `metres` is the felt's size (across, from far to near); each
+ * zone's box is in shares of the canvas, from its top-left (the far left corner of the felt as the visitor sees it).
+ */
+export const ROULETTE_LAYOUT = Object.freeze({
+  metres: Object.freeze([0.72, 0.58] as const),
+  px: Object.freeze([1024, 824] as const),
+  zones: Object.freeze(
+    PERIODS.map((p, i) => {
+      const margin = 28 / 1024;
+      const gap = 22 / 1024;
+      const w = (1 - 2 * margin - 2 * gap) / 3;
+      return Object.freeze({ period: p.id, x0: margin + i * (w + gap), x1: margin + i * (w + gap) + w, y0: 28 / 824, y1: 1 - 28 / 824 });
+    }),
+  ),
+});
+
+/** The roulette's felt: the three zones, each with its colour, short label, years and nature; 2027–2046 dashed and stamped. */
+export function rouletteLayoutTexture(): THREE.CanvasTexture {
+  const [W, H] = ROULETTE_LAYOUT.px;
+  const { element, g } = canvas(W, H);
+  g.fillStyle = LAYOUT_FELT;
+  g.fillRect(0, 0, W, H);
+  grain(g, W, H, 6, 71);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (const zone of ROULETTE_LAYOUT.zones) {
+    const period = periodOf(zone.period);
+    const colours = PERIOD_COLOURS[zone.period];
+    const x0 = zone.x0 * W;
+    const x1 = zone.x1 * W;
+    const y0 = zone.y0 * H;
+    const y1 = zone.y1 * H;
+    const w = x1 - x0;
+    const mid = (x0 + x1) / 2;
+    // The colour band at the top, with the short label written on the wheel's pockets.
+    g.fillStyle = colours.fill;
+    g.fillRect(x0, y0, w, 132);
+    g.fillStyle = colours.ink;
+    g.font = `800 ${fitSize(g, PERIOD_SHORT[zone.period], 800, 84, w - 40)}px ${fontFamily()}`;
+    g.fillText(PERIOD_SHORT[zone.period], mid, y0 + 70);
+    // The years, then what the period gives.
+    g.fillStyle = "#ffffff";
+    const [from, to] = period.label.split("–");
+    g.font = `800 ${fitSize(g, `${from}–`, 800, 72, w - 40)}px ${fontFamily()}`;
+    g.fillText(`${from}–`, mid, y0 + 214);
+    g.fillText(to, mid, y0 + 292);
+    g.font = `600 32px ${fontFamily()}`;
+    const nature = period.fictional ? ["Souvenirs", "du futur,", "scénarios", "fictifs"] : ["Faits", "réels,", "sourcés"];
+    nature.forEach((line, k) => g.fillText(line, mid, y0 + 372 + k * 38));
+    g.font = `700 28px ${fontFamily()}`;
+    g.fillStyle = "#fde68a";
+    g.fillText(`Mise\u00a0: ${ROULETTE_COST}\u00a0jetons`, mid, y1 - 40);
+    // The frame: solid white for the real periods, dashed for the imagined one, as on /table/roulette.
+    g.strokeStyle = period.fictional ? STAMP : "#ffffff";
+    g.lineWidth = 6;
+    g.setLineDash(period.fictional ? [22, 14] : []);
+    g.strokeRect(x0 + 3, y0 + 3, w - 6, y1 - y0 - 6);
+    g.setLineDash([]);
+    if (period.fictional) stamp(g, mid, y1 - 120, w - 48, -0.06);
+  }
+  const texture = finish(element);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** The largest font size, from `size` down in steps of 2 to 20, at which `text` fits in `width`. */
+function fitSize(g: CanvasRenderingContext2D, text: string, weight: number, size: number, width: number): number {
+  for (; size > 20; size -= 2) {
+    g.font = `${weight} ${size}px ${fontFamily()}`;
+    if (g.measureText(text).width <= width) break;
+  }
+  return size;
+}
+
+/** The « SCÉNARIO FICTIF » stamp, as on /table/roulette (FictionStamp): a dashed frame, slightly turned, centred at x, y. */
+export function stamp(g: CanvasRenderingContext2D, x: number, y: number, maxWidth: number, turn: number): void {
+  const text = "SCÉNARIO FICTIF";
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const size = fitSize(g, text, 800, 30, maxWidth - 28);
+  g.font = `800 ${size}px ${fontFamily()}`;
+  const w = g.measureText(text).width + 28;
+  const h = size + 22;
+  g.strokeStyle = STAMP;
+  g.lineWidth = 4;
+  g.setLineDash([10, 6]);
+  g.strokeRect(-w / 2, -h / 2, w, h);
+  g.setLineDash([]);
+  g.fillStyle = STAMP;
+  g.fillText(text, 0, 2);
+  g.restore();
 }
