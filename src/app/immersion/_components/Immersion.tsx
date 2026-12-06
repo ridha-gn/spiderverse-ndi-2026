@@ -613,6 +613,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
             if (ate) say(next.eaten === 1 ? `${snackLine(1)} ${DECOR.snacks.text}` : snackLine(next.eaten));
           },
+          // The dice table played in the room: the page does not open a table yet (setTable), so nothing comes here.
+          onTableControl: () => {},
+          onTableLanded: () => {},
         },
         {
           touch: isTouch,
