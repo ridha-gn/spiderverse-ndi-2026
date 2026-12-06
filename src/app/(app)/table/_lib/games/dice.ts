@@ -26,10 +26,19 @@ export function theory(dice: DiceCount): number[] {
 
 const face = (rng: Rng) => 1 + Math.floor(rng() * 6);
 
-/** `rolls` rolls of `dice` dice: each result is a face, or the sum of the two. */
-export function roll(rng: Rng, dice: DiceCount, rolls: number): number[] {
-  return Array.from({ length: rolls }, () => (dice === 1 ? face(rng) : face(rng) + face(rng)));
+/** `rolls` rolls of `dice` dice: each result is a face, or the sum of the two. `faces` are the last roll's faces. */
+export function throwDice(rng: Rng, dice: DiceCount, rolls: number): { results: number[]; faces: number[] } {
+  const results: number[] = [];
+  let faces: number[] = [];
+  for (let i = 0; i < rolls; i += 1) {
+    const first = face(rng);
+    faces = dice === 1 ? [first] : [first, face(rng)];
+    results.push(faces[0] + (faces[1] ?? 0));
+  }
+  return { results, faces };
 }
+
+export const roll = (rng: Rng, dice: DiceCount, rolls: number): number[] => throwDice(rng, dice, rolls).results;
 
 export function record(stats: DiceStats, dice: DiceCount, results: readonly number[]): DiceStats {
   const counts = [...(dice === 1 ? stats.one : stats.two)];
