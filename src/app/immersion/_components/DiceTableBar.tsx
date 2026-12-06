@@ -69,10 +69,19 @@ export function DiceTableBar({ casino, api, touch, landed, bindRoomControls }: P
   const throwing = useRef(false);
   /** The bar is still open: a server answer that comes back after it closed throws nothing. */
   const alive = useRef(true);
+  /** What the bar's last cleanup needs: the table and the number of dice played. */
+  const leaving = useRef({ api, dice });
+  useEffect(() => {
+    leaving.current = { api, dice };
+  });
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      // Left in the middle of a throw: the dice have landed at once (endInspect), so the screen shows that throw too.
+      const left = pendingRef.current;
+      const { api: table, dice: count } = leaving.current;
+      if (left) table?.diceTable({ type: "screen", screen: diceScreen(left.dice, count, left.diceLast) });
     };
   }, []);
 
