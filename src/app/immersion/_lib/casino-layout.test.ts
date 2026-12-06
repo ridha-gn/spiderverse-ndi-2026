@@ -76,3 +76,42 @@ describe("casinoLayout", () => {
     }
   });
 });
+
+describe("the hall's look", () => {
+  it("hangs a sconce between each pair of columns on both long walls, against the wall", () => {
+    const L = casinoLayout(CASINO_SIZE.w, CASINO_SIZE.d);
+    expect(L.sconces.length).toBeGreaterThanOrEqual(4);
+    for (const s of L.sconces) expect(Math.abs(Math.abs(s.x) - (CASINO_SIZE.w / 2 - 0.1))).toBeLessThan(1e-6);
+    // never on top of a column, the door, the board, the console or the case
+    for (const s of L.sconces) for (const c of L.columns) expect(Math.hypot(s.x - c.x, s.z - c.z)).toBeGreaterThan(0.6);
+    // at least 1 m clear of what hangs on the walls: the door and the board (0.8 m each side of their middle, as above),
+    // the console and the case (their footprints)
+    const hung = (thing: { x: number; z: number }): Footprint => ({ x0: thing.x - 0.3, x1: thing.x + 0.3, z0: thing.z - 0.8, z1: thing.z + 0.8 });
+    const onWalls = [
+      { id: "door", box: hung(L.door) },
+      { id: "board", box: hung(L.board) },
+      ...L.footprints.filter((f) => f.id === "console" || f.id === "case"),
+    ];
+    for (const s of L.sconces) for (const { id, box } of onWalls) expect(gap(point(s.x, s.z), box), `sconce ${s.z} / ${id}`).toBeGreaterThanOrEqual(1);
+    // turned to face the room
+    for (const s of L.sconces) expect(Math.sin(s.turn)).toBeCloseTo(-Math.sign(s.x), 6);
+  });
+
+  it("puts one light pool on each game table, inside the room", () => {
+    const L = casinoLayout(CASINO_SIZE.w, CASINO_SIZE.d);
+    expect(L.tablePools.map((p) => p.id).sort()).toEqual(["des", "jackpot", "poker", "roue", "roulette"]);
+    for (const p of L.tablePools) {
+      expect(Math.abs(p.x) + p.r).toBeLessThan(CASINO_SIZE.w / 2);
+      expect(p.z).toBeLessThan(0);
+      expect(p.z).toBeGreaterThan(-CASINO_SIZE.d);
+    }
+  });
+
+  it("centres each pool on its station, wider than the table", () => {
+    const station = { des: L.dice, poker: L.poker, roulette: L.roulette, jackpot: L.jackpot, roue: L.stage } as const;
+    for (const p of L.tablePools) {
+      expect(Math.hypot(p.x - station[p.id].x, p.z - station[p.id].z), p.id).toBeLessThan(0.2);
+      expect(p.r, p.id).toBeGreaterThanOrEqual(0.9);
+    }
+  });
+});
