@@ -66,6 +66,8 @@ export type Guard = {
   lips(source: () => MouthShape | null): void;
   /** The visitor takes what he holds out: the cup or the night-vision glasses (null when he holds nothing out). */
   take(): Item | null;
+  /** They had their coffee and snack: once he is free of his greeting, he sends them off to the challenges. */
+  unlocked(): void;
   /** Test helpers: sends him for his coffee now; asks him to greet, cheer or serve now. */
   takeBreak(): void;
   request(what: Request): void;
@@ -173,6 +175,8 @@ export function buildGuard(reducedMotion: boolean): Guard {
   /** The exit door is open: he hands the visitor the night-vision glasses, once (`given` once they took them). */
   let exitOpen = false;
   let glassesGiven = false;
+  /** « Place au piratage », waiting for the end of what he is saying. */
+  let hackWanted = false;
   let lastFrame = -Infinity;
   let lastFrameAt = -Infinity;
   let lastLook: Look | null = null;
@@ -392,6 +396,9 @@ export function buildGuard(reducedMotion: boolean): Guard {
       state = { ...state, cue: null };
       return item;
     },
+    unlocked() {
+      hackWanted = true;
+    },
     takeBreak() {
       if (state.phase === "seated" && !state.task) state = { ...state, left: 0 };
     },
@@ -415,6 +422,11 @@ export function buildGuard(reducedMotion: boolean): Guard {
       const task = state.task;
       const handing = task?.kind === "serve" && task.item === "glasses";
       if (exitOpen && !glassesGiven && !handing && !pending && task?.kind !== "greet" && task?.kind !== "praise") pending = "glasses";
+      // The coffee and the snack taken: once his greeting (or a hand-over) is over and his voice quiet, the word to start.
+      if (hackWanted && !pending && !voiceOn && (!task || task.kind === "home")) {
+        hackWanted = false;
+        pending = "hack";
+      }
       if (pending) {
         const what = pending;
         pending = null;

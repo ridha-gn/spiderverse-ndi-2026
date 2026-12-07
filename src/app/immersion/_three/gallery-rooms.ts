@@ -28,6 +28,7 @@ import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
 import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
 import { buildHatch, type Hatch } from "./hatch";
+import { buildSnackArrows, type SnackArrows } from "./snack-arrows";
 import { COULOIR, HATCH_ABOVE_TARGET, MUR_FROM_COULOIR, MUR_HATCH, SOC_FROM_COULOIR } from "./couloir-plan";
 import type { Area, Collider, Look, Target } from "./world";
 
@@ -75,6 +76,8 @@ type Decor = {
   cyber?: SocRoom;
   /** Its guard, at work at SOC-01 or at the coffee corner (guard.ts). */
   guard?: Guard;
+  /** The arrows to the coffee and the snacks, while the room waits for both (snack-gate.ts). */
+  snackArrows?: SnackArrows;
   /** The casino, played at its wheel and with Nova. */
   casino?: CasinoRoom;
   /** The hostess who welcomes the visitor by the way in (the Mur hall, the casino). */
@@ -102,6 +105,9 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
   // the desk). Only here: the game's own page keeps its room empty.
   const guard = buildGuard(reducedMotion);
   group.add(guard.group);
+  // Above the coffee corner, the arrows to the coffee and the snacks the guard tells the visitor to take first.
+  const snackArrows = buildSnackArrows(reducedMotion);
+  group.add(snackArrows.group);
   // Behind the exit door, once it has slid open: the dark of « Le couloir sombre ».
   const beyond = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.2), new THREE.MeshBasicMaterial({ color: 0x010102 }));
   beyond.position.set(6.5, 1.1, -14 + 0.145);
@@ -124,9 +130,11 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
     plaque: { x: -1.9, z: -0.04, turn: Math.PI },
     cyber: room,
     guard,
+    snackArrows,
     arrivals: { [COULOIR.id]: SOC_FROM_COULOIR },
     tick: (time, dt, look) => {
       cyber.tick(time, dt);
+      snackArrows.tick(time);
       if (look) guard.tick(time, dt, look);
     },
   };
@@ -365,6 +373,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
     arcade,
     cyber: decor.cyber,
     guard: decor.guard,
+    snackArrows: decor.snackArrows,
     hostess: decor.hostess,
     casino: decor.casino,
     archives: decor.archives,

@@ -76,6 +76,7 @@ import { RECEPTION } from "../_three/reception-plan";
 import { GALLERY_ROOMS, galleryRoom } from "../_three/gallery-plan";
 import { FLOORS, UPPER_INTROS, type MiniFloor } from "../_three/miniature-floors";
 import { PASSAGE_NOTES, type Passage } from "../_three/couloir-plan";
+import { GATE_NOTES } from "../_three/snack-gate";
 import { Aide } from "./Aide";
 import { ArchivePanel } from "./ArchivePanel";
 import { archiveDrawer } from "../_lib/archive-drawer";
@@ -819,6 +820,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             setPassage(view.passage);
             if (note) say(PASSAGE_NOTES[note]);
           },
+          onGate: (note) => say(GATE_NOTES[note]),
           onMvpDone: mvpDone,
           onSnacks: (next, ate) => {
             setSnacks(next);
