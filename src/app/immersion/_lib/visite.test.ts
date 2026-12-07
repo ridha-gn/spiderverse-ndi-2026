@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkSignal,
+  signalFor,
+  SDP_MAX,
   closeUp,
   standSlot,
   MAX_VISITORS,
@@ -222,5 +225,34 @@ describe("standing at the wall's screen", () => {
     expect(closeUp(0.9)).toBeCloseTo(0.5);
     expect(closeUp(1.1)).toBe(1);
     expect(closeUp(5)).toBe(1);
+  });
+});
+
+describe("the direct link's signal", () => {
+  const message = { for: "abcdefgh1234", kind: "offer", n: 0, sdp: "v=0" };
+  const post = { v: 1, id: "zyxwvuts9876", to: { "1": message, "3": { ...message, kind: "answer" } }, said: [{ id: "a1", t: 1000, text: "Salut !" }] };
+  it("keeps a well-formed post, and nothing is none", () => {
+    expect(checkSignal(post)).toEqual(post);
+    expect(checkSignal(undefined)).toBeNull();
+    expect(checkSignal(null)).toBeNull();
+  });
+  it("refuses anything else", () => {
+    expect(checkSignal("x")).toBe("invalid");
+    expect(checkSignal({ ...post, v: 2 })).toBe("invalid");
+    expect(checkSignal({ ...post, extra: 1 })).toBe("invalid");
+    expect(checkSignal({ ...post, id: "short" })).toBe("invalid");
+    expect(checkSignal({ ...post, to: { "4": message } })).toBe("invalid");
+    expect(checkSignal({ ...post, to: { "1": { ...message, kind: "other" } } })).toBe("invalid");
+    expect(checkSignal({ ...post, to: { "1": { ...message, sdp: "x".repeat(SDP_MAX + 1) } } })).toBe("invalid");
+    expect(checkSignal({ ...post, to: { "1": { ...message, more: true } } })).toBe("invalid");
+    expect(checkSignal({ ...post, said: [{ id: "a1", t: 1, text: "x".repeat(241) }] })).toBe("invalid");
+    expect(checkSignal({ ...post, said: Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, t: 1, text: "x" })) })).toBe("invalid");
+    expect(checkSignal({ ...post, said: [{ id: "a1", t: 1, text: "" }] })).toBe("invalid");
+  });
+  it("gives each seat only its own message", () => {
+    const ok = checkSignal(post);
+    if (!ok || ok === "invalid") throw new Error("the post should pass");
+    expect(signalFor(ok, 1)).toEqual({ id: "zyxwvuts9876", msg: message, said: post.said });
+    expect(signalFor(ok, 2)).toEqual({ id: "zyxwvuts9876", said: post.said });
   });
 });

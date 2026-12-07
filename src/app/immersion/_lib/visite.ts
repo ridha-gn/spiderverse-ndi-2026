@@ -60,7 +60,21 @@ export type Pose = {
  * Another visitor of the same visit, as the server sends them. `age`: milliseconds since their last update.
  * `game`: their side of « Le Mur à deux » when they play it (sent only while their row is under 15 s old).
  */
-export type Companion = Pose & { seat: number; name: string; age: number; game?: DuoPost };
+export type Companion = Pose & { seat: number; name: string; age: number; game?: DuoPost; signal?: SignalHeard };
+
+/** One step of a direct link (WebRTC) being set up between two visitors: an offer or its answer, for one peer. */
+export type SignalMessage = { for: string; kind: "offer" | "answer"; n: number; sdp: string };
+/** A chat message's copy through the server (for the pairs without a direct link). */
+export type Said = { id: string; t: number; text: string };
+/** What a page posts beside its pose: its peer id, a message per seat it is linking with, its last chat messages. */
+export type SignalPost = { v: 1; id: string; to: Record<string, SignalMessage>; said: Said[] };
+/** What each companion gets of it: only the message meant for their seat. */
+export type SignalHeard = { id: string; msg?: SignalMessage; said: Said[] };
+/** Limits: the whole post (bytes of JSON), one session description, one chat message, how many are kept. */
+export const SIGNAL_MAX = 32_000;
+export const SDP_MAX = 8000;
+export const CHAT_MAX = 240;
+export const SAID_MAX = 5;
 
 /** A player's side of « Le Mur à deux » is passed on only while this fresh (ms). */
 export const GAME_FRESH = 15_000;
@@ -297,4 +311,42 @@ export function checkGame(input: unknown): DuoPost | null | "invalid" {
   if (!Array.isArray(g.pauses) || g.pauses.length > 64 || !g.pauses.every(pausesOk)) return "invalid";
   if (typeof g.slow !== "boolean" || (g.gone !== undefined && !seatOk(g.gone))) return "invalid";
   return input as DuoPost;
+}
+
+const PEER_ID = /^[a-z0-9]{8,24}$/;
+const saidOk = (m: unknown) =>
+  plain(m) && only(m, ["id", "t", "text"]) && typeof m.id === "string" && /^[a-z0-9]{1,12}$/.test(m.id) && time(m.t) && typeof m.text === "string" && m.text.length > 0 && m.text.length <= CHAT_MAX;
+const messageOk = (m: unknown) =>
+  plain(m) &&
+  only(m, ["for", "kind", "n", "sdp"]) &&
+  typeof m.for === "string" &&
+  PEER_ID.test(m.for) &&
+  (m.kind === "offer" || m.kind === "answer") &&
+  Number.isInteger(m.n) &&
+  (m.n as number) >= 0 &&
+  (m.n as number) < 1000 &&
+  typeof m.sdp === "string" &&
+  m.sdp.length > 0 &&
+  m.sdp.length <= SDP_MAX;
+
+/**
+ * What a page sent to set up its direct links (and its chat's copy): kept when well formed, null when there is
+ * none, "invalid" otherwise. The other pages read it as sent, so every field is checked and no other is allowed.
+ */
+export function checkSignal(input: unknown): SignalPost | null | "invalid" {
+  if (input === undefined || input === null) return null;
+  if (!plain(input)) return "invalid";
+  if (JSON.stringify(input).length > SIGNAL_MAX) return "invalid";
+  if (!only(input, ["v", "id", "to", "said"]) || input.v !== 1) return "invalid";
+  if (typeof input.id !== "string" || !PEER_ID.test(input.id)) return "invalid";
+  const to = input.to;
+  if (!plain(to) || !Object.keys(to).every((seat) => /^[0-3]$/.test(seat)) || !Object.values(to).every(messageOk)) return "invalid";
+  if (!Array.isArray(input.said) || input.said.length > SAID_MAX || !input.said.every(saidOk)) return "invalid";
+  return input as SignalPost;
+}
+
+/** The part of a visitor's signal that the visitor at `seat` may read. */
+export function signalFor(signal: SignalPost, seat: number): SignalHeard {
+  const msg = signal.to[String(seat)];
+  return { id: signal.id, ...(msg ? { msg } : {}), said: signal.said };
 }

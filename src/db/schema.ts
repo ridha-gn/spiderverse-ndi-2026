@@ -135,6 +135,11 @@ export const visitPresence = pgTable(
      * checkGame in src/app/immersion/_lib/visite.ts); null otherwise. drizzle/0005_visit_presence_game.sql.
      */
     game: jsonb("game"),
+    /**
+     * What this visitor's page posts to link up directly with the others (WebRTC offers and answers, one per seat)
+     * and its last chat messages (checked by checkSignal); null otherwise. drizzle/0006_visit_presence_signal.sql.
+     */
+    signal: jsonb("signal"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

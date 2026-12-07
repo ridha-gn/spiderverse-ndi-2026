@@ -16,9 +16,9 @@ describe("presence in memory", () => {
     expect(await store.join("K7QP", "Sami", b, at(1000))).toEqual({ ok: true, code: "K7QP", seat: 1 });
 
     const seen = await store.update("K7QP", a, walk, at(2000));
-    expect(seen).toEqual({ ok: true, seat: 0, companions: [{ ...START_POSE, seat: 1, name: "Sami", age: 1000 }], game: true });
+    expect(seen).toEqual({ ok: true, seat: 0, companions: [{ ...START_POSE, seat: 1, name: "Sami", age: 1000 }], game: true, signal: true });
     const back = await store.update("K7QP", b, START_POSE, at(2500));
-    expect(back).toEqual({ ok: true, seat: 1, companions: [{ ...walk, seat: 0, name: "Léa", age: 500 }], game: true });
+    expect(back).toEqual({ ok: true, seat: 1, companions: [{ ...walk, seat: 0, name: "Léa", age: 500 }], game: true, signal: true });
   });
 
   it("refuses an unknown code, a full visit and an expired one", async () => {

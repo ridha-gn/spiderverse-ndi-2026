@@ -5,7 +5,7 @@ import { POST as join } from "./rejoindre/route";
 import { POST as presence } from "./presence/route";
 import { POST as leave } from "./quitter/route";
 
-type Reply = { now?: number; duo?: boolean; code?: string; seat?: number; token?: string; count?: number; max?: number; companions?: { name: string; seat: number; x: number; game?: unknown }[]; error?: string; reason?: string };
+type Reply = { now?: number; duo?: boolean; direct?: boolean; code?: string; seat?: number; token?: string; count?: number; max?: number; companions?: { name: string; seat: number; x: number; game?: unknown; signal?: unknown }[]; error?: string; reason?: string };
 type Handler = (request: Request, context: undefined) => Promise<Response> | Response;
 
 const holder = globalThis as typeof globalThis & { __presenceStore?: unknown };
@@ -135,7 +135,30 @@ describe("API /visite/presence and the wall à deux", () => {
       const answer = await call(presence, { code, token: lea, pose: walk, game: bad });
       expect(answer.status).toBe(400);
     }
-    expect((await call(presence, { code, token: lea, pose: walk, game: "x".repeat(10_000) })).status).toBe(413);
+    expect((await call(presence, { code, token: lea, pose: walk, game: "x".repeat(10_000) })).status).toBe(400);
+    expect((await call(presence, { code, token: lea, pose: walk, game: "x".repeat(50_000) })).status).toBe(413);
+  });
+
+  it("passes the direct link's signal to the seat it is for, and refuses a malformed one", async () => {
+    const { code, lea, sami } = await pair();
+    const signal = { v: 1, id: "zyxwvuts9876", to: { "1": { for: "abcdefgh1234", kind: "offer", n: 0, sdp: "v=0" } }, said: [{ id: "a1", t: 5, text: "Salut !" }] };
+    const sent = await call(presence, { code, token: lea, pose: walk, signal });
+    expect(sent.status).toBe(200);
+    expect(sent.reply.direct).toBe(true);
+    const seen = await call(presence, { code, token: sami, pose: walk });
+    expect(seen.reply.companions?.[0].signal).toEqual({ id: "zyxwvuts9876", msg: signal.to["1"], said: signal.said });
+    expect((await call(presence, { code, token: lea, pose: walk, signal: { ...signal, id: "x" } })).status).toBe(400);
+  });
+
+  it("with LIEN_DIRECT=off ignores the signal and says the direct link is off", async () => {
+    process.env.LIEN_DIRECT = "off";
+    const { code, lea, sami } = await pair();
+    const signal = { v: 1, id: "zyxwvuts9876", to: {}, said: [] };
+    const sent = await call(presence, { code, token: lea, pose: walk, signal });
+    expect(sent.reply.direct).toBe(false);
+    const seen = await call(presence, { code, token: sami, pose: walk });
+    expect(seen.reply.companions?.[0].signal).toBeUndefined();
+    delete process.env.LIEN_DIRECT;
   });
 
   it("with MUR_A_DEUX=off ignores the game and says the duo is off", async () => {
