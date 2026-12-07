@@ -587,7 +587,7 @@ function legendaryCard(g: CanvasRenderingContext2D, card: NonNullable<JackpotScr
 }
 
 /**
- * The slot machine's screen, 1024 × 576 (shown on a plane of 1.1 × 0.62 m): the title, the heading (the reels' names, or
+ * The slot machine's screen, 1024 × 576 (shown on a plane of 1.0 × 0.564 in the machine's frame, JACKPOT_SCREEN_AT): the title, the heading (the reels' names, or
  * what the pull did), in large type the odds or the reels' values (or the card won), then its lines (the stake, the
  * explanation, the gain). With a card won, the text takes the left and the card stands on the right, gold in its halo.
  */
