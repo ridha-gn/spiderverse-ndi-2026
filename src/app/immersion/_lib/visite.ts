@@ -87,9 +87,9 @@ export type Refusal = "unknown" | "expired" | "full" | "gone";
 /** The words for each refusal, shown to the visitor. */
 export const REFUSALS: Record<Refusal, string> = {
   unknown: "Ce code de visite est inconnu. Vérifiez-le auprès de la personne qui vous a invité.",
-  expired: "Cette visite à deux a expiré : personne ne s’y est déplacé depuis un quart d’heure. Demandez un nouveau lien.",
+  expired: "Cette visite à 4 a expiré : personne ne s’y est déplacé depuis un quart d’heure. Demandez un nouveau lien.",
   full: `Cette visite est complète : ${MAX_VISITORS} visiteurs s’y promènent déjà.`,
-  gone: "La visite à deux est terminée pour vous : vous en êtes sorti ou vous êtes resté absent trop longtemps.",
+  gone: "La visite à 4 est terminée pour vous : vous en êtes sorti ou vous êtes resté absent trop longtemps.",
 };
 
 /** The colours of the four seats (the coat of the visitor's character, the dot beside their name). */

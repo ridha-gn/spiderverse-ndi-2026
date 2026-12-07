@@ -453,7 +453,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
               data-track="3D : visite à deux (liste)"
               className="flex min-h-11 w-full items-center gap-2 text-left font-semibold"
             >
-              <span>Visite à deux · {session.code}</span>
+              <span>Visite à 4 · {session.code}</span>
               <span className="ml-auto text-white/80">
                 {others.length + 1}/{MAX_VISITORS}
               </span>
@@ -582,7 +582,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
             {step.kind === "checking" && (
               <>
                 <h2 id="visite-titre" className="font-display text-2xl font-extrabold">
-                  Visite à deux
+                  Visite à 4
                 </h2>
                 <p className="mt-3 text-ink/80" role="status">
                   Je vérifie le code {code}…
@@ -598,11 +598,11 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
                 }}
               >
                 <h2 id="visite-titre" className="font-display text-2xl font-extrabold">
-                  {step.mode === "create" ? "Visiter à deux" : `Rejoindre la visite ${code}`}
+                  {step.mode === "create" ? "Visiter à 4" : `Rejoindre la visite ${code}`}
                 </h2>
                 <p className="mt-3 text-ink/80">
                   {step.mode === "create"
-                    ? `Créez une visite, puis envoyez son lien à vos amis (jusqu’à ${MAX_VISITORS} visiteurs). Vous vous verrez marcher dans le musée.`
+                    ? `Créez une visite, puis envoyez son lien à vos amis (jusqu’à ${MAX_VISITORS} visiteurs). Vous vous verrez marcher dans le musée, et vous pourrez vous écrire et vous parler.`
                     : step.kind === "name" && step.count
                       ? `${step.count === 1 ? "Une personne s’y promène" : `${step.count} personnes s’y promènent`} déjà. Vous allez vous voir marcher dans le musée.`
                       : "Vous allez vous voir marcher dans le musée."}{" "}
@@ -629,8 +629,13 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
                 )}
                 <p className="mt-3 text-sm text-ink/70">
                   Votre prénom, le code et votre position dans le musée restent sur notre serveur le temps de la visite,
-                  puis sont effacés dès que vous la quittez (une heure au plus après votre dernier pas). Aucune adresse IP
-                  n’est enregistrée.
+                  puis sont effacés dès que vous la quittez (une heure au plus après votre dernier pas). Quand vos réseaux le
+                  permettent, vos navigateurs se relient ensuite directement : vos amis et un serveur de mise en relation de
+                  Cloudflare voient alors votre adresse IP. Vos messages ne sont pas conservés, votre voix ne passe jamais par
+                  notre serveur, et votre micro reste fermé tant que vous ne l’ouvrez pas.{" "}
+                  <a href="/confidentialite#traitements" target="_blank" rel="noopener" className="font-semibold underline">
+                    Le détail (nouvel onglet)
+                  </a>
                 </p>
                 <div className="mt-5 flex flex-wrap gap-2">
                   <button type="submit" disabled={step.kind === "busy"} data-track={`3D : ${step.mode === "create" ? "créer" : "rejoindre"} une visite à deux`} className={primary}>
@@ -646,7 +651,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
             {step.kind === "refused" && (
               <>
                 <h2 id="visite-titre" className="font-display text-2xl font-extrabold">
-                  Visite à deux
+                  Visite à 4
                 </h2>
                 <p className="mt-3 text-ink/80" role="alert">
                   {step.message}
@@ -667,7 +672,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
             {step.kind === "active" && session && (
               <>
                 <h2 id="visite-titre" className="font-display text-2xl font-extrabold">
-                  Visite à deux · {session.code}
+                  Visite à 4 · {session.code}
                 </h2>
                 <p className="mt-3 text-ink/80">
                   Envoyez ce lien à vos amis : en l’ouvrant, ils entrent dans la même visite (jusqu’à {MAX_VISITORS} visiteurs).
@@ -696,7 +701,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
                     Continuer la visite
                   </button>
                   <button type="button" onClick={alone} data-track="3D : quitter la visite à deux" className={secondary}>
-                    Quitter la visite à deux
+                    Quitter la visite à 4
                   </button>
                 </div>
               </>
