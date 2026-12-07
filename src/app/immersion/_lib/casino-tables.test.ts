@@ -3,10 +3,11 @@ import { emptyDice, record } from "../../(app)/table/_lib/games/dice";
 import { DICE_IDLE_FACES, DICE_KEYS, DICE_START_FOCUS, canFill, controlIntent, diceControls, diceKey, diceRefusedScreen, diceScreen, diceWords, fillScreen, playsOnTable, restingFaces } from "./casino-tables";
 
 describe("the casino tables", () => {
-  it("plays the dice and the roulette on their tables; every other station keeps its panel", () => {
+  it("plays the dice, the roulette and the jackpot on their tables; every other station keeps its panel", () => {
     expect(playsOnTable("des")).toBe(true);
     expect(playsOnTable("roulette")).toBe(true);
-    for (const id of ["roue", "poker", "jackpot", "nova", "collection", "progression", "de-dore"] as const) expect(playsOnTable(id)).toBe(false);
+    expect(playsOnTable("jackpot")).toBe(true);
+    for (const id of ["roue", "poker", "nova", "collection", "progression", "de-dore"] as const) expect(playsOnTable(id)).toBe(false);
   });
   it("lists the dice controls in order, the count pressed, the throws off while busy", () => {
     const free = diceControls(2, false);

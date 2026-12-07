@@ -26,6 +26,7 @@ import { CyberPanel } from "./CyberPanel";
 import { CasinoPanel } from "./CasinoPanel";
 import { DiceTableBar } from "./DiceTableBar";
 import { RouletteTableBar } from "./RouletteTableBar";
+import { JackpotTableBar } from "./JackpotTableBar";
 import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Jeton } from "../../(app)/table/_components/Jeton";
 import { useSpin } from "../../(app)/table/_components/spin";
@@ -176,8 +177,9 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   });
   const spin = useSpin();
   /**
-   * While the roulette's ball runs, the game as it was before the spin (RouletteTableBar): the chip count in the bar
-   * and the room's case and board wait for the ball to land, as its screen does (nothing is told before). Null otherwise.
+   * While the roulette's ball runs or the jackpot's reels turn, the game as it was before the spin or the pull
+   * (RouletteTableBar, JackpotTableBar): the chip count in the bar and the room's case and board wait for the ball or
+   * the reels to land, as the screen does (nothing is told before). Null otherwise.
    */
   const [heldView, setHeldView] = useState<TableView | null>(null);
   const casinoNow = heldView ?? casino.view;
@@ -211,6 +213,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [tableLanded, setTableLanded] = useState(0);
   /** The same for the roulette's ball. */
   const [rouletteLanded, setRouletteLanded] = useState(0);
+  /** The same for the jackpot's reels. */
+  const [jackpotLanded, setJackpotLanded] = useState(0);
   /** The table's bar, for the controls clicked or tapped on the table in the room. */
   const tableControl = useRef<((control: string) => void) | null>(null);
   useEffect(() => {
@@ -825,12 +829,13 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             // After a snack, a line; the first one also says the corner's tip (lock your screen before a break).
             if (ate) say(next.eaten === 1 ? `${snackLine(1)} ${DECOR.snacks.text}` : snackLine(next.eaten));
           },
-          // The table played in the room (the dice, the roulette): its bar decides what a control does, and tells the
-          // result once the dice or the ball land.
+          // The table played in the room (the dice, the roulette, the jackpot): its bar decides what a control does, and
+          // tells the result once the dice, the ball or the reels land.
           onTableControl: (_game, control) => tableControl.current?.(control),
           onTableLanded: (game) => {
             if (game === "des") setTableLanded((n) => n + 1);
             else if (game === "roulette") setRouletteLanded((n) => n + 1);
+            else setJackpotLanded((n) => n + 1);
           },
         },
         {
@@ -1022,7 +1027,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** A station of the casino: its wheel, Nova, a game's table, the collection case, the golden die. */
   const casinoId = openId?.startsWith("casino:") ? openId.slice("casino:".length) : null;
   const casinoOpen = casinoId && isCasinoObject(casinoId) ? casinoId : null;
-  /** A game of the casino played on its table, not on a side panel (the dice and the roulette). */
+  /** A game of the casino played on its table, not on a side panel (the dice, the roulette and the jackpot). */
   const atTable = casinoOpen && playsOnTable(casinoOpen) ? casinoOpen : null;
   // While it is played, the keys are the table's (the visit keeps E and Échap) and its controls answer the pointer.
   useEffect(() => {
@@ -1806,6 +1811,19 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           cards={tableCards}
           rooms={tableRooms}
           landed={rouletteLanded}
+          bindRoomControls={(handler) => {
+            tableControl.current = handler;
+          }}
+          holdView={setHeldView}
+        />
+      ) : atTable === "jackpot" ? (
+        <JackpotTableBar
+          casino={casino}
+          api={api.current}
+          touch={touch}
+          cards={tableCards}
+          rooms={tableRooms}
+          landed={jackpotLanded}
           bindRoomControls={(handler) => {
             tableControl.current = handler;
           }}

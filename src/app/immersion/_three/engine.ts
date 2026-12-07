@@ -23,6 +23,7 @@ import { buildGalleryRoom } from "./gallery-rooms";
 import { emptyView, type CasinoView } from "../_lib/casino";
 import type { DiceControlId, DiceTableCommand, TableGame } from "../_lib/casino-tables";
 import type { RouletteControlId, RouletteTableCommand } from "../_lib/casino-roulette";
+import type { JackpotControlId, JackpotTableCommand } from "../_lib/casino-jackpot";
 import { tableKeyOwner } from "./table-mode";
 import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
 import { currentPrefs } from "../../(app)/mur/_lib/prefs";
@@ -166,8 +167,9 @@ export type MuseumEvents = {
   /** At a table of the casino (setTable): a control of that table was clicked or tapped (its id, e.g. "x10", "p2"). */
   onTableControl(game: TableGame, control: string): void;
   /**
-   * The pieces of a table have landed: the dice (a throw played out, or stopped) or the roulette's ball (a spin played
-   * out, or stopped). Can be called during `diceTable` or `rouletteTable` itself.
+   * The pieces of a table have landed: the dice (a throw played out, or stopped), the roulette's ball (a spin played
+   * out, or stopped) or the jackpot's reels (a pull played out, or stopped). Can be called during `diceTable`,
+   * `rouletteTable` or `jackpotTable` itself.
    */
   onTableLanded(game: TableGame): void;
 };
@@ -247,12 +249,12 @@ export type MuseumState = {
   access: { phase: AccessPhase; badge: AccessBadgeId | null; away: number };
   /** A cutscene playing (movement and look frozen): the badge turning into the gold MVP card. */
   cutscene: "mvp" | null;
-  /** The casino table being played (null: none), whether its pieces (dice, ball) are at rest, and what the camera looks at (tableFocus). */
+  /** The casino table being played (null: none), whether its pieces (dice, ball, reels) are at rest, and what the camera looks at (tableFocus). */
   table: { game: TableGame | null; landed: boolean; focus: TableLook };
 };
 
 /** What the camera looks at, at a table of the casino (tableFocus). */
-export type TableLook = "table" | "screen" | "spin";
+export type TableLook = "table" | "screen" | "spin" | "pull";
 
 export type ReceptionEvent = "greet" | "taken" | "presented" | "read" | "worn" | "locked";
 /** Where the visitor is with their badge. */
@@ -281,11 +283,14 @@ export type MuseumApi = {
   diceTable(command: DiceTableCommand): void;
   /** Drives the roulette table of the casino room (its chips, its wheel and ball, its controls' light, its screen). */
   rouletteTable(command: RouletteTableCommand): void;
+  /** Drives the slot machine of the casino room (its lever and reels, its lever's light, its screen). */
+  jackpotTable(command: JackpotTableCommand): void;
   /**
-   * At the table being played (the dice or the roulette): the camera glides up to its screen (`screen`: on a phone,
-   * once a result is in; held upright, the whole screen fits the view), down to the roulette's wheel (`spin`: while the
-   * ball runs; a table without that view stays on the table), or back to the table (`table`). Leaving the table brings it
-   * back to `table`. At once with reduced motion.
+   * At the table being played (the dice, the roulette or the jackpot): the camera glides up to its screen (`screen`: on
+   * a phone, once a result is in; held upright, the whole screen fits the view), down to the roulette's wheel (`spin`:
+   * while the ball runs) or to the jackpot's reels and lever (`pull`: while the reels turn; a table without that view
+   * stays on the table), or back to the table (`table`). Leaving the table brings it back to `table`. At once with
+   * reduced motion.
    */
   tableFocus(on: TableLook): void;
   /** A paper or the journal covers the scene: the visitor stands still and the mouse is free. */
@@ -601,7 +606,7 @@ export function createMuseum(
   let table: TableGame | null = null;
   let tableLanded = true;
   let tableHover: string | null = null;
-  /** What the camera looks at, at the table: the table itself, its screen, or the roulette's wheel (tableFocus). */
+  /** What the camera looks at, at the table: the table itself, its screen, the roulette's wheel or the jackpot's reels (tableFocus). */
   let tableLook: TableLook = "table";
   /** The framing the camera last took at the table (tableFraming's key); "" for none yet. */
   let tableFramed = "";
@@ -654,7 +659,8 @@ export function createMuseum(
     if (cyberKnown) built.guard?.progress(cyberSolved);
     built.casino?.show(casinoView);
     if (built.casino) {
-      // The dice or the ball have landed: the page shows the result. (With reduced motion, during the throw's or the spin's own command.)
+      // The dice, the ball or the reels have landed: the page shows the result. (With reduced motion, during the throw's,
+      // the spin's or the pull's own command.)
       built.casino.onTableLanded = (game) => {
         tableLanded = true;
         events.onTableLanded(game);
@@ -939,10 +945,11 @@ export function createMuseum(
     if (!inspectOn) return;
     inspectOn = false;
     keys.clear();
-    // Leaving a table: a throw still in the air, or a ball still running, lands at once (the page shows that result), and
-    // its keys go back to the visit (the page clears it too).
+    // Leaving a table: a throw still in the air, a ball still running or reels still turning land at once (the page shows
+    // that result), and its keys go back to the visit (the page clears it too).
     area.casino?.dice.stop();
     area.casino?.roulette.stop();
+    area.casino?.jackpot.stop();
     // The page's own setTable(null) comes after this and then finds nothing to do: the cursor is reset here, as it does.
     if (table) canvas.style.cursor = "grab";
     table = null;
@@ -1267,6 +1274,7 @@ export function createMuseum(
     tableHover = control;
     area.casino?.dice.hover(table === "des" ? (control as DiceControlId | null) : null);
     area.casino?.roulette.hover(table === "roulette" ? (control as RouletteControlId | null) : null);
+    area.casino?.jackpot.hover(table === "jackpot" ? (control as JackpotControlId | null) : null);
   }
   /** The control of the table being played under the pointer, if any. */
   function controlAt(event: { clientX: number; clientY: number }): Extract<Target, { kind: "casino-control" }> | null {
@@ -1639,14 +1647,16 @@ export function createMuseum(
    * What the camera frames at the table being played (null: no table). On a wide screen, the table and its whole
    * screen (the table's subject); on a phone held upright (narrower than 640 px), the tray or the wheel and felt alone
    * above the bar; and after a result there (tableFocus), the whole screen, side to side. While the roulette's ball
-   * runs (tableFocus "spin"), its wheel up close, on any screen. `key` tells one framing from another.
+   * runs (tableFocus "spin"), its wheel up close, and while the jackpot's reels turn ("pull"), the reels and the lever
+   * up close, on any screen. `key` tells one framing from another.
    */
   function tableFraming(): { key: string; centre: THREE.Vector3; elevation: number; distance: number } | null {
-    const views = table === "roulette" ? area.casino?.rouletteViews : area.casino?.diceViews;
+    const views = table === "roulette" ? area.casino?.rouletteViews : table === "jackpot" ? area.casino?.jackpotViews : area.casino?.diceViews;
     if (!table || !subject || "object" in subject || !views) return null;
     const upright = width < 640 && height > width;
-    const spin = table === "roulette" ? area.casino?.rouletteViews.spin : undefined;
-    if (tableLook === "spin" && spin) return { key: upright ? "spin-upright" : "spin", centre: spin.centre, elevation: spin.elevation, distance: fitDistance(spin.size, inspectFov, width / height) };
+    const close =
+      tableLook === "spin" && table === "roulette" ? area.casino?.rouletteViews.spin : tableLook === "pull" && table === "jackpot" ? area.casino?.jackpotViews.pull : undefined;
+    if (close) return { key: `${tableLook}${upright ? "-upright" : ""}`, centre: close.centre, elevation: close.elevation, distance: fitDistance(close.size, inspectFov, width / height) };
     if (tableLook === "screen") {
       const whole = fitDistance(views.screen.size, inspectFov, width / height) * 1.06;
       return { key: upright ? "screen-upright" : "screen", centre: views.screen.centre, elevation: views.screen.elevation, distance: upright ? whole : orbitGoal.distance };
@@ -2411,6 +2421,13 @@ export function createMuseum(
       for (const room of rooms.values()) room.casino?.roulette.command(command);
       // A spin refused by the table (a pocket it cannot land in) leaves the ball as it was: read it back.
       if (command.type === "spin") tableLanded = [...rooms.values()].every((room) => room.casino?.roulette.landed() ?? true);
+    },
+    jackpotTable(command) {
+      // A pull leaves the rest; the room says when the reels stop (with reduced motion, inside the command itself).
+      if (command.type === "pull") tableLanded = false;
+      for (const room of rooms.values()) room.casino?.jackpot.command(command);
+      // A pull the machine ignores (one already under way) leaves the reels as they were: read them back.
+      if (command.type === "pull") tableLanded = [...rooms.values()].every((room) => room.casino?.jackpot.landed() ?? true);
     },
     tableFocus(on) {
       if (table) tableLook = on;

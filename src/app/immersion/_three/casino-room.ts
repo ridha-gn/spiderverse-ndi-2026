@@ -463,8 +463,9 @@ export function buildCasinoRoom(
   const cabinetDepth = 0.06 - JACKPOT_MACHINE_BOX.z0;
   interactables.push(proxy(group, [0.78, JACKPOT_MACHINE_BOX.high, cabinetDepth], [jackpot.x, JACKPOT_MACHINE_BOX.high / 2, jackpot.z + JACKPOT_MACHINE_BOX.z0 + cabinetDepth / 2], target("jackpot")));
   interactables.push(proxy(group, [JACKPOT_SCREEN_AT.w, JACKPOT_SCREEN_AT.h, 0.1], [jackpot.x, JACKPOT_SCREEN_AT.y, jackpot.z + JACKPOT_SCREEN_AT.z], target("jackpot")));
-  // The camera takes in the machine and the whole screen above it.
-  subject("jackpot", [jackpot.x, 1.2, jackpot.z], 2.7, 0, 0.12, 4);
+  // The camera takes in the machine and the whole screen above it, between the page's header and the machine's bar (the
+  // screen's big line clear of the header; checked at 1280 × 800).
+  subject("jackpot", [jackpot.x, 1.3, jackpot.z], 3.3, 0, 0.12, 4.5);
   /** The middle of the reels, in the room. */
   const reelsAt = { x: jackpot.x + (JACKPOT_REELS[0].x + JACKPOT_REELS[2].x) / 2, y: JACKPOT_REELS[1].y, z: jackpot.z + 0.1 };
   const jackpotViews = {
@@ -476,8 +477,9 @@ export function buildCasinoRoom(
       elevation: 0.05,
       size: { w: JACKPOT_SCREEN_AT.w, h: JACKPOT_SCREEN_AT.h },
     },
-    // While the reels turn: the three reels and the lever, seen a little from above.
-    pull: { centre: new THREE.Vector3(reelsAt.x + 0.06, reelsAt.y, reelsAt.z), elevation: 0.2, size: { w: 0.95, h: 0.62 } },
+    // While the reels turn: the three reels and the lever up close, seen a little from above, so that the impact reel's
+    // two small lines read (from the reels' left edge to the lever's ball; checked at 1280 × 800 and 360 × 740).
+    pull: { centre: new THREE.Vector3(reelsAt.x + 0.12, reelsAt.y, reelsAt.z), elevation: 0.2, size: { w: 1.0, h: 0.6 } },
   };
   // The station's title floats above the machine's own screen.
   station("jackpot", jackpot.x, jackpot.z, 0.62, 0xf5b400, { title: "Jackpot Souvenir", line: "1 chance sur 5 : l’édition légendaire".replace(" :", `${NB}:`), y: 2.78, turn: 0 });
