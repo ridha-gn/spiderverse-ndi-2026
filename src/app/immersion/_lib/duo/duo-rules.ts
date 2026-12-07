@@ -49,10 +49,17 @@ export type DuoPost = {
   v: 1;
   header: DuoHeader;
   phase: DuoPhase;
+  /** Their paddle's centre and width (field units). */
   paddle: { x: number; w: number };
+  /** The trajectories of the balls they own. */
   balls: Trajectory[];
   facts: Fact[];
-  paused: boolean;
+  /** Their pauses, in server ms: [from, to], `to` null while it lasts. The match clock stops during them. */
+  pauses: [number, number | null][];
+  /** They play in slow mode (the accessibility setting): the match is slow if either does. */
+  slow: boolean;
+  /** The partner they dropped after a long silence: that partner's PC learns the match went on without it. */
+  gone?: Seat;
 };
 
 const NORMAL = { hitsReal: 3, hitsFutur: 4, speed: 380 * 1.15, bossHp: 16 } as const;

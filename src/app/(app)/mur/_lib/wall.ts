@@ -28,13 +28,13 @@ const GAP = 6;
 /** The left margin is wider: the scale of years is written there. */
 const SIDE = { left: 44, right: 16 } as const;
 export const PADDLE_Y = FIELD.h - 44;
-const PADDLE_H = 14;
+export const PADDLE_H = 14;
 export const BALL_R = 8;
 export const LIVES = 3;
 export const WIDE_SECONDS = 15;
-const MAX_BALLS = 6;
+export const MAX_BALLS = 6;
 export const FALL_SPEED = 170;
-const PADDLE_SPEED = 720;
+export const PADDLE_SPEED = 720;
 
 export const POINTS = { touche: 10, casse: 50, rangee: 200, bonus: 25, souvenir: 100, effaceur: 100, vaincu: 1000, brouillard: 10 } as const;
 /** The highest combo multiplier. */
