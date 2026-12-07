@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, real, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export type LogLevel = "error" | "warning" | "info";
 
@@ -103,4 +103,35 @@ export const visitors = pgTable(
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("visitors_last_seen_at_idx").on(t.lastSeenAt)],
+);
+
+/**
+ * « Visiter à deux » (src/app/immersion/): one row per visitor of a shared visit of the 3D museum. The visit code,
+ * the seat (0–3), a hash of the tab's secret token, the first name shown above their head and where they last
+ * stood. No IP address, no visitor ID. Deleted when they leave, and an hour after the last update at the latest.
+ * Created by hand with drizzle/0004_visit_presence.sql: the code never creates it.
+ */
+export const visitPresence = pgTable(
+  "visit_presence",
+  {
+    /** The visit code shared in the link, `K7QP`. */
+    code: text("code").notNull(),
+    /** 0 for whoever created the visit, then 1 to 3: the colour of their character. */
+    seat: smallint("seat").notNull(),
+    /** SHA-256 of the random token their tab holds; the token itself is never stored. */
+    tokenHash: text("token_hash").notNull().unique(),
+    /** A first name or a nickname, as typed. */
+    name: text("name").notNull(),
+    /** The area of the museum they are in (`accueil`, `rotonde`, a room's slug…). */
+    area: text("area").notNull().default("accueil"),
+    x: real("x").notNull().default(0),
+    y: real("y").notNull().default(0),
+    z: real("z").notNull().default(0),
+    yaw: real("yaw").notNull().default(0),
+    /** Walking, running, sliding and which light (src/app/immersion/_lib/visite.ts, packFlags). */
+    flags: smallint("flags").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.code, t.seat] }), index("visit_presence_updated_at_idx").on(t.updatedAt)],
 );

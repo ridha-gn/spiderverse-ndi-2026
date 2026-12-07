@@ -271,8 +271,17 @@ export type ReceptionEvent = "greet" | "taken" | "presented" | "read" | "worn" |
 /** Where the visitor is with their badge. */
 export type BadgeStep = "none" | "asked" | "held" | "scanning" | "read" | "wearing" | "worn";
 
+/** Something drawn in the museum besides it (a shared visit's companions), moved at each frame. */
+export type MuseumLayer = {
+  group: THREE.Object3D;
+  /** Once per frame, with the id of the area the visitor is in. */
+  tick(dt: number, area: string): void;
+};
+
 export type MuseumApi = {
   dispose(): void;
+  /** Adds a layer to the scene (`?visite=`: the other visitors). Returns what takes it away again. */
+  addLayer(layer: MuseumLayer): () => void;
   setSaved(ids: readonly string[], animate: boolean): void;
   /** The secret quest's progress: papers taken, case opened. With `animate` the visitor watches the change. */
   setQuest(steps: readonly string[], animate: boolean): void;
@@ -695,6 +704,8 @@ export function createMuseum(
   }
 
   let area: Area = rotunda;
+  /** What a shared visit adds to the scene (addLayer): none in a solo visit. */
+  const layers: MuseumLayer[] = [];
   let yaw = 0;
   let pitch = 0;
   let travelling = false;
@@ -2274,6 +2285,7 @@ export function createMuseum(
       z: position.z,
       overview: mapOn,
     });
+    for (const layer of layers) layer.tick(dt, area.id);
     place();
     const walking = 1 - easeInOut(blend);
     // Over the miniature museum the hand is lowered. Around an examined object it stays up, and the
@@ -2709,6 +2721,15 @@ export function createMuseum(
         quest: { steps: [...questSteps], reading, watching: Boolean(watch) },
         coffee: { phase: coffee.phase, energy: round(coffee.energy), cups: coffee.cups },
         snacks: { health: round(snacks.health), eaten: snacks.eaten },
+      };
+    },
+    addLayer(layer) {
+      layers.push(layer);
+      scene.add(layer.group);
+      return () => {
+        const index = layers.indexOf(layer);
+        if (index >= 0) layers.splice(index, 1);
+        scene.remove(layer.group);
       };
     },
     dispose() {
