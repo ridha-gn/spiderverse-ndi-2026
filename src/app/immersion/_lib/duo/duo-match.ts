@@ -71,6 +71,21 @@ export type DuoView = {
 };
 
 /** A new match: the inviter's seat, the friend's, and whether the inviter plays slowly. */
+/** The walls of a match, built once per pace. */
+export function wallsFrom(build: (slow: boolean) => DuoWall): (slow: boolean) => DuoWall {
+  const kept = new Map<boolean, DuoWall>();
+  return (slow) => {
+    let wall = kept.get(slow);
+    if (!wall) kept.set(slow, (wall = build(slow)));
+    return wall;
+  };
+}
+
+/** What a friend who declines sends back: the invitation, refused (the page clears it a few seconds later). */
+export function refusal(invite: DuoPost): DuoPost {
+  return { v: 1, header: invite.header, phase: "refuse", paddle: { x: FIELD.w / 2, w: 0 }, balls: [], facts: [], pauses: [], slow: false };
+}
+
 export function newHeader(host: Seat, guest: Seat, slow: boolean): DuoHeader {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return { match: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""), host, guest, slow, startAt: 0 };
@@ -90,7 +105,8 @@ export class DuoMatch {
   readonly role: DuoRole;
   header: DuoHeader;
   private readonly link: DuoLink;
-  private readonly wall: DuoWall;
+  /** The wall for a pace (normal or slow): the pace is settled only when the friend accepts. */
+  private readonly walls: (slow: boolean) => DuoWall;
   private readonly layout: Map<string, Rect>;
   private readonly still: boolean;
   private readonly slowMine: boolean;
@@ -116,10 +132,10 @@ export class DuoMatch {
   private urgent = false;
   private view_: DuoView;
 
-  constructor(link: DuoLink, wall: DuoWall, header: DuoHeader, role: DuoRole, options: { still: boolean; slow: boolean }) {
+  constructor(link: DuoLink, walls: (slow: boolean) => DuoWall, header: DuoHeader, role: DuoRole, options: { still: boolean; slow: boolean }) {
     this.link = link;
-    this.wall = wall;
-    this.layout = duoLayout(wall);
+    this.walls = walls;
+    this.layout = duoLayout(walls(false));
     this.header = header;
     this.role = role;
     this.still = options.still;
@@ -127,8 +143,12 @@ export class DuoMatch {
     this.base = header.slow ? 150 : 120;
     this.createdAt = link.now();
     this.phase = role === "host" ? "invite" : "accept";
-    this.view_ = this.compose(tally([], wall, header), -Infinity, null, []);
+    this.view_ = this.compose(tally([], this.wall, header), -Infinity, null, []);
     if (role === "host") this.publish();
+  }
+
+  private get wall(): DuoWall {
+    return this.walls(this.header.slow);
   }
 
   /** The partner (for a player) or the two players (for a watcher). */

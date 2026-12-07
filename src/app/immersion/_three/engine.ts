@@ -28,6 +28,9 @@ import { pokerDragEnd, type PokerPiece, type PokerTableCommand, type PokerTarget
 import type { PokerCall } from "../../(app)/table/_lib/games/poker";
 import { tableKeyOwner } from "./table-mode";
 import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
+import type { DuoChannel } from "../_lib/duo/duo-link";
+import { newHeader } from "../_lib/duo/duo-match";
+import type { DuoPost } from "../_lib/duo/duo-rules";
 import { currentPrefs } from "../../(app)/mur/_lib/prefs";
 import { FIELD } from "../../(app)/mur/_lib/wall";
 import type { IconName } from "@/content/museum";
@@ -256,6 +259,8 @@ export type MuseumState = {
   snacks: { health: number; eaten: number };
   /** The brick wall of the « Galerie haute », when the visitor is playing it. */
   arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
+  /** « Le Mur à deux » on the wall (played or watched): its screen, the team's score and what is on the field. */
+  duo: { role: string; screen: string; score: number; lives: number; breaks: number; balls: { id: string; x: number; y: number }[]; paddles: { name: string; x: number }[] } | null;
   /** The access badges of the reception desk: the step of the sequence, the badge scanned, how far the camera has left the visitor's eyes. */
   access: { phase: AccessPhase; badge: AccessBadgeId | null; away: number };
   /** A cutscene playing (movement and look frozen): the badge turning into the gold MVP card. */
@@ -287,6 +292,13 @@ export type MuseumApi = {
   setQuest(steps: readonly string[], animate: boolean): void;
   /** The page's buttons for the brick wall: launch the ball, pause, resume, or step back from the wall. */
   arcade(action: "launch" | "pause" | "resume" | "stop"): void;
+  /** « Le Mur à deux »: the shared visit's link (null: no shared visit). */
+  setDuoLink(link: DuoChannel | null): void;
+  /**
+   * « Le Mur à deux »: invite a companion (seat) to play, accept an invitation (the visitor walks to the screen),
+   * invite the same partner again after a match, or go back to the solo game.
+   */
+  duo(action: { invite: number } | { accept: DuoPost } | "again" | "solo"): void;
   /**
    * The Cyber Escape mission's progress (the locks solved): the security room shows it. `known`: the server's
    * own answer (not the empty view before it), so that the guard cheers only what is solved from then on.
@@ -850,6 +862,8 @@ export function createMuseum(
 
   function enter(next: Area, from?: string) {
     if (arcadeOn) stopArcade();
+    // Watching a match on the wall: it stays on the wall, for whoever comes back.
+    if (area?.arcade?.duo()?.role === "watch") area.arcade.stopDuo();
     area = next;
     blend = 0;
     subject = null;
@@ -917,8 +931,12 @@ export function createMuseum(
     return fieldFov(arcade.standZ - arcade.planeZ, width / height);
   }
   /** Tells the page how the game stands now, and what has just happened in it. */
+  /** What the page was last told of a match (to tell it again only when that changes). */
+  let duoShown = "";
   function arcadeUpdate(happened: ArcadeEvent[] = []) {
-    events.onArcade(area.arcade?.state() ?? null, happened);
+    const state = area.arcade?.state() ?? null;
+    duoShown = state?.duo ? JSON.stringify(state) : "";
+    events.onArcade(state, happened);
   }
   function startArcade() {
     const arcade = area.arcade;
@@ -930,10 +948,76 @@ export function createMuseum(
     events.onNearby(null);
     arcadeUpdate();
   }
+  // ---- « Le Mur à deux » ----
+  let duoLink: DuoChannel | null = null;
+  let watchCheck = 0;
+  /** A finished or left match: its last post stays a few seconds, so that the partner hears it, then goes. */
+  function retireDuo() {
+    const arcade = area.arcade;
+    const match = arcade?.duo();
+    if (!arcade || !match) return;
+    if (match.role !== "watch" && !match.over()) match.leave();
+    arcade.stopDuo();
+    const link = duoLink;
+    const last = link?.outgoing();
+    window.setTimeout(() => {
+      if (link && link.outgoing() === last) link.publish(null);
+    }, 3000);
+  }
+  function inviteDuo(seat: number) {
+    const arcade = area.arcade;
+    if (!arcade || !duoLink || !duoLink.available() || !arcadeOn) return;
+    const current = arcade.duo();
+    if (current?.role === "watch" || (current && !current.over() && current.view().screen !== "resultats")) return;
+    if (current) retireDuo();
+    const slow = currentPrefs().slow;
+    arcade.startDuo(duoLink, newHeader(duoLink.me, seat, slow), "host", slow);
+    arcadeUpdate();
+  }
+  function acceptDuo(invite: DuoPost) {
+    const go = () => {
+      const arcade = area.arcade;
+      if (!arcade || !duoLink) return;
+      if (!arcadeOn) startArcade();
+      if (arcade.duo()) retireDuo();
+      const match = arcade.startDuo(duoLink, invite.header, "guest", currentPrefs().slow);
+      arcadeUpdate(match.answer(true).map((event) => ({ type: "duo", event })));
+    };
+    if (area.arcade) go();
+    else travel(() => roomArea("galerie-mur"), area.id, go);
+  }
+  /** A visitor near the wall sees the match their companions are playing on it. */
+  function watchDuo(dt: number) {
+    const arcade = area.arcade;
+    if (!arcade || !duoLink) return;
+    const match = arcade.duo();
+    if (match && match.role !== "watch") return;
+    // At the console, the frame loop steps it; elsewhere in the room, here.
+    if (match && !arcadeOn) arcade.step(dt, { move: 0, aim: null });
+    watchCheck -= dt;
+    if (watchCheck > 0) return;
+    watchCheck = 0.5;
+    const link = duoLink;
+    const posts = link
+      .present()
+      .map((p) => link.heard(p.seat)?.post)
+      .filter((post): post is DuoPost => Boolean(post && post.header.host !== link.me && post.header.guest !== link.me));
+    const playing = posts.find((post) => post.phase === "play" && post.header.startAt > 0);
+    if (!match && playing) {
+      arcade.startDuo(link, playing.header, "watch", false);
+      if (arcadeOn) arcadeUpdate();
+    } else if (match && !posts.some((post) => post.header.match === match.header.match && post.phase !== "leave")) {
+      // The players have left the wall (or the match ended a few seconds ago): the screen is free again.
+      arcade.stopDuo();
+      if (arcadeOn) arcadeUpdate();
+    }
+  }
+
   function stopArcade() {
     if (!arcadeOn) return;
     arcadeOn = false;
     const arcade = area.arcade;
+    if (arcade?.duo()?.role !== "watch") retireDuo();
     // A game left halfway waits, paused, for the visitor to come back to the console.
     arcade?.leave();
     events.onArcade(null, []);
@@ -942,6 +1026,14 @@ export function createMuseum(
   function arcadePress() {
     const arcade = area.arcade;
     if (!arcade) return;
+    const match = arcade.duo();
+    if (match?.role === "watch") return;
+    // After a match, a press invites the same partner again.
+    if (match && match.view().screen === "resultats") {
+      const partner = match.role === "host" ? match.header.guest : match.header.host;
+      return inviteDuo(partner);
+    }
+    if (match && match.over()) return;
     arcadeUpdate(arcade.press());
   }
   function arcadePause(paused: boolean) {
@@ -2028,11 +2120,18 @@ export function createMuseum(
       }
       if (watch.left <= 0) watch = null;
     }
+    if (!arcadeOn || area.arcade?.duo()?.role === "watch") watchDuo(dt);
     const arcade = arcadeOn ? area.arcade : undefined;
     arcadeK = THREE.MathUtils.clamp(arcadeK + (arcade ? dt : -dt) / (options.reducedMotion ? 0.1 : 0.7), 0, 1);
     if (arcade) {
       const happened = arcade.step(dt, { move: (held("KeyD", "ArrowRight") ? 1 : 0) - (held("KeyA", "ArrowLeft") ? 1 : 0) + move.x, aim: aimX });
       if (happened.length) arcadeUpdate(happened);
+      else if (arcade.duo()) {
+        // A match's screen changes (the partner accepted, paused, came back) without an event of this PC's:
+        // the page hears of it when something it shows has changed, not every frame.
+        const key = JSON.stringify(arcade.state());
+        if (key !== duoShown) arcadeUpdate();
+      }
       // The visitor steps in front of the wall and takes it all in.
       const ease = 1 - Math.exp(-dt * (options.reducedMotion ? 30 : 4));
       position.x += (arcade.centre.x - position.x) * ease;
@@ -2664,6 +2763,21 @@ export function createMuseum(
       blend = 1;
       return true;
     },
+    setDuoLink(link) {
+      if (!link && area.arcade?.duo()) {
+        area.arcade.stopDuo();
+        if (arcadeOn) arcadeUpdate();
+      }
+      duoLink = link;
+    },
+    duo(action) {
+      if (action === "solo") {
+        retireDuo();
+        if (arcadeOn) arcadeUpdate();
+      } else if (action === "again") arcadePress();
+      else if ("invite" in action) inviteDuo(action.invite);
+      else acceptDuo(action.accept);
+    },
     arcade(action) {
       if (action === "stop") stopArcade();
       else if (!arcadeOn) return;
@@ -2682,6 +2796,20 @@ export function createMuseum(
                 bricks: game.mur.bricks.filter((b) => b.alive).length,
               }
             : null,
+        duo: (() => {
+          const v = area.arcade?.duo()?.view();
+          return v
+            ? {
+                role: v.role,
+                screen: v.screen,
+                score: v.tally.score,
+                lives: v.tally.lives,
+                breaks: v.tally.breaks.length,
+                balls: v.balls.map((b) => ({ id: b.id, x: round(b.x), y: round(b.y) })),
+                paddles: v.paddles.map((p) => ({ name: p.name, x: round(p.x + p.w / 2) })),
+              }
+            : null;
+        })(),
         area: area.id,
         x: round(position.x),
         z: round(position.z),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, openRooms } from "@/content/museum";
-import { DuoMatch, newHeader, type DuoEvent, type DuoLink } from "./duo-match";
+import { DuoMatch, newHeader, refusal, wallsFrom, type DuoEvent, type DuoLink } from "./duo-match";
 import { DUO, duoWall, figures, type DuoPost, type Fact, type Seat } from "./duo-rules";
 
 const ROOMS = openRooms().map((r) => r.slug);
@@ -80,7 +80,7 @@ const still = { move: 0, aim: null };
 
 /** Léa (seat 0) invites Sami (seat 1); both run until `until` (server ms from now). */
 function pair(net: Net) {
-  const wall = duoWall(SPECS, ROOMS, false);
+  const wall = wallsFrom((slow) => duoWall(SPECS, ROOMS, slow));
   const header = newHeader(0, 1, false);
   const lea = new DuoMatch(net.link(0), wall, header, "host", { still: true, slow: false });
   const sami = new DuoMatch(net.link(1), wall, header, "guest", { still: true, slow: false });
@@ -246,6 +246,25 @@ describe("a duo match", () => {
     expect(ev.get(lea)!.some((e) => e.type === "partenaire-parti")).toBe(true);
     expect(lea.view().screen).toBe("jeu");
     expect(sami.view().screen).toBe("fini");
+  });
+
+  it("the pace is slow when either player plays slowly, and both play the same wall", () => {
+    const net = new Net();
+    const walls = wallsFrom((slow) => duoWall(SPECS, ROOMS, slow));
+    const lea = new DuoMatch(net.link(0), walls, newHeader(0, 1, false), "host", { still: true, slow: false });
+    const sami = new DuoMatch(net.link(1), walls, lea.header, "guest", { still: true, slow: true });
+    run(net, [lea, sami], 400);
+    sami.answer(true);
+    run(net, [lea, sami], 1500);
+    expect(lea.header.slow).toBe(true);
+    expect(sami.header.slow).toBe(true);
+    expect(lea.view().bricks.map((b) => b.max)).toEqual(sami.view().bricks.map((b) => b.max));
+    expect(lea.view().bricks[0].max).toBe(duoWall(SPECS, ROOMS, true).bricks[0].max);
+  });
+
+  it("a refusal answers the invitation it was sent", () => {
+    const invite = { v: 1, header: newHeader(0, 1, false), phase: "invite", paddle: { x: 1, w: 1 }, balls: [], facts: [], pauses: [], slow: false } as DuoPost;
+    expect(refusal(invite)).toMatchObject({ header: invite.header, phase: "refuse" });
   });
 
   it("a whole match played by one player still fits in a post", () => {

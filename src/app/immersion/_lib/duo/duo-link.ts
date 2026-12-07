@@ -46,8 +46,8 @@ export type DuoChannel = DuoLink & {
   fast(): boolean;
   /** The server carries the game (its switch is on, its column exists). */
   available(): boolean;
-  /** The others in the visit now (heard from within the last 8 s). */
-  present(): { seat: Seat; name: string }[];
+  /** The others in the visit now (heard from within the last 8 s), and the area each is in. */
+  present(): { seat: Seat; name: string; area: string }[];
   /** The visitors inviting this one to a match now. */
   invitations(): { seat: Seat; name: string; post: DuoPost }[];
   /** The loop's « send now ». */
@@ -58,7 +58,7 @@ export function createDuoLink(options: { me: Seat; myName: string; local: () => 
   const clock = new ServerClock();
   const heard = new Map<Seat, { post: DuoPost; at: number }>();
   const names = new Map<Seat, string>([[options.me, options.myName]]);
-  let present: { seat: Seat; name: string }[] = [];
+  let present: { seat: Seat; name: string; area: string }[] = [];
   let outgoing: DuoPost | null = null;
   let reached = 0;
   let available = false;
@@ -96,7 +96,7 @@ export function createDuoLink(options: { me: Seat; myName: string; local: () => 
         const had = heard.get(c.seat);
         if (!had || had.at < at) heard.set(c.seat, { post: c.game, at });
       }
-      present = companions.filter((c) => c.age < VISIT_TIMES.fadeTo).map((c) => ({ seat: c.seat, name: c.name }));
+      present = companions.filter((c) => c.age < VISIT_TIMES.fadeTo).map((c) => ({ seat: c.seat, name: c.name, area: c.area }));
     },
   };
 }

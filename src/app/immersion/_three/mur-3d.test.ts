@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FIELD } from "../../(app)/mur/_lib/wall";
-import { SCREEN, STAND, fieldFov, toFieldX, toWallX, toWallY } from "./mur-3d";
+import { SCREEN, STAND, duoArcadeState, fieldFov, toFieldX, toWallX, toWallY } from "./mur-3d";
+import type { DuoView } from "../_lib/duo/duo-match";
+import { duoWall, tally } from "../_lib/duo/duo-rules";
 import { HALL } from "./mur-hall-plan";
 
 /** The Mur hall in the « Galerie haute » (mur-hall-plan.ts): 16 m wide, 9 m high, the player 7.7 m from the screen. */
@@ -45,5 +47,42 @@ describe("Le Mur de l’Oubli on the museum screen of its room", () => {
       expect(fov).toBeLessThanOrEqual(110);
       for (const sx of [-1, 1]) for (const sy of [0, 1]) expect(seen((sx * SCREEN.w) / 2, SCREEN.base + sy * SCREEN.h, fov, aspect)).toBe(true);
     }
+  });
+});
+
+describe("« Le Mur à deux » on the screen", () => {
+  const wall = duoWall([{ id: "a1", room: "a", kind: "reel", year: 2010 }], ["a"], false);
+  const header = { match: "a1b2c3d4e5f6", host: 0, guest: 1, slow: false, startAt: 1 };
+  const view = (screen: DuoView["screen"], role: DuoView["role"] = "host"): DuoView => ({
+    screen,
+    role,
+    countdown: null,
+    paddles: [
+      { seat: 1, x: 0, w: 120, y: 0, h: 14, name: "Sami", colour: "#F59E0B", me: false, greyed: false },
+      { seat: 0, x: 0, w: 120, y: 0, h: 14, name: "Léa", colour: "#14B8A6", me: true, greyed: false },
+    ],
+    balls: [],
+    bricks: [],
+    items: [],
+    boss: null,
+    tally: tally([["s", "L0-0", 0, 0], ["h", "a1", 10, 0, 0]], wall, header),
+    partner: { seat: 1, name: "Sami", quiet: false, gone: false },
+    pausedBy: screen === "pause" ? "Sami" : null,
+    droppedMe: false,
+  });
+
+  it("tells the page the team's score, the screen and who plays", () => {
+    const state = duoArcadeState(view("jeu"), 7, 3);
+    expect(state).toMatchObject({ screen: "jeu", paused: false, score: view("jeu").tally.score, lives: 3, levels: 7, album: 3 });
+    expect(state.duo).toMatchObject({ screen: "jeu", role: "host", partner: "Sami", players: ["Léa", "Sami"] });
+  });
+  it("a pause names who paused; the waiting screens are the welcome's", () => {
+    expect(duoArcadeState(view("pause"), 7, 0)).toMatchObject({ screen: "jeu", paused: true, duo: { pausedBy: "Sami" } });
+    expect(duoArcadeState(view("attente"), 7, 0).screen).toBe("accueil");
+    expect(duoArcadeState(view("fini"), 7, 0).screen).toBe("resultats");
+  });
+  it("a watcher is told both players' names", () => {
+    const watched = { ...view("jeu", "watch"), partner: null };
+    expect(duoArcadeState(watched, 7, 0).duo).toMatchObject({ role: "watch", partner: "Léa et Sami" });
   });
 });
