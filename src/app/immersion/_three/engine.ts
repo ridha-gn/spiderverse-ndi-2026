@@ -24,7 +24,7 @@ import { emptyView, type CasinoView } from "../_lib/casino";
 import type { DiceControlId, DiceTableCommand, TableGame } from "../_lib/casino-tables";
 import type { RouletteControlId, RouletteTableCommand } from "../_lib/casino-roulette";
 import type { JackpotControlId, JackpotTableCommand } from "../_lib/casino-jackpot";
-import type { PokerPiece, PokerTableCommand, PokerTargetId } from "../_lib/casino-poker";
+import { pokerDragEnd, type PokerPiece, type PokerTableCommand, type PokerTargetId } from "../_lib/casino-poker";
 import type { PokerCall } from "../../(app)/table/_lib/games/poker";
 import { tableKeyOwner } from "./table-mode";
 import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
@@ -176,8 +176,8 @@ export type MuseumEvents = {
   onTableLanded(game: TableGame): void;
   /**
    * At the poker table (a computer): a piece moved by hand has been put down, the card or the bet chips, on a zone of
-   * the felt (`zone`) or elsewhere (null). Told on every release of a drag: the button let go, the pointer taken back
-   * or lost, the window left.
+   * the felt (`zone`) or elsewhere (null). Told only when the button is let go after a real move (pokerDragEnd): a
+   * short click, the pointer taken back or lost, the canvas or the window left put the piece back and tell nothing.
    */
   onTableDrop?(game: "poker", piece: PokerPiece, zone: PokerCall | null): void;
 };
@@ -960,8 +960,8 @@ export function createMuseum(
     area.casino?.dice.stop();
     area.casino?.roulette.stop();
     area.casino?.jackpot.stop();
-    // ... and the poker's card turning over lands too, the piece in hand put down where it is (nothing is answered).
-    dragging = null;
+    // ... and the poker's card turning over lands too, the piece in hand put back where it was taken (nothing is answered).
+    endDrag("cancel");
     area.casino?.poker.stop();
     // The page's own setTable(null) comes after this and then finds nothing to do: the cursor is reset here, as it does.
     if (table) canvas.style.cursor = "grab";
@@ -1410,7 +1410,7 @@ export function createMuseum(
    * At the poker table, a piece moved by hand (a mouse or a pen: the table is a computer's): the pointer holding it.
    * While it is held the view never turns and nothing is clicked; letting it go puts the piece down (onTableDrop).
    */
-  let dragging: { id: number } | null = null;
+  let dragging: { id: number; x: number; y: number } | null = null;
   const feltHit = new THREE.Vector3();
   /** Where the pointer meets the poker table's felt (its plane), in the room; null when it points above the horizon. */
   function feltPoint(event: { clientX: number; clientY: number }): THREE.Vector3 | null {
@@ -1422,14 +1422,41 @@ export function createMuseum(
   }
   /** The poker's piece under the pointer (its card or its bet chips), when the table is played. */
   const pieceOf = (control: string | null): PokerPiece | null => (control === "carte" ? "card" : control === "jetons" ? "chips" : null);
-  /** Puts the piece held down where it is (the table settles it on a zone, or leaves it where it lies) and tells the page. */
-  function endDrag() {
+  /** The poker's piece under the pointer, preferred to any other target it crosses (a zone under the card...). */
+  function pieceAt(event: { clientX: number; clientY: number }): PokerPiece | null {
+    const poker = area.casino?.poker;
+    if (!poker) return null;
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(toNdc(event, new THREE.Vector2()), camera);
+    raycaster.far = 9;
+    for (const hit of raycaster.intersectObjects(poker.interactables, false)) {
+      const piece = hit.object.userData.piece as PokerPiece | undefined;
+      if (piece) return piece;
+    }
+    return null;
+  }
+  /**
+   * Ends a drag at the poker table (pokerDragEnd decides): the button let go after a real move puts the piece down (the
+   * table settles the card on a zone, or leaves it where it lies) and tells the page; anything else puts it back where it
+   * was taken and tells nothing. `at`: where the pointer was let go.
+   */
+  function endDrag(how: "up" | "cancel" | "lost" | "leave" | "blur", at?: { clientX: number; clientY: number }) {
     const held = dragging;
     if (!held) return;
     dragging = null;
     if (canvas.hasPointerCapture(held.id)) canvas.releasePointerCapture(held.id);
     canvas.style.cursor = "grab";
-    const put = area.casino?.poker.release() ?? null;
+    const poker = area.casino?.poker;
+    if (!poker) return;
+    const moved = at ? Math.hypot(at.clientX - held.x, at.clientY - held.y) : 0;
+    if (pokerDragEnd(how, moved) === "cancel") {
+      poker.cancel();
+      return;
+    }
+    // The piece first comes under the pointer where it was let go (a last move may not have been told yet).
+    const last = at ? feltPoint(at) : null;
+    if (last) poker.dragTo(last);
+    const put = poker.release();
     if (put && table === "poker") events.onTableDrop?.("poker", put.piece, put.zone);
   }
   let pinch = 0;
@@ -1456,10 +1483,10 @@ export function createMuseum(
     if (dragging) return;
     if (table === "poker" && inspectOn && event.pointerType !== "touch" && event.button === 0 && pointers.size === 0) {
       // At the poker table, a press on the card or the bet chips takes it in hand (when the table lets it move).
-      const piece = pieceOf(controlAt(event)?.control ?? null);
+      const piece = pieceAt(event);
       const at = piece ? feltPoint(event) : null;
       if (piece && at && area.casino?.poker.grab(piece, at)) {
-        dragging = { id: event.pointerId };
+        dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
         try {
           canvas.setPointerCapture(event.pointerId);
         } catch {
@@ -1489,10 +1516,10 @@ export function createMuseum(
     toNdc(event, pointer);
     if (dragging) {
       if (event.pointerId !== dragging.id) return;
-      // The piece in hand follows the pointer on the felt; out of the canvas, it is put down.
+      // The piece in hand follows the pointer on the felt; out of the canvas, it goes back where it was taken.
       const rect = canvas.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
-        endDrag();
+        endDrag("leave");
         return;
       }
       const at = feltPoint(event);
@@ -1548,7 +1575,7 @@ export function createMuseum(
   };
   const onPointerUp = (event: PointerEvent) => {
     if (dragging?.id === event.pointerId) {
-      endDrag();
+      endDrag("up", event);
       return;
     }
     if (!pointers.delete(event.pointerId)) return;
@@ -1581,7 +1608,7 @@ export function createMuseum(
    *  cancelled touch never plays a control; elsewhere it ends like a release, as before. */
   const onPointerCancel = (event: PointerEvent) => {
     if (dragging?.id === event.pointerId) {
-      endDrag();
+      endDrag("cancel");
       return;
     }
     if (!table) {
@@ -1593,12 +1620,12 @@ export function createMuseum(
     canvas.style.cursor = "grab";
     if (tap?.id === event.pointerId) tap = null;
   };
-  /** The pointer held by a piece in hand was taken back (by the browser, or released): the piece is put down. */
+  /** The pointer held by a piece in hand was taken back (by the browser): the piece goes back where it was taken. */
   const onLostCapture = (event: PointerEvent) => {
-    if (dragging?.id === event.pointerId) endDrag();
+    if (dragging?.id === event.pointerId) endDrag("lost");
   };
   const onPointerLeave = () => {
-    if (dragging) endDrag();
+    if (dragging) endDrag("leave");
     pointerInside = false;
     hoverControl(null);
   };
@@ -1677,7 +1704,7 @@ export function createMuseum(
   const onKeyUp = (event: KeyboardEvent) => keys.delete(event.code);
   const onBlur = () => {
     keys.clear();
-    endDrag();
+    endDrag("blur");
   };
 
   canvas.addEventListener("pointerdown", onPointerDown);
@@ -2494,12 +2521,8 @@ export function createMuseum(
     },
     setTable(game) {
       if (table === game) return;
-      // A piece in hand is put down where it is, without telling anyone: the table it belonged to is left.
-      if (dragging) {
-        if (canvas.hasPointerCapture(dragging.id)) canvas.releasePointerCapture(dragging.id);
-        dragging = null;
-        area.casino?.poker.release();
-      }
+      // A piece in hand goes back where it was taken, without telling anyone: the table it belonged to is left.
+      endDrag("cancel");
       table = game;
       tableLook = "table";
       tableFramed = "";

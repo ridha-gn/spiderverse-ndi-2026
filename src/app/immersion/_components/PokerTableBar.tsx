@@ -22,6 +22,7 @@ import {
   pokerControls,
   pokerFace,
   pokerKey,
+  pokerIdleScreen,
   pokerRefusedScreen,
   pokerScreen,
   pokerStartFocus,
@@ -110,10 +111,12 @@ export function PokerTableBar({ casino, api, touch, landed, bindRoomControls, bi
   /** The screen as the table shows it when no move is refused. */
   const normalScreen = pokerScreen(shownState);
 
-  /** What the bar's last cleanup needs: the table, the hand's state and the screen it shows. */
-  const leaving = useRef({ api, stateOf, holdView, normalScreen });
+  /** What the bar's last cleanup needs: the table, the hand's state and the screen it leaves (no hand: the idle screen, which
+   *  names no key, since the keys leave with the bar). */
+  const leftScreen = shownState.hand ? normalScreen : pokerIdleScreen();
+  const leaving = useRef({ api, stateOf, holdView, leftScreen });
   useEffect(() => {
-    leaving.current = { api, stateOf, holdView, normalScreen };
+    leaving.current = { api, stateOf, holdView, leftScreen };
   });
   useEffect(() => {
     alive.current = true;
@@ -121,7 +124,7 @@ export function PokerTableBar({ casino, api, touch, landed, bindRoomControls, bi
       alive.current = false;
       // Left while the card turned: it has landed at once (endInspect), so the screen shows that answer's result too.
       const left = pendingRef.current;
-      const { api: table, stateOf: state, holdView: hold, normalScreen: screenNow } = leaving.current;
+      const { api: table, stateOf: state, holdView: hold, leftScreen: screenNow } = leaving.current;
       if (left?.poker) table?.pokerTable({ type: "screen", screen: pokerScreen(state(left, left.poker.outcome?.bet ?? 1, false)) });
       // Nothing ran: the screen leaves a refusal behind, and shows the hand as it is.
       else table?.pokerTable({ type: "screen", screen: screenNow });

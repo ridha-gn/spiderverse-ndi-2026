@@ -25,8 +25,9 @@ import {
   POKER_TABLE,
   POKER_ZONES,
   clampToFelt,
+  pokerCardMove,
   pokerChipSpot,
-  pokerScreen,
+  pokerIdleScreen,
   zoneAt,
   type PokerCardFace,
   type PokerControlId,
@@ -76,6 +77,11 @@ export type PokerTable = {
    * dropped on (null for none), or null when nothing was held.
    */
   release(): { piece: PokerPiece; zone: PokerCall | null } | null;
+  /**
+   * Puts the piece held back where it was taken, without telling anyone (a drag that did not end with the button let
+   * go: the pointer taken back, the window left, a short click; or the table left). True when a piece was held.
+   */
+  cancel(): boolean;
   /** The felt's plane in world space, to cast the pointer on (the same object each call: do not change it). */
   feltPlane(): THREE.Plane;
   /** The piece in hand, or null. */
@@ -103,8 +109,8 @@ export const POKER_TIMES = { deal: 0.5, chips: 0.35, toZone: 0.3, flip: 0.4, pay
  * eyes: its title and its room read from the playing view at 1280 × 800); the chips held lift less.
  */
 export const POKER_HOLD = { cardLift: 0.22, cardTilt: 1.0, cardGrow: 2.2, chipsLift: 0.03 } as const;
-/** How far a piece's middle keeps from the felt's edge. */
-const MARGIN = { card: 0.12, chips: 0.05 } as const;
+/** How far the bet chips' middle keeps from the felt's edge (the card's: POKER_CARD_MARGIN, with its keep-out spots). */
+const CHIPS_MARGIN = 0.05;
 
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
@@ -443,8 +449,12 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
     const zone = POKER_ZONES[call];
     target(call, new THREE.BoxGeometry(zone.w, 0.03, zone.d), table, zone.x, TOP + 0.015, zone.z);
   }
-  const cardProxy = target("carte", new THREE.BoxGeometry(POKER_CARD.w + 0.03, 0.03, POKER_CARD.d + 0.03), cardLift, 0, 0, 0, "card");
-  const chipsProxy = target("jetons", new THREE.BoxGeometry(0.1, 0.07, 0.1), table, 0, -50, 0, "chips");
+  // The card's target stands higher than the zones' (it reaches 4.5 cm over the card, the zones 3 cm over the felt): a
+  // card lying over a zone is taken wherever it is pressed, never answered.
+  const cardProxy = target("carte", new THREE.BoxGeometry(POKER_CARD.w + 0.03, 0.05, POKER_CARD.d + 0.03).translate(0, 0.02, 0), cardLift, 0, 0, 0, "card");
+  // The bet chips' target is as high as their pile (three chips at most), lower than the card's: where the card lies over
+  // them, the card is taken.
+  const chipsProxy = target("jetons", new THREE.BoxGeometry(0.1, 0.03, 0.1), table, 0, -50, 0, "chips");
 
   // ---- The glows: the zones, the shoe, the stack, the chips bet ---------------------------------------------------
   const zoneGlows = (["crois", "bluff"] as const).map((call) => {
@@ -481,7 +491,8 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
     screenMaterial.map = pokerScreenTexture(s, COLOUR);
     screenMaterial.needsUpdate = true;
   }
-  showScreen(pokerScreen({ hand: null, card: null, bet: 1, hint: false }));
+  // Neutral: a phone never plays the poker at this table, and a computer has not sat down yet (the bar says the keys).
+  showScreen(pokerIdleScreen());
 
   // ---- The state ----------------------------------------------------------------------------------------------------
   let phase: PokerPhase = "aucune";
@@ -495,6 +506,10 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
   /** The piece in hand: which, the offset from the pointer to its middle, and how far it is lifted (0 to 1). */
   let holding: PokerPiece | null = null;
   const offset = { x: 0, z: 0 };
+  /** Where the piece in hand was taken (its middle): a cancelled drag puts it back there. */
+  const origin = { x: 0, z: 0 };
+  /** A bet asked while the chips are in hand: applied once they are put down. */
+  let wantBet: number | null = null;
   let liftNow = 0;
   /** The zone under the piece held, lit. */
   let under: PokerCall | null = null;
@@ -542,7 +557,7 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
   /** The pile's target and its glow, where the pile stands (off the table when nothing is bet). */
   function placePileTarget() {
     const has = bet > 0 && phase === "annonce";
-    chipsProxy.position.set(pile.x, has ? TOP + 0.035 : -50, pile.z);
+    chipsProxy.position.set(pile.x, has ? TOP + 0.015 : -50, pile.z);
     chipsGlow.position.set(pile.x, TOP + 0.004, pile.z);
   }
   /** Each bet chip to its place: the first `bet` on the pile, the others back on the stack. */
@@ -610,7 +625,14 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
   /** The middle of a zone: where the card answering it lies. */
   const zoneMiddle = (call: PokerCall | null) => (call ? { x: POKER_ZONES[call].x, z: POKER_ZONES[call].z } : { x: POKER_DEAL_SPOT.x, z: POKER_DEAL_SPOT.z });
 
-  /** Puts the piece held down where it is, without telling anyone (a command took the table). */
+  /** A bet asked while the chips were in hand, now that they are down: the chips slide to it. */
+  function applyWantedBet() {
+    if (wantBet === null) return;
+    bet = wantBet;
+    wantBet = null;
+    arrangeBet(POKER_TIMES.chips);
+  }
+  /** Puts the piece held down where it is, flat, without telling anyone (a command took the table). */
   function drop() {
     if (!holding) return;
     holding = null;
@@ -618,8 +640,32 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
     liftNow = 0;
     card.lift = 0;
     card.tilt = 0;
+    placeCard();
     setPile(pile.x, pile.z, 0);
+    applyWantedBet();
     light();
+  }
+  /** Puts the piece held back where it was taken, without telling anyone. */
+  function cancel() {
+    const piece = holding;
+    if (!piece) return false;
+    holding = null;
+    under = null;
+    liftNow = 0;
+    if (piece === "card") {
+      card.lift = 0;
+      card.tilt = 0;
+      slideCard(origin.x, origin.z, 0, POKER_TIMES.settle);
+      placeCard();
+    } else {
+      setPile(pile.x, pile.z, 0);
+      pile.x = origin.x;
+      pile.z = origin.z;
+      arrangeBet(POKER_TIMES.settle);
+    }
+    applyWantedBet();
+    light();
+    return true;
   }
 
   // ---- The answer ----------------------------------------------------------------------------------------------
@@ -673,6 +719,15 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
     const f: Flight = { t: 0, toZone, flipAt: toZone, payAt: toZone + POKER_TIMES.flip, end: toZone + POKER_TIMES.flip + POKER_TIMES.pay, won: right, incoming: Math.max(0, Math.min(MOVABLE, Math.round(gain))) };
     flight = f;
     if (away) slideCard(goal.x, goal.z, 0, toZone);
+    // The bet goes with the answer: its chips slide onto the zone chosen (in its corner) while the card goes there and
+    // turns; they are paid from there.
+    const spot = pokerChipSpot(call);
+    pile.x = spot.x;
+    pile.z = spot.z;
+    for (let i = 0; i < Math.min(bet, MOVABLE); i += 1) {
+      if (bets[i].visible) slideChip(bets[i], betSlides[i], spot.x + i * 0.002, chipY(i), spot.z - i * 0.0015, POKER_TIMES.toZone, 0.03);
+    }
+    placePileTarget();
     light();
     if (options.reduced) {
       pay(f);
@@ -780,7 +835,12 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
           if (!flight) deal(c.face);
           return;
         case "bet":
-          if (flight || holding === "chips") return;
+          if (flight) return;
+          // The chips in hand: the bet is applied once they are put down.
+          if (holding === "chips") {
+            wantBet = Math.max(0, Math.min(MOVABLE, Math.round(c.bet)));
+            return;
+          }
           bet = Math.max(0, Math.min(MOVABLE, Math.round(c.bet)));
           arrangeBet(POKER_TIMES.chips);
           light();
@@ -815,10 +875,14 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
         if (!card.onFelt || cardSlide.t < cardSlide.duration) return false;
         offset.x = card.x - p.x;
         offset.z = card.z - p.z;
+        origin.x = card.x;
+        origin.z = card.z;
       } else {
         if (bet <= 0 || betSlides.some((s, i) => i < bet && s.t < s.duration)) return false;
         offset.x = pile.x - p.x;
         offset.z = pile.z - p.z;
+        origin.x = pile.x;
+        origin.z = pile.z;
       }
       holding = piece;
       liftNow = options.reduced ? 1 : 0;
@@ -829,7 +893,9 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
     dragTo(at) {
       if (!holding) return;
       const p = local(at);
-      const to = clampToFelt(p.x + offset.x, p.z + offset.z, MARGIN[holding]);
+      const want = { x: p.x + offset.x, z: p.z + offset.z };
+      // The card keeps clear of the shoe, the rack and the stack; the chips only keep to the felt.
+      const to = holding === "card" ? pokerCardMove(card, want) : clampToFelt(want.x, want.z, CHIPS_MARGIN);
       const zone = zoneAt(to.x, to.z);
       if (holding === "card") {
         card.x = to.x;
@@ -864,11 +930,16 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
         setPile(pile.x, pile.z, 0);
         pile.x = spot.x;
         pile.z = spot.z;
+        if (wantBet !== null) {
+          bet = wantBet;
+          wantBet = null;
+        }
         arrangeBet(POKER_TIMES.settle);
       }
       light();
       return { piece, zone };
     },
+    cancel,
     feltPlane() {
       table.updateWorldMatrix(true, false);
       up.set(0, 1, 0).transformDirection(table.matrixWorld);

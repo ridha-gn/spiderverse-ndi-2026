@@ -89,6 +89,46 @@ export function clampToFelt(x: number, z: number, margin: number): { x: number; 
 }
 
 /**
+ * What the card held must keep clear of on the felt, in the table's frame: the shoe, the house's rack and the visitor's
+ * stack, each a box (its middle, half-width `hx`, half-depth `hz`) already grown by half the card, so that the card's
+ * middle stays outside it. A card there would sink into the walnut, or lie under a bigger target.
+ */
+export const POKER_KEEP_OUT: readonly { x: number; z: number; hx: number; hz: number }[] = [
+  { x: POKER_SHOE.x, z: POKER_SHOE.z, hx: 0.12 + POKER_CARD.w / 2, hz: 0.12 + POKER_CARD.d / 2 },
+  { x: POKER_HOUSE.x, z: POKER_HOUSE.z, hx: 0.16 + POKER_CARD.w / 2, hz: 0.055 + POKER_CARD.d / 2 },
+  { x: POKER_STACK.x, z: POKER_STACK.z + 0.04, hx: 0.04 + POKER_CARD.w / 2, hz: 0.08 + POKER_CARD.d / 2 },
+];
+/** How far the card's middle keeps from the felt's edge. */
+export const POKER_CARD_MARGIN = 0.12;
+
+/** True when the card's middle at (x, z) keeps clear of the shoe, the rack and the stack. */
+export function pokerCardClear(p: { x: number; z: number }): boolean {
+  return POKER_KEEP_OUT.every((k) => Math.abs(p.x - k.x) >= k.hx || Math.abs(p.z - k.z) >= k.hz);
+}
+
+/**
+ * Where the card held goes when the pointer asks for `to` (its middle), from `from` (where it is, always free felt): inside
+ * the felt, never onto the shoe, the rack or the stack. Blocked, it slides along whichever axis is free, or stays put.
+ */
+export function pokerCardMove(from: { x: number; z: number }, to: { x: number; z: number }): { x: number; z: number } {
+  const want = clampToFelt(to.x, to.z, POKER_CARD_MARGIN);
+  if (pokerCardClear(want)) return want;
+  for (const p of [clampToFelt(want.x, from.z, POKER_CARD_MARGIN), clampToFelt(from.x, want.z, POKER_CARD_MARGIN)]) if (pokerCardClear(p)) return p;
+  return { x: from.x, z: from.z };
+}
+
+/**
+ * How a drag at the poker table ends. Only the button let go (« up ») after the piece has really moved is a drop, which
+ * the page may answer. Anything else puts the piece back where it was taken and tells nothing: a short click (moved
+ * less than `CLICK_SLOP` pixels), the browser taking the pointer back, a lost capture, the pointer leaving the canvas,
+ * the window losing the focus.
+ */
+export const CLICK_SLOP = 7;
+export function pokerDragEnd(how: "up" | "cancel" | "lost" | "leave" | "blur", moved: number): "drop" | "cancel" {
+  return how === "up" && moved >= CLICK_SLOP ? "drop" : "cancel";
+}
+
+/**
  * What the table covers on the floor in the room, standing at `at` turned by `turn` (its +z towards
  * (sin turn, cos turn)): the box round its oval and the screen behind it.
  */
@@ -282,6 +322,14 @@ export function pokerScreen(state: PokerState): PokerScreen {
     lines: [...done.clues, ...gainText(done.outcome), `Source${NB}: dans la ${done.card.roomName}`],
     verdict: right ? "juste" : "faux",
   };
+}
+
+/**
+ * The screen the table is built with, and keeps while nobody plays it at the table (a phone plays the poker in the side
+ * panel; a computer has not sat down yet): the game's name and question, no key and no click named.
+ */
+export function pokerIdleScreen(): PokerScreen {
+  return { title: TITLE, heading: QUESTION, big: `Nova dit vrai, ou bluffe${NB}?`, lines: ["Un souvenir du musée, vrai ou inventé."], verdict: null };
 }
 
 /** The screen while an answer is refused (a bet above the maximum, a stale hand): « Mise refusée » and the server's message. */

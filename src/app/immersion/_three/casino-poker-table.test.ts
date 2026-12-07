@@ -24,7 +24,7 @@ vi.mock("./casino-materials", async (original) => {
 
 import { POKER_HOLD, POKER_TIMES, buildPokerTable, ellipseTube } from "./casino-poker-table";
 import { pokerCardTexture, pokerScreenTexture } from "./casino-screens";
-import { FELT, POKER_BET_SPOT, POKER_DEAL_SPOT, POKER_TABLE, POKER_ZONES, pokerChipSpot, pokerFootprint, type PokerCardFace } from "../_lib/casino-poker";
+import { FELT, POKER_BET_SPOT, POKER_DEAL_SPOT, POKER_TABLE, POKER_ZONES, pokerChipSpot, pokerFootprint, pokerIdleScreen, zoneAt, type PokerCardFace } from "../_lib/casino-poker";
 import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
 
 const FACE: PokerCardFace = { title: "Premier vaccin à ARN messager autorisé", roomName: "Salle Santé", rarity: "Rare", year: null, kind: null };
@@ -309,5 +309,124 @@ describe("the poker table", () => {
     expect(plane.distanceToPoint(world(frame, 0.3, -0.2))).toBeCloseTo(0, 6);
     expect(plane.normal.y).toBeCloseTo(1, 6);
     expect(table.feltPlane()).toBe(plane);
+  });
+  it("is built showing the idle screen, which names no key and no click", () => {
+    vi.mocked(pokerScreenTexture).mockClear();
+    build();
+    expect(pokerScreenTexture).toHaveBeenCalledWith(pokerIdleScreen(), expect.any(String));
+  });
+
+  it("puts a drag cancelled over a zone back where the card was taken, and says nothing", () => {
+    const { table, frame, card } = build({ turn: 0.4 });
+    table.command({ type: "deal", face: FACE });
+    table.stop();
+    expect(table.grab("card", world(frame, POKER_DEAL_SPOT.x, POKER_DEAL_SPOT.z))).toBe(true);
+    run(table, 0.3);
+    table.dragTo(world(frame, POKER_ZONES.crois.x, POKER_ZONES.crois.z));
+    expect(table.cancel()).toBe(true);
+    expect(table.held()).toBeNull();
+    expect(table.cancel()).toBe(false);
+    expect(table.release()).toBeNull();
+    run(table, 0.3);
+    const p = local(frame, card);
+    expect(p.x).toBeCloseTo(POKER_DEAL_SPOT.x, 4);
+    expect(p.z).toBeCloseTo(POKER_DEAL_SPOT.z, 4);
+    expect(card.parent!.rotation.x).toBe(0);
+    expect(card.parent!.scale.x).toBe(1);
+    // It can be taken again.
+    expect(table.grab("card", world(frame, POKER_DEAL_SPOT.x, POKER_DEAL_SPOT.z))).toBe(true);
+  });
+
+  it("puts the chips back on their spot when their drag is cancelled", () => {
+    const { table, frame, bets } = build();
+    table.command({ type: "deal", face: FACE });
+    table.stop();
+    table.grab("chips", world(frame, POKER_BET_SPOT.x, POKER_BET_SPOT.z));
+    table.dragTo(world(frame, POKER_ZONES.bluff.x, POKER_ZONES.bluff.z));
+    expect(table.cancel()).toBe(true);
+    run(table, 0.3);
+    expect(local(frame, bets[0]).x).toBeCloseTo(POKER_BET_SPOT.x, 2);
+    expect(local(frame, bets[0]).z).toBeCloseTo(POKER_BET_SPOT.z, 2);
+  });
+
+  it("lays the card held flat and its own size when the page goes busy (an answer sent while it is held)", () => {
+    const { table, frame, card } = build();
+    table.command({ type: "deal", face: FACE });
+    table.stop();
+    table.grab("card", world(frame, POKER_DEAL_SPOT.x, POKER_DEAL_SPOT.z));
+    run(table, 0.3);
+    table.dragTo(world(frame, -0.5, -0.1));
+    expect(card.parent!.scale.x).toBeGreaterThan(2);
+    table.command({ type: "set", busy: true, focus: null });
+    expect(card.parent!.rotation.x).toBe(0);
+    expect(card.parent!.scale.x).toBe(1);
+    expect(local(frame, card).y).toBeCloseTo(POKER_TABLE.top + 0.005, 3);
+  });
+
+  it("applies a bet chosen while the chips are held once they are put down", () => {
+    const { table, frame, bets } = build();
+    table.command({ type: "deal", face: FACE });
+    table.stop();
+    table.grab("chips", world(frame, POKER_BET_SPOT.x, POKER_BET_SPOT.z));
+    table.command({ type: "bet", bet: 3 });
+    table.dragTo(world(frame, -0.5, -0.1));
+    table.release();
+    run(table, 0.6);
+    for (const chip of bets) {
+      const p = local(frame, chip);
+      expect(Math.hypot(p.x - POKER_BET_SPOT.x, p.z - POKER_BET_SPOT.z)).toBeLessThan(0.01);
+    }
+  });
+
+  it("never lets the card onto the shoe, the house's rack or the visitor's stack", () => {
+    const { table, frame, card } = build();
+    table.command({ type: "deal", face: FACE });
+    table.stop();
+    table.grab("card", world(frame, POKER_DEAL_SPOT.x, POKER_DEAL_SPOT.z));
+    for (const goal of [{ x: 0.56, z: -0.3 }, { x: -0.56, z: -0.3 }, { x: 0.74, z: 0.2 }]) {
+      for (let k = 0; k < 30; k += 1) table.dragTo(world(frame, goal.x, goal.z));
+      const p = local(frame, card);
+      expect(Math.hypot(p.x - goal.x, p.z - goal.z)).toBeGreaterThan(0.1);
+    }
+  });
+
+  it("slides the bet chips onto the zone answered", () => {
+    const { table, frame, bets } = build();
+    table.command({ type: "deal", face: FACE });
+    table.command({ type: "bet", bet: 2 });
+    table.stop();
+    table.command({ type: "answer", call: "bluff", face: SHOWN, right: false, gain: 0 });
+    run(table, POKER_TIMES.toZone + 0.05);
+    const spot = pokerChipSpot("bluff");
+    for (const chip of bets.slice(0, 2)) {
+      const p = local(frame, chip);
+      expect(Math.hypot(p.x - spot.x, p.z - spot.z)).toBeLessThan(0.01);
+    }
+  });
+
+  it("is taken, not answered, wherever the card lying over a zone is pressed", () => {
+    const { table, frame, card } = build({ turn: 0.6 });
+    table.command({ type: "deal", face: FACE });
+    table.stop();
+    // The card's middle off the zones, its left part over « Je te crois ».
+    table.grab("card", world(frame, POKER_DEAL_SPOT.x, POKER_DEAL_SPOT.z));
+    table.dragTo(world(frame, -0.04, 0.2));
+    table.release();
+    run(table, 0.3);
+    expect(zoneAt(-0.04, 0.2)).toBeNull();
+    // From the visitor's eyes, above the near rail, onto the part over the zone.
+    const eye = frame.localToWorld(new THREE.Vector3(0, 1.6, 1.4));
+    const onZone = world(frame, -0.115, 0.22);
+    expect(zoneAt(-0.115, 0.22)).toBe("crois");
+    frame.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(eye, onZone.clone().sub(eye).normalize());
+    const first = ray.intersectObjects(table.interactables, false)[0];
+    expect(first.object).toBe(card);
+    // ... and where it lies over the bet chips (on their spot), the card is taken, not the chips under it (seen from the
+    // play view's camera, about 42° above the felt).
+    const playEye = frame.localToWorld(new THREE.Vector3(0, 2.81, 2.43));
+    const overChips = world(frame, -0.02, 0.22);
+    const down = new THREE.Raycaster(playEye, overChips.clone().sub(playEye).normalize());
+    expect(down.intersectObjects(table.interactables, false)[0].object).toBe(card);
   });
 });

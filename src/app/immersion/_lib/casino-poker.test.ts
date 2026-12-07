@@ -21,6 +21,14 @@ import {
   pokerKey,
   pokerRefusedScreen,
   pokerScreen,
+  pokerIdleScreen,
+  pokerCardMove,
+  pokerDragEnd,
+  POKER_KEEP_OUT,
+  pokerCardClear,
+  POKER_SHOE,
+  POKER_HOUSE,
+  CLICK_SLOP,
   pokerStartFocus,
   pokerWords,
   zoneAt,
@@ -296,8 +304,57 @@ describe("the screen and the words", () => {
       }
     }
     all.push(...texts(pokerScreen({ hand: null, card: null, bet: 1, hint: false })), pokerWords({ hand: null, card: null, bet: 1, hint: false }));
-    all.push(...texts(pokerRefusedScreen("x")));
+    all.push(...texts(pokerRefusedScreen("x")), ...texts(pokerIdleScreen()));
     for (const phase of ["aucune", "annonce", "revele"] as const) for (const c of pokerControls(phase, 1, 3, false)) all.push(c.label, c.short, c.detail ?? "");
     for (const text of all) expect(text, text).not.toMatch(/ [:!?;]/);
+  });
+});
+
+describe("the table's idle screen", () => {
+  it("names the game and its question, never a key or a click (a phone sees it, and plays in the side panel)", () => {
+    const s = pokerIdleScreen();
+    expect(s.title).toBe("Poker des Souvenirs");
+    expect(s.verdict).toBeNull();
+    const all = [s.heading, s.big, ...s.lines].join(" ");
+    expect(all).toContain("bluff");
+    expect(all).not.toMatch(/clique|appuyez|touche|sabot|N/i);
+  });
+});
+
+describe("the card dragged", () => {
+
+  it("never goes onto the shoe, the house's rack or the visitor's stack, and stays on the felt", () => {
+    let at: { x: number; z: number } = { x: POKER_DEAL_SPOT.x, z: POKER_DEAL_SPOT.z };
+    for (const goal of [POKER_SHOE, POKER_HOUSE, { x: POKER_STACK.x, z: POKER_STACK.z + 0.04 }, { x: 3, z: -2 }, { x: -3, z: 2 }]) {
+      // The pointer walks there in small steps, as a mouse does.
+      for (let k = 1; k <= 40; k += 1) {
+        at = pokerCardMove(at, { x: at.x + (goal.x - at.x) * 0.2, z: at.z + (goal.z - at.z) * 0.2 });
+        expect(pokerCardClear(at), JSON.stringify(at)).toBe(true);
+        expect(insideFelt(at.x, at.z, 0.119)).toBe(true);
+      }
+    }
+  });
+
+  it("keeps clear of the three: their middles are inside their keep-out boxes", () => {
+    for (const k of POKER_KEEP_OUT) expect(pokerCardClear(k)).toBe(false);
+    expect(pokerCardClear(POKER_DEAL_SPOT)).toBe(true);
+  });
+
+  it("moves freely elsewhere on the felt, the zones included", () => {
+    expect(pokerCardMove(POKER_DEAL_SPOT, { x: POKER_ZONES.bluff.x, z: POKER_ZONES.bluff.z })).toEqual({ x: POKER_ZONES.bluff.x, z: POKER_ZONES.bluff.z });
+    expect(pokerCardMove(POKER_DEAL_SPOT, { x: -0.5, z: -0.1 })).toEqual({ x: -0.5, z: -0.1 });
+  });
+});
+
+describe("the end of a drag", () => {
+  it("is a drop only when the button is let go after a real move", () => {
+    expect(pokerDragEnd("up", 40)).toBe("drop");
+    expect(pokerDragEnd("up", CLICK_SLOP)).toBe("drop");
+  });
+
+  it("puts the piece back on a short click, a cancel, a lost capture, the canvas or the window left", () => {
+    expect(pokerDragEnd("up", 0)).toBe("cancel");
+    expect(pokerDragEnd("up", CLICK_SLOP - 1)).toBe("cancel");
+    for (const how of ["cancel", "lost", "leave", "blur"] as const) expect(pokerDragEnd(how, 200)).toBe("cancel");
   });
 });
