@@ -23,7 +23,9 @@ import type { Target } from "./world";
 import { casinoLayout } from "../_lib/casino-layout";
 import { DICE_SCREEN_AT, buildDiceTable, type DiceTable } from "./casino-dice-table";
 import { ROULETTE_SCREEN_AT, ROULETTE_TABLE_BOX, ROULETTE_WHEEL_AT, buildRouletteTable, type RouletteTable } from "./casino-roulette-table";
+import { JACKPOT_MACHINE_BOX, JACKPOT_REELS, JACKPOT_SCREEN_AT, buildJackpotTable, type JackpotTable } from "./casino-jackpot-table";
 import type { TableGame } from "../_lib/casino-tables";
+import type { ReelId } from "../_lib/casino-jackpot";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
 
 export type CasinoRoom = {
@@ -58,6 +60,17 @@ export type CasinoRoom = {
     upright: { centre: THREE.Vector3; distance: number; elevation: number };
     screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
     spin: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
+  };
+  /** The slot machine, in the room (casino-jackpot-table.ts). */
+  jackpot: JackpotTable;
+  /**
+   * The same framings for the slot machine: the machine alone on a phone held upright, its screen, and `pull`: the three
+   * reels and the lever up close while they turn.
+   */
+  jackpotViews: {
+    upright: { centre: THREE.Vector3; distance: number; elevation: number };
+    screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
+    pull: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
   };
   /** Told when a throw or a spin on a table has landed; the engine sets it. */
   onTableLanded: (game: TableGame) => void;
@@ -118,8 +131,19 @@ export function casinoShell(highQuality: boolean, w: number, d: number, high: nu
   };
 }
 
-/** The objects of the casino, for a room `w` wide, `d` deep and `high` high, entered from z = 0. */
-export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: number, reducedMotion: boolean, highQuality: boolean): CasinoRoom {
+/**
+ * The objects of the casino, for a room `w` wide, `d` deep and `high` high, entered from z = 0. `strips`: what the slot
+ * machine's reels carry (reelStrips, from the casino's deck: the museum's cards).
+ */
+export function buildCasinoRoom(
+  group: THREE.Group,
+  w: number,
+  d: number,
+  high: number,
+  reducedMotion: boolean,
+  highQuality: boolean,
+  strips: Readonly<Record<ReelId, readonly string[]>>,
+): CasinoRoom {
   const interactables: THREE.Object3D[] = [];
   const subjects: QuestSubject[] = [];
   // Every object's place, as shares of the room's size (casino-layout.ts): a bigger room spreads them out.
@@ -429,29 +453,34 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
   };
   station("roulette", roulette.x, roulette.z, 1.05, 0x8b5cf6, { title: "Roulette Souvenir", line: "Choisissez une période", y: 2.65, turn: 0, offset: [0, ROULETTE_SCREEN_AT.z] });
 
-  // The Jackpot Souvenir: a cabinet with three reels (Salle, Année, Impact) and its lever.
+  // The Jackpot Souvenir: a real slot machine where the decorative cabinet stood, facing the room (turn 0, the visitor at
+  // +z), its screen floating above it, played where it stands (casino-jackpot-table.ts).
   const jackpot = L.jackpot;
-  const cabinet = new THREE.Group();
-  cabinet.position.set(jackpot.x, 0, jackpot.z);
-  group.add(cabinet);
-  mesh(cabinet, new THREE.BoxGeometry(0.8, 1.55, 0.6), std(0x2a1f10, 0.35, 0.6), 0, 0.775, 0);
-  mesh(cabinet, new THREE.BoxGeometry(0.84, 0.08, 0.64), std(0xd9a93a, 0.3, 0.9), 0, 1.58, 0);
-  const reelMat = new THREE.MeshBasicMaterial({ map: casinoScreenTexture("SALLE · ANNÉE · IMPACT", "Trois rouleaux, une seule carte", "", "#f5d27a"), toneMapped: false });
-  const reels = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.33), reelMat);
-  reels.position.set(0, 1.15, 0.305);
-  cabinet.add(reels);
-  mesh(cabinet, new THREE.BoxGeometry(0.7, 0.04, 0.2), std(0xd9a93a, 0.3, 0.9), 0, 0.86, 0.36);
-  const lever = new THREE.Group();
-  lever.position.set(0.44, 1.0, 0.05);
-  cabinet.add(lever);
-  mesh(lever, new THREE.CylinderGeometry(0.02, 0.02, 0.5, 10), std(0xc4c8d0, 0.3, 0.9), 0, 0.25, 0);
-  mesh(lever, new THREE.SphereGeometry(0.06, 16, 12), std(0xe11d48, 0.35, 0.1), 0, 0.52, 0);
-  const topLight = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10), glow(0xf5d27a));
-  topLight.position.set(0, 1.7, 0);
-  cabinet.add(topLight);
-  interactables.push(proxy(group, [1.0, 1.8, 0.9], [jackpot.x, 0.9, jackpot.z], target("jackpot")));
-  subject("jackpot", [jackpot.x, 1.15, jackpot.z], 1.9, 0, 0.1, 3);
-  station("jackpot", jackpot.x, jackpot.z, 0.62, 0xf5b400, { title: "Jackpot Souvenir", line: "1 chance sur 5 : l’édition légendaire".replace(" :", `${NB}:`), y: 2.4, turn: 0 });
+  const jackpotTable = buildJackpotTable(group, jackpot, 0, { reduced: reducedMotion, highQuality, strips, onLanded: () => room.onTableLanded("jackpot") });
+  interactables.push(...jackpotTable.interactables);
+  // The station's own targets: the cabinet behind its front (the lever and the front are the table's control, pointed at
+  // first while it is played), and the screen above.
+  const cabinetDepth = 0.06 - JACKPOT_MACHINE_BOX.z0;
+  interactables.push(proxy(group, [0.78, JACKPOT_MACHINE_BOX.high, cabinetDepth], [jackpot.x, JACKPOT_MACHINE_BOX.high / 2, jackpot.z + JACKPOT_MACHINE_BOX.z0 + cabinetDepth / 2], target("jackpot")));
+  interactables.push(proxy(group, [JACKPOT_SCREEN_AT.w, JACKPOT_SCREEN_AT.h, 0.1], [jackpot.x, JACKPOT_SCREEN_AT.y, jackpot.z + JACKPOT_SCREEN_AT.z], target("jackpot")));
+  // The camera takes in the machine and the whole screen above it.
+  subject("jackpot", [jackpot.x, 1.2, jackpot.z], 2.7, 0, 0.12, 4);
+  /** The middle of the reels, in the room. */
+  const reelsAt = { x: jackpot.x + (JACKPOT_REELS[0].x + JACKPOT_REELS[2].x) / 2, y: JACKPOT_REELS[1].y, z: jackpot.z + 0.1 };
+  const jackpotViews = {
+    // On a phone held upright: the machine, its reels and its lever high in the view, above the bar's words and buttons ...
+    upright: { centre: new THREE.Vector3(jackpot.x, 0.85, jackpot.z), distance: 3.2, elevation: 0.3 },
+    // ... and after a result, its screen alone, seen almost straight on.
+    screen: {
+      centre: new THREE.Vector3(jackpot.x, JACKPOT_SCREEN_AT.y, jackpot.z + JACKPOT_SCREEN_AT.z),
+      elevation: 0.05,
+      size: { w: JACKPOT_SCREEN_AT.w, h: JACKPOT_SCREEN_AT.h },
+    },
+    // While the reels turn: the three reels and the lever, seen a little from above.
+    pull: { centre: new THREE.Vector3(reelsAt.x + 0.06, reelsAt.y, reelsAt.z), elevation: 0.2, size: { w: 0.95, h: 0.62 } },
+  };
+  // The station's title floats above the machine's own screen.
+  station("jackpot", jackpot.x, jackpot.z, 0.62, 0xf5b400, { title: "Jackpot Souvenir", line: "1 chance sur 5 : l’édition légendaire".replace(" :", `${NB}:`), y: 2.78, turn: 0 });
 
   // The collection case, against the right wall: one small card per card of the casino, lit once won.
   const caseAt = L.caseAt;
@@ -667,6 +696,8 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
     diceViews,
     roulette: rouletteTable,
     rouletteViews,
+    jackpot: jackpotTable,
+    jackpotViews,
     onTableLanded: () => {},
     // The console is the room builder's (gallery-rooms.ts), with its own collider. Nova has none: it walks, and stops for the visitor.
     colliders: L.footprints.filter((f) => f.id !== "console").map((f) => f.box),
@@ -772,6 +803,7 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       decor.tick(time, dt);
       diceTable.tick(dt);
       rouletteTable.tick(dt);
+      jackpotTable.tick(dt);
       flip.rotation.y = flipNow;
       // The station near the visitor: its ring and its screen light up.
       for (const s of stationRings) {
@@ -797,7 +829,6 @@ export function buildCasinoRoom(group: THREE.Group, w: number, d: number, high: 
       }
       if (reducedMotion) return;
       if (flight >= 1) cardGroup.position.y = cardHome.y + Math.sin(time * 1.3) * 0.03;
-      (topLight.material as THREE.MeshBasicMaterial).color.setHSL(0.12, 1, 0.55 + 0.15 * Math.sin(time * 2.4));
       (dieGlint.material as THREE.SpriteMaterial).opacity = 0.25 + 0.2 * Math.sin(time * 1.7);
       for (const st of stations) if (st.screen) st.screen.position.y = st.base + Math.sin(time * 0.8 + st.base * 7) * 0.03;
       (traces.material as THREE.LineBasicMaterial).color.setHSL(0.73 + 0.03 * Math.sin(time * 0.6), 0.9, 0.62);

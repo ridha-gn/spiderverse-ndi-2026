@@ -6,8 +6,12 @@ import type { CasinoObject } from "./casino";
 
 const NB = "\u00a0";
 
-/** The games that can be played on a table in the room, not on a side panel (the roulette's rules: casino-roulette.ts). */
-export type TableGame = "des" | "roulette";
+/**
+ * The games that can be played on a table in the room, not on a side panel (the roulette's rules: casino-roulette.ts,
+ * the jackpot's: casino-jackpot.ts). The jackpot's machine stands in the room already, but is not played there yet
+ * (TABLE_GAMES).
+ */
+export type TableGame = "des" | "roulette" | "jackpot";
 /**
  * The games actually played on their table today: the dice and the roulette. Every other station of the casino (the
  * Roue, the poker, the jackpot, Nova, the case, the board, the golden die) keeps its side panel.
