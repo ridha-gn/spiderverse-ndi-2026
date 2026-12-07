@@ -89,8 +89,8 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
     // from its big screen behind (0.65 m) to its rail in front (0.52 m).
     { id: "roulette", box: { x0: roulette.x - 0.86, x1: roulette.x + 0.86, z0: roulette.z - 0.65, z1: roulette.z + 0.52 }, onWall: false },
     // The slot machine faces the entrance (casino-jackpot-table.ts, JACKPOT_TABLE_BOX), 1.3 times its model's size on a
-    // plinth: its screen above it, 1.44 m across, from the plinth's back (0.54 m) to its front (0.6 m).
-    { id: "jackpot", box: { x0: jackpot.x - 0.72, x1: jackpot.x + 0.72, z0: jackpot.z - 0.54, z1: jackpot.z + 0.6 }, onWall: false },
+    // plinth: its screen above it, 1.3 m across, from the plinth's back (0.54 m) to its front (0.6 m).
+    { id: "jackpot", box: { x0: jackpot.x - 0.65, x1: jackpot.x + 0.65, z0: jackpot.z - 0.54, z1: jackpot.z + 0.6 }, onWall: false },
     { id: "case", box: { x0: caseAt.x - 0.3, x1: w / 2, z0: caseAt.z - 0.9, z1: caseAt.z + 0.9 }, onWall: true },
     { id: "console", box: { x0: -w / 2, x1: console.x + 0.35, z0: console.z - 0.75, z1: console.z + 0.75 }, onWall: true },
     ...columns.map((c, i) => ({ id: `column-${i}`, box: box(c.x, c.z, 0.3, 0.3), onWall: true })),

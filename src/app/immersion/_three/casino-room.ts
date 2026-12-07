@@ -469,9 +469,10 @@ export function buildCasinoRoom(
   interactables.push(proxy(group, [J.screen.w, J.screen.h, 0.1], [jackpot.x, J.screen.y, jackpot.z + J.screen.z], target("jackpot")));
   /** The top edge of the screen, tilted. */
   const screenTop = J.screen.y + (J.screen.h / 2) * Math.cos(J.screen.tilt);
-  // The camera takes in the machine on its plinth and the whole screen above it, between the page's header and the
-  // machine's bar (the screen's top 0.11 m under the header, the plinth's top just over the bar; checked at 1280 × 800).
-  subject("jackpot", [jackpot.x, screenTop / 2 + 0.07, jackpot.z], 5.1, 0, 0.12, 6);
+  // The camera comes close enough for the machine to read big (from its light to the plinth's foot about 500 px of 800,
+  // at the inspect lens's 46°), the whole screen above it between the page's header and the machine's bar; the plinth's
+  // foot goes under the bar (checked at 1280 × 800).
+  subject("jackpot", [jackpot.x, screenTop / 2 + 0.16, jackpot.z], 4.6, 0, 0.12, 6);
   /** The middle of the reels, in the room. */
   const reelsAt = { x: jackpot.x + (J.reels[0].x + J.reels[2].x) / 2, y: J.reels[1].y, z: jackpot.z + J.at(0, 0, 0.1).z };
   const jackpotViews = {

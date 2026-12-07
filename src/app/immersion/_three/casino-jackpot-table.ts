@@ -84,8 +84,12 @@ export const PAYLINE_TILT = 0.11;
 export const JACKPOT_LEVER = { pivot: { x: 0.4047, y: 0.4325, z: -0.0133 }, ball: { y: 0.329, z: 0.077, r: 0.028 }, lean: 0.2286 };
 /** The machine, in its own frame (the model's metres, from its foot): the cabinet with its trim, the lever sticking out on the right. */
 export const JACKPOT_MACHINE_BOX = { x0: -0.385, x1: 0.442, z0: -0.376, z1: 0.427, high: 1.544 };
-/** The screen floating above the machine: its middle, its size, and how far it leans its face down to the visitor. */
-export const JACKPOT_SCREEN_AT = { y: 1.97, z: -0.02, w: 1.1, h: 0.62, tilt: 0.12 };
+/**
+ * The screen floating above the machine: its middle, its size (its artwork's 1.774:1), and how far it leans its face down
+ * to the visitor. It sits low over the machine's light and 1.0 wide (1.3 m in the room), so that the table view can come
+ * close and still take in the whole screen with the machine.
+ */
+export const JACKPOT_SCREEN_AT = { y: 1.9, z: -0.02, w: 1.0, h: 0.564, tilt: 0.12 };
 
 /**
  * How much bigger than the model the machine stands in the room. At the model's size its reels turned at waist height
@@ -118,7 +122,7 @@ export const JACKPOT_STANDS = {
   at: (x: number, y: number, z: number) => ({ x: grow(x), y: lift(y), z: grow(z) }),
 };
 /** What the jackpot covers on the floor round its spot, in room metres: its plinth and, above it, its screen (wider than it). */
-export const JACKPOT_TABLE_BOX = { x0: -0.72, x1: 0.72, z0: -0.54, z1: 0.6 };
+export const JACKPOT_TABLE_BOX = { x0: -0.65, x1: 0.65, z0: -0.54, z1: 0.6 };
 
 /**
  * A drum's surface (its axis along x through the origin), `segments` facets round: slot k of the strip centred
@@ -486,7 +490,7 @@ export function buildJackpotTable(
   machine.add(screenPlane);
   // A card won: a gold halo round the screen, behind it.
   const cardHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture("245,210,122"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8, toneMapped: false }));
-  cardHalo.scale.set(1.9, 1.25, 1);
+  cardHalo.scale.set(JACKPOT_SCREEN_AT.w * 1.73, JACKPOT_SCREEN_AT.h * 2.02, 1);
   cardHalo.position.set(0, JACKPOT_SCREEN_AT.y, JACKPOT_SCREEN_AT.z - 0.06);
   cardHalo.visible = false;
   machine.add(cardHalo);

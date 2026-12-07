@@ -156,6 +156,9 @@ describe("the machine in the room", () => {
     // The model's sizes, scaled and lifted onto the plinth.
     expect(JACKPOT_STANDS.box.high).toBeCloseTo(JACKPOT_PLINTH.h + JACKPOT_MACHINE_BOX.high * JACKPOT_SCALE, 9);
     expect(JACKPOT_STANDS.screen.w).toBeCloseTo(JACKPOT_SCREEN_AT.w * JACKPOT_SCALE, 9);
+    // The screen stays readable: 1.2 m across at least, its artwork's shape (1.774:1).
+    expect(JACKPOT_STANDS.screen.w).toBeGreaterThanOrEqual(1.2);
+    expect(JACKPOT_SCREEN_AT.w / JACKPOT_SCREEN_AT.h).toBeCloseTo(1.774, 2);
   });
 
   it("hangs its screen above the machine, clear of its top and under its pendant lamp", () => {
