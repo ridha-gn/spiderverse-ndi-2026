@@ -81,6 +81,11 @@ export type CasinoRoom = {
    * above the visitor's rail (`size`, in metres, is what the view takes in).
    */
   pokerViews: {
+    /**
+     * Played at the table (a computer): the whole felt from above the visitor's rail with the whole screen behind it
+     * (Nova's statement, then the verdict), so that the card and the chips can be moved while the screen reads.
+     */
+    play: { centre: THREE.Vector3; elevation: number; distance: number };
     screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
     felt: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
   };
@@ -381,7 +386,7 @@ export function buildCasinoRoom(
   const pokerTurn = L.pokerTurn;
   /** A point of the poker table's own frame (the visitor at +z), in the room. */
   const onPokerTable = (x: number, z: number) => ({ x: poker.x + x * Math.cos(pokerTurn) + z * Math.sin(pokerTurn), z: poker.z - x * Math.sin(pokerTurn) + z * Math.cos(pokerTurn) });
-  const pokerTable = buildPokerTable(group, poker, pokerTurn, { reduced: reducedMotion, highQuality });
+  const pokerTable = buildPokerTable(group, poker, pokerTurn, { reduced: reducedMotion, highQuality, onLanded: () => room.onTableLanded("poker") });
   interactables.push(...pokerTable.interactables);
   // The station's own targets: the table under its felt (the pieces and the zones lie on it, so at the table they are
   // pointed at first), and its screen.
@@ -396,7 +401,11 @@ export function buildCasinoRoom(
   const pokerView = onPokerTable(0, -0.3);
   subject("poker", [pokerView.x, 1.25, pokerView.z], 3.0, pokerTurn, 0.42, 4.5);
   const pokerFelt = onPokerTable(0, 0.08);
+  const pokerPlay = onPokerTable(0, -0.25);
   const pokerViews = {
+    // At the table: the felt and the screen together, the screen's title clear of the page's header and the near rail
+    // above the keys' reminder (checked at 1280 × 800) ...
+    play: { centre: new THREE.Vector3(pokerPlay.x, 1.35, pokerPlay.z), elevation: 0.5, distance: 3.05 },
     // The screen alone, seen almost straight on ...
     screen: { centre: new THREE.Vector3(pokerScreenAt.x, POKER_TABLE.screen.y, pokerScreenAt.z), elevation: 0.05, size: { w: POKER_TABLE.screen.w, h: POKER_TABLE.screen.h } },
     // ... and the felt from above the visitor's rail, to read the card and move the pieces.

@@ -7,16 +7,22 @@ import type { CasinoObject } from "./casino";
 const NB = "\u00a0";
 
 /**
- * The games played on a table in the room, not on a side panel: the dice, the roulette (its rules: casino-roulette.ts)
- * and the jackpot, on its slot machine (casino-jackpot.ts).
+ * The games played on a table in the room, not on a side panel: the dice, the roulette (its rules: casino-roulette.ts),
+ * the jackpot, on its slot machine (casino-jackpot.ts), and on a computer the poker, at its big oval table
+ * (casino-poker.ts).
  */
-export type TableGame = "des" | "roulette" | "jackpot";
+export type TableGame = "des" | "roulette" | "jackpot" | "poker";
 /**
- * The games played on their table: the dice, the roulette and the jackpot. Every other station of the casino (the Roue,
- * the poker, Nova, the case, the board, the golden die) keeps its side panel.
+ * The games played on their table everywhere: the dice, the roulette and the jackpot. The poker is played at its table
+ * on a computer only (POKER_COMPUTER); elsewhere, like every other station of the casino (the Roue, Nova, the case, the
+ * board, the golden die), it keeps its side panel.
  */
 export const TABLE_GAMES: readonly TableGame[] = ["des", "roulette", "jackpot"];
-export const playsOnTable = (id: CasinoObject): id is TableGame => (TABLE_GAMES as readonly string[]).includes(id);
+/** A computer: a fine pointer (a mouse) and a wide screen. Only there are the poker's card and chips moved by hand. */
+export const POKER_COMPUTER = "(pointer: fine) and (min-width: 1024px)";
+/** Whether a station is played at its table: `computer` is whether POKER_COMPUTER matches (the poker's table needs it). */
+export const playsOnTable = (id: CasinoObject, computer = false): id is TableGame =>
+  (TABLE_GAMES as readonly string[]).includes(id) || (computer && id === "poker");
 
 /**
  * A button of the table: the two plates choose the number of dice (pressed or not), the chips throw. `short` is what is

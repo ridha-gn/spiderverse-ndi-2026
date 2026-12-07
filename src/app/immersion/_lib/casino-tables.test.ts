@@ -8,6 +8,10 @@ describe("the casino tables", () => {
     expect(playsOnTable("roulette")).toBe(true);
     expect(playsOnTable("jackpot")).toBe(true);
     for (const id of ["roue", "poker", "nova", "collection", "progression", "de-dore"] as const) expect(playsOnTable(id)).toBe(false);
+    // The poker is played at its table on a computer only; the other stations keep their panel there too.
+    expect(playsOnTable("poker", true)).toBe(true);
+    for (const id of ["roue", "nova", "collection", "progression", "de-dore"] as const) expect(playsOnTable(id, true)).toBe(false);
+    expect(playsOnTable("des", true)).toBe(true);
   });
   it("lists the dice controls in order, the count pressed, the throws off while busy", () => {
     const free = diceControls(2, false);

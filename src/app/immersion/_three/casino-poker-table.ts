@@ -98,8 +98,11 @@ const SHOE_MOUTH = { x: POKER_SHOE.x + Math.sin(SHOE_YAW) * 0.13, z: POKER_SHOE.
 
 /** Timings (seconds). */
 export const POKER_TIMES = { deal: 0.5, chips: 0.35, toZone: 0.3, flip: 0.4, pay: 0.5, settle: 0.15, lift: 0.12 } as const;
-/** The card held: how high it lifts and how far it tilts its face to the visitor; the chips held lift less. */
-export const POKER_HOLD = { cardLift: 0.12, cardTilt: 0.6, chipsLift: 0.03 } as const;
+/**
+ * The card held: how high it lifts, how far it tilts its face to the visitor and how much it grows (brought up to the
+ * eyes: its title and its room read from the playing view at 1280 × 800); the chips held lift less.
+ */
+export const POKER_HOLD = { cardLift: 0.22, cardTilt: 1.0, cardGrow: 2.2, chipsLift: 0.03 } as const;
 /** How far a piece's middle keeps from the felt's edge. */
 const MARGIN = { card: 0.12, chips: 0.05 } as const;
 
@@ -510,6 +513,8 @@ export function buildPokerTable(parent: THREE.Group, at: { x: number; z: number 
     cardRoot.rotation.y = card.yaw;
     cardLift.position.y = card.lift;
     cardLift.rotation.x = card.tilt;
+    // Held, it grows with its tilt (brought up to the eyes); at rest it is its own size.
+    cardLift.scale.setScalar(1 + (POKER_HOLD.cardGrow - 1) * (card.tilt / POKER_HOLD.cardTilt));
     cardFlip.rotation.z = card.flip;
     // Its target is on the table only while the card lies on the felt.
     cardProxy.position.y = card.onFelt ? 0 : -50;

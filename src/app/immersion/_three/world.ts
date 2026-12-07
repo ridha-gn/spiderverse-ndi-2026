@@ -105,7 +105,7 @@ export type Target =
   /** The casino's wheel or Nova, its AI croupier: the camera comes close and the page opens its panel. */
   | { kind: "casino"; id: CasinoObject; name: string; verb: string }
   /** A control on a casino table played in the room (a plate, a chip): `name` is its French label. */
-  | { kind: "casino-control"; game: TableGame | "poker"; control: string; name: string }
+  | { kind: "casino-control"; game: TableGame; control: string; name: string }
   /** A cabinet of the archives in the brick room: its drawer holds the file cards of one room of the museum. */
   | { kind: "archive"; room: string; name: string }
   /** One of the answers drawn in the air during the check-in at the reception desk (dialogue.ts). */
