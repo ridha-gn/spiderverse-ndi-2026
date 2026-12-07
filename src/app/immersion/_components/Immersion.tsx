@@ -269,6 +269,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** The shared visit once it is on: its code and how many are in it (the top bar's button). */
   const [visiteOn, setVisiteOn] = useState<{ code: string; count: number } | null>(null);
   const debugRef = useRef(false);
+  /** Where « Visiter à deux » shows who is in the visit: just below the top bar, whatever its height (null while the interface is hidden). */
+  const [rosterSlot, setRosterSlot] = useState<HTMLDivElement | null>(null);
   /** In the archives: the core has been woken and the last memory is coming back. */
   const [restoring, setRestoring] = useState(false);
   /** What the narrator is saying: the sentence is the subtitle. */
@@ -1456,6 +1458,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               </div>
             </div>
           )}
+          {/* « Visiter à deux »: the list of visitors, below the bar however many lines it takes (360 px: three). */}
+          <div ref={setRosterSlot} className="mt-2 flex justify-end empty:hidden" />
         </header>
       )}
 
@@ -2179,6 +2183,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             open={visite.open}
             defaultName={profile?.name ?? ""}
             debug={debugRef.current}
+            rosterSlot={rosterSlot}
             onOpen={(open) => setVisite((v) => (v ? { ...v, open } : v))}
             onStatus={(status) => {
               setVisiteOn(status);

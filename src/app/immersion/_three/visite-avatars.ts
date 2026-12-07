@@ -22,8 +22,10 @@ const LABEL = { width: 512, height: 112, scale: 0.0021, above: 2.08 };
 const BLEND = 0.25;
 /** A companion not heard of for this long, and no longer in the server's list, is taken away. */
 const FORGET = VISIT_TIMES.fadeTo + 4000;
+/** A companion who left (gone from the server's list) fades out over this long (ms). */
+const LEAVING = 1500;
 
-export type CompanionView = { seat: number; name: string; area: string; x: number; z: number; shown: boolean; opacity: number; clip: string; model: boolean };
+export type CompanionView = { seat: number; name: string; area: string; x: number; z: number; shown: boolean; opacity: number; clip: string; model: boolean; light: boolean };
 
 export type Companions = MuseumLayer & {
   /** New poses from the server, received at `receivedAt` (performance.now()). */
@@ -75,7 +77,7 @@ function beam(): THREE.Group {
   const group = new THREE.Group();
   const cone = new THREE.Mesh(
     new THREE.ConeGeometry(0.42, 2.6, 20, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xfff1d0, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0xfff1d0, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   );
   // The cone's tip at the hand, opening forwards (+z is where the character faces).
   cone.rotation.x = -Math.PI / 2;
@@ -104,6 +106,8 @@ type Avatar = {
   /** When their latest update was true, on the page's clock. */
   heardAt: number;
   listed: boolean;
+  /** When they dropped out of the server's list (they left), on the page's clock. */
+  goneAt: number | null;
   last: { x: number; z: number } | null;
   speed: number;
   slide: number;
@@ -134,7 +138,8 @@ function dress(avatar: Avatar, source: Shared, colour: THREE.Color) {
     const materials = (Array.isArray(child.material) ? child.material : [child.material]).map((m: THREE.Material) => {
       const material = m.clone() as THREE.MeshStandardMaterial;
       if (/mug|coffee/i.test(material.name)) child.visible = false;
-      else if (/body/i.test(material.name)) material.color.copy(colour).lerp(new THREE.Color(0xffffff), 0.3);
+      // The uniform's texture is dark: the colour is pushed above 1 so the seat reads at a glance.
+      else if (/body/i.test(material.name)) material.color.copy(colour).multiplyScalar(1.8);
       else material.color.setScalar(0.82);
       if (material.transparent) {
         material.transparent = false;
@@ -205,6 +210,7 @@ export function buildCompanions(): Companions {
       samples: [],
       heardAt: 0,
       listed: true,
+      goneAt: null,
       last: null,
       speed: 0,
       slide: 0,
@@ -256,12 +262,15 @@ export function buildCompanions(): Companions {
       const now = performance.now();
       for (const avatar of [...avatars.values()]) {
         const quiet = now - avatar.heardAt;
-        if (!avatar.listed && quiet > FORGET) {
+        avatar.goneAt = avatar.listed ? null : (avatar.goneAt ?? now);
+        const leaving = avatar.goneAt === null ? 1 : Math.max(0, 1 - (now - avatar.goneAt) / LEAVING);
+        if (!avatar.listed && (quiet > FORGET || leaving === 0)) {
           remove(avatar);
           continue;
         }
         const pose = sampleAt(avatar.samples, now - VISIT_TIMES.delay);
-        avatar.opacity = presence(quiet);
+        // Gone quiet: they fade out after a few seconds; left: at once.
+        avatar.opacity = Math.min(presence(quiet), leaving);
         const shown = Boolean(pose) && pose!.area === area && avatar.opacity > 0;
         avatar.root.visible = shown;
         if (!pose || !shown) {
@@ -311,6 +320,7 @@ export function buildCompanions(): Companions {
         opacity: Math.round(a.opacity * 100) / 100,
         clip: a.clip,
         model: a.mixer !== null,
+        light: a.light.visible,
       }));
     },
     dispose() {

@@ -10,6 +10,7 @@
 // their own sounds and voices.
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { clientLogger } from "@/lib/logger/client";
 import type { MuseumApi } from "../_three/engine";
 import type { Companions } from "../_three/visite-avatars";
@@ -42,6 +43,8 @@ type Props = {
   /** The badge's name, offered as the first name. */
   defaultName: string;
   debug: boolean;
+  /** Where the list of visitors goes: under the page's top bar (null while the interface is hidden, H). */
+  rosterSlot: HTMLElement | null;
   onOpen(open: boolean): void;
   /** The visit is on (its code and how many are in it), or over (null: the page unmounts this). */
   onStatus(status: { code: string; count: number } | null): void;
@@ -74,7 +77,7 @@ function poseOf(api: MuseumApi): Pose {
   };
 }
 
-export function VisiteADeux({ api, linkCode, open, defaultName, debug, onOpen, onStatus }: Props) {
+export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlot, onOpen, onStatus }: Props) {
   /** The link's code as it should be written (null: no link, or a code that cannot be one). */
   const linked = normaliseVisitCode(linkCode);
   const [step, setStep] = useState<Step>(
@@ -302,37 +305,40 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, onOpen, o
 
   return (
     <>
-      {/* Who is in the visit, in a corner of the view (also while the dialog is closed). */}
-      {session && (
-        <div className="pointer-events-auto absolute right-2 top-16 z-20 max-w-[calc(100%-1rem)] rounded-xl bg-black/60 px-3 py-2 text-sm text-white sm:right-3">
-          <button
-            type="button"
-            onClick={() => callbacks.current.onOpen(true)}
-            aria-haspopup="dialog"
-            data-track="3D : visite à deux (liste)"
-            className="flex min-h-11 w-full items-center gap-2 text-left font-semibold"
-          >
-            <span>Visite à deux · {session.code}</span>
-            <span className="ml-auto text-white/80">
-              {others.length + 1}/{MAX_VISITORS}
-            </span>
-          </button>
-          <ul className="space-y-1 pb-1" aria-label="Visiteurs de la visite">
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true" className="inline-block size-3 rounded-full" style={{ background: mine?.hex }} />
-              {session.name} <span className="text-white/75">(vous)</span>
-            </li>
-            {others.map((o) => (
-              <li key={o.seat} className="flex items-center gap-2">
-                <span aria-hidden="true" className="inline-block size-3 rounded-full" style={{ background: seatColour(o.seat).hex }} />
-                {o.name}
+      {/* Who is in the visit, under the top bar (also while the dialog is closed). */}
+      {session &&
+        rosterSlot &&
+        createPortal(
+          <div className="pointer-events-auto max-w-full rounded-xl bg-black/60 px-3 py-2 text-sm text-white">
+            <button
+              type="button"
+              onClick={() => callbacks.current.onOpen(true)}
+              aria-haspopup="dialog"
+              data-track="3D : visite à deux (liste)"
+              className="flex min-h-11 w-full items-center gap-2 text-left font-semibold"
+            >
+              <span>Visite à deux · {session.code}</span>
+              <span className="ml-auto text-white/80">
+                {others.length + 1}/{MAX_VISITORS}
+              </span>
+            </button>
+            <ul className="space-y-1 pb-1" aria-label="Visiteurs de la visite">
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="inline-block size-3 rounded-full" style={{ background: mine?.hex }} />
+                {session.name} <span className="text-white/75">(vous)</span>
               </li>
-            ))}
-            {others.length === 0 && <li className="text-white/75">En attente de vos amis…</li>}
-          </ul>
-          {trouble && <p className="text-amber-300">Connexion perdue : nouvel essai…</p>}
-        </div>
-      )}
+              {others.map((o) => (
+                <li key={o.seat} className="flex items-center gap-2">
+                  <span aria-hidden="true" className="inline-block size-3 rounded-full" style={{ background: seatColour(o.seat).hex }} />
+                  {o.name}
+                </li>
+              ))}
+              {others.length === 0 && <li className="text-white/75">En attente de vos amis…</li>}
+            </ul>
+            {trouble && <p className="text-amber-300">Connexion perdue : nouvel essai…</p>}
+          </div>,
+          rosterSlot,
+        )}
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
       </p>

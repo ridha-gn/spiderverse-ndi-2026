@@ -17,8 +17,8 @@ export const MAX_VISITORS = 4;
 export const VISIT_TIMES = {
   /** Between two updates while someone moves (≈ 4–5 a second). */
   active: 220,
-  /** Between two updates while nobody moves. */
-  still: 1000,
+  /** Between two updates while nobody moves: a friend who starts walking is seen within about a second. */
+  still: 700,
   /** While the tab is hidden: just enough to keep the seat. */
   hidden: 15_000,
   /** After a failed update, before trying again. */
