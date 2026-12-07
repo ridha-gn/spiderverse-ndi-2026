@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clientLogger } from "@/lib/logger/client";
 import type { MuseumApi } from "../_three/engine";
+import { createDuoLink, type DuoChannel } from "../_lib/duo/duo-link";
 import type { Companions } from "../_three/visite-avatars";
 import { MAX_VISITORS, REFUSALS, checkVisitName, normaliseVisitCode, seatColour, visitLink, type Companion, type Pose } from "../_lib/visite";
 import {
@@ -48,6 +49,8 @@ type Props = {
   onOpen(open: boolean): void;
   /** The visit is on (its code and how many are in it), or over (null: the page unmounts this). */
   onStatus(status: { code: string; count: number } | null): void;
+  /** « Le Mur à deux »'s link over this visit (null when the visit ends): the page's arcade plays through it. */
+  onDuoLink(link: DuoChannel | null): void;
 };
 
 type Seen = { seat: number; name: string };
@@ -77,7 +80,7 @@ function poseOf(api: MuseumApi): Pose {
   };
 }
 
-export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlot, onOpen, onStatus }: Props) {
+export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlot, onOpen, onStatus, onDuoLink }: Props) {
   /** The link's code as it should be written (null: no link, or a code that cannot be one). */
   const linked = normaliseVisitCode(linkCode);
   const [step, setStep] = useState<Step>(
@@ -101,13 +104,14 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
   const sessionRef = useRef<VisitSession | null>(null);
   const seenRef = useRef<Seen[]>([]);
   const rejoined = useRef(false);
-  const callbacks = useRef({ onOpen, onStatus });
-  callbacks.current = { onOpen, onStatus };
+  const callbacks = useRef({ onOpen, onStatus, onDuoLink });
+  callbacks.current = { onOpen, onStatus, onDuoLink };
 
   /** Ends the shared visit on this device: the loop, the characters, the kept seat, the address. */
   function stopAll() {
     loop.current?.stop();
     loop.current = null;
+    callbacks.current.onDuoLink(null);
     layer.current?.remove();
     layer.current?.companions.dispose();
     layer.current = null;
@@ -152,8 +156,11 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
       }
     }
     loop.current?.stop();
+    const duo = createDuoLink({ me: next.seat, myName: next.name, local: () => performance.now() });
+    callbacks.current.onDuoLink(duo);
     loop.current = startPresence({
       session: next,
+      duo,
       pose: () => poseOf(api),
       heard: (companions, receivedAt) => {
         layer.current?.companions.heard(companions, receivedAt);

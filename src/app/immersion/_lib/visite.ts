@@ -18,6 +18,8 @@ export const MAX_VISITORS = 4;
 export const VISIT_TIMES = {
   /** Between two updates while someone moves (≈ 4–5 a second). */
   active: 220,
+  /** Between two updates during « Le Mur à deux » (≈ 7 a second): a save reaches the partner quickly. */
+  duo: 150,
   /** Between two updates while nobody moves: a friend who starts walking is seen within about a second. */
   still: 700,
   /** While the tab is hidden: just enough to keep the seat. */
@@ -223,9 +225,13 @@ export function visitLink(origin: string, code: string): string {
   return `${origin}/immersion?visite=${code}`;
 }
 
-/** How long to wait before the next update: quick while anyone moves, slow when all stand still, rare in a hidden tab. */
-export function nextDelay(moving: boolean, hidden: boolean): number {
+/**
+ * How long to wait before the next update: quicker still during « Le Mur à deux » (`duo`), quick while anyone
+ * moves, slow when all stand still, rare in a hidden tab.
+ */
+export function nextDelay(moving: boolean, hidden: boolean, duo = false): number {
   if (hidden) return VISIT_TIMES.hidden;
+  if (duo) return VISIT_TIMES.duo;
   return moving ? VISIT_TIMES.active : VISIT_TIMES.still;
 }
 

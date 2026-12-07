@@ -19,6 +19,7 @@ import { chordAt, noteAt } from "../../(app)/mur/_lib/song";
 import { playBell, playChord, playSound, soundOn, type MurSound } from "../../(app)/mur/_lib/sound";
 import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
+import type { DuoChannel } from "../_lib/duo/duo-link";
 import { ArcadePanel } from "./ArcadePanel";
 import { AccessScreen } from "./AccessScreen";
 import type { AccessBadgeId, AccessPhase } from "../_three/access-badges";
@@ -284,6 +285,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [visite, setVisite] = useState<{ code: string | null; open: boolean } | null>(null);
   /** The shared visit once it is on: its code and how many are in it (the top bar's button). */
   const [visiteOn, setVisiteOn] = useState<{ code: string; count: number } | null>(null);
+  /** « Le Mur à deux »: its link over the shared visit, while a visit is on. */
+  const [duoLink, setDuoLink] = useState<DuoChannel | null>(null);
   const debugRef = useRef(false);
   /** Where « Visiter à deux » shows who is in the visit: just below the top bar, whatever its height (null while the interface is hidden). */
   const [rosterSlot, setRosterSlot] = useState<HTMLDivElement | null>(null);
@@ -2222,6 +2225,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               setVisiteOn(status);
               if (!status) setVisite(null);
             }}
+            onDuoLink={setDuoLink}
           />
         </Suspense>
       )}
