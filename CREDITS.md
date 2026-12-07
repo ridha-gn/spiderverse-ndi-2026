@@ -52,6 +52,12 @@ Les sources des contenus factuels sont listées dans `src/content/sources.ts` et
   la bibliothèque de voix ElevenLabs), à partir des répliques de `src/app/immersion/_lib/guard-lines.json`
   (`scripts/voice-guard.mjs`). Les fichiers sont servis par le musée lui-même : aucun appel à ElevenLabs pendant la
   visite.
+- Les voix des deux hôtesses des salles des jeux dans la visite 3D, celle du Mur de l’Oubli (`public/voix/hotesse-mur/`)
+  et celle du Casino des Souvenirs (`public/voix/hotesse-casino/`), six phrases chacune : générées par l’équipe avec
+  [ElevenLabs](https://elevenlabs.io) (modèle `eleven_multilingual_v2`, deux voix françaises différentes de la
+  bibliothèque de voix ElevenLabs, choisies par `scripts/voice-hostesses.mjs`), à partir des répliques de
+  `src/app/immersion/_lib/hostess-lines.json`. Les fichiers sont servis par le musée lui-même : aucun appel à
+  ElevenLabs pendant la visite.
 - La musique du hall d’accueil dans la visite 3D, « Le hall s’éveille » (quelques clochettes lentes sur des accords
   doux, résonance du hall de marbre), composée par l’équipe et synthétisée en code (`accueil-song.ts`, `sound.ts`),
   licence MIT. Aucun fichier audio.
