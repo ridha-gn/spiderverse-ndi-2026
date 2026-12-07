@@ -21,6 +21,17 @@ const refuse = (error: string, status: number) => json({ error }, status);
  * set by the browser, not by the page: a request sent from another site is refused.
  */
 export function guard(request: Request, kind: keyof typeof LIMITS): Response | null {
+  const foreign = fromElsewhere(request);
+  if (foreign) return foreign;
+  const { calls, windowMs } = LIMITS[kind];
+  if (!allow(`visiteurs:${kind}:${clientIp(request)}`, calls, windowMs)) {
+    return refuse("Trop d’essais : réessayez dans quelques minutes.", 429);
+  }
+  return null;
+}
+
+/** The answer that refuses a request sent from another site (null: it comes from the museum's own pages). */
+export function fromElsewhere(request: Request): Response | null {
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin" && site !== "none") return refuse("Requête refusée : elle ne vient pas du musée.", 403);
   const origin = request.headers.get("origin");
@@ -31,10 +42,6 @@ export function guard(request: Request, kind: keyof typeof LIMITS): Response | n
     } catch {
       return refuse("Requête refusée.", 403);
     }
-  }
-  const { calls, windowMs } = LIMITS[kind];
-  if (!allow(`visiteurs:${kind}:${clientIp(request)}`, calls, windowMs)) {
-    return refuse("Trop d’essais : réessayez dans quelques minutes.", 429);
   }
   return null;
 }

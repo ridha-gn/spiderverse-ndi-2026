@@ -8,7 +8,7 @@ export const SITE_NAME = "Le Musée qui s’efface";
 export const PRIVACY_EMAIL = "ridhagnounou.rg@gmail.com";
 export const REPOSITORY = "https://github.com/ridha-gn/spiderverse-ndi-2026";
 /** The date the documents were last brought in line with the code. */
-export const UPDATED = "5 décembre 2026";
+export const UPDATED = "7 décembre 2026";
 
 /** A member of the team that publishes the site. */
 export type Member = { firstName: string; lastName: string; lead?: true };
@@ -65,7 +65,7 @@ export const PROCESSORS = [
   },
   {
     name: "Neon, LLC (groupe Databricks)",
-    role: "Base de données du site : journal des erreurs, compteur de pages vues et badges visiteurs de la visite en 3D.",
+    role: "Base de données du site : journal des erreurs, compteur de pages vues, badges visiteurs et visites à deux de la visite en 3D.",
     where: "États-Unis (AWS us-east-1, Virginie du Nord)",
     safeguard: "Certifié au Data Privacy Framework UE–États-Unis (avec Databricks, Inc.), et clauses contractuelles types",
     url: "https://www.databricks.com/legal/privacynotice",
@@ -126,6 +126,18 @@ export const PROCESSINGS = [
     security: "Numéro tiré au hasard, nombre d’essais limité, requêtes acceptées seulement depuis nos propres pages ; le numéro n’apparaît jamais dans une adresse ni dans les journaux.",
   },
   {
+    id: "visite-a-deux",
+    name: "Visite à deux de la visite en 3D",
+    purpose: "Vous permettre d’inviter des amis par un lien dans la visite en 3D et de vous voir marcher dans le musée.",
+    data: "Le code de la visite, le prénom ou le pseudonyme que vous choisissez (affiché au-dessus de votre personnage), votre place dans la visite (sa couleur), votre position dans le musée (la salle, l’endroit, la direction du regard, si vous marchez, courez, glissez ou tenez une lampe), l’empreinte (hachage SHA-256) du jeton secret de votre onglet, l’heure de votre arrivée et celle de votre dernier pas. Ni adresse IP, ni numéro de visiteur, ni rien de votre quête ou de votre badge.",
+    people: "Visiteurs qui créent ou rejoignent une visite à deux",
+    basis: "Exécution du service que vous demandez (art. 6.1.b RGPD) : une visite partagée avec les personnes à qui vous envoyez le lien.",
+    recipients: "Les autres visiteurs de la même visite (jusqu’à quatre), qui voient votre prénom et votre position ; l’équipe Spiderverse ; Neon (base de données, sous-traitant) ; Vercel.",
+    transfer: "États-Unis (Neon, Vercel).",
+    retention: "Effacées dès que vous quittez la visite à deux ou fermez l’onglet ; sinon une heure au plus après votre dernier pas (effacement automatique à la requête suivante du service). Une visite où personne ne bouge depuis un quart d’heure expire.",
+    security: "Code tiré au hasard, nombre d’essais limité, requêtes acceptées seulement depuis nos propres pages ; seule l’empreinte du jeton est enregistrée, et le code ne passe jamais dans l’adresse d’une requête ni dans les journaux.",
+  },
+  {
     id: "equipe",
     name: "Connexion de l’équipe au tableau de bord des erreurs",
     purpose: "Réserver le tableau de bord à l’équipe.",
@@ -164,6 +176,7 @@ export const STORAGE: readonly StorageItem[] = [
   { key: "musee-3d-accueil-v1", kind: "localStorage", what: "Que vous avez déjà vu l’accueil de la visite en 3D (pour ne pas le répéter).", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Visite en 3D" },
   { key: "musee-visiteur-v1", kind: "localStorage", what: "Votre numéro de visiteur, pour vous reconnaître à l’accueil de la visite en 3D (votre prénom reste sur notre serveur).", why: NEEDED, duration: "Jusqu’à ce que vous l’effaciez ou supprimiez votre profil.", where: "Visite en 3D" },
   { key: "musee-progres-v1", kind: "localStorage", what: "Les salles que vous avez visitées en 3D, votre carte MVP et le numéro de visiteur à qui elles appartiennent, pour le niveau de votre badge.", why: NEEDED, duration: "Jusqu’à ce que vous l’effaciez ou supprimiez votre profil.", where: "Visite en 3D" },
+  { key: "musee-visite-v1", kind: "sessionStorage", what: "Votre place dans une visite à deux (son code, le jeton secret de votre onglet, votre place et le prénom choisi), pour la garder si la page est rechargée.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet ou la fin de la visite à deux.", where: "Visite en 3D" },
   { key: "musee-3d-galerie-v1", kind: "sessionStorage", what: "Le balcon où reprendre la visite en 3D en revenant d’une page.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Visite en 3D" },
   { key: "cyber-escape-ui-v2", kind: "localStorage", what: "Vos préférences du jeu Cyber Escape (son, mode texte, carnet).", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Cyber Escape" },
   { key: "cyber-escape-terminal-v2", kind: "sessionStorage", what: "L’écran du terminal du jeu Cyber Escape : ses lignes, les commandes tapées, le dossier courant, et si l’ouverture de session a déjà été montrée.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Cyber Escape" },
