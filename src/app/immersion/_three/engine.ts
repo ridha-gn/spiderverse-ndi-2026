@@ -1494,7 +1494,8 @@ export function createMuseum(
     if (table) {
       // At a table: a tap or a click on one of its controls plays it (the page decides what it does); elsewhere, nothing.
       const control = controlAt(event);
-      if (control) events.onTableControl(control.game, control.control);
+      // (The poker's targets answer only once its table mode exists: it is never `table` yet.)
+      if (control && control.game !== "poker") events.onTableControl(control.game, control.control);
       return;
     }
     if (inspectOn || blend > 0) return;

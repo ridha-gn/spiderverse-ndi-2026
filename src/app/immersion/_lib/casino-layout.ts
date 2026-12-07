@@ -5,6 +5,8 @@
 //
 // The room is entered from z = 0 (its doorway) and runs to z = -d; x runs from -w/2 (left) to w/2 (right).
 
+import { POKER_TABLE, pokerFootprint } from "./casino-poker";
+
 export type Spot = { x: number; z: number };
 export type Footprint = { x0: number; x1: number; z0: number; z1: number };
 
@@ -19,6 +21,8 @@ export type CasinoLayout = {
   /** The round stage of the « Roue des Connaissances ». */
   stage: Spot & { r: number };
   poker: Spot;
+  /** The poker table's turn: its +z (the visitor's side) towards the middle of the room, (sin turn, cos turn). */
+  pokerTurn: number;
   dice: Spot;
   roulette: Spot;
   jackpot: Spot;
@@ -54,6 +58,8 @@ const box = (x: number, z: number, hx: number, hz: number): Footprint => ({ x0: 
 export function casinoLayout(w: number, d: number): CasinoLayout {
   const stage = { x: 0, z: -0.68 * d, r: 1.4 };
   const poker = { x: -0.25 * w, z: -0.2 * d };
+  // Turned to the middle of the room as the dice table is (casino-room.ts, towardCentre).
+  const pokerTurn = Math.atan2(0 - poker.x, -0.32 * d - poker.z);
   const dice = { x: 0.25 * w, z: -0.2 * d };
   const roulette = { x: -0.38 * w, z: -0.87 * d };
   const jackpot = { x: 0.38 * w, z: -0.87 * d };
@@ -82,7 +88,8 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
   );
   const footprints = [
     { id: "stage", box: box(stage.x, stage.z, stage.r, stage.r), onWall: false },
-    { id: "poker", box: box(poker.x, poker.z, 0.65, 0.65), onWall: false },
+    // The big oval poker table (2.3 × 1.35 m over its rail) turned to the middle, and its screen behind it (casino-poker.ts).
+    { id: "poker", box: pokerFootprint(poker, pokerTurn), onWall: false },
     // The dice table turns to face the middle of the room, its big screen behind it: a box for any turn.
     { id: "dice", box: box(dice.x, dice.z, 1.1, 1.1), onWall: false },
     // The roulette table faces the entrance (casino-roulette-table.ts, ROULETTE_TABLE_BOX): 1.72 m across with its rail,
@@ -98,6 +105,7 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
   return {
     stage,
     poker,
+    pokerTurn,
     dice,
     roulette,
     jackpot,
@@ -124,11 +132,12 @@ export function casinoLayout(w: number, d: number): CasinoLayout {
       { x: 0.26 * w, z: -0.86 * d },
     ],
     sconces,
-    // Each radius: the table's half-width (the dice table's half-diagonal, the poker's rail, the roulette table's
-    // half-diagonal, the jackpot's cabinet, the stage) and 0.4 m. The Roue's pool is the stage, lit by its own spotlights.
+    // Each radius: the table's half-width (the dice table's half-diagonal, the poker's oval half-length, the roulette
+    // table's half-diagonal, the jackpot's cabinet, the stage) and 0.4 m. The Roue's pool is the stage, lit by its own
+    // spotlights.
     tablePools: [
       { id: "des", x: dice.x, z: dice.z, r: 0.77 + 0.4 },
-      { id: "poker", x: poker.x, z: poker.z, r: 0.67 + 0.4 },
+      { id: "poker", x: poker.x, z: poker.z, r: POKER_TABLE.rx + 0.4 },
       { id: "roulette", x: roulette.x, z: roulette.z, r: 0.99 + 0.4 },
       { id: "jackpot", x: jackpot.x, z: jackpot.z, r: 0.5 + 0.4 },
       { id: "roue", x: stage.x, z: stage.z, r: stage.r + 0.4 },

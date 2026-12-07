@@ -3,10 +3,14 @@
 // the web pages say the same thing. Drawn with the house helpers of textures.ts.
 
 import type * as THREE from "three";
+import { RepeatWrapping } from "three";
 import { canvas, finish, fontFamily, stamp, wrap } from "./textures";
 import type { DiceScreen } from "../_lib/casino-tables";
 import type { RouletteScreen } from "../_lib/casino-roulette";
 import { REEL_SLOTS, jackpotScreen, type JackpotScreen, type ReelId } from "../_lib/casino-jackpot";
+import { FELT, POKER_BET_SPOT, POKER_CARD, POKER_DEAL_SPOT, POKER_MEDALLION, POKER_ZONES, type PokerCardFace, type PokerScreen } from "../_lib/casino-poker";
+import type { PokerCall } from "../../(app)/table/_lib/games/poker";
+import { seeded } from "../../(app)/table/_lib/rng";
 
 const NB = " ";
 const GOLD = "#fbbf24"; // the dashed line of theory, as on /table/des
@@ -643,5 +647,547 @@ export function jackpotScreenTexture(screen: JackpotScreen, colour: string): THR
   const step = lineSize * 1.3;
   g.fillStyle = "#e7e5fb";
   rows.slice(0, Math.floor((box.bottom - box.top) / step)).forEach((row, i) => g.fillText(row, column.x, box.top + step / 2 + i * step));
+  return finish(element);
+}
+
+// ─── The poker table « Poker des Souvenirs » ────────────────────────────────────────────────────────────────────
+
+/** The colour of each answer zone, printed on the felt and lit round it: the house's teal for « crois », rose for « bluff ». */
+export const POKER_ZONE_COLOURS: Readonly<Record<PokerCall, string>> = Object.freeze({ crois: "#14b8a6", bluff: "#f43f5e" });
+/** The words printed in each zone, line by line. */
+export const POKER_ZONE_WORDS: Readonly<Record<PokerCall, readonly string[]>> = Object.freeze({ crois: ["JE TE CROIS"], bluff: ["JE DÉTECTE", "UN BLUFF"] });
+/** The print on the felt: a warm cream, well above 4.5:1 on the dark baize. */
+const PRINT = "#f3e6c4";
+const PRINT_GOLD = "#e0b44f";
+
+/** A small deterministic noise over a canvas (fibres, grain): `amount` is the spread of the brightness, ± in 0–255. */
+function noise(g: CanvasRenderingContext2D, w: number, h: number, amount: number, seed: number): void {
+  const random = seeded(seed);
+  const image = g.getImageData(0, 0, w, h);
+  const data = image.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const n = (random() - 0.5) * 2 * amount;
+    data[i] = Math.max(0, Math.min(255, data[i] + n));
+    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
+    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n));
+  }
+  g.putImageData(image, 0, 0);
+}
+
+function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+/** An eight-pointed star (two squares, one turned by 45°), as in the museum's zellige. */
+function eightStar(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  g.beginPath();
+  for (let k = 0; k < 16; k += 1) {
+    const a = (k / 16) * Math.PI * 2 - Math.PI / 2;
+    const rr = k % 2 === 0 ? r : r * 0.62;
+    if (k === 0) g.moveTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+    else g.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+  }
+  g.closePath();
+}
+
+/** `text` written round a circle of radius r centred at (x, y), reading clockwise along its top, centred on its top. */
+function arcText(g: CanvasRenderingContext2D, text: string, x: number, y: number, r: number, spread: number): void {
+  const letters = [...text];
+  const widths = letters.map((c) => g.measureText(c).width);
+  const total = widths.reduce((a, b) => a + b, 0) * spread;
+  let a = -Math.PI / 2 - total / r / 2;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  letters.forEach((c, i) => {
+    const step = (widths[i] * spread) / r;
+    g.save();
+    g.translate(x + r * Math.cos(a + step / 2), y + r * Math.sin(a + step / 2));
+    g.rotate(a + step / 2 + Math.PI / 2);
+    g.fillText(c, 0, 0);
+    g.restore();
+    a += step;
+  });
+}
+
+/** `text` written along the bottom of a circle of radius r centred at (x, y), left to right and upright, centred on its bottom. */
+function arcTextBelow(g: CanvasRenderingContext2D, text: string, x: number, y: number, r: number, spread: number): void {
+  const letters = [...text];
+  const widths = letters.map((c) => g.measureText(c).width);
+  const total = widths.reduce((a, b) => a + b, 0) * spread;
+  let a = Math.PI / 2 + total / r / 2;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  letters.forEach((c, i) => {
+    const step = (widths[i] * spread) / r;
+    g.save();
+    g.translate(x + r * Math.cos(a - step / 2), y + r * Math.sin(a - step / 2));
+    g.rotate(a - step / 2 - Math.PI / 2);
+    g.fillText(c, 0, 0);
+    g.restore();
+    a -= step;
+  });
+}
+
+/**
+ * The poker's felt, the oval inside the rail (FELT: 2 × 1.1 m), `size` px across (1024, or 512 on a phone): a fine woven
+ * baize lit a little at its middle, a gold pinstripe along its edge, the museum's medallion « Casino des Souvenirs — 2046 »
+ * printed behind the dealing spot, the dealing spot, the two answer zones in their colours with their words, and the
+ * spot of the bet. Read from the visitor's side (+z, the canvas's bottom); the canvas maps x from -rx to rx and z from
+ * -rz to rz.
+ */
+export function pokerFeltTexture(size: number): THREE.CanvasTexture {
+  const W = size;
+  const H = Math.round((size * FELT.rz) / FELT.rx);
+  const { element, g } = canvas(W, H);
+  const px = W / (2 * FELT.rx); // pixels per metre
+  const X = (x: number) => W / 2 + x * px;
+  const Z = (z: number) => H / 2 + z * px;
+  // The baize: deep green, lighter under the lamp at its middle, darker towards the rail.
+  const light = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W * 0.55);
+  light.addColorStop(0, "#17775a");
+  light.addColorStop(0.6, "#0f5f47");
+  light.addColorStop(1, "#093d2e");
+  g.fillStyle = light;
+  g.fillRect(0, 0, W, H);
+  // The weave: fine warp and weft threads, a pixel apart, lighter and darker by turns.
+  const random = seeded(71);
+  const step = size >= 1024 ? 2 : 1;
+  for (let y = 0; y < H; y += step) {
+    g.fillStyle = `rgba(${random() < 0.5 ? "0,20,12" : "60,150,110"},${0.05 + random() * 0.06})`;
+    g.fillRect(0, y, W, 1);
+  }
+  for (let x = 0; x < W; x += step) {
+    g.fillStyle = `rgba(${random() < 0.5 ? "0,20,12" : "60,150,110"},${0.04 + random() * 0.05})`;
+    g.fillRect(x, 0, 1, H);
+  }
+  noise(g, W, H, size >= 1024 ? 9 : 6, 73);
+
+  // The pinstripe along the edge: two gold lines, 3 and 4.5 cm inside.
+  g.strokeStyle = "rgba(224,180,79,0.75)";
+  for (const [inset, width] of [
+    [0.03, 2.5],
+    [0.045, 1],
+  ] as const) {
+    g.lineWidth = (width * size) / 1024;
+    g.beginPath();
+    g.ellipse(W / 2, H / 2, (FELT.rx - inset) * px, (FELT.rz - inset) * px, 0, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const s = size / 1024; // the type's scale
+
+  // The medallion: two gold rings, the casino's name round them, the eight-pointed star and 2046 in the middle.
+  const m = { x: X(POKER_MEDALLION.x), y: Z(POKER_MEDALLION.z), r: POKER_MEDALLION.r * px };
+  g.strokeStyle = PRINT_GOLD;
+  g.lineWidth = 3 * s;
+  for (const k of [1, 0.72]) {
+    g.beginPath();
+    g.arc(m.x, m.y, m.r * k, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.fillStyle = "rgba(224,180,79,0.16)";
+  g.beginPath();
+  g.arc(m.x, m.y, m.r * 0.72, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = PRINT_GOLD;
+  g.font = `800 ${Math.round(17 * s)}px ${fontFamily()}`;
+  arcText(g, "CASINO DES SOUVENIRS", m.x, m.y, m.r * 0.86, 1.15);
+  // Along the bottom, reading left to right, upright for the visitor.
+  arcTextBelow(g, "· MUSÉE · 2046 ·", m.x, m.y, m.r * 0.86, 1.15);
+  g.strokeStyle = PRINT_GOLD;
+  g.lineWidth = 2.5 * s;
+  eightStar(g, m.x, m.y - m.r * 0.18, m.r * 0.3);
+  g.stroke();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = `800 ${Math.round(30 * s)}px ${fontFamily()}`;
+  g.fillText("2046", m.x, m.y + m.r * 0.34);
+
+  // The dealing spot: a dashed card's outline in gold, and its name above.
+  const card = { w: POKER_CARD.w * px, d: POKER_CARD.d * px };
+  g.strokeStyle = "rgba(224,180,79,0.8)";
+  g.lineWidth = 2.5 * s;
+  g.setLineDash([10 * s, 7 * s]);
+  roundRect(g, X(POKER_DEAL_SPOT.x) - card.w / 2 - 6 * s, Z(POKER_DEAL_SPOT.z) - card.d / 2 - 6 * s, card.w + 12 * s, card.d + 12 * s, 10 * s);
+  g.stroke();
+  g.setLineDash([]);
+
+  // The two zones: a tinted panel framed twice in its colour, its words, and its mark (a tick, a cross).
+  for (const call of ["crois", "bluff"] as const) {
+    const zone = POKER_ZONES[call];
+    const colour = POKER_ZONE_COLOURS[call];
+    const x = X(zone.x - zone.w / 2);
+    const y = Z(zone.z - zone.d / 2);
+    const w = zone.w * px;
+    const h = zone.d * px;
+    g.fillStyle = `${colour}38`;
+    roundRect(g, x, y, w, h, 18 * s);
+    g.fill();
+    g.strokeStyle = colour;
+    g.lineWidth = 5 * s;
+    g.stroke();
+    g.strokeStyle = `${colour}aa`;
+    g.lineWidth = 1.5 * s;
+    roundRect(g, x + 9 * s, y + 9 * s, w - 18 * s, h - 18 * s, 12 * s);
+    g.stroke();
+    const words = POKER_ZONE_WORDS[call];
+    g.fillStyle = PRINT;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const type = fit(g, words[0], 800, Math.round(40 * s), Math.round(20 * s), w - 60 * s);
+    g.font = `800 ${type}px ${fontFamily()}`;
+    const mid = y + h * 0.6;
+    words.forEach((line, i) => g.fillText(line, x + w / 2, mid + (i - (words.length - 1) / 2) * type * 1.1));
+    // The mark above the words.
+    const mx = x + w / 2;
+    const my = y + h * 0.2;
+    const r = 13 * s;
+    g.strokeStyle = colour;
+    g.lineWidth = 5 * s;
+    g.lineCap = "round";
+    g.beginPath();
+    if (call === "crois") {
+      g.moveTo(mx - r, my);
+      g.lineTo(mx - r * 0.3, my + r * 0.7);
+      g.lineTo(mx + r, my - r * 0.7);
+    } else {
+      g.moveTo(mx - r * 0.8, my - r * 0.8);
+      g.lineTo(mx + r * 0.8, my + r * 0.8);
+      g.moveTo(mx + r * 0.8, my - r * 0.8);
+      g.lineTo(mx - r * 0.8, my + r * 0.8);
+    }
+    g.stroke();
+    g.lineCap = "butt";
+  }
+
+  // The bet's spot in front of the visitor: a dashed gold ring and « MISE ».
+  g.strokeStyle = PRINT_GOLD;
+  g.lineWidth = 2.5 * s;
+  g.setLineDash([6 * s, 5 * s]);
+  g.beginPath();
+  g.arc(X(POKER_BET_SPOT.x), Z(POKER_BET_SPOT.z), 0.05 * px, 0, Math.PI * 2);
+  g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = PRINT_GOLD;
+  g.font = `800 ${Math.round(15 * s)}px ${fontFamily()}`;
+  g.fillText("MISE", X(POKER_BET_SPOT.x), Z(POKER_BET_SPOT.z) - 0.068 * px);
+  return finish(element);
+}
+
+/**
+ * The rail's padded oxblood leather, one length of `w` px (a tile repeated along the rail): padded cushions with soft seams
+ * across, and two rows of cream stitches along the top of the roll (the tube's v 0.36 and 0.64; its top at v ½).
+ */
+export function pokerRailTexture(w: number): THREE.CanvasTexture {
+  const H = w / 2;
+  const { element, g } = canvas(w, H);
+  g.fillStyle = "#5a1717";
+  g.fillRect(0, 0, w, H);
+  // The cushions: each a soft highlight between two seams, 4 to a tile.
+  const pads = 4;
+  const pad = w / pads;
+  for (let k = 0; k < pads; k += 1) {
+    const shine = g.createLinearGradient(k * pad, 0, (k + 1) * pad, 0);
+    shine.addColorStop(0, "rgba(20,4,4,0.55)");
+    shine.addColorStop(0.18, "rgba(150,58,48,0.25)");
+    shine.addColorStop(0.5, "rgba(170,70,58,0.35)");
+    shine.addColorStop(0.82, "rgba(150,58,48,0.25)");
+    shine.addColorStop(1, "rgba(20,4,4,0.55)");
+    g.fillStyle = shine;
+    g.fillRect(k * pad, 0, pad, H);
+  }
+  // The grain of the hide, then the stitches.
+  noise(g, w, H, 10, 83);
+  const s = w / 1024;
+  for (const v of [0.36, 0.64]) {
+    g.strokeStyle = "rgba(20,4,4,0.6)";
+    g.lineWidth = 3 * s;
+    g.beginPath();
+    g.moveTo(0, v * H);
+    g.lineTo(w, v * H);
+    g.stroke();
+    g.strokeStyle = "#e9d3a8";
+    g.lineWidth = 2.6 * s;
+    g.setLineDash([9 * s, 6 * s]);
+    g.beginPath();
+    g.moveTo(0, v * H + 3 * s);
+    g.lineTo(w, v * H + 3 * s);
+    g.stroke();
+    g.setLineDash([]);
+  }
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  return texture;
+}
+
+/**
+ * A walnut veneer, one tile of `w` × w/4 px (about 1 m by 0.25 m): a warm brown with a flame figure, the fine lines of the
+ * grain, open pores and a lacquer's soft sheen; it repeats along its length without a seam.
+ */
+export function pokerWoodTexture(w: number): THREE.CanvasTexture {
+  const H = w / 4;
+  const { element, g } = canvas(w, H);
+  const random = seeded(97);
+  g.fillStyle = "#5b331b";
+  g.fillRect(0, 0, w, H);
+  const wave = (y0: number, amplitude: number, periods: number, phase: number) => (x: number) => y0 + amplitude * Math.sin((x / w) * Math.PI * 2 * periods + phase);
+  const line = (y: (x: number) => number, width: number, colour: string) => {
+    g.strokeStyle = colour;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(0, y(0));
+    for (let x = 4; x <= w; x += 4) g.lineTo(x, y(x));
+    g.stroke();
+  };
+  // Broad bands, the flame (arches crowding in the middle), then the fine grain.
+  for (let i = 0; i < 10; i += 1) line(wave(random() * H, 4 + random() * 12, 1 + Math.floor(random() * 2), random() * 6), (10 + random() * 24) * (w / 1024), i % 2 ? "rgba(140,88,48,0.22)" : "rgba(36,18,8,0.32)");
+  for (let i = 0; i < 26; i += 1) {
+    const y0 = H * (0.3 + 0.4 * random());
+    line(wave(y0, H * (0.1 + random() * 0.18), 2 + Math.floor(random() * 3), random() * 6), 1.5 + random() * 2.5, `rgba(${random() < 0.5 ? "30,14,6" : "170,112,62"},${0.18 + random() * 0.2})`);
+  }
+  for (let i = 0; i < 220; i += 1) {
+    const alpha = 0.1 + random() * 0.25;
+    line(wave(random() * H, 1 + random() * 6, 1 + Math.floor(random() * 3), random() * 6), 0.6 + random() * 1.6, random() < 0.65 ? `rgba(26,12,5,${alpha})` : `rgba(176,120,70,${alpha * 0.6})`);
+  }
+  // The pores: short dark dashes along the grain.
+  g.fillStyle = "rgba(20,9,3,0.45)";
+  for (let i = 0; i < w * 1.5; i += 1) g.fillRect(random() * w, random() * H, 2 + random() * 5, 1);
+  // The lacquer: a soft band of light along the tile.
+  const sheen = g.createLinearGradient(0, 0, 0, H);
+  sheen.addColorStop(0, "rgba(255,220,170,0)");
+  sheen.addColorStop(0.45, "rgba(255,220,170,0.07)");
+  sheen.addColorStop(1, "rgba(255,220,170,0)");
+  g.fillStyle = sheen;
+  g.fillRect(0, 0, w, H);
+  noise(g, w, H, 5, 101);
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  return texture;
+}
+
+/** A chip's edge, all round it: its colour with six white inlays, a dark line at each face so that a stack shows its chips. */
+export function pokerChipEdgeTexture(colour: string): THREE.CanvasTexture {
+  const { element, g } = canvas(256, 32);
+  g.fillStyle = colour;
+  g.fillRect(0, 0, 256, 32);
+  g.fillStyle = "#fbf7ee";
+  for (let k = 0; k < 6; k += 1) g.fillRect(k * (256 / 6) + 10, 4, 18, 24);
+  g.fillStyle = "rgba(0,0,0,0.45)";
+  g.fillRect(0, 0, 256, 2);
+  g.fillRect(0, 30, 256, 2);
+  const texture = finish(element);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  return texture;
+}
+
+/** The colour of a rarity's frame, by its French name, as on the casino's pages (casino.module.css). */
+const RARITY_FRAME: Readonly<Record<string, string>> = Object.freeze({ Commune: "#94a3b8", Rare: "#22d3ee", Épique: "#a78bfa", Légendaire: "#f5d27a" });
+const RARITY_MARK: Readonly<Record<string, string>> = Object.freeze({ Commune: "●", Rare: "◆", Épique: "✦", Légendaire: "★" });
+/** The card's canvas, its size in proportion to the card (POKER_CARD). */
+export const POKER_CARD_PX = { w: 512, h: 736 } as const;
+
+/**
+ * The card's face, as on the casino's pages (GameCard): white, its rarity's frame, the room, the rarity, the title; before
+ * the answer « Année cachée » where the year goes; once revealed, the year, « Fait réel » or « Souvenir du futur — imaginé »
+ * (with the « SCÉNARIO FICTIF » stamp) and its period on the band at its foot. `scale` 1 or ½ (a phone).
+ */
+export function pokerCardTexture(face: PokerCardFace, scale = 1): THREE.CanvasTexture {
+  const W = POKER_CARD_PX.w * scale;
+  const H = POKER_CARD_PX.h * scale;
+  const { element, g } = canvas(W, H);
+  g.scale(scale, scale);
+  const w = POKER_CARD_PX.w;
+  const h = POKER_CARD_PX.h;
+  const frame = RARITY_FRAME[face.rarity] ?? "#94a3b8";
+  g.fillStyle = "#fbfaf7";
+  g.fillRect(0, 0, w, h);
+  // The frame: the rarity's colour, a soft glow inside it for the rare ones.
+  g.strokeStyle = frame;
+  g.lineWidth = 22;
+  roundRect(g, 11, 11, w - 22, h - 22, 34);
+  g.stroke();
+  g.strokeStyle = "rgba(20,23,43,0.12)";
+  g.lineWidth = 2;
+  roundRect(g, 30, 30, w - 60, h - 60, 22);
+  g.stroke();
+  g.textAlign = "left";
+  g.textBaseline = "top";
+  // The room, and the rarity's badge: its mark and its name (never by colour alone).
+  g.fillStyle = "#4a4f6a";
+  g.font = `600 ${fit(g, face.roomName, 600, 34, 20, 260)}px ${fontFamily()}`;
+  g.fillText(face.roomName, 46, 52);
+  g.font = `700 26px ${fontFamily()}`;
+  const badge = `${RARITY_MARK[face.rarity] ?? "●"} ${face.rarity}`;
+  const bw = g.measureText(badge).width + 30;
+  g.fillStyle = `${frame}40`;
+  roundRect(g, w - 46 - bw, 46, bw, 42, 21);
+  g.fill();
+  g.fillStyle = "#14172b";
+  g.fillText(badge, w - 46 - bw + 15, 54);
+  g.textAlign = "center";
+  const revealed = face.year !== null && face.kind !== null;
+  if (revealed) {
+    const band = face.kind === "reel" ? "#0f766e" : "#4338ca";
+    g.fillStyle = "#14172b";
+    g.font = `800 150px ${fontFamily()}`;
+    g.fillText(String(face.year), w / 2, 120);
+    g.fillStyle = band;
+    const kind = face.kind === "reel" ? "Fait réel" : "Souvenir du futur — imaginé";
+    g.font = `800 ${fit(g, kind, 800, 44, 24, w - 100)}px ${fontFamily()}`;
+    g.fillText(kind, w / 2, 290);
+    if (face.kind === "futur") {
+      // The stamp: dashed, a little turned, as on the casino's page (FictionStamp).
+      g.save();
+      g.translate(w / 2, 368);
+      g.rotate(-0.05);
+      g.font = `800 28px ${fontFamily()}`;
+      const sw = g.measureText("SCÉNARIO FICTIF").width + 36;
+      g.strokeStyle = band;
+      g.lineWidth = 4;
+      g.setLineDash([10, 6]);
+      g.strokeRect(-sw / 2, -8, sw, 48);
+      g.setLineDash([]);
+      g.fillText("SCÉNARIO FICTIF", 0, 0);
+      g.restore();
+    }
+  } else {
+    // The year is hidden: the casino's gold rings and a question mark, as on the card's back on the page.
+    g.strokeStyle = "#c9972f";
+    g.lineWidth = 7;
+    for (const r of [44, 76, 108]) {
+      g.beginPath();
+      g.arc(w / 2, 250, r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = "#b7862a";
+    g.font = `800 84px ${fontFamily()}`;
+    g.textBaseline = "middle";
+    g.fillText("?", w / 2, 254);
+    g.textBaseline = "top";
+  }
+  // The title, in the largest type whose lines end above the band at the foot (from 420 to 630 px).
+  g.fillStyle = "#14172b";
+  let size = 54;
+  let lines: string[] = [];
+  for (; size >= 26; size -= 2) {
+    g.font = `800 ${size}px ${fontFamily()}`;
+    lines = wrap(g, face.title, w - 90);
+    if (lines.length * size * 1.12 <= 210) break;
+  }
+  lines.slice(0, Math.max(1, Math.floor(210 / (size * 1.12)))).forEach((line, i) => g.fillText(line, w / 2, 420 + i * size * 1.12));
+  // The band at the foot: the period once revealed, « Année cachée » before.
+  g.fillStyle = "#14172b";
+  roundRect(g, 22, h - 92, w - 44, 70, 18);
+  g.fill();
+  g.fillStyle = "#ffffff";
+  const foot = !revealed ? "Année cachée" : face.kind === "reel" ? "Fait réel · 2006–2026" : "Souvenir du futur — imaginé · 2027–2046";
+  g.font = `700 ${fit(g, foot, 700, 30, 18, w - 90)}px ${fontFamily()}`;
+  g.textBaseline = "middle";
+  g.fillText(foot, w / 2, h - 57);
+  return finish(element);
+}
+
+/** The card's back: the casino's pattern, gold diamonds of zellige on the night blue, a gold frame and the house's star. */
+export function pokerCardBackTexture(scale = 1): THREE.CanvasTexture {
+  const W = POKER_CARD_PX.w * scale;
+  const H = POKER_CARD_PX.h * scale;
+  const { element, g } = canvas(W, H);
+  g.scale(scale, scale);
+  const w = POKER_CARD_PX.w;
+  const h = POKER_CARD_PX.h;
+  g.fillStyle = "#14172b";
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = "rgba(217,169,58,0.55)";
+  for (let y = 0; y < h; y += 32) {
+    for (let x = (y / 32) % 2 ? 16 : 0; x < w; x += 32) {
+      g.beginPath();
+      g.moveTo(x, y - 9);
+      g.lineTo(x + 9, y);
+      g.lineTo(x, y + 9);
+      g.lineTo(x - 9, y);
+      g.closePath();
+      g.fill();
+    }
+  }
+  g.strokeStyle = "#d9a93a";
+  g.lineWidth = 16;
+  roundRect(g, 14, 14, w - 28, h - 28, 30);
+  g.stroke();
+  g.fillStyle = "#14172b";
+  g.beginPath();
+  g.ellipse(w / 2, h / 2, 130, 150, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = "#d9a93a";
+  g.lineWidth = 6;
+  g.stroke();
+  g.fillStyle = "#d9a93a";
+  eightStar(g, w / 2, h / 2 - 30, 62);
+  g.fill();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = `800 44px ${fontFamily()}`;
+  g.fillText("2046", w / 2, h / 2 + 76);
+  return finish(element);
+}
+
+/**
+ * The poker table's screen, 1024 × 576 (shown on a plane of 1.6 × 0.9 m): the title, the heading (the question, or « Bien
+ * vu » in green and « Raté » in rose), in large type Nova's statement or the verdict (three lines at most), then its lines
+ * (what to do and the bet, the hint; or the clues, the gain and where the source is).
+ */
+export function pokerScreenTexture(screen: PokerScreen, colour: string): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 576;
+  const { element, g } = canvas(W, H);
+  g.fillStyle = "rgba(8,12,30,0.92)";
+  g.fillRect(0, 0, W, H);
+  const edge = screen.verdict === "juste" ? "#34d399" : screen.verdict === "faux" ? "#fb7185" : colour;
+  g.strokeStyle = edge;
+  g.lineWidth = 8;
+  g.strokeRect(12, 12, W - 24, H - 24);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = colour;
+  g.font = `800 ${fit(g, screen.title, 800, 38, 24, 900)}px ${fontFamily()}`;
+  g.fillText(screen.title, W / 2, 52);
+  g.fillStyle = screen.verdict ? edge : MIST;
+  g.font = `${screen.verdict ? 800 : 600} ${fit(g, screen.heading, 700, screen.verdict ? 40 : 30, 20, 900)}px ${fontFamily()}`;
+  g.fillText(screen.heading, W / 2, 100);
+
+  // The big text: three lines at most, in the largest type that fits.
+  let size = 60;
+  let big: string[] = [];
+  for (; size >= 30; size -= 2) {
+    g.font = `800 ${size}px ${fontFamily()}`;
+    big = wrap(g, screen.big, 920);
+    if (big.length * size * 1.15 <= 200 && big.length <= 3) break;
+  }
+  big = big.slice(0, 3);
+  g.shadowColor = edge;
+  g.shadowBlur = 16;
+  g.fillStyle = "#ffffff";
+  const bigStep = size * 1.15;
+  const bigTop = 232 - ((big.length - 1) * bigStep) / 2;
+  big.forEach((line, i) => g.fillText(line, W / 2, bigTop + i * bigStep));
+  g.shadowBlur = 0;
+
+  // The lines underneath, in the largest type that fits the box.
+  const box = { top: 346, bottom: 552 };
+  let lineSize = 32;
+  let rows: string[] = [];
+  for (; lineSize >= 16; lineSize -= 2) {
+    g.font = `500 ${lineSize}px ${fontFamily()}`;
+    rows = screen.lines.flatMap((line) => wrap(g, line, 920));
+    if (rows.length * lineSize * 1.3 <= box.bottom - box.top) break;
+  }
+  lineSize = Math.max(lineSize, 16);
+  const step = lineSize * 1.3;
+  g.fillStyle = "#e7e5fb";
+  rows.slice(0, Math.floor((box.bottom - box.top) / step)).forEach((row, i) => g.fillText(row, W / 2, box.top + step / 2 + i * step));
   return finish(element);
 }

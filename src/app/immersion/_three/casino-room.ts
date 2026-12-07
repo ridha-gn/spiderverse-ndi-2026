@@ -15,7 +15,7 @@ import { signTexture } from "./textures";
 import type { QuestSubject } from "./quest-world";
 import { buildNova } from "./nova";
 import { buildCasinoDecor } from "./casino-decor";
-import { CASINO_TILE, casinoMaterials, repeated, tileUvs } from "./casino-materials";
+import { CASINO_TILE, casinoMaterials, repeated } from "./casino-materials";
 import { casinoCardTexture, casinoScreenTexture, casinoSignTexture, glowTexture, novaBubbleTexture, wheelTexture } from "./textures";
 import type { Look } from "./world";
 import { newWalker, shortLine, stepNova } from "../_lib/nova-walk";
@@ -24,6 +24,8 @@ import { casinoLayout } from "../_lib/casino-layout";
 import { DICE_SCREEN_AT, buildDiceTable, type DiceTable } from "./casino-dice-table";
 import { ROULETTE_SCREEN_AT, ROULETTE_TABLE_BOX, ROULETTE_WHEEL_AT, buildRouletteTable, type RouletteTable } from "./casino-roulette-table";
 import { JACKPOT_MACHINE_BOX, JACKPOT_REELS, JACKPOT_SCREEN_AT, buildJackpotTable, type JackpotTable } from "./casino-jackpot-table";
+import { buildPokerTable, type PokerTable } from "./casino-poker-table";
+import { POKER_TABLE } from "../_lib/casino-poker";
 import type { TableGame } from "../_lib/casino-tables";
 import type { ReelId } from "../_lib/casino-jackpot";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
@@ -71,6 +73,16 @@ export type CasinoRoom = {
     upright: { centre: THREE.Vector3; distance: number; elevation: number };
     screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
     pull: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
+  };
+  /** The poker table, in the room (casino-poker-table.ts); played on a computer only. */
+  poker: PokerTable;
+  /**
+   * How the camera frames the poker table besides its own subject (`casino:poker`): its screen alone, and the felt from
+   * above the visitor's rail (`size`, in metres, is what the view takes in).
+   */
+  pokerViews: {
+    screen: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
+    felt: { centre: THREE.Vector3; elevation: number; size: { w: number; h: number } };
   };
   /** Told when a throw or a spin on a table has landed; the engine sets it. */
   onTableLanded: (game: TableGame) => void;
@@ -339,7 +351,6 @@ export function buildCasinoRoom(
   /** The angle (0 = from +z) from which the camera looks at something at x, z: from the middle of the room. */
   const towardCentre = (x: number, z: number) => Math.atan2(centreOfRoom.x - x, centreOfRoom.z - z);
   const hall = casinoMaterials(highQuality);
-  const chipColours = [0xf59e0b, 0x8b5cf6, 0x22d3ee, 0xf43f5e];
   function station(id: CasinoObject, x: number, z: number, radius: number, colour: number, screen: { title: string; line: string; y: number; turn: number; offset?: [number, number] } | null) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 0.06, 64), glow(colour, 0.35));
     ring.rotation.x = -Math.PI / 2;
@@ -364,30 +375,41 @@ export function buildCasinoRoom(
     stations.push({ id, ring, screen: plane, base: screen?.y ?? 0 });
   }
 
-  // The Poker des Souvenirs: a round table of green baize in a padded leather rail, on a walnut pedestal with brass
-  // collar and foot (casino-materials.ts), chips and two cards face down.
+  // The Poker des Souvenirs: a big oval table, turned to the middle of the room, its shoe, card and chips moved by hand
+  // (casino-poker-table.ts). Where the round table stood; its footprint and its pool grew with it (casino-layout.ts).
   const poker = L.poker;
-  mesh(group, tileUvs(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 48), 1.24, 1.24, CASINO_TILE.baize), hall.baize, poker.x, 0.86, poker.z);
-  mesh(group, tileUvs(new THREE.TorusGeometry(0.62, 0.05, 10, 64), 3.9, 0.31, CASINO_TILE.leather), hall.leather, poker.x, 0.89, poker.z).rotation.x = Math.PI / 2;
-  mesh(group, new THREE.CylinderGeometry(0.1, 0.22, 0.83, 16), hall.walnut, poker.x, 0.42, poker.z);
-  mesh(group, new THREE.CylinderGeometry(0.13, 0.13, 0.04, 24), hall.brass, poker.x, 0.81, poker.z).castShadow = false;
-  mesh(group, new THREE.CylinderGeometry(0.3, 0.33, 0.035, 32), hall.brass, poker.x, 0.0175, poker.z).castShadow = false;
-  chipColours.forEach((colour, i) => {
-    const a = (i / chipColours.length) * Math.PI * 2 + 0.4;
-    for (let k = 0; k < 3 + i; k += 1) {
-      const chip = mesh(group, new THREE.CylinderGeometry(0.035, 0.035, 0.012, 16), std(colour, 0.5, 0.1), poker.x + Math.cos(a) * 0.38, 0.9 + k * 0.013, poker.z + Math.sin(a) * 0.38);
-      chip.castShadow = false;
-    }
+  const pokerTurn = L.pokerTurn;
+  /** A point of the poker table's own frame (the visitor at +z), in the room. */
+  const onPokerTable = (x: number, z: number) => ({ x: poker.x + x * Math.cos(pokerTurn) + z * Math.sin(pokerTurn), z: poker.z - x * Math.sin(pokerTurn) + z * Math.cos(pokerTurn) });
+  const pokerTable = buildPokerTable(group, poker, pokerTurn, { reduced: reducedMotion, highQuality });
+  interactables.push(...pokerTable.interactables);
+  // The station's own targets: the table under its felt (the pieces and the zones lie on it, so at the table they are
+  // pointed at first), and its screen.
+  const pokerBody = proxy(group, [2 * POKER_TABLE.rx, POKER_TABLE.top - 0.04, 2 * POKER_TABLE.rz], [poker.x, (POKER_TABLE.top - 0.04) / 2, poker.z], target("poker"));
+  pokerBody.rotation.y = pokerTurn;
+  interactables.push(pokerBody);
+  const pokerScreenAt = onPokerTable(0, POKER_TABLE.screen.z);
+  const pokerScreenProxy = proxy(group, [POKER_TABLE.screen.w, POKER_TABLE.screen.h, 0.1], [pokerScreenAt.x, POKER_TABLE.screen.y, pokerScreenAt.z], target("poker"));
+  pokerScreenProxy.rotation.y = pokerTurn;
+  interactables.push(pokerScreenProxy);
+  // The camera takes in the whole felt and the screen behind it, from the visitor's side.
+  const pokerView = onPokerTable(0, -0.3);
+  subject("poker", [pokerView.x, 1.25, pokerView.z], 3.0, pokerTurn, 0.42, 4.5);
+  const pokerFelt = onPokerTable(0, 0.08);
+  const pokerViews = {
+    // The screen alone, seen almost straight on ...
+    screen: { centre: new THREE.Vector3(pokerScreenAt.x, POKER_TABLE.screen.y, pokerScreenAt.z), elevation: 0.05, size: { w: POKER_TABLE.screen.w, h: POKER_TABLE.screen.h } },
+    // ... and the felt from above the visitor's rail, to read the card and move the pieces.
+    felt: { centre: new THREE.Vector3(pokerFelt.x, POKER_TABLE.top, pokerFelt.z), elevation: 0.85, size: { w: 2.2, h: 1.25 } },
+  };
+  const pokerTitle = onPokerTable(0, POKER_TABLE.screen.z - 0.05);
+  station("poker", poker.x, poker.z, 1.3, 0xf43f5e, {
+    title: "Poker des Souvenirs",
+    line: "Nova dit vrai, ou bluffe ?".replace(" ?", `${NB}?`),
+    y: 2.75,
+    turn: pokerTurn,
+    offset: [pokerTitle.x - poker.x, pokerTitle.z - poker.z],
   });
-  for (const dx of [-0.07, 0.07]) {
-    const c = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.18), new THREE.MeshStandardMaterial({ color: 0xd9a93a, roughness: 0.5, metalness: 0.3 }));
-    c.rotation.set(-Math.PI / 2, 0, dx * 3);
-    c.position.set(poker.x + dx, 0.895, poker.z);
-    group.add(c);
-  }
-  interactables.push(proxy(group, [1.4, 1.3, 1.4], [poker.x, 0.65, poker.z], target("poker")));
-  subject("poker", [poker.x, 1.0, poker.z], 2.0, towardCentre(poker.x, poker.z), 0.35, 3.2);
-  station("poker", poker.x, poker.z, 0.78, 0xf43f5e, { title: "Poker des Souvenirs", line: "Nova dit vrai, ou bluffe ?".replace(" ?", `${NB}?`), y: 2.35, turn: towardCentre(poker.x, poker.z) });
 
   // The Dés du Futur: a real table, turned to the middle of the room, played where it stands (casino-dice-table.ts).
   const dice = L.dice;
@@ -592,7 +614,7 @@ export function buildCasinoRoom(
   // its 0.92 m deep top, centred under its lamp): a PR that rebuilds a table moves its entry here too. The pendants over
   // the roulette and the jackpot hang 2 cm from a ceiling beam.
   const surface = (p: (typeof pools)[number]) =>
-    p.id === "des" ? { x: diceTray.x, z: diceTray.z, y: 0.862, r: 0.3 } : p.id === "poker" ? { x: p.x, z: p.z, y: 0.893, r: 0.6 } : p.id === "roulette" ? { x: p.x, z: p.z, y: 0.845, r: 0.45 } : { x: p.x, z: p.z, y: 0.016, r: p.r };
+    p.id === "des" ? { x: diceTray.x, z: diceTray.z, y: 0.862, r: 0.3 } : p.id === "poker" ? { x: p.x, z: p.z, y: POKER_TABLE.top + 0.003, r: 0.62 } : p.id === "roulette" ? { x: p.x, z: p.z, y: 0.845, r: 0.45 } : { x: p.x, z: p.z, y: 0.016, r: p.r };
   // The pendant lamps: a brass rod and shade, and the warm glass under it (two draw calls for all four).
   const rod = high - LAMP_Y - 0.11;
   const lampGeometry = mergeGeometries([
@@ -703,6 +725,8 @@ export function buildCasinoRoom(
     rouletteViews,
     jackpot: jackpotTable,
     jackpotViews,
+    poker: pokerTable,
+    pokerViews,
     onTableLanded: () => {},
     // The console is the room builder's (gallery-rooms.ts), with its own collider. Nova has none: it walks, and stops for the visitor.
     colliders: L.footprints.filter((f) => f.id !== "console").map((f) => f.box),
@@ -809,6 +833,7 @@ export function buildCasinoRoom(
       diceTable.tick(dt);
       rouletteTable.tick(dt);
       jackpotTable.tick(dt);
+      pokerTable.tick(dt);
       flip.rotation.y = flipNow;
       // The station near the visitor: its ring and its screen light up.
       for (const s of stationRings) {
