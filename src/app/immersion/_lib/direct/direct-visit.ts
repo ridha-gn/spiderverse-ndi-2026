@@ -52,6 +52,9 @@ export function startDirectVisit(options: {
   const { duo, events } = options;
   const supported = options.factory !== undefined || directLinkSupported();
   const mics = new Map<number, boolean>();
+  /** The number of the last pose taken from each seat: the channel may deliver two out of order. */
+  const posesSeen = new Map<number, number>();
+  let posesSent = 0;
   const listeners = new Set<() => void>();
   let present: number[] = [];
   let stream: MediaStream | null = null;
@@ -67,6 +70,8 @@ export function startDirectVisit(options: {
         // Whoever just linked up learns at once whether this microphone is open, and where this visitor stands.
         mesh.send(null, "texte", { k: "v", on: stream !== null });
         lastPose = null;
+        // A link that is no longer there: its next one (a page reloaded) counts its poses from the start again.
+        for (const seat of [...posesSeen.keys()]) if (mesh.state(seat) !== "direct") posesSeen.delete(seat);
         events.change();
       },
       message(seat, channel, message) {
@@ -74,7 +79,12 @@ export function startDirectVisit(options: {
         const m = message as Record<string, unknown>;
         if (m.k === "p") {
           const pose = checkPose(m.pose);
-          if (pose) options.posed(seat, pose, performance.now());
+          if (!pose) return;
+          if (typeof m.n === "number") {
+            if (m.n <= (posesSeen.get(seat) ?? 0)) return;
+            posesSeen.set(seat, m.n);
+          }
+          options.posed(seat, pose, performance.now());
         } else if (m.k === "g" && typeof m.at === "number" && Number.isFinite(m.at)) {
           const post = checkGame(m.post);
           if (post && post !== "invalid") duo.hearDirect(seat, post, m.at);
@@ -103,7 +113,7 @@ export function startDirectVisit(options: {
     if (!pose) return;
     const now = performance.now();
     if (same(lastPose, pose) && now - lastPoseAt < POSE_STILL) return;
-    if (mesh.send(null, "etat", { k: "p", pose })) {
+    if (mesh.send(null, "etat", { k: "p", n: (posesSent += 1), pose })) {
       lastPose = pose;
       lastPoseAt = now;
     }

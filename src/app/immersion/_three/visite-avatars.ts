@@ -27,6 +27,8 @@ const LEAVING = 1500;
 
 /** How far in the past a companion on the direct link is drawn (ms): a little more than the gap between two poses. */
 const DIRECT_DELAY = 110;
+/** A companion heard directly within this long is drawn from the direct link only (ms; standing still, they send a pose a second). */
+const DIRECT_FRESH = 2500;
 
 export type CompanionView = { seat: number; name: string; area: string; x: number; z: number; shown: boolean; opacity: number; clip: string; model: boolean; light: boolean };
 
@@ -264,6 +266,9 @@ export function buildCompanions(): Companions {
         avatar.listed = true;
         const at = receivedAt - companion.age;
         avatar.heardAt = Math.max(avatar.heardAt, at);
+        // Followed on the direct link: the server's copy is older than what is already drawn, yet stamped later
+        // (when it reached the server), and would pull the character back a step.
+        if (receivedAt - avatar.directAt < DIRECT_FRESH) continue;
         const { area, x, y, z, yaw, walking, running, sliding, light } = companion;
         avatar.samples = addSample(avatar.samples, { area, x, y, z, yaw, walking, running, sliding, light, at });
       }
@@ -288,7 +293,7 @@ export function buildCompanions(): Companions {
           continue;
         }
         // On the direct link poses come 15 times a second: the character is drawn almost live.
-        const wanted = now - avatar.directAt < 1000 ? DIRECT_DELAY : VISIT_TIMES.delay;
+        const wanted = now - avatar.directAt < DIRECT_FRESH ? DIRECT_DELAY : VISIT_TIMES.delay;
         avatar.delay += (wanted - avatar.delay) * (1 - Math.exp(-dt * 3));
         const pose = sampleAt(avatar.samples, now - avatar.delay);
         // Gone quiet: they fade out after a few seconds; left: at once.

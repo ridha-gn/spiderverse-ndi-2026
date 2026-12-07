@@ -58,9 +58,13 @@ export type DuoChannel = DuoLink & {
   setDirect(linked: (seat: Seat) => boolean): void;
 };
 
+/** A seat heard directly within this long is followed on the direct link only (ms; it posts 4 to 30 times a second). */
+const DIRECT_FRESH = 1000;
+
 export function createDuoLink(options: { me: Seat; myName: string; local: () => number }): DuoChannel {
   const clock = new ServerClock();
-  const heard = new Map<Seat, { post: DuoPost; at: number }>();
+  /** The last post of each seat; `directAt`: it came by the direct link, at this local time. */
+  const heard = new Map<Seat, { post: DuoPost; at: number; directAt?: number }>();
   const names = new Map<Seat, string>([[options.me, options.myName]]);
   let present: { seat: Seat; name: string; area: string }[] = [];
   let outgoing: DuoPost | null = null;
@@ -74,7 +78,10 @@ export function createDuoLink(options: { me: Seat; myName: string; local: () => 
     name: (seat) => names.get(seat) ?? "?",
     now: () => clock.now(options.local()),
     reached: () => reached,
-    heard: (seat) => heard.get(seat) ?? null,
+    heard(seat) {
+      const h = heard.get(seat);
+      return h ? { post: h.post, at: h.at } : null;
+    },
     publish(post) {
       outgoing = post;
     },
@@ -93,7 +100,8 @@ export function createDuoLink(options: { me: Seat; myName: string; local: () => 
       // A direct post proves the partner is there, whatever the server path does meanwhile.
       reached = Math.max(reached, at);
       const had = heard.get(seat);
-      if (!had || had.at < at) heard.set(seat, { post, at });
+      // A copy by the server is stamped when it reached the server, later than it left: it never outranks this one.
+      if (!had || had.directAt === undefined || had.at < at) heard.set(seat, { post, at, directAt: options.local() });
     },
     setDirect(next) {
       linked = next;
@@ -113,7 +121,10 @@ export function createDuoLink(options: { me: Seat; myName: string; local: () => 
         if (!c.game) continue;
         const at = reply.now - c.age;
         const had = heard.get(c.seat);
-        if (!had || had.at < at) heard.set(c.seat, { post: c.game, at });
+        // While their browser talks to this one directly, its posts are the newest: the server's copy left earlier
+        // (and is stamped later), so it would bring an old paddle and old balls back for an instant.
+        if (had?.directAt !== undefined && options.local() - had.directAt < DIRECT_FRESH) continue;
+        if (!had || had.directAt !== undefined || had.at < at) heard.set(c.seat, { post: c.game, at });
       }
       present = companions.filter((c) => c.age < VISIT_TIMES.fadeTo).map((c) => ({ seat: c.seat, name: c.name, area: c.area }));
     },

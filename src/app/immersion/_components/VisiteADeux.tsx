@@ -445,7 +445,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
       {session &&
         rosterSlot &&
         createPortal(
-          <div className="pointer-events-auto max-w-full rounded-xl bg-black/60 px-3 py-2 text-sm text-white">
+          <div className="pointer-events-auto max-h-[calc(100dvh-9.5rem)] max-w-full overflow-y-auto rounded-xl bg-black/60 px-3 py-2 text-sm text-white">
             <button
               type="button"
               onClick={() => callbacks.current.onOpen(true)}
@@ -508,7 +508,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
                 </p>
                 {chatOpen && (
                   <div id="visite-discussion" className="w-64 max-w-full pb-1">
-                    <ul ref={chatList} role="log" aria-live="polite" aria-label="Discussion de la visite" className="max-h-40 space-y-1 overflow-y-auto pr-1 text-sm">
+                    <ul ref={chatList} role="log" aria-live="polite" aria-label="Discussion de la visite" className="max-h-[min(10rem,30dvh)] space-y-1 overflow-y-auto pr-1 text-sm">
                       {messages.length === 0 && <li className="text-white/75">Écrivez à vos amis : seuls les visiteurs de cette visite vous lisent.</li>}
                       {messages.map((m) => (
                         <li key={m.key} className="break-words">

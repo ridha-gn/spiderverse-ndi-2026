@@ -81,7 +81,8 @@ describe("the duo link", () => {
   });
 
   it("with the partner on the direct link, hears their posts at once and no longer hurries the server", () => {
-    const link = createDuoLink({ me: 0, myName: "Léa", local: () => 1000 });
+    let local = 1000;
+    const link = createDuoLink({ me: 0, myName: "Léa", local: () => local });
     link.hear([companion(1, "Sami", 100)], { sentAt: 950, receivedAt: 1000, now: 50_000, duo: true });
     link.publish(post("play"));
     expect(link.fast()).toBe(true);
@@ -94,6 +95,15 @@ describe("the duo link", () => {
     link.hear([companion(1, "Sami", 300, post("invite"))], { sentAt: 1000, receivedAt: 1040, now: 50_500, duo: true });
     link.hearDirect(1, post("over"), 50_300);
     expect(link.heard(1)?.post?.phase).toBe("play");
+    // Nor does a copy the server stamped later: it left Sami's browser before the direct post did.
+    link.hear([companion(1, "Sami", 10, post("invite"))], { sentAt: 1000, receivedAt: 1040, now: 50_600, duo: true });
+    expect(link.heard(1)?.post?.phase).toBe("play");
+    // The direct link gone quiet for a second: the server is followed again, and then the direct link again.
+    local = 2100;
+    link.hear([companion(1, "Sami", 10, post("over"))], { sentAt: 2050, receivedAt: 2100, now: 51_700, duo: true });
+    expect(link.heard(1)).toEqual({ post: post("over"), at: 51_690 });
+    link.hearDirect(1, post("leave"), 51_650);
+    expect(link.heard(1)?.post?.phase).toBe("leave");
     // A match with someone else (seat 2) still goes by the server.
     link.publish(post("play", 2));
     expect(link.fast()).toBe(true);
