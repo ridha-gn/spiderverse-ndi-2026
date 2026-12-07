@@ -148,7 +148,8 @@ export function createMesh(options: { me: number; id: string; factory: PeerFacto
           let message: unknown;
           try {
             message = JSON.parse(data);
-          } catch {
+          } catch (error) {
+            events.trouble("message illisible", error);
             return;
           }
           const chat = channel === "texte" ? chatOf(message) : null;

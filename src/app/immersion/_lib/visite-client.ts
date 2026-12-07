@@ -3,7 +3,7 @@
 
 import { clientLogger } from "@/lib/logger/client";
 import type { DuoChannel } from "./duo/duo-link";
-import { REFUSALS, VISIT_TIMES, nextDelay, type Companion, type Pose, type Refusal } from "./visite";
+import { REFUSALS, VISIT_TIMES, nextDelay, type Companion, type Pose, type Refusal, type SignalPost } from "./visite";
 
 const COMPONENT = "Musée · Visite à deux";
 /** This tab's seat, so that reloading the page keeps the visit: code, token, seat and the first name chosen. */
@@ -75,6 +75,16 @@ export function keepSession(session: VisitSession | null) {
   }
 }
 
+/** What the presence loop needs of the direct link (direct/mesh.ts, wired by the page). */
+export type DirectSignals = {
+  outgoing(): SignalPost | null;
+  hear(companions: Companion[], on: boolean): void;
+  hurry(): boolean;
+  relaxed(): boolean;
+  /** « Post now »: returns what takes the listener away. */
+  onSignal(send: () => void): () => void;
+};
+
 export type PresenceLoop = {
   /** Sends at once (the visitor came back to the tab, or moved after standing still). */
   wake(): void;
@@ -98,6 +108,12 @@ export function startPresence(options: {
   /** The server could not be reached (true) or is answering again (false). */
   trouble?: (on: boolean) => void;
   duo?: DuoChannel;
+  /**
+   * The direct link between browsers: each update carries its signal and brings back the others'. While a link
+   * is being set up the loop hurries; once every companion is linked, positions go by the links and the loop
+   * relaxes to its slow pace.
+   */
+  direct?: DirectSignals;
 }): PresenceLoop {
   let stopped = false;
   let timer: number | undefined;
@@ -109,6 +125,7 @@ export function startPresence(options: {
   /** An urgent send asked for while a request was on its way: sent as soon as it is back. */
   let pending = false;
   const duo = options.duo;
+  const direct = options.direct;
 
   async function tick() {
     if (stopped || busy) return;
@@ -122,12 +139,14 @@ export function startPresence(options: {
     pending = false;
     const selfMoving = moved(lastSent, pose) || pose.walking;
     const game = duo?.outgoing() ?? null;
+    const signal = direct?.outgoing() ?? null;
     const sentAt = performance.now();
-    const reply = await post<{ seat: number; companions: Companion[]; now?: number; duo?: boolean }>("/presence", {
+    const reply = await post<{ seat: number; companions: Companion[]; now?: number; duo?: boolean; direct?: boolean }>("/presence", {
       code: options.session.code,
       token: options.session.token,
       pose,
       ...(game ? { game } : {}),
+      ...(signal ? { signal } : {}),
     });
     busy = false;
     if (stopped) return;
@@ -154,10 +173,14 @@ export function startPresence(options: {
     othersMoving = reply.companions.some((c) => c.walking || c.sliding || positions.get(c.seat) !== lastPositions.get(c.seat));
     lastPositions = positions;
     if (duo && typeof reply.now === "number") duo.hear(reply.companions, { sentAt, receivedAt: now, now: reply.now, duo: reply.duo === true });
+    direct?.hear(reply.companions, reply.direct === true);
     options.heard(reply.companions, now);
     if (pending) void tick();
-    else schedule(nextDelay(selfMoving || othersMoving, document.hidden, duo?.fast() ?? false));
+    else schedule(nextDelay((selfMoving || othersMoving) && !direct?.relaxed(), document.hidden, hurried()));
   }
+
+  /** A match by the server path, or a direct link being set up: every 150 ms. */
+  const hurried = () => (duo?.fast() ?? false) || (direct?.hurry() ?? false);
 
   /** The next update in `ms`; while everyone stands still, sooner as soon as this visitor moves again. */
   function schedule(ms: number) {
@@ -167,24 +190,27 @@ export function startPresence(options: {
     const due = from + ms;
     const check = () => {
       if (stopped) return;
-      const pose = ms === VISIT_TIMES.still ? options.pose() : null;
+      // (With every companion on a direct link, this visitor's steps go by the links: no hurry here.)
+      const pose = ms === VISIT_TIMES.still && !direct?.relaxed() ? options.pose() : null;
       // A match that starts during a slow wait (an invitation sent) speeds the loop up at once.
-      const quick = ms > VISIT_TIMES.duo && duo?.fast() === true && !document.hidden && performance.now() >= from + VISIT_TIMES.duo;
+      const quick = ms > VISIT_TIMES.duo && hurried() && !document.hidden && performance.now() >= from + VISIT_TIMES.duo;
       if (performance.now() >= due || quick || (pose && moved(lastSent, pose))) void tick();
-      else timer = window.setTimeout(check, Math.min(duo ? VISIT_TIMES.duo : VISIT_TIMES.active, due - performance.now()));
+      else timer = window.setTimeout(check, Math.min(duo || direct ? VISIT_TIMES.duo : VISIT_TIMES.active, due - performance.now()));
     };
-    timer = window.setTimeout(check, Math.min(duo ? VISIT_TIMES.duo : VISIT_TIMES.active, ms));
+    timer = window.setTimeout(check, Math.min(duo || direct ? VISIT_TIMES.duo : VISIT_TIMES.active, ms));
   }
 
   const onVisible = () => {
     if (!document.hidden) void tick();
   };
   document.addEventListener("visibilitychange", onVisible);
-  duo?.onUrgent(() => {
+  const sendNow = () => {
     if (stopped) return;
     if (busy) pending = true;
     else void tick();
-  });
+  };
+  const offUrgent = duo?.onUrgent(sendNow);
+  const offSignal = direct?.onSignal(sendNow);
   void tick();
 
   return {
@@ -193,7 +219,8 @@ export function startPresence(options: {
     },
     stop() {
       stopped = true;
-      duo?.onUrgent(() => {});
+      offUrgent?.();
+      offSignal?.();
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     },

@@ -15,7 +15,9 @@ import { clientLogger } from "@/lib/logger/client";
 import type { MuseumApi } from "../_three/engine";
 import { createDuoLink, type DuoChannel } from "../_lib/duo/duo-link";
 import type { Companions } from "../_three/visite-avatars";
-import { MAX_VISITORS, REFUSALS, checkVisitName, normaliseVisitCode, seatColour, visitLink, type Companion, type Pose } from "../_lib/visite";
+import { startDirectVisit, type DirectVisit } from "../_lib/direct/direct-visit";
+import type { LinkState } from "../_lib/direct/mesh";
+import { CHAT_MAX, MAX_VISITORS, REFUSALS, checkVisitName, normaliseVisitCode, seatColour, visitLink, type Companion, type Pose } from "../_lib/visite";
 import {
   createVisit,
   joinVisit,
@@ -52,6 +54,9 @@ type Props = {
   /** « Le Mur à deux »'s link over this visit (null when the visit ends): the page's arcade plays through it. */
   onDuoLink(link: DuoChannel | null): void;
 };
+
+/** A line of the visit's chat (seat null: this visitor's own). */
+type ChatLine = { key: number; seat: number | null; name: string | null; text: string };
 
 type Seen = { seat: number; name: string };
 
@@ -98,6 +103,24 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
   const [announce, setAnnounce] = useState("");
   const [copied, setCopied] = useState(false);
   const [trouble, setTrouble] = useState(false);
+  // The direct link between browsers: who is linked, whose microphone is open, the chat, the voices.
+  const [directOn, setDirectOn] = useState(false);
+  const [links, setLinks] = useState<Record<number, LinkState>>({});
+  const [mics, setMics] = useState<Record<number, boolean>>({});
+  const [micOn, setMicOn] = useState(false);
+  const [micNote, setMicNote] = useState<string | null>(null);
+  const [voicesOff, setVoicesOff] = useState(false);
+  const [voices, setVoices] = useState<{ seat: number; stream: MediaStream }[]>([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [messages, setMessages] = useState<ChatLine[]>([]);
+  const [draft, setDraft] = useState("");
+  const direct = useRef<DirectVisit | null>(null);
+  const chatField = useRef<HTMLInputElement>(null);
+  const chatList = useRef<HTMLUListElement>(null);
+  const chatOpenRef = useRef(false);
+  chatOpenRef.current = chatOpen;
+  const lineKey = useRef(0);
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const loop = useRef<PresenceLoop | null>(null);
@@ -112,6 +135,17 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
   function stopAll() {
     loop.current?.stop();
     loop.current = null;
+    direct.current?.stop();
+    direct.current = null;
+    setDirectOn(false);
+    setLinks({});
+    setMics({});
+    setMicOn(false);
+    setMicNote(null);
+    setVoices([]);
+    setMessages([]);
+    setUnread(0);
+    setChatOpen(false);
     callbacks.current.onDuoLink(null);
     layer.current?.remove();
     layer.current?.companions.dispose();
@@ -120,6 +154,26 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
     setSession(null);
     keepSession(null);
     setAddress(null);
+  }
+
+  /** Who is linked directly, whose microphone is open: redrawn only when something changed. */
+  function refreshDirect() {
+    const d = direct.current;
+    const seats = seenRef.current.map((s) => s.seat);
+    const nextLinks = Object.fromEntries(seats.map((seat) => [seat, d?.state(seat) ?? "relay"]));
+    const nextMics = Object.fromEntries(seats.map((seat) => [seat, d?.micOf(seat) ?? false]));
+    setLinks((before) => (JSON.stringify(before) === JSON.stringify(nextLinks) ? before : nextLinks));
+    setMics((before) => (JSON.stringify(before) === JSON.stringify(nextMics) ? before : nextMics));
+    setDirectOn(d?.available() ?? false);
+  }
+
+  /** A line of the chat: this visitor's (seat null) or a companion's. */
+  function addLine(seat: number | null, text: string) {
+    const who = seat === null ? null : (seenRef.current.find((s) => s.seat === seat)?.name ?? "?");
+    lineKey.current += 1;
+    const line: ChatLine = { key: lineKey.current, seat, name: who, text };
+    setMessages((before) => [...before, line].slice(-50));
+    if (seat !== null && !chatOpenRef.current) setUnread((n) => n + 1);
   }
 
   /** Who is there now: the companions heard from recently, announced when someone comes or goes. */
@@ -134,6 +188,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
     if (words.length) setAnnounce(words.join(" "));
     seenRef.current = now;
     setOthers(now);
+    refreshDirect();
     const code = sessionRef.current?.code;
     if (code) callbacks.current.onStatus({ code, count: now.length + 1 });
   }
@@ -157,11 +212,27 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
       }
     }
     loop.current?.stop();
+    direct.current?.stop();
     const duo = createDuoLink({ me: next.seat, myName: next.name, local: () => performance.now() });
     callbacks.current.onDuoLink(duo);
+    // Straight from browser to browser where the networks allow it: steps, the Mur à deux, the chat, the voice.
+    const direct_ = startDirectVisit({
+      me: next.seat,
+      duo,
+      pose: () => poseOf(api),
+      posed: (seat, pose, receivedAt) => layer.current?.companions.direct(seat, pose, receivedAt),
+      events: {
+        change: refreshDirect,
+        said: (seat, said) => addLine(seat, said.text),
+        voice: (seat, stream) => setVoices((before) => [...before.filter((v) => v.seat !== seat), ...(stream ? [{ seat, stream }] : [])]),
+      },
+    });
+    direct.current = direct_;
+    if (debug) (window as unknown as { __museeDirect?: unknown }).__museeDirect = direct_;
     loop.current = startPresence({
       session: next,
       duo,
+      direct: direct_.signals,
       pose: () => poseOf(api),
       heard: (companions, receivedAt) => {
         layer.current?.companions.heard(companions, receivedAt);
@@ -225,6 +296,7 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
     return () => {
       window.removeEventListener("pagehide", onHide);
       loop.current?.stop();
+      direct.current?.stop();
       layer.current?.remove();
       layer.current?.companions.dispose();
     };
@@ -305,11 +377,67 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
     }
   }
 
+  async function toggleMic() {
+    const d = direct.current;
+    if (!d) return;
+    const answer = await d.setMic(!micOn);
+    setMicOn(answer === "on");
+    setMicNote(
+      answer === "refused"
+        ? "Micro refusé : autorisez-le dans votre navigateur pour parler."
+        : answer === "unavailable"
+          ? "Ce navigateur ne donne pas accès au micro."
+          : answer === "on" && !Object.values(links).includes("direct")
+            ? "Micro ouvert. La voix passe par le lien direct : il n’y en a pas encore avec vos amis."
+            : null,
+    );
+  }
+
+  /** Opens or closes the chat; opening it marks every line as read. */
+  function showChat(on: boolean) {
+    setChatOpen(on);
+    if (on) setUnread(0);
+  }
+
+  function send(event: React.FormEvent) {
+    event.preventDefault();
+    const sent = direct.current?.say(draft);
+    if (!sent) return;
+    addLine(null, sent.text);
+    setDraft("");
+  }
+
+  // « T » opens the chat and puts the cursor in it (the mouse is given back if the 3D view held it).
+  useEffect(() => {
+    if (!session || !directOn) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (event.code !== "KeyT" || event.ctrlKey || event.metaKey || event.altKey || open) return;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      event.preventDefault();
+      if (document.pointerLockElement) document.exitPointerLock();
+      showChat(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [session, directOn, open]);
+
+  // The chat opened: read, cursor in the field. A new line: the list shows it.
+  useEffect(() => {
+    if (chatOpen) chatField.current?.focus({ preventScroll: true });
+  }, [chatOpen]);
+  useEffect(() => {
+    const list = chatList.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages, chatOpen]);
+
   const code = session?.code ?? linked ?? "";
   const link = session ? visitLink(window.location.origin, session.code) : "";
   const mine = session ? seatColour(session.seat) : null;
   const primary = "min-h-11 rounded-xl bg-ink px-4 font-semibold text-white hover:bg-ink/85 disabled:opacity-60";
   const secondary = "min-h-11 rounded-xl border-2 border-ink px-4 font-semibold hover:bg-surface";
+  const chip = (pressed: boolean) =>
+    `min-h-11 rounded-lg border px-2.5 text-sm font-semibold ${pressed ? "border-teal-300 bg-teal-400/25 text-white" : "border-white/40 text-white hover:bg-white/10"}`;
 
   return (
     <>
@@ -339,11 +467,99 @@ export function VisiteADeux({ api, linkCode, open, defaultName, debug, rosterSlo
                 <li key={o.seat} className="flex items-center gap-2">
                   <span aria-hidden="true" className="inline-block size-3 rounded-full" style={{ background: seatColour(o.seat).hex }} />
                   {o.name}
+                  {mics[o.seat] && <span className="rounded bg-teal-400/20 px-1 text-xs text-teal-200">micro ouvert</span>}
+                  {directOn && (
+                    <span className="ml-auto pl-2 text-xs text-white/70">
+                      {links[o.seat] === "direct" ? "lien direct" : links[o.seat] === "connecting" ? "connexion…" : "lien lent"}
+                    </span>
+                  )}
                 </li>
               ))}
               {others.length === 0 && <li className="text-white/75">En attente de vos amis…</li>}
             </ul>
             {trouble && <p className="text-amber-300">Connexion perdue : nouvel essai…</p>}
+            {directOn && (
+              <>
+                <div className="flex flex-wrap gap-1.5 py-1">
+                  <button type="button" onClick={() => void toggleMic()} aria-pressed={micOn} data-track="3D : micro de la visite" className={chip(micOn)}>
+                    {micOn ? "Micro ouvert" : "Micro"}
+                  </button>
+                  <button type="button" onClick={() => setVoicesOff((off) => !off)} aria-pressed={voicesOff} data-track="3D : couper les voix" className={chip(voicesOff)}>
+                    {voicesOff ? "Voix coupées" : "Couper les voix"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => showChat(!chatOpen)}
+                    aria-expanded={chatOpen}
+                    aria-controls="visite-discussion"
+                    data-track="3D : discussion de la visite"
+                    className={chip(chatOpen)}
+                  >
+                    Discussion{unread > 0 ? ` (${unread})` : ""} <kbd className="ml-1 rounded bg-white/15 px-1 text-xs">T</kbd>
+                  </button>
+                </div>
+                {micNote && (
+                  <p role="status" className="max-w-64 pb-1 text-xs text-amber-200">
+                    {micNote}
+                  </p>
+                )}
+                <p role="status" className="sr-only">
+                  {unread > 0 && !chatOpen ? `${unread} nouveau${unread > 1 ? "x" : ""} message${unread > 1 ? "s" : ""} dans la discussion.` : ""}
+                </p>
+                {chatOpen && (
+                  <div id="visite-discussion" className="w-64 max-w-full pb-1">
+                    <ul ref={chatList} role="log" aria-live="polite" aria-label="Discussion de la visite" className="max-h-40 space-y-1 overflow-y-auto pr-1 text-sm">
+                      {messages.length === 0 && <li className="text-white/75">Écrivez à vos amis : seuls les visiteurs de cette visite vous lisent.</li>}
+                      {messages.map((m) => (
+                        <li key={m.key} className="break-words">
+                          <span className="font-semibold" style={{ color: m.seat === null ? mine?.hex : seatColour(m.seat).hex }}>
+                            {m.seat === null ? "Vous" : m.name}
+                          </span>
+                          {" : "}
+                          {m.text}
+                        </li>
+                      ))}
+                    </ul>
+                    <form onSubmit={send} className="mt-1 flex gap-1.5">
+                      <label htmlFor="visite-message" className="sr-only">
+                        Votre message
+                      </label>
+                      <input
+                        id="visite-message"
+                        ref={chatField}
+                        value={draft}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") {
+                            event.stopPropagation();
+                            showChat(false);
+                          }
+                        }}
+                        maxLength={CHAT_MAX}
+                        autoComplete="off"
+                        placeholder="Votre message"
+                        className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/40 bg-black/40 px-2 text-white placeholder:text-white/60"
+                      />
+                      <button type="submit" disabled={draft.trim() === ""} className="min-h-11 rounded-lg bg-white px-3 font-semibold text-ink disabled:opacity-60">
+                        Envoyer
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </>
+            )}
+            {/* The companions' voices: one hidden player each, silent while « Voix coupées ». */}
+            {voices.map((v) => (
+              <audio
+                key={v.seat}
+                autoPlay
+                ref={(element) => {
+                  if (!element) return;
+                  if (element.srcObject !== v.stream) element.srcObject = v.stream;
+                  element.muted = voicesOff;
+                }}
+              />
+            ))}
           </div>,
           rosterSlot,
         )}

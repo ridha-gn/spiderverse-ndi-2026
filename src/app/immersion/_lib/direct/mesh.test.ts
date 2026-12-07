@@ -26,15 +26,14 @@ function world() {
       return `answer-to-${offer}`;
     }
     async accept(answer: string) {
-      const maker = this;
-      const answerer = all.find((p) => p.other === maker);
+      const answerer = all.find((p) => p.other === this);
       if (!answerer || !answer.startsWith("answer-to-")) throw new Error("unknown answer");
       if (blocked) return;
-      maker.other = answerer;
-      maker.events.open();
+      this.other = answerer;
+      this.events.open();
       answerer.events.open();
-      if (maker.mic) answerer.events.track(maker.mic);
-      if (answerer.mic) maker.events.track(answerer.mic);
+      if (this.mic) answerer.events.track(this.mic);
+      if (answerer.mic) this.events.track(answerer.mic);
     }
     send(channel: Channel, data: string) {
       if (!this.other || this.other.closedByMe) return false;

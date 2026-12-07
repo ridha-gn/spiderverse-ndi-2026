@@ -37,6 +37,11 @@ function flatten(query: unknown): { text: string; params: unknown[] } {
   return { text, params };
 }
 
+// The store sweeps old rows once in a while, at random: never during these tests, which count the statements.
+beforeEach(() => {
+  vi.spyOn(Math, "random").mockReturnValue(0.99);
+});
+
 /** The text and the parameters of every statement sent. */
 const sent = () => execute.mock.calls.map(([query]) => flatten(query));
 

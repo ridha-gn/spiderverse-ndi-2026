@@ -2,7 +2,11 @@
 // sets up everything a link will ever carry: two data channels and one audio line. The microphone is switched
 // on and off on that line later (replaceTrack), without negotiating again.
 
+import { clientLogger } from "@/lib/logger/client";
 import type { Channel, Peer, PeerEvents, PeerFactory } from "./mesh";
+
+const COMPONENT = "Musée · Lien direct";
+const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * Where a browser asks « what is my address seen from outside? » so that two visitors behind home routers can
@@ -55,7 +59,9 @@ export const rtcFactory: PeerFactory = (events: PeerEvents): Peer => {
   const audioSender = () => pc.getTransceivers().find((t) => t.receiver.track.kind === "audio")?.sender ?? null;
   const giveMic = () => {
     // A refusal here only means no voice on this link: the rest of the link goes on.
-    void audioSender()?.replaceTrack(mic).catch(() => {});
+    void audioSender()
+      ?.replaceTrack(mic)
+      .catch((error) => clientLogger.warn(COMPONENT, "Voix impossible sur ce lien", { error: said(error) }));
   };
   /** Its addresses listed (or the time is up): the description can be posted whole, in one message. */
   const gathered = () =>
@@ -98,8 +104,9 @@ export const rtcFactory: PeerFactory = (events: PeerEvents): Peer => {
       try {
         c.send(data);
         return true;
-      } catch {
+      } catch (error) {
         // Closing under our feet: the mesh hears `closed` and takes the server path.
+        clientLogger.warn(COMPONENT, "Message non envoyé sur le lien direct", { channel, error: said(error) });
         return false;
       }
     },
