@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { START_POSE, VISIT_TIMES, newSeatToken, type Pose } from "../visite";
+import { START_POSE, VISIT_TIMES, checkGame, newSeatToken, type Pose } from "../visite";
+import type { DuoPost } from "../duo/duo-rules";
 import { hashToken, memoryPresence } from "./visite-store";
 
 const t0 = new Date("2026-12-07T12:00:00Z");
@@ -15,9 +16,9 @@ describe("presence in memory", () => {
     expect(await store.join("K7QP", "Sami", b, at(1000))).toEqual({ ok: true, code: "K7QP", seat: 1 });
 
     const seen = await store.update("K7QP", a, walk, at(2000));
-    expect(seen).toEqual({ ok: true, seat: 0, companions: [{ ...START_POSE, seat: 1, name: "Sami", age: 1000 }] });
+    expect(seen).toEqual({ ok: true, seat: 0, companions: [{ ...START_POSE, seat: 1, name: "Sami", age: 1000 }], game: true });
     const back = await store.update("K7QP", b, START_POSE, at(2500));
-    expect(back).toEqual({ ok: true, seat: 1, companions: [{ ...walk, seat: 0, name: "Léa", age: 500 }] });
+    expect(back).toEqual({ ok: true, seat: 1, companions: [{ ...walk, seat: 0, name: "Léa", age: 500 }], game: true });
   });
 
   it("refuses an unknown code, a full visit and an expired one", async () => {
@@ -65,5 +66,42 @@ describe("presence in memory", () => {
     const token = newSeatToken();
     expect(hashToken(token)).toMatch(/^[0-9a-f]{64}$/);
     expect(hashToken(token)).not.toContain(token);
+  });
+});
+
+const GAME = checkGame({
+  v: 1,
+  header: { match: "a1b2c3d4e5f6", host: 0, guest: 1, slow: false, startAt: 1 },
+  phase: "invite",
+  paddle: { x: 400, w: 120 },
+  balls: [],
+  facts: [],
+  pauses: [],
+  slow: false,
+}) as DuoPost;
+
+describe("the wall à deux in memory", () => {
+  it("passes a player's game to the others, and a plain update clears it", async () => {
+    const store = memoryPresence(() => "K7QP");
+    const [a, b] = [newSeatToken(), newSeatToken()];
+    await store.create("Léa", a, t0);
+    await store.join("K7QP", "Sami", b, t0);
+    await store.update("K7QP", a, walk, t0, GAME);
+    const seen = await store.update("K7QP", b, walk, at(100));
+    expect(seen.ok && seen.companions[0].game).toEqual(GAME);
+    expect(seen.ok && seen.game).toBe(true);
+    await store.update("K7QP", a, walk, at(200));
+    const after = await store.update("K7QP", b, walk, at(300));
+    expect(after.ok && after.companions[0].game).toBeUndefined();
+  });
+  it("a game older than 15 s is not returned", async () => {
+    const store = memoryPresence(() => "K7QP");
+    const [a, b] = [newSeatToken(), newSeatToken()];
+    await store.create("Léa", a, t0);
+    await store.join("K7QP", "Sami", b, t0);
+    await store.update("K7QP", a, walk, t0, GAME);
+    const late = await store.update("K7QP", b, walk, at(15_001));
+    expect(late.ok && late.companions[0]).toMatchObject({ seat: 0 });
+    expect(late.ok && late.companions[0].game).toBeUndefined();
   });
 });

@@ -19,6 +19,9 @@ import { chordAt, noteAt } from "../../(app)/mur/_lib/song";
 import { playBell, playChord, playSound, soundOn, type MurSound } from "../../(app)/mur/_lib/sound";
 import { POWER_TEXT } from "../../(app)/mur/_lib/wall";
 import type { ArcadeEvent, ArcadeState } from "../_three/mur-3d";
+import type { DuoChannel } from "../_lib/duo/duo-link";
+import { refusal } from "../_lib/duo/duo-match";
+import type { DuoPost } from "../_lib/duo/duo-rules";
 import { ArcadePanel } from "./ArcadePanel";
 import { AccessScreen } from "./AccessScreen";
 import type { AccessBadgeId, AccessPhase } from "../_three/access-badges";
@@ -87,6 +90,7 @@ import { archiveDrawer } from "../_lib/archive-drawer";
 import { Ecoute } from "./Ecoute";
 import { Carnet, Digicode, Feuillet, Noyau } from "./Quete";
 import { RecommencerQuete } from "./RecommencerQuete";
+import { InvitationDuo } from "./InvitationDuo";
 
 /** « Visiter à deux »: loaded only when the visitor asks for it or opens a shared link (`?visite=`). */
 const VisiteADeux = lazy(() => import("./VisiteADeux").then((m) => ({ default: m.VisiteADeux })));
@@ -284,6 +288,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [visite, setVisite] = useState<{ code: string | null; open: boolean } | null>(null);
   /** The shared visit once it is on: its code and how many are in it (the top bar's button). */
   const [visiteOn, setVisiteOn] = useState<{ code: string; count: number } | null>(null);
+  /** « Le Mur à deux »: its link over the shared visit, while a visit is on. */
+  const [duoLink, setDuoLink] = useState<DuoChannel | null>(null);
   const debugRef = useRef(false);
   /** Where « Visiter à deux » shows who is in the visit: just below the top bar, whatever its height (null while the interface is hidden). */
   const [rosterSlot, setRosterSlot] = useState<HTMLDivElement | null>(null);
@@ -322,6 +328,63 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** « Le Mur de l'Oubli » on the wall of its room: the game's state while the visitor plays it, and its last news. */
   const [arcade, setArcade] = useState<ArcadeState | null>(null);
   const [arcadeNote, setArcadeNote] = useState<string | null>(null);
+  /** « Le Mur à deux »: who can be invited from the screen (or why nobody can), and an invitation received. */
+  const [duoInfo, setDuoInfo] = useState<{ partners: { seat: number; name: string }[]; reason: string | null; invitation: { seat: number; name: string; post: DuoPost } | null } | null>(null);
+  /** The invitations already answered (their match id): asked once. */
+  const answeredDuo = useRef(new Set<string>());
+
+  // « Le Mur à deux »: the engine plays through the shared visit's link; twice a second the page looks at who is
+  // in the room and whether someone is inviting this visitor.
+  useEffect(() => {
+    api.current?.setDuoLink(duoLink);
+    if (!duoLink) {
+      setDuoInfo(null);
+      return;
+    }
+    const look = () => {
+      const here = api.current?.state().area;
+      const partners = duoLink.present().filter((p) => p.area === here).map(({ seat, name }) => ({ seat, name }));
+      const reason = !duoLink.available()
+        ? "Le Mur à deux est indisponible pour le moment."
+        : partners.length === 0
+          ? "Pour jouer à deux, votre partenaire doit être dans cette salle."
+          : null;
+      const invite = duoLink.invitations().find((i) => !answeredDuo.current.has(i.post.header.match)) ?? null;
+      setDuoInfo((before) => {
+        const next = { partners: reason === "Le Mur à deux est indisponible pour le moment." ? [] : partners, reason, invitation: invite };
+        return JSON.stringify(before) === JSON.stringify(next) ? before : next;
+      });
+    };
+    look();
+    const timer = window.setInterval(look, 500);
+    // A hidden tab stops drawing, and its partner would wait for it: the match is paused for both.
+    const onHidden = () => {
+      if (document.hidden) api.current?.arcade("pause");
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
+  }, [duoLink, phase]);
+
+  /** The answer to an invitation: accepted, the visitor walks to the screen; declined, the friend hears it. */
+  function answerDuo(accept: boolean) {
+    const invite = duoInfo?.invitation;
+    if (!invite || !duoLink) return;
+    answeredDuo.current.add(invite.post.header.match);
+    setDuoInfo((d) => (d ? { ...d, invitation: null } : d));
+    if (accept) {
+      api.current?.duo({ accept: invite.post });
+      return;
+    }
+    const answer = refusal(invite.post);
+    duoLink.publish(answer);
+    duoLink.urgent();
+    window.setTimeout(() => {
+      if (duoLink.outgoing() === answer) duoLink.publish(null);
+    }, 3000);
+  }
 
   function say(message: string, seconds = 4.5) {
     setNotice(message);
@@ -658,7 +721,67 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
     // The last note rung in this batch: a cleared room ends its phrase on the chord of that bar.
     let note = 0;
+    const partner = state.duo?.partner ?? "Votre partenaire";
     for (const e of happened) {
+      if (e.type === "duo") {
+        // « Le Mur à deux »: the same sounds and words as alone, and the partner's news.
+        const d = e.event;
+        if (d.type === "raquette") sound("raquette");
+        else if (d.type === "casse") {
+          note = d.note;
+          if (audible()) playBell(noteAt(d.note));
+          buzz(12);
+          const found = exhibits.find((x) => x.id === d.id);
+          if (found) setArcadeNote(`Photo : ${found.title} (${found.year})${found.kind === "futur" ? " · Souvenir du futur — imaginé" : ""}`);
+        } else if (d.type === "souvenir") {
+          updatePrefs((p) => addToAlbum(p, d.id));
+          sound("photo");
+          buzz(30);
+          const found = exhibits.find((x) => x.id === d.id);
+          if (found) setArcadeNote(`Souvenir retrouvé : ${found.title}.`);
+        } else if (d.type === "rangee") {
+          // Every case of the room is open: its souvenirs are saved for both players, as alone.
+          if (audible()) playChord(chordAt(note));
+          buzz([40, 30, 40]);
+          const room = rooms.find((r) => r.slug === d.room);
+          exhibits.filter((x) => x.room === d.room && x.kind === "futur").forEach((x) => saveSouvenir(x.id));
+          setArcadeNote(`Salle libérée ensemble : ${room?.name ?? "une salle"}. Ses souvenirs du futur sont sauvés.`);
+        } else if (d.type === "combo") {
+          if (d.n >= 3) sound("bonus");
+          setArcadeNote(`Combo ×${Math.min(d.n, 5)}.`);
+        } else if (d.type === "duo-combo") {
+          sound("bonus");
+          setArcadeNote("Combo à deux : vos deux balles ont ouvert des vitrines coup sur coup.");
+        } else if (d.type === "bonus") {
+          sound("bonus");
+          setArcadeNote(`« ${POWER_TEXT[d.power].name} » : ${POWER_TEXT[d.power].effect}.`);
+        } else if (d.type === "balle-perdue") {
+          sound("perdue");
+          setArcadeNote(d.lives > 0 ? `Balle perdue. Il vous reste ${plural(d.lives, "balle")} à deux.` : "Dernière balle perdue.");
+        } else if (d.type === "effaceur-arrive") {
+          sound("page");
+          setArcadeNote("L’Effaceur arrive : touchez-le ensemble.");
+        } else if (d.type === "effaceur-touche") {
+          sound("bonus");
+          buzz(20);
+          if (d.hp > 0) setArcadeNote(`Touché ! Encore ${d.hp}.`);
+        } else if (d.type === "compte") sound("touche");
+        else if (d.type === "gagne" || d.type === "perdu") {
+          sound(d.type === "gagne" ? "gagne" : "fin");
+          setArcadeNote(
+            d.type === "gagne"
+              ? `L’Effaceur est vaincu, ensemble ! Score d’équipe : ${state.score}.`
+              : `Le mur tient bon. Score d’équipe : ${state.score}, ${plural(state.cleared.length, "salle")} libérée${state.cleared.length > 1 ? "s" : ""}.`,
+          );
+        } else if (d.type === "partenaire-silence") setArcadeNote(`${partner} ne répond plus… La partie continue.`);
+        else if (d.type === "partenaire-retour") setArcadeNote(`${partner} est de retour.`);
+        else if (d.type === "partenaire-parti") setArcadeNote(`${partner} a quitté la partie : vous continuez seul.`);
+        else if (d.type === "sans-vous") setArcadeNote("La connexion s’est perdue trop longtemps : la partie a continué sans vous.");
+        else if (d.type === "invitation-acceptee") setArcadeNote(`${partner} a accepté : la partie commence !`);
+        else if (d.type === "invitation-refusee") setArcadeNote(`${partner} a décliné l’invitation.`);
+        else if (d.type === "invitation-expiree") setArcadeNote("L’invitation est restée sans réponse.");
+        continue;
+      }
       if (e.type === "touche") sound("touche");
       else if (e.type === "raquette") sound("raquette");
       else if (e.type === "bord") sound("bord");
@@ -1523,7 +1646,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
             </div>
           )}
 
-          {arcade && <ArcadePanel state={arcade} note={arcadeNote} touch={touch} api={api.current} visitMuted={settings.muted} />}
+          {arcade && <ArcadePanel state={arcade} note={arcadeNote} touch={touch} api={api.current} visitMuted={settings.muted} duo={duoInfo && { partners: duoInfo.partners, reason: duoInfo.reason }} />}
 
           {/* Messages, the hint of what E does, and under them the narrator's subtitle. Beside a card on a
               computer, above it on a phone; on a touch screen, clear of the buttons under the thumbs. */}
@@ -2208,6 +2331,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         />
       )}
       {phase === "running" && askRestart && <RecommencerQuete onConfirm={restartQuest} onCancel={() => setAskRestart(false)} />}
+      {phase === "running" && duoInfo?.invitation && <InvitationDuo name={duoInfo.invitation.name} onAccept={() => answerDuo(true)} onRefuse={() => answerDuo(false)} />}
       {phase === "running" && visite && api.current && (
         <Suspense fallback={null}>
           <VisiteADeux
@@ -2222,6 +2346,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
               setVisiteOn(status);
               if (!status) setVisite(null);
             }}
+            onDuoLink={setDuoLink}
           />
         </Suspense>
       )}

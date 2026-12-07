@@ -3,7 +3,7 @@
 // so it stays out of the logs. Every refusal is explained in French.
 
 import { allow, clientIp } from "@/lib/logger/rate-limit";
-import { REFUSALS, isSeatToken, normaliseVisitCode, type Refusal } from "../visite";
+import { GAME_MAX, REFUSALS, isSeatToken, normaliseVisitCode, type Refusal } from "../visite";
 import { body, fromElsewhere, json } from "./visitors-http";
 
 /**
@@ -14,10 +14,11 @@ const LIMITS = {
   create: { calls: 6, windowMs: 10 * 60_000 },
   // Checking a code and joining: a handful per visit, and too few to guess codes (32⁴ of them).
   join: { calls: 30, windowMs: 60_000 },
-  // About 4–5 updates a second while moving (VISIT_TIMES.active): 420 a minute leaves room for retries.
-  seat: { calls: 420, windowMs: 60_000 },
+  // About 4–5 updates a second while moving (VISIT_TIMES.active), up to 7 during « Le Mur à deux » plus the
+  // urgent ones (a save, a loss): 900 a minute leaves room for retries.
+  seat: { calls: 900, windowMs: 60_000 },
   // Four visitors behind one address.
-  address: { calls: 1800, windowMs: 60_000 },
+  address: { calls: 3600, windowMs: 60_000 },
   leave: { calls: 30, windowMs: 60_000 },
 } as const;
 
@@ -52,9 +53,10 @@ export const refusal = (reason: Refusal) => json({ error: REFUSALS[reason], reas
 /** The request's JSON object with a valid visit code (and token, when asked), or the answer explaining why not. */
 export async function visitBody(
   request: Request,
-  needs: { token: boolean },
+  needs: { token: boolean; game?: boolean },
 ): Promise<{ code: string; token: string; fields: Record<string, unknown> } | Response> {
-  const fields = await body(request);
+  // An update may carry a side of « Le Mur à deux » (8 KB at most) beside its pose.
+  const fields = await body(request, needs.game ? GAME_MAX + 1024 : undefined);
   if (fields instanceof Response) return fields;
   const code = normaliseVisitCode(fields.code);
   if (!code) return refuse("Un code de visite s’écrit avec quatre lettres ou chiffres, comme K7QP.", 400);

@@ -4,14 +4,17 @@
 // by hand: this code never creates or changes a table). Everywhere else (development, previews, tests): in memory.
 //
 // One row per visitor of a visit: the visit code, their seat (0–3), the hash of their tab's secret token (never
-// the token itself), the first name shown above their head, and their last pose. No IP address, no visitor ID,
+// the token itself), the first name shown above their head, their last pose, and, while they play « Le Mur à
+// deux », their side of the match (`game`: paddle, balls, bricks hit; drizzle/0005_visit_presence_game.sql). No IP address, no visitor ID,
 // nothing of their quest or badge. A row is deleted when its visitor leaves, and an hour after its last update
 // at the latest once anyone uses the service again.
 
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
+import type { DuoPost } from "../duo/duo-rules";
 import {
+  GAME_FRESH,
   MAX_VISITORS,
   START_POSE,
   VISIT_TIMES,
@@ -31,7 +34,8 @@ const DRAWS = 6;
 const SWEEP_EVERY = 20;
 
 export type Joined = { ok: true; code: string; seat: number } | { ok: false; reason: Exclude<Refusal, "gone"> };
-export type Updated = { ok: true; seat: number; companions: Companion[] } | { ok: false; reason: "gone" };
+/** `game`: whether the store can carry « Le Mur à deux » (false while the `game` column is missing). */
+export type Updated = { ok: true; seat: number; companions: Companion[]; game: boolean } | { ok: false; reason: "gone" };
 
 export type PresenceStore = {
   /** A new visit, with its creator on seat 0. */
@@ -40,8 +44,11 @@ export type PresenceStore = {
   status(code: string, now: Date): Promise<{ ok: true; count: number } | { ok: false; reason: Exclude<Refusal, "gone"> }>;
   /** Takes a seat in this visit. */
   join(code: string, name: string, token: string, now: Date): Promise<Joined>;
-  /** Records where this visitor is and returns the others heard from in the last minute. */
-  update(code: string, token: string, pose: Pose, now: Date): Promise<Updated>;
+  /**
+   * Records where this visitor is (and their side of « Le Mur à deux », null when they send none) and returns the
+   * others heard from in the last minute, with their game when it is under 15 s old.
+   */
+  update(code: string, token: string, pose: Pose, now: Date, game?: DuoPost | null): Promise<Updated>;
   /** This visitor leaves: their row is deleted. False if there was none. */
   leave(code: string, token: string): Promise<boolean>;
 };
@@ -52,7 +59,7 @@ export const hashToken = (token: string) => createHash("sha256").update(token).d
 const age = (now: Date, at: Date) => Math.max(0, now.getTime() - at.getTime());
 const counted = (rows: readonly SeatRow[], now: Date) => rows.filter((r) => age(now, r.updatedAt) <= VISIT_TIMES.seat).length;
 
-type MemoryRow = Pose & { code: string; seat: number; hash: string; name: string; updatedAt: Date };
+type MemoryRow = Pose & { code: string; seat: number; hash: string; name: string; updatedAt: Date; game: DuoPost | null };
 
 /** In memory: development, previews and tests. `newCode` lets a test choose the codes. */
 export function memoryPresence(newCode: () => string = () => newVisitCode()): PresenceStore {
@@ -63,7 +70,7 @@ export function memoryPresence(newCode: () => string = () => newVisitCode()): Pr
   const of = (code: string) => rows.filter((r) => r.code === code);
   const seat = (code: string, seat: number, name: string, token: string, now: Date) => {
     rows = rows.filter((r) => !(r.code === code && r.seat === seat));
-    rows.push({ ...START_POSE, code, seat, hash: hashToken(token), name, updatedAt: now });
+    rows.push({ ...START_POSE, code, seat, hash: hashToken(token), name, updatedAt: now, game: null });
   };
   return {
     async create(name, token, now) {
@@ -88,14 +95,14 @@ export function memoryPresence(newCode: () => string = () => newVisitCode()): Pr
       seat(code, found.seat, name, token, now);
       return { ok: true, code, seat: found.seat };
     },
-    async update(code, token, pose, now) {
+    async update(code, token, pose, now, game = null) {
       const hash = hashToken(token);
       const me = rows.find((r) => r.code === code && r.hash === hash && age(now, r.updatedAt) <= VISIT_TIMES.retention);
       if (!me) return { ok: false, reason: "gone" };
-      Object.assign(me, pose, { updatedAt: now });
+      Object.assign(me, pose, { updatedAt: now, game });
       const companions = of(code)
         .filter((r) => r !== me && age(now, r.updatedAt) <= VISIT_TIMES.seat)
-        .map(({ seat, name, area, x, y, z, yaw, walking, running, sliding, light, updatedAt }) => ({
+        .map(({ seat, name, area, x, y, z, yaw, walking, running, sliding, light, updatedAt, game }) => ({
           seat,
           name,
           area,
@@ -108,8 +115,9 @@ export function memoryPresence(newCode: () => string = () => newVisitCode()): Pr
           sliding,
           light,
           age: age(now, updatedAt),
+          ...(game && age(now, updatedAt) < GAME_FRESH ? { game } : {}),
         }));
-      return { ok: true, seat: me.seat, companions };
+      return { ok: true, seat: me.seat, companions, game: true };
     },
     async leave(code, token) {
       const hash = hashToken(token);
@@ -130,8 +138,7 @@ async function quietly<T>(op: keyof PresenceStore, run: () => Promise<T>): Promi
     return await run();
   } catch (error) {
     const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-    const code = (cause as { code?: unknown } | null)?.code;
-    const kind = typeof code === "string" ? code : cause instanceof Error ? cause.name : "unknown";
+    const kind = codeOf(error) ?? (cause instanceof Error ? cause.name : "unknown");
     throw new Error(`visit_presence.${op} failed (${kind})`);
   }
 }
@@ -148,13 +155,25 @@ type DbCompanion = {
   yaw: number | null;
   flags: number | null;
   age: number | string | null;
+  game?: unknown;
 };
 
 const seatRows = (rows: DbSeat[]): SeatRow[] => rows.map((r) => ({ seat: Number(r.seat), updatedAt: new Date(r.updated_at) }));
 
-/** In the Neon database: production. The table must exist (drizzle/0004_visit_presence.sql). */
+/** The driver's error code of a failed query (`42703`: no such column). */
+const codeOf = (error: unknown) => {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  const code = (cause as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : null;
+};
+
+/**
+ * In the Neon database: production. The table must exist (drizzle/0004_visit_presence.sql); its `game` column
+ * (0005) may not yet: until it does, presence works as before and « Le Mur à deux » says it is unavailable.
+ */
 export function databasePresence(): PresenceStore {
   const db = getDb();
+  let gameMissing = false;
   const sweep = (now: Date) =>
     db.execute(sql`delete from visit_presence where updated_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${VISIT_TIMES.retention / 1000})`);
   const seatsOf = async (code: string) =>
@@ -208,28 +227,40 @@ export function databasePresence(): PresenceStore {
       }
       return { ok: false, reason: "full" };
     },
-    async update(code, token, pose, now) {
+    async update(code, token, pose, now, game = null) {
       if (Math.random() < 1 / SWEEP_EVERY) await sweep(now);
       const at = now.toISOString();
       const hash = hashToken(token);
       const kept = VISIT_TIMES.retention / 1000;
       const heard = VISIT_TIMES.seat / 1000;
+      const fresh = GAME_FRESH / 1000;
       // One round trip: update this visitor's row, then read the others (as they were before this statement).
       // No row for this token: no line at all. A row but nobody else: one line of nulls beside `me`.
-      const result = await db.execute<DbCompanion>(sql`
+      const statement = (withGame: boolean) => sql`
         with me as (
           update visit_presence set
             area = ${pose.area}, x = ${pose.x}, y = ${pose.y}, z = ${pose.z}, yaw = ${pose.yaw},
-            flags = ${packFlags(pose)}, updated_at = ${at}::timestamptz
+            flags = ${packFlags(pose)}, updated_at = ${at}::timestamptz${withGame ? sql`, game = ${game ? JSON.stringify(game) : null}::jsonb` : sql``}
           where code = ${code} and token_hash = ${hash}
             and updated_at > ${at}::timestamptz - make_interval(secs => ${kept})
           returning seat
         )
         select me.seat as me, p.seat, p.name, p.area, p.x, p.y, p.z, p.yaw, p.flags,
-          round(extract(epoch from (${at}::timestamptz - p.updated_at)) * 1000) as age
+          round(extract(epoch from (${at}::timestamptz - p.updated_at)) * 1000) as age${
+            withGame ? sql`, case when p.updated_at > ${at}::timestamptz - make_interval(secs => ${fresh}) then p.game end as game` : sql``
+          }
         from me left join visit_presence p
           on p.code = ${code} and p.token_hash <> ${hash}
-          and p.updated_at > ${at}::timestamptz - make_interval(secs => ${heard})`);
+          and p.updated_at > ${at}::timestamptz - make_interval(secs => ${heard})`;
+      let result;
+      try {
+        result = await db.execute<DbCompanion>(statement(!gameMissing));
+      } catch (error) {
+        // The `game` column is not there yet (migration 0005 not applied): presence goes on without it.
+        if (gameMissing || codeOf(error) !== "42703") throw error;
+        gameMissing = true;
+        result = await db.execute<DbCompanion>(statement(false));
+      }
       const rows = result.rows;
       if (rows.length === 0 || rows[0].me === null) return { ok: false, reason: "gone" };
       const companions: Companion[] = rows
@@ -244,8 +275,9 @@ export function databasePresence(): PresenceStore {
           yaw: Number(r.yaw),
           ...unpackFlags(Number(r.flags)),
           age: Math.max(0, Number(r.age)),
+          ...(r.game ? { game: (typeof r.game === "string" ? JSON.parse(r.game) : r.game) as DuoPost } : {}),
         }));
-      return { ok: true, seat: Number(rows[0].me), companions };
+      return { ok: true, seat: Number(rows[0].me), companions, game: !gameMissing };
     },
     async leave(code, token) {
       await sweep(new Date());
@@ -257,7 +289,7 @@ export function databasePresence(): PresenceStore {
     create: (name, token, now) => quietly("create", () => store.create(name, token, now)),
     status: (code, now) => quietly("status", () => store.status(code, now)),
     join: (code, name, token, now) => quietly("join", () => store.join(code, name, token, now)),
-    update: (code, token, pose, now) => quietly("update", () => store.update(code, token, pose, now)),
+    update: (code, token, pose, now, game) => quietly("update", () => store.update(code, token, pose, now, game)),
     leave: (code, token) => quietly("leave", () => store.leave(code, token)),
   };
 }

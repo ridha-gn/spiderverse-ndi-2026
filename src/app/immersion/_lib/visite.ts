@@ -6,6 +6,7 @@
 // a light. Each visitor keeps their own quest, badge, level and MVP card; their sounds and the museum's voices stay
 // on their own device.
 
+import type { DuoPost } from "./duo/duo-rules";
 import { VISITOR_ALPHABET, checkName } from "./visitor";
 
 /** Four characters of the visitor ID's alphabet (no 0, 1, I or O): `K7QP`. 32⁴ ≈ a million codes. */
@@ -17,6 +18,8 @@ export const MAX_VISITORS = 4;
 export const VISIT_TIMES = {
   /** Between two updates while someone moves (≈ 4–5 a second). */
   active: 220,
+  /** Between two updates during « Le Mur à deux » (≈ 7 a second): a save reaches the partner quickly. */
+  duo: 150,
   /** Between two updates while nobody moves: a friend who starts walking is seen within about a second. */
   still: 700,
   /** While the tab is hidden: just enough to keep the seat. */
@@ -53,8 +56,16 @@ export type Pose = {
   light: "off" | "white" | "uv";
 };
 
-/** Another visitor of the same visit, as the server sends them. `age`: milliseconds since their last update. */
-export type Companion = Pose & { seat: number; name: string; age: number };
+/**
+ * Another visitor of the same visit, as the server sends them. `age`: milliseconds since their last update.
+ * `game`: their side of « Le Mur à deux » when they play it (sent only while their row is under 15 s old).
+ */
+export type Companion = Pose & { seat: number; name: string; age: number; game?: DuoPost };
+
+/** A player's side of « Le Mur à deux » is passed on only while this fresh (ms). */
+export const GAME_FRESH = 15_000;
+/** And never bigger than this (bytes of JSON). */
+export const GAME_MAX = 8192;
 
 /** Why a visit cannot be joined (or can no longer be updated). */
 export type Refusal = "unknown" | "expired" | "full" | "gone";
@@ -214,8 +225,62 @@ export function visitLink(origin: string, code: string): string {
   return `${origin}/immersion?visite=${code}`;
 }
 
-/** How long to wait before the next update: quick while anyone moves, slow when all stand still, rare in a hidden tab. */
-export function nextDelay(moving: boolean, hidden: boolean): number {
+/**
+ * How long to wait before the next update: quicker still during « Le Mur à deux » (`duo`), quick while anyone
+ * moves, slow when all stand still, rare in a hidden tab.
+ */
+export function nextDelay(moving: boolean, hidden: boolean, duo = false): number {
   if (hidden) return VISIT_TIMES.hidden;
+  if (duo) return VISIT_TIMES.duo;
   return moving ? VISIT_TIMES.active : VISIT_TIMES.still;
+}
+
+const PHASES = ["invite", "accept", "refuse", "play", "over", "leave"] as const;
+const FACT_KINDS = new Set(["h", "t", "l", "c", "b", "s", "n"]);
+/** A brick, ball or item id: what the wall names them (`planete-01`, `L0-1`, `photo:planete-01`, `eraser:3`). */
+const GAME_ID = /^[A-Za-z0-9:_-]{1,48}$/;
+/** Match times and server times both fit (ms since 1970 for `startAt`, ms since the start for the rest). */
+const TIME = 1e14;
+
+const plain = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const only = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
+const seatOk = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < MAX_VISITORS;
+const idOk = (value: unknown) => typeof value === "string" && GAME_ID.test(value);
+const time = (value: unknown) => finite(value, TIME);
+
+function factOk(f: unknown): boolean {
+  if (!Array.isArray(f) || !FACT_KINDS.has(f[0])) return false;
+  if (f[0] === "b") return f.length === 3 && time(f[1]) && seatOk(f[2]);
+  if (f[0] === "h") return f.length === 5 && idOk(f[1]) && time(f[2]) && seatOk(f[3]) && Number.isInteger(f[4]) && f[4] >= 0 && f[4] < 1000;
+  return f.length === 4 && idOk(f[1]) && time(f[2]) && seatOk(f[3]);
+}
+
+function ballOk(b: unknown): boolean {
+  if (!plain(b) || !only(b, ["ball", "seq", "by", "t", "x", "y", "vx", "vy", "contact"])) return false;
+  return idOk(b.ball) && Number.isInteger(b.seq) && finite(b.seq, 1e6) && seatOk(b.by) && time(b.t) && time(b.contact) && ["x", "y", "vx", "vy"].every((k) => finite(b[k], 1e5));
+}
+
+/**
+ * What a page sent as its side of « Le Mur à deux »: kept as it is when well formed and at most 8 KB, null when
+ * there is none (or `null`, which clears it), "invalid" otherwise. The partner's page reads it as sent, so nothing
+ * unexpected may pass: every field is checked, and no other field is allowed.
+ */
+export function checkGame(input: unknown): DuoPost | null | "invalid" {
+  if (input === undefined || input === null) return null;
+  if (!plain(input)) return "invalid";
+  if (JSON.stringify(input).length > GAME_MAX) return "invalid";
+  const g = input;
+  if (!only(g, ["v", "header", "phase", "paddle", "balls", "facts", "pauses", "slow", "gone"]) || g.v !== 1) return "invalid";
+  const h = g.header;
+  if (!plain(h) || !only(h, ["match", "host", "guest", "slow", "startAt"])) return "invalid";
+  if (typeof h.match !== "string" || !/^[0-9a-f]{12}$/.test(h.match) || !seatOk(h.host) || !seatOk(h.guest) || typeof h.slow !== "boolean" || !time(h.startAt)) return "invalid";
+  if (typeof g.phase !== "string" || !(PHASES as readonly string[]).includes(g.phase)) return "invalid";
+  const p = g.paddle;
+  if (!plain(p) || !only(p, ["x", "w"]) || !finite(p.x, 1e4) || !finite(p.w, 1e4)) return "invalid";
+  if (!Array.isArray(g.balls) || g.balls.length > 16 || !g.balls.every(ballOk)) return "invalid";
+  if (!Array.isArray(g.facts) || !g.facts.every(factOk)) return "invalid";
+  const pausesOk = (q: unknown) => Array.isArray(q) && q.length === 2 && time(q[0]) && (q[1] === null || time(q[1]));
+  if (!Array.isArray(g.pauses) || g.pauses.length > 64 || !g.pauses.every(pausesOk)) return "invalid";
+  if (typeof g.slow !== "boolean" || (g.gone !== undefined && !seatOk(g.gone))) return "invalid";
+  return input as DuoPost;
 }

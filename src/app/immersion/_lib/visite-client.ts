@@ -2,6 +2,7 @@
 // and hears where the others are. Loaded only in a shared visit (Immersion.tsx imports it on demand).
 
 import { clientLogger } from "@/lib/logger/client";
+import type { DuoChannel } from "./duo/duo-link";
 import { REFUSALS, VISIT_TIMES, nextDelay, type Companion, type Pose, type Refusal } from "./visite";
 
 const COMPONENT = "Musée · Visite à deux";
@@ -86,6 +87,8 @@ const moved = (a: Pose | null, b: Pose) =>
 /**
  * Sends this visitor's pose and hears the others, about 4–5 times a second while anyone moves, once a second
  * otherwise, every 15 s in a hidden tab. Stops for good when the server says the seat is gone.
+ * With `duo` (« Le Mur à deux »): each update also carries this player's side of the match and brings back the
+ * others' and the server's time; every 150 ms during a match, and at once when the match says so (urgent).
  */
 export function startPresence(options: {
   session: VisitSession;
@@ -94,6 +97,7 @@ export function startPresence(options: {
   ended: (reason: Refusal, message: string) => void;
   /** The server could not be reached (true) or is answering again (false). */
   trouble?: (on: boolean) => void;
+  duo?: DuoChannel;
 }): PresenceLoop {
   let stopped = false;
   let timer: number | undefined;
@@ -102,6 +106,9 @@ export function startPresence(options: {
   let othersMoving = false;
   let lastPositions = new Map<number, string>();
   let troubled = false;
+  /** An urgent send asked for while a request was on its way: sent as soon as it is back. */
+  let pending = false;
+  const duo = options.duo;
 
   async function tick() {
     if (stopped || busy) return;
@@ -112,11 +119,15 @@ export function startPresence(options: {
       return;
     }
     busy = true;
+    pending = false;
     const selfMoving = moved(lastSent, pose) || pose.walking;
-    const reply = await post<{ seat: number; companions: Companion[] }>("/presence", {
+    const game = duo?.outgoing() ?? null;
+    const sentAt = performance.now();
+    const reply = await post<{ seat: number; companions: Companion[]; now?: number; duo?: boolean }>("/presence", {
       code: options.session.code,
       token: options.session.token,
       pose,
+      ...(game ? { game } : {}),
     });
     busy = false;
     if (stopped) return;
@@ -142,28 +153,38 @@ export function startPresence(options: {
     const positions = new Map(reply.companions.map((c) => [c.seat, `${c.area}:${c.x}:${c.y}:${c.z}:${c.yaw}:${c.light}`] as const));
     othersMoving = reply.companions.some((c) => c.walking || c.sliding || positions.get(c.seat) !== lastPositions.get(c.seat));
     lastPositions = positions;
+    if (duo && typeof reply.now === "number") duo.hear(reply.companions, { sentAt, receivedAt: now, now: reply.now, duo: reply.duo === true });
     options.heard(reply.companions, now);
-    schedule(nextDelay(selfMoving || othersMoving, document.hidden));
+    if (pending) void tick();
+    else schedule(nextDelay(selfMoving || othersMoving, document.hidden, duo?.fast() ?? false));
   }
 
   /** The next update in `ms`; while everyone stands still, sooner as soon as this visitor moves again. */
   function schedule(ms: number) {
     if (stopped) return;
     window.clearTimeout(timer);
-    const due = performance.now() + ms;
+    const from = performance.now();
+    const due = from + ms;
     const check = () => {
       if (stopped) return;
       const pose = ms === VISIT_TIMES.still ? options.pose() : null;
-      if (performance.now() >= due || (pose && moved(lastSent, pose))) void tick();
-      else timer = window.setTimeout(check, Math.min(VISIT_TIMES.active, due - performance.now()));
+      // A match that starts during a slow wait (an invitation sent) speeds the loop up at once.
+      const quick = ms > VISIT_TIMES.duo && duo?.fast() === true && !document.hidden && performance.now() >= from + VISIT_TIMES.duo;
+      if (performance.now() >= due || quick || (pose && moved(lastSent, pose))) void tick();
+      else timer = window.setTimeout(check, Math.min(duo ? VISIT_TIMES.duo : VISIT_TIMES.active, due - performance.now()));
     };
-    timer = window.setTimeout(check, Math.min(VISIT_TIMES.active, ms));
+    timer = window.setTimeout(check, Math.min(duo ? VISIT_TIMES.duo : VISIT_TIMES.active, ms));
   }
 
   const onVisible = () => {
     if (!document.hidden) void tick();
   };
   document.addEventListener("visibilitychange", onVisible);
+  duo?.onUrgent(() => {
+    if (stopped) return;
+    if (busy) pending = true;
+    else void tick();
+  });
   void tick();
 
   return {
@@ -172,6 +193,7 @@ export function startPresence(options: {
     },
     stop() {
       stopped = true;
+      duo?.onUrgent(() => {});
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     },

@@ -19,6 +19,7 @@ import {
   type Mur,
   type MurEvent,
 } from "../../(app)/mur/_lib/wall";
+import type { DuoEvent, DuoRole, DuoScreen } from "../_lib/duo/duo-match";
 
 export { MAX_COMBO };
 
@@ -36,7 +37,9 @@ export type ArcadeEvent =
   /** The countdown says 3, 2, 1 (n), then 0 when the ball leaves. */
   | { type: "compte"; n: number }
   /** Every case of the room is open: on to the next room. */
-  | { type: "salle-libre"; room: string };
+  | { type: "salle-libre"; room: string }
+  /** Something happened in « Le Mur à deux ». */
+  | { type: "duo"; event: DuoEvent };
 
 export type Game = {
   screen: Screen;
@@ -74,6 +77,8 @@ export type ArcadeState = {
   album: number;
   /** L'Effaceur's strength during the finale. */
   boss: { hp: number; max: number } | null;
+  /** « Le Mur à deux » on the screen (null: the solo game). */
+  duo: { screen: DuoScreen; role: DuoRole; partner: string; players: string[]; quiet: boolean; gone: boolean; pausedBy: string | null; droppedMe: boolean } | null;
 };
 
 /** How long the automatic screens last, in seconds. */
@@ -283,5 +288,6 @@ export function arcadeState(game: Game): ArcadeState {
     waiting: game.screen === "jeu" && game.mur.phase === "pret",
     album: 0,
     boss: game.mur.stage === "effaceur" && game.mur.effaceur ? { hp: game.mur.effaceur.hp, max: game.mur.effaceur.max } : null,
+    duo: null,
   };
 }

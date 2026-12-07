@@ -36,6 +36,13 @@
       "when": 1796645914941,
       "tag": "0004_visit_presence",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796661739433,
+      "tag": "0005_visit_presence_game",
+      "breakpoints": true
     }
   ]
 }

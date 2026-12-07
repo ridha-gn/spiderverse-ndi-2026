@@ -6,6 +6,8 @@
 import * as THREE from "three";
 import { currentPrefs } from "../../(app)/mur/_lib/prefs";
 import { lastBrickNear, type BrickSpec, type Input } from "../../(app)/mur/_lib/wall";
+import { DuoMatch, wallsFrom, type DuoEvent, type DuoLink, type DuoRole, type DuoView } from "../_lib/duo/duo-match";
+import { duoWall, type DuoHeader } from "../_lib/duo/duo-rules";
 import {
   advanceGame,
   arcadeState,
@@ -68,7 +70,44 @@ export type Arcade = {
   tick(time: number, dt: number): void;
   /** Test hook: the game itself. */
   game(): Game;
+  /**
+   * « Le Mur à deux » takes the screen: a match as host (inviting), guest (having accepted) or watcher. While it
+   * is on, `press`, `step`, `setPaused`, `state` and the picture are the match's; the solo game waits.
+   */
+  startDuo(link: DuoLink, header: DuoHeader, role: DuoRole, slow: boolean): DuoMatch;
+  /** The match leaves the screen (the solo game is as it was). */
+  stopDuo(): void;
+  duo(): DuoMatch | null;
 };
+
+/** What the page is told of a match: the solo game's fields, read from the match, and who plays. */
+export function duoArcadeState(m: DuoView, levels: number, album: number): ArcadeState {
+  const t = m.tally;
+  const players = [...m.paddles].sort((a, b) => a.seat - b.seat).map((p) => p.name);
+  return {
+    screen: m.screen === "compte" ? "compte" : m.screen === "jeu" || m.screen === "pause" ? "jeu" : m.screen === "resultats" || m.screen === "fini" ? "resultats" : "accueil",
+    paused: m.screen === "pause",
+    score: t.score,
+    lives: t.lives,
+    level: t.cleared.length,
+    levels,
+    cleared: t.cleared,
+    combo: 0,
+    waiting: false,
+    album,
+    boss: m.boss ? { hp: m.boss.hp, max: m.boss.max } : null,
+    duo: {
+      screen: m.screen,
+      role: m.role,
+      partner: m.partner?.name ?? players.join(" et "),
+      players,
+      quiet: m.partner?.quiet ?? false,
+      gone: m.partner?.gone ?? false,
+      pausedBy: m.pausedBy,
+      droppedMe: m.droppedMe,
+    },
+  };
+}
 
 export type ArcadeOptions = { reducedMotion: boolean; touch: boolean; highQuality: boolean };
 
@@ -81,6 +120,9 @@ export function buildArcade(
 ): Arcade {
   const group = new THREE.Group();
   const game = createGame(specs, levels, false, options.reducedMotion);
+  const rooms = levels.filter((l) => !l.boss).map((l) => l.room);
+  const walls = wallsFrom((slow) => duoWall(specs, rooms, slow));
+  let match: DuoMatch | null = null;
   const centreY = SCREEN.base + SCREEN.h / 2;
   const centre = new THREE.Vector3(0, centreY, planeZ);
 
@@ -185,6 +227,11 @@ export function buildArcade(
   let since = 1;
   /** Slow motion for a room's last case, as on /mur: 1.2 s at most per case, then a 0.5 s rest. */
   const slowmo = { on: false, used: 0, rest: 0, spentAt: -1 };
+  const feedDuo = (events: DuoEvent[]): ArcadeEvent[] => {
+    if (match) painter?.feedDuo(events, match.view());
+    for (const e of events) if (e.type === "casse" || e.type === "combo" || e.type === "rangee") flash = Math.min(1, flash + 0.35);
+    return events.map((event) => ({ type: "duo", event }));
+  };
   const feed = (events: ArcadeEvent[]) => {
     painter?.feed(events, game);
     for (const e of events) if (e.type === "casse" || e.type === "combo" || e.type === "salle-libre") flash = Math.min(1, flash + 0.35);
@@ -199,15 +246,28 @@ export function buildArcade(
     start(slow) {
       wake(game, slow);
     },
-    press: () => feed(press(game, specs, currentPrefs().best)),
+    press: () => {
+      if (match) return feedDuo(match.press());
+      return feed(press(game, specs, currentPrefs().best));
+    },
     leave() {
       leave(game);
     },
     setPaused(paused) {
-      setPaused(game, paused);
+      if (match) match.setPaused(paused);
+      else setPaused(game, paused);
     },
-    paused: () => game.paused,
+    paused: () => (match ? match.paused() : game.paused),
+    startDuo(link, header, role, slow) {
+      match = new DuoMatch(link, walls, header, role, { still: options.reducedMotion, slow });
+      return match;
+    },
+    stopDuo() {
+      match = null;
+    },
+    duo: () => match,
     step(dt, input) {
+      if (match) return feedDuo(match.step(dt, input));
       const mur = game.mur;
       slowmo.rest = Math.max(0, slowmo.rest - dt);
       const near = !options.reducedMotion && game.screen === "jeu" && !game.paused && lastBrickNear(mur);
@@ -220,11 +280,15 @@ export function buildArcade(
       }
       return feed(advanceGame(game, slowmo.on ? dt * 0.3 : dt, input, specs));
     },
-    state: () => ({ ...arcadeState(game), album: currentPrefs().album.length }),
+    state: () => (match ? duoArcadeState(match.view(), levels.length, currentPrefs().album.length) : { ...arcadeState(game), album: currentPrefs().album.length }),
     tick(time, dt) {
       since += dt;
-      const busy = game.screen !== "veille";
-      if (painter && (busy || since >= 1 / 12)) {
+      const busy = game.screen !== "veille" || match !== null;
+      if (painter && match) {
+        painter.drawDuo(match.view(), { time, dt, best: 0, touch: options.touch });
+        picture.needsUpdate = true;
+        since = 0;
+      } else if (painter && (busy || since >= 1 / 12)) {
         const prefs = currentPrefs();
         painter.draw(game, { time, dt: busy ? dt : since, best: prefs.best, touch: options.touch, slow: slowmo.on, album: prefs.album.length });
         picture.needsUpdate = true;
@@ -232,7 +296,7 @@ export function buildArcade(
       }
       // The room takes the screen's light: brighter while it is awake, a little flash on every case opened.
       flash *= Math.exp(-dt * 5);
-      const awake = game.screen === "veille" ? 0.55 : 1;
+      const awake = game.screen === "veille" && !match ? 0.55 : 1;
       light.intensity = (options.highQuality ? 14 : 10) * awake + (options.reducedMotion ? 0 : flash * 6);
       (halo.material as THREE.MeshBasicMaterial).opacity = 0.28 * awake + 0.08 * Math.sin(time * 0.8) + (options.reducedMotion ? 0 : flash * 0.2);
     },

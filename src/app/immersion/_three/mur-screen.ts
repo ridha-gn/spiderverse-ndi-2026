@@ -24,8 +24,9 @@ import {
 } from "../../(app)/mur/_lib/art";
 import { loadPictures } from "../../(app)/mur/_lib/pictures";
 import { blows } from "../../(app)/mur/_lib/words";
-import { FIELD, POINTS, POWERS, POWER_TEXT, type MurBrick } from "../../(app)/mur/_lib/wall";
+import { FIELD, POINTS, POWERS, POWER_TEXT, type Effaceur, type MurBrick, type Power } from "../../(app)/mur/_lib/wall";
 import type { IconName } from "@/content/museum";
+import type { DuoEvent, DuoView } from "../_lib/duo/duo-match";
 import { countdown, freed, type ArcadeEvent, type Game } from "./arcade-game";
 
 export const CANVAS = { w: 1280, h: 720 } as const;
@@ -39,6 +40,9 @@ export type Painter = {
   /** What happened in the game: shards, points and photos start from it. */
   feed(events: readonly ArcadeEvent[], game: Game): void;
   draw(game: Game, view: View): void;
+  /** « Le Mur à deux »: what happened in the match, and the match as this PC sees it. */
+  feedDuo(events: readonly DuoEvent[], match: DuoView): void;
+  drawDuo(match: DuoView, view: View): void;
 };
 
 const FONT = 'Inter, "Segoe UI", system-ui, sans-serif';
@@ -166,6 +170,203 @@ export function createPainter(
         life: 1.1 + seeded(b.id, 150 + i) * 0.6,
         colour: i % 3 === 0 ? "#ffffff" : c.edge,
       });
+    }
+  }
+
+  // ---- The field: the picture's background, the grid, the frame, the losing edge, the scale of years ----
+  function backdrop(dt: number, net: boolean) {
+    // The picture: a deep blue, lighter towards the middle, and a faint grid like a gallery floor.
+    const bg = ctx.createRadialGradient(640, 330, 60, 640, 360, 760);
+    bg.addColorStop(0, "#151b45");
+    bg.addColorStop(1, "#05070f");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, CANVAS.w, CANVAS.h);
+
+    ctx.save();
+    if (!reducedMotion && shake > 0.2) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    shake *= Math.exp(-dt * 9);
+
+    const left = fx(0);
+    const top = fy(0);
+    const right = fx(FIELD.w);
+    const bottom = fy(FIELD.h);
+    ctx.strokeStyle = "rgba(140, 150, 255, 0.06)";
+    ctx.lineWidth = 1;
+    for (let x = left; x <= right; x += 55) {
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
+      ctx.stroke();
+    }
+    for (let y = top; y <= bottom; y += 55) {
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = 2;
+    round(left - 4, top - 4, right - left + 8, bottom - top + 8, 10);
+    ctx.stroke();
+    // The edge below which a ball is lost.
+    ctx.fillStyle = "rgba(255, 90, 95, 0.85)";
+    ctx.fillRect(left, bottom - 2, right - left, 3);
+    ctx.fillStyle = "rgba(255, 90, 95, 0.12)";
+    ctx.fillRect(left, bottom - 16, right - left, 14);
+    if (net) {
+      ctx.fillStyle = POWER_COLOURS.fusee;
+      ctx.fillRect(left, bottom - 6, right - left, 3);
+    }
+    // The room's wall of years: its scale on the left, and the line of today.
+    inField(() => drawTimeScale(ctx, { x: 22, size: 13 }));
+    return { left, top, right, bottom };
+  }
+
+  function particles(dt: number) {
+    // Shards of glass and points.
+    for (let i = shards.length - 1; i >= 0; i -= 1) {
+      const s = shards[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        shards.splice(i, 1);
+        continue;
+      }
+      s.vy += 620 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.angle += s.spin * dt;
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.globalAlpha = Math.min(1, s.life * 1.5);
+      ctx.fillStyle = s.colour;
+      ctx.beginPath();
+      ctx.moveTo(0, -s.size / 2);
+      ctx.lineTo(s.size / 2, s.size / 2);
+      ctx.lineTo(-s.size / 2, s.size / 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    for (let i = floats.length - 1; i >= 0; i -= 1) {
+      const f = floats[i];
+      f.life -= dt;
+      if (f.life <= 0) {
+        floats.splice(i, 1);
+        continue;
+      }
+      f.y -= dt * 46;
+      ctx.globalAlpha = Math.min(1, f.life * 2);
+      text(f.text, f.x, f.y, f.big ? 30 : 24, f.colour, 900);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+
+  // ---- « Le Mur à deux » ----------------------------------------------------------------
+  const duoTrails = new Map<string, Trail>();
+  let duoHurt = 0;
+  let duoPaddle: { x: number; y: number } = { x: 640, y: 600 };
+  const asBrick = (b: DuoView["bricks"][number]): MurBrick => ({ ...b, alive: b.left > 0 });
+
+  function duoBands(m: DuoView) {
+    const players = [...m.paddles].sort((a, b) => a.seat - b.seat);
+    text("À DEUX", 100, 70, 26, "#fcd34d", 900);
+    players.forEach((p, i) => {
+      const y = 112 + i * 30;
+      ctx.globalAlpha = p.greyed ? 0.45 : 1;
+      ctx.fillStyle = p.colour;
+      ctx.beginPath();
+      ctx.arc(34, y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `700 18px ${FONT}`;
+      text(fit(p.name, 130), 50, y, 18, "#ffffff", 700, "left");
+      ctx.globalAlpha = 1;
+    });
+    text("BALLES", 100, 262, 15, "rgba(200, 205, 255, 0.7)", 700);
+    for (let i = 0; i < 3; i += 1) {
+      const on = i < m.tally.lives;
+      ctx.fillStyle = on ? "#ffffff" : "rgba(255,255,255,0.15)";
+      ctx.beginPath();
+      ctx.arc(70 + i * 30, 294, 9, 0, Math.PI * 2);
+      ctx.fill();
+      if (on) glow(70 + i * 30, 294, 22, "255, 244, 224", 0.35);
+    }
+    text("VITRINES", 100, 352, 15, "rgba(200, 205, 255, 0.7)", 700);
+    text(`${m.tally.breaks.length} / ${m.bricks.length}`, 100, 382, 26, "#ffffff", 700);
+    text("SALLES", 100, 430, 15, "rgba(200, 205, 255, 0.7)", 700);
+    text(String(m.tally.cleared.length), 100, 460, 26, "#ffe9c2", 700);
+    if (m.tally.nets > 0) text("Fusée prête", 100, 510, 15, POWER_COLOURS.fusee, 700);
+
+    text("SCORE", 1180, 70, 15, "rgba(200, 205, 255, 0.7)", 700);
+    text("d’équipe", 1180, 90, 13, "rgba(200, 205, 255, 0.7)", 600);
+    text(String(m.tally.score), 1180, 124, 36, "#ffffff", 800);
+    text("COMBOS À DEUX", 1180, 186, 14, "#fcd34d", 800);
+    text(String(m.tally.duoCombos), 1180, 216, 26, "#fcd34d", 800);
+    if (m.partner?.gone) {
+      ctx.font = `600 15px ${FONT}`;
+      wrap(`${m.partner.name} est parti${NB}: vous jouez seul.`, 168, 3).forEach((line, i) => text(line, 1180, 300 + i * 20, 15, "#f9a8d4", 600));
+    } else if (m.partner?.quiet) {
+      ctx.font = `600 15px ${FONT}`;
+      wrap(`${m.partner.name} ne répond plus…`, 168, 3).forEach((line, i) => text(line, 1180, 300 + i * 20, 15, "#f9a8d4", 600));
+    }
+  }
+
+  function duoScreens(m: DuoView, view: View) {
+    const { time, touch } = view;
+    const partner = m.partner?.name ?? "votre partenaire";
+    if (m.screen === "invite") {
+      veil(0.84);
+      title(170, 50, time);
+      text("À DEUX", 640, 230, 24, "#fcd34d", 900);
+      const host = m.paddles.find((p) => !p.me)?.name ?? partner;
+      text(`${host} vous invite à jouer ensemble.`, 640, 300, 30, "#ffffff", 700);
+      text("Une raquette chacun, deux balles, un mur plus solide.", 640, 350, 22, "rgba(230, 232, 255, 0.85)", 500);
+      blink(touch ? "« Accepter » ou « Refuser »" : `Espace${NB}: accepter · Échap${NB}: refuser`, 450, time);
+    } else if (m.screen === "attente") {
+      veil(0.84);
+      title(170, 50, time);
+      text("À DEUX", 640, 230, 24, "#fcd34d", 900);
+      text(`En attente de ${partner}…`, 640, 310, 32, "#ffffff", 700);
+      text(`${partner} accepte l’invitation sur son écran.`, 640, 360, 22, "rgba(230, 232, 255, 0.85)", 500);
+    } else if (m.screen === "compte" && m.countdown !== null) {
+      text(String(m.countdown), 640, 330, 150, "#ffffff", 900);
+      text("Chacun sa raquette, chacun sa balle", 640, 430, 24, "#fcd34d", 700);
+    } else if (m.screen === "pause") {
+      veil(0.6);
+      text("Pause", 640, 300, 64, "#ffffff", 900);
+      if (m.pausedBy) text(`Mise en pause par ${m.pausedBy}`, 640, 360, 24, "#fcd34d", 700);
+      text(touch ? "Touchez « Reprendre »" : `Espace ou P${NB}: reprendre`, 640, 410, 22, "rgba(230, 232, 255, 0.85)", 500);
+    } else if (m.screen === "resultats") {
+      veil(0.84);
+      title(100, 44, time);
+      const won = m.tally.result === "gagne";
+      text(won ? `L’Effaceur vaincu ensemble${NB}! Le musée est sauvé.` : "Le mur tient bon… pour cette fois.", 640, 156, 30, won ? "#5eead4" : "#ffb27a", 800);
+      const rows: [string, string][] = [
+        ["Score d’équipe", String(m.tally.score)],
+        ["Vitrines ouvertes", `${m.tally.breaks.length} / ${m.bricks.length}`],
+        ["Salles libérées", String(m.tally.cleared.length)],
+        ["Combos à deux", String(m.tally.duoCombos)],
+        ["Souvenirs retrouvés", String([...m.tally.caught.keys()].filter((k) => k.startsWith("photo:") || k.startsWith("power:")).length)],
+      ];
+      rows.forEach(([label, value], i) => {
+        const y = 224 + i * 52;
+        text(label, 470, y, 24, "rgba(220, 224, 255, 0.8)", 500, "left");
+        text(value, 810, y, 28, "#ffffff", 800, "right");
+      });
+      blink(touch ? "« Rejouer à deux » ou « Quitter le mur »" : `Espace${NB}: rejouer à deux · Échap${NB}: quitter`, 560, time);
+    } else if (m.screen === "fini") {
+      veil(0.84);
+      title(200, 48, time);
+      text(m.droppedMe ? "La partie a continué sans vous." : "La partie à deux est terminée.", 640, 290, 30, "#ffffff", 700);
+      if (m.droppedMe) text("La connexion s’est perdue trop longtemps.", 640, 340, 22, "rgba(230, 232, 255, 0.85)", 500);
+      blink(touch ? "« Quitter le mur » ou « Jouer seul »" : `Échap${NB}: quitter`, 450, time);
+    }
+    if (m.screen === "jeu" && m.partner?.quiet && !m.partner.gone) {
+      ctx.fillStyle = "rgba(5, 7, 18, 0.75)";
+      round(390, 640, 500, 44, 22);
+      ctx.fill();
+      text(`${m.partner.name} a perdu la connexion…`, 640, 662, 20, "#f9a8d4", 700);
     }
   }
 
@@ -328,6 +529,146 @@ export function createPainter(
   }
 
   return {
+    feedDuo(events, m) {
+      for (const e of events) {
+        if (e.type === "casse") {
+          const b = m.bricks.find((brick) => brick.id === e.id);
+          if (!b) continue;
+          burst(asBrick(b));
+          floats.push({ x: fx(b.x + b.w / 2), y: fy(b.y), text: "+50", life: 1, colour: "#ffffff", big: false });
+          shake = Math.max(shake, 4);
+        }
+        if (e.type === "souvenir") floats.push({ x: duoPaddle.x, y: duoPaddle.y - 40, text: "Souvenir retrouvé", life: 1.3, colour: "#ffe9c2", big: true });
+        if (e.type === "bonus") floats.push({ x: duoPaddle.x, y: duoPaddle.y - 70, text: POWER_TEXT[e.power].name, life: 1.4, colour: POWER_COLOURS[e.power], big: true });
+        if (e.type === "combo") {
+          floats.push({ x: 640, y: 420, text: `COMBO ×${Math.min(e.n, 5)}`, life: 1.3, colour: "#fcd34d", big: true });
+          shake = Math.max(shake, 6);
+        }
+        if (e.type === "duo-combo") {
+          floats.push({ x: 640, y: 380, text: "COMBO À DEUX", life: 1.5, colour: "#5eead4", big: true });
+          flash = Math.max(flash, 0.2);
+        }
+        if (e.type === "effaceur-touche") {
+          duoHurt = 0.25;
+          shake = Math.max(shake, 10);
+          flash = Math.max(flash, 0.12);
+        }
+        if (e.type === "balle-perdue") flash = Math.max(flash, 0.18);
+        if (e.type === "rangee" || e.type === "gagne") flash = Math.max(flash, 0.35);
+      }
+    },
+    drawDuo(m, view) {
+      const { time, dt } = view;
+      awake = Math.max(awake, 1);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      const { bottom } = backdrop(dt, m.tally.nets > 0);
+      for (let i = orbs.length - 1; i >= 0; i -= 1) {
+        const o = orbs[i];
+        o.life -= dt;
+        o.y -= dt * 60;
+        if (o.life <= 0) orbs.splice(i, 1);
+        else glow(o.x, o.y, 60, o.glow, 0.5 * (o.life / 1.4));
+      }
+      for (const b of m.bricks) {
+        if (b.left <= 0) continue;
+        const brick = asBrick(b);
+        if (b.fog) inField(() => drawFog(ctx, brick));
+        else drawCase(brick, time);
+      }
+      for (const [id, v] of hit) {
+        const next = v - dt * 4;
+        if (next <= 0) hit.delete(id);
+        else hit.set(id, next);
+      }
+      const playing = m.screen === "jeu" || m.screen === "pause" || m.screen === "compte";
+      for (const item of playing ? m.items : []) {
+        if (item.kind === "photo") {
+          const info = exhibits.get(item.brick);
+          const memory = { ...item, id: item.brick, x0: item.x, age: 0, seed: 0 };
+          inField(() => drawFallingPhoto(ctx, pictures.get(item.brick) ?? null, memory, { year: info?.year ?? 2026, futur: info?.kind === "futur" }, { time, reduced: reducedMotion }));
+        } else if (item.kind === "eraser") inField(() => drawEraser(ctx, item));
+        else {
+          const power = item.kind as Power;
+          const x = fx(item.x);
+          const y = fy(item.y);
+          const w = item.w * FIELD_RECT.s;
+          const h = item.h * FIELD_RECT.s + 4;
+          glow(x + w / 2, y + h / 2, 50, "255,255,255", 0.15);
+          ctx.fillStyle = POWER_COLOURS[power];
+          round(x - 8, y, w + 16, h, h / 2);
+          ctx.fill();
+          text(POWER_TEXT[power].label, x + w / 2, y + h / 2 + 1, 14, "#14172b", 800);
+        }
+      }
+      if (m.boss) {
+        duoHurt = Math.max(0, duoHurt - dt);
+        const boss: Effaceur = { ...m.boss, alive: true, t: 0, fog: 0, eraser: 0, hurt: duoHurt, fogs: 0 };
+        inField(() => {
+          if (boss.hp > 0) drawEffaceur(ctx, boss, { time, reduced: reducedMotion });
+          drawHealth(ctx, boss, { x: 52, y: 14 });
+        });
+      }
+      // The two paddles in their seat's colour, each with its player's first name above (stacked when the paddles
+      // meet, so that the names never cover each other).
+      const labels: { x: number; y: number }[] = [];
+      for (const p of m.paddles) {
+        const px = fx(p.x);
+        const py = fy(p.y);
+        const pw = p.w * FIELD_RECT.s;
+        const ph = p.h * FIELD_RECT.s;
+        if (p.me) duoPaddle = { x: px + pw / 2, y: py };
+        ctx.globalAlpha = p.greyed ? 0.4 : 1;
+        glow(px + pw / 2, py + ph / 2, pw * 0.7, "255, 255, 255", p.me ? 0.22 : 0.12);
+        ctx.fillStyle = p.colour;
+        round(px, py, pw, ph, ph / 2);
+        ctx.fill();
+        if (p.me) {
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          round(px, py, pw, ph, ph / 2);
+          ctx.stroke();
+        }
+        ctx.font = `700 16px ${FONT}`;
+        const label = fit(p.name, Math.max(80, pw));
+        let ly = py - 16;
+        const half = ctx.measureText(label).width / 2 + 6;
+        while (labels.some((l) => Math.abs(l.x - (px + pw / 2)) < half * 2 && Math.abs(l.y - ly) < 18)) ly -= 20;
+        labels.push({ x: px + pw / 2, y: ly });
+        text(label, px + pw / 2, ly, 16, p.colour, 800);
+        ctx.globalAlpha = 1;
+      }
+      const moving = !reducedMotion && m.screen === "jeu";
+      for (const ball of playing ? m.balls : []) {
+        let trail = duoTrails.get(ball.id);
+        if (!trail) duoTrails.set(ball.id, (trail = createTrail()));
+        if (moving) followBall(trail, ball.x, ball.y, dt);
+        const owner = m.paddles.find((p) => p.seat === ball.owner);
+        glow(fx(ball.x), fy(ball.y), 34, "255, 244, 224", 0.55);
+        inField(() => {
+          if (moving) drawTrail(ctx, trail!, ball.r);
+          drawMoon(ctx, ball.x, ball.y, ball.r);
+          // A thin ring in its owner's colour: whose ball it is.
+          if (owner) {
+            ctx.strokeStyle = owner.colour;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.r + 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        });
+      }
+      for (const id of duoTrails.keys()) if (!m.balls.some((b) => b.id === id)) duoTrails.delete(id);
+      particles(dt);
+      if (m.screen === "jeu" && m.tally.wallDoneAt !== null && !m.boss) blink(`Attrapez les dernières photos${NB}!`, bottom - 90, time);
+      ctx.restore();
+      duoBands(m);
+      duoScreens(m, view);
+      if (!reducedMotion && flash > 0.01) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${flash})`;
+        ctx.fillRect(0, 0, CANVAS.w, CANVAS.h);
+      }
+      flash *= Math.exp(-dt * 6);
+    },
     feed(events, game) {
       for (const e of events) {
         if (e.type === "touche") hit.set(e.id, 1);
@@ -378,50 +719,7 @@ export function createPainter(
       awake += dt;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-      // The picture: a deep blue, lighter towards the middle, and a faint grid like a gallery floor.
-      const bg = ctx.createRadialGradient(640, 330, 60, 640, 360, 760);
-      bg.addColorStop(0, "#151b45");
-      bg.addColorStop(1, "#05070f");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, CANVAS.w, CANVAS.h);
-
-      ctx.save();
-      if (!reducedMotion && shake > 0.2) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-      shake *= Math.exp(-dt * 9);
-
-      const left = fx(0);
-      const top = fy(0);
-      const right = fx(FIELD.w);
-      const bottom = fy(FIELD.h);
-      ctx.strokeStyle = "rgba(140, 150, 255, 0.06)";
-      ctx.lineWidth = 1;
-      for (let x = left; x <= right; x += 55) {
-        ctx.beginPath();
-        ctx.moveTo(x, top);
-        ctx.lineTo(x, bottom);
-        ctx.stroke();
-      }
-      for (let y = top; y <= bottom; y += 55) {
-        ctx.beginPath();
-        ctx.moveTo(left, y);
-        ctx.lineTo(right, y);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-      ctx.lineWidth = 2;
-      round(left - 4, top - 4, right - left + 8, bottom - top + 8, 10);
-      ctx.stroke();
-      // The edge below which a ball is lost.
-      ctx.fillStyle = "rgba(255, 90, 95, 0.85)";
-      ctx.fillRect(left, bottom - 2, right - left, 3);
-      ctx.fillStyle = "rgba(255, 90, 95, 0.12)";
-      ctx.fillRect(left, bottom - 16, right - left, 14);
-      if (game.mur.net) {
-        ctx.fillStyle = POWER_COLOURS.fusee;
-        ctx.fillRect(left, bottom - 6, right - left, 3);
-      }
-      // The room's wall of years: its scale on the left, and the line of today.
-      inField(() => drawTimeScale(ctx, { x: 22, size: 13 }));
+      const { left, top, right, bottom } = backdrop(dt, game.mur.net);
 
       // The memories set free rise from their open case and fade.
       for (let i = orbs.length - 1; i >= 0; i -= 1) {
@@ -511,43 +809,7 @@ export function createPainter(
       });
       trails.length = Math.min(trails.length, game.mur.balls.length);
 
-      // Shards of glass and points.
-      for (let i = shards.length - 1; i >= 0; i -= 1) {
-        const s = shards[i];
-        s.life -= dt;
-        if (s.life <= 0) {
-          shards.splice(i, 1);
-          continue;
-        }
-        s.vy += 620 * dt;
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.angle += s.spin * dt;
-        ctx.save();
-        ctx.translate(s.x, s.y);
-        ctx.rotate(s.angle);
-        ctx.globalAlpha = Math.min(1, s.life * 1.5);
-        ctx.fillStyle = s.colour;
-        ctx.beginPath();
-        ctx.moveTo(0, -s.size / 2);
-        ctx.lineTo(s.size / 2, s.size / 2);
-        ctx.lineTo(-s.size / 2, s.size / 3);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-      for (let i = floats.length - 1; i >= 0; i -= 1) {
-        const f = floats[i];
-        f.life -= dt;
-        if (f.life <= 0) {
-          floats.splice(i, 1);
-          continue;
-        }
-        f.y -= dt * 46;
-        ctx.globalAlpha = Math.min(1, f.life * 2);
-        text(f.text, f.x, f.y, f.big ? 30 : 24, f.colour, 900);
-        ctx.globalAlpha = 1;
-      }
+      particles(dt);
       if (game.screen === "jeu" && game.mur.phase === "pret" && !game.paused) {
         blink(view.touch ? "Touchez « Lancer »" : "Espace pour lancer la balle", bottom - 90, time);
       } else if (game.screen === "jeu" && game.mur.stage === "vide" && !game.paused) {
