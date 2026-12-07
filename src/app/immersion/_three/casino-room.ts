@@ -469,8 +469,9 @@ export function buildCasinoRoom(
   /** The middle of the reels, in the room. */
   const reelsAt = { x: jackpot.x + (JACKPOT_REELS[0].x + JACKPOT_REELS[2].x) / 2, y: JACKPOT_REELS[1].y, z: jackpot.z + 0.1 };
   const jackpotViews = {
-    // On a phone held upright: the machine, its reels and its lever high in the view, above the bar's words and buttons ...
-    upright: { centre: new THREE.Vector3(jackpot.x, 0.85, jackpot.z), distance: 3.2, elevation: 0.3 },
+    // On a phone held upright: the machine and its screen above it, seen almost straight on, between the page's header and
+    // the bar's words and buttons (checked at 360 × 740) ...
+    upright: { centre: new THREE.Vector3(jackpot.x, 1.0, jackpot.z), distance: 4.0, elevation: 0.15 },
     // ... and after a result, its screen alone, seen almost straight on.
     screen: {
       centre: new THREE.Vector3(jackpot.x, JACKPOT_SCREEN_AT.y, jackpot.z + JACKPOT_SCREEN_AT.z),
