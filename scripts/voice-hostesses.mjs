@@ -22,6 +22,9 @@
 //   node scripts/voice-hostesses.mjs make <mur|casino> <voice_id> [<public_owner_id>]
 //       Records every sentence of that hostess. With the voice already recorded in her manifest, only the
 //       missing sentences are recorded, and the recordings of sentences she no longer says are dropped.
+//   node scripts/voice-hostesses.mjs make <mur|casino> auto
+//       Picks the voice itself: the most used native French female voice of the library that suits a hostess
+//       and that neither the receptionist nor the other hostess speaks with, then records everything.
 //   node scripts/voice-hostesses.mjs make <mur|casino> same
 //       The missing sentences only, with the voice already in her manifest (after a line has changed).
 //
@@ -84,7 +87,7 @@ function mouthTrack(characters, starts) {
 }
 
 const [mode, room, voiceId, ownerId] = process.argv.slice(2);
-const usage = "Usage: node scripts/voice-hostesses.mjs count | voices | sample <mur|casino> <voice_id> [<public_owner_id>] | make <mur|casino> <voice_id> [<public_owner_id>] | make <mur|casino> same";
+const usage = "Usage: node scripts/voice-hostesses.mjs count | voices | sample <mur|casino> <voice_id> [<public_owner_id>] | make <mur|casino> <voice_id> [<public_owner_id>] | make <mur|casino> auto | make <mur|casino> same";
 
 if (mode === "count") {
   let all = 0;
@@ -189,9 +192,25 @@ if (mode === "voices") {
 } else if (mode === "make") {
   const manifestFile = manifestOf(room);
   const before = JSON.parse(await readFile(manifestFile, "utf8").catch(() => '{"voice":null,"sentences":{}}'));
-  const asked = voiceId === "same" ? before.voice?.id : voiceId;
+  let asked = voiceId === "same" ? before.voice?.id : voiceId;
+  let owner = ownerId;
+  if (voiceId === "auto") {
+    // The most used native French woman's voice of the library that suits a welcoming hostess, and that no
+    // other character of the museum already speaks with (the receptionist, the other hostess).
+    const voiceOf = async (file) => JSON.parse(await readFile(file, "utf8").catch(() => "{}")).voice?.id;
+    const others = Object.keys(ROOMS).filter((r) => r !== room).map((r) => manifestOf(r));
+    const taken = new Set((await Promise.all([join(ROOT, "src", "app", "immersion", "_lib", "voix-accueil.json"), ...others].map(voiceOf))).filter(Boolean));
+    const shared = (await call("/v1/shared-voices?page_size=40&language=fr&gender=female&sort=usage_character_count_1y")).voices ?? [];
+    const free = shared.filter((v) => !taken.has(v.voice_id));
+    const suits = (v) => /conversational|informative|narrative|social|entertainment/i.test(v.use_case ?? "") && !/old/i.test(v.age ?? "");
+    const chosen = free.find(suits) ?? free[0];
+    if (!chosen) throw new Error("No free French female voice found in the library.");
+    asked = chosen.voice_id;
+    owner = chosen.public_owner_id;
+    console.log(`Chosen voice for ${room}: ${chosen.name} (${[chosen.accent, chosen.age, chosen.use_case].filter(Boolean).join(", ")})`);
+  }
   if (!asked) throw new Error(`No voice recorded yet in voix-${ROOMS[room].folder}.json: give a voice_id.`);
-  const { id, name } = await ensureVoice(asked, ownerId, ROOMS[room].name);
+  const { id, name } = await ensureVoice(asked, owner, ROOMS[room].name);
   const lines = await hostessSentences(room);
   const all = lines.flatMap((l) => l.sentences);
   const dir = audioDir(room);

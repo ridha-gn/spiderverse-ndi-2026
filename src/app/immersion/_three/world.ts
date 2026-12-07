@@ -30,6 +30,7 @@ import { buildGallery } from "./gallery";
 import { columnSpots } from "./decor-plan";
 import { buildRotundaDecor } from "./rotunda-decor";
 import type { Hatch } from "./hatch";
+import type { SnackArrows } from "./snack-arrows";
 import type { CasinoRoom } from "./casino-room";
 import type { SocRoom } from "./soc-room";
 import type { Guard } from "./guard";
@@ -161,7 +162,9 @@ export type Area = {
   cyber?: SocRoom;
   /** The guard who works in that security room (museum only). */
   guard?: Guard;
-  /** The hostess of a games' room (the Mur hall, the casino): she welcomes the visitor (hostess.ts). */
+  /** The arrows to its coffee and snacks, while the room waits for both (snack-gate.ts). */
+  snackArrows?: SnackArrows;
+  /** Thehostess of a games' room (the Mur hall, the casino): she welcomes the visitor (hostess.ts). */
   hostess?: Hostess;
   /** The archive cabinets of the brick room, one per room of the museum. */
   archives?: MurArchives;

@@ -138,6 +138,36 @@ describe("the greeting", () => {
   });
 });
 
+describe("the word to start, once the visitor had their coffee and snack", () => {
+  const COUNTER_FRONT: Point = { x: 8.2, z: -1.6 }; // where the visitor eats a snack
+
+  it("turns to the visitor, says it while his voice is heard, then goes back to his routine", () => {
+    const g = assignTask(newGuard(), "hack", { dt: DT, visitor: COUNTER_FRONT, using: false, reduced: false });
+    expect(g.phase).toBe("rising");
+    const said = runUntil(g, (s) => s.task?.kind === "talk" && s.task.step === "talk", { visitor: COUNTER_FRONT });
+    expect(said.cues).toEqual(["hack"]);
+    expect(facing(said.g, COUNTER_FRONT)).toBeLessThan(0.3);
+    expect(guardClip(said.g, false)).toBe("talk");
+    expect(guardGaze(said.g)).toBe("visitor");
+    const talking = runUntil(said.g, (s) => s.taskT > 5, { visitor: COUNTER_FRONT, speaking: true });
+    expect(talking.g.task?.kind).toBe("talk");
+    const done = runUntil(talking.g, (s) => s.task?.kind !== "talk", { visitor: COUNTER_FRONT, speaking: false }, 30);
+    expect(done.cues).toEqual([]);
+  });
+
+  it("says it from where he stands with reduced motion", () => {
+    const g = assignTask(newGuard(), "hack", { dt: DT, visitor: COUNTER_FRONT, using: false, reduced: true });
+    expect(g.cue).toBe("hack");
+    expect(g.phase).toBe("seated");
+    expect(runUntil(g, (s) => s.task === null, { visitor: COUNTER_FRONT, reduced: true, speaking: false }, 5).g.task).toBeNull();
+  });
+
+  it("does not interrupt a hand-over", () => {
+    const serving = assignTask(newGuard(), "serve", { dt: DT, visitor: RACKS_FRONT, using: false, reduced: false });
+    expect(assignTask(serving, "hack", { dt: DT, visitor: RACKS_FRONT, using: false, reduced: false })).toBe(serving);
+  });
+});
+
 describe("the cheers", () => {
   const atCoffee = () => runUntil({ ...newGuard(), left: 0 }, (s) => s.phase === "coffee", { visitor: null }, 60).g;
 
