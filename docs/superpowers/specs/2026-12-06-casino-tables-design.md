@@ -334,3 +334,46 @@ gains the materials of a real casino hall, all drawn in code (canvas textures in
   almost straight on below the header (centre 1.0 m, 4.0 m away), and its screen alone after the reels stop.
 - **`TableGame` widened early**: the type gained `"jackpot"` with the machine itself (its controls are
   `casino-control` targets of that game), and the page played it once wired (`TABLE_GAMES`).
+
+### 9.4 The poker, played at its table on a computer (7 December)
+
+The user's request of 7 December, at the poker's turn: « now the cards make them playable, i can move them and all
+that and make the texture even more better and make the table even more bigger », then « dont include this version
+on the phone just for the pc right now ». So the poker of §5.8 changes:
+- **On a computer only.** The poker is played at its table only on a computer; a phone (and a tablet) keeps
+  today's side panel, unchanged. *Builder's call:* a computer is `(pointer: fine) and (min-width: 1024px)`
+  (`POKER_COMPUTER`), checked live; a touch on a hybrid device still taps the controls, and only a mouse or a pen
+  drags.
+- **A bigger table, finer textures.** An oval of 2.3 × 1.35 m over a padded oxblood leather rail with cream
+  stitches, its felt at 0.86 m, a walnut top and apron with brass beads, two turned walnut pedestals on brass
+  feet. The baize is drawn in code: a woven nap with a vignette, a gold pinstripe, the medallion « Casino des
+  Souvenirs · Musée · 2046 », a dealing spot, the two zones in teal and rose with their words, and the bet's ring.
+  No model is used. *Builder's calls:* the table stays where the round one stood, turned to the middle of the room;
+  Nova's walnut-and-brass card shoe and the house's rack stand on Nova's side, across from the visitor, and the
+  visitor's chips on their right; the two zones lie side by side on the visitor's half, the dealing spot in the
+  middle, the bet's spot between the zones.
+- **The card and the chips are moved by hand.** Pressed with the mouse, the card lifts and follows the pointer on
+  the felt; let go on a zone it answers, elsewhere it stays where it was put. The bet chips move the same way; they
+  answer nothing (the bet is chosen with 1 2 3, the bar or a click on the stack). The keys and a click on a zone
+  still answer. *Builder's calls:*
+  - **The play view.** The camera frames the whole felt and the whole screen behind it (`pokerViews.play`), not
+    the felt alone, because Nova's statement, the question, is only on the screen. The table is then about 56 % of
+    the width at 1280 × 800, so the card held lifts 22 cm, tilts its face 1 rad to the visitor and grows 2.2× to
+    read (title, room, rarity); at rest it is its own size.
+  - **Only a real let-go is a drop.** A short click (under 7 px), the browser taking the pointer back, a lost
+    capture, the pointer leaving the view, the window losing the focus, leaving the table: the piece goes back
+    where it was taken and nothing is answered (final review).
+  - **The card is always taken where it is pressed.** Its target stands above the zones' and the bet chips', and a
+    press prefers the card or the chips to any other target under the pointer, so a card lying over a zone or over
+    the chips is taken, never answered.
+  - **Free felt only.** The card never goes onto the shoe, the rack or the visitor's stack (keep-out boxes), so it
+    can always be taken again.
+  - **Nothing moves after the answer** until the next hand; nothing can be taken while the page waits for the
+    server, and a bet chosen while the chips are held is applied when they are put down.
+- **The answer's motion.** The card slides to its zone, the bet chips slide onto the same zone (as §5.3 and §5.8
+  say), the card turns over, then the chips go to the house or come back with the gain; only then are the verdict,
+  the clues and the chip count told. With reduced motion everything is placed at once.
+- **The screen.** *Builder's call:* the table is built with a neutral screen (« Poker des Souvenirs », « Vrai, ou
+  bluff ? », « Nova dit vrai, ou bluffe ? ») that names no key and no click, since a phone sees it too and plays in
+  the panel; the keys and the drag are named only once the poker is open at its table on a computer, and the bar
+  puts the neutral screen back when it leaves with no hand. A hint (« Indice ») adds Nova's hint line.
