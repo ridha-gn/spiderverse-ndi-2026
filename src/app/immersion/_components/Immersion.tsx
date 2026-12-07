@@ -27,6 +27,7 @@ import { CasinoPanel } from "./CasinoPanel";
 import { DiceTableBar } from "./DiceTableBar";
 import { RouletteTableBar } from "./RouletteTableBar";
 import { JackpotTableBar } from "./JackpotTableBar";
+import { PokerTableBar } from "./PokerTableBar";
 import { HowToPlay } from "../../(app)/table/_components/CasinoBar";
 import { Jeton } from "../../(app)/table/_components/Jeton";
 import { useSpin } from "../../(app)/table/_components/spin";
@@ -38,7 +39,9 @@ import type { TableCard, TableRoom } from "../../(app)/table/_lib/data/deck";
 import type { TableView } from "../../(app)/table/_lib/store/view";
 import { legendaryCount } from "../../(app)/table/_lib/games/collection";
 import { CASINO_ROOM, isCasinoObject, novaView, type CasinoView } from "../_lib/casino";
-import { playsOnTable } from "../_lib/casino-tables";
+import { POKER_COMPUTER, playsOnTable } from "../_lib/casino-tables";
+import type { PokerPiece } from "../_lib/casino-poker";
+import type { PokerCall } from "../../(app)/table/_lib/games/poker";
 import { refresh as refreshCyber, useEscape } from "../../cyber-escape/_lib/client";
 import { EQUIPMENT, nextStep, solvedCount } from "../../cyber-escape/_lib/game";
 import { DECOR } from "../../cyber-escape/_lib/decor";
@@ -149,6 +152,15 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [touch, setTouch] = useState(false);
+  /** A computer (a mouse and a wide screen): only there is the poker played at its table, its card moved by hand. */
+  const [computer, setComputer] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia(POKER_COMPUTER);
+    const update = () => setComputer(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [areaName, setAreaName] = useState<string>(RECEPTION.name);
   /** The Cyber Escape game, kept by the server for this browser and shared with its own page: the security room of the 3D visit shows it. */
   const cyberGame = useEscape();
@@ -216,6 +228,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [rouletteLanded, setRouletteLanded] = useState(0);
   /** The same for the jackpot's reels. */
   const [jackpotLanded, setJackpotLanded] = useState(0);
+  /** The same for the poker's card turned over and its chips moved. */
+  const [pokerLanded, setPokerLanded] = useState(0);
+  /** The poker's bar, for a card or chips put down on the felt after a drag. */
+  const tableDrop = useRef<((piece: PokerPiece, zone: PokerCall | null) => void) | null>(null);
   /** The table's bar, for the controls clicked or tapped on the table in the room. */
   const tableControl = useRef<((control: string) => void) | null>(null);
   useEffect(() => {
@@ -837,8 +853,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           onTableLanded: (game) => {
             if (game === "des") setTableLanded((n) => n + 1);
             else if (game === "roulette") setRouletteLanded((n) => n + 1);
-            else setJackpotLanded((n) => n + 1);
+            else if (game === "jackpot") setJackpotLanded((n) => n + 1);
+            else setPokerLanded((n) => n + 1);
           },
+          // The poker's card or chips put down on the felt (a computer): its bar decides (the card on a zone answers).
+          onTableDrop: (_game, piece, zone) => tableDrop.current?.(piece, zone),
         },
         {
           touch: isTouch,
@@ -1029,8 +1048,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   /** A station of the casino: its wheel, Nova, a game's table, the collection case, the golden die. */
   const casinoId = openId?.startsWith("casino:") ? openId.slice("casino:".length) : null;
   const casinoOpen = casinoId && isCasinoObject(casinoId) ? casinoId : null;
-  /** A game of the casino played on its table, not on a side panel (the dice, the roulette and the jackpot). */
-  const atTable = casinoOpen && playsOnTable(casinoOpen) ? casinoOpen : null;
+  /** A game of the casino played on its table, not on a side panel (the dice, the roulette, the jackpot; the poker on a computer). */
+  const atTable = casinoOpen && playsOnTable(casinoOpen, computer) ? casinoOpen : null;
   // While it is played, the keys are the table's (the visit keeps E and Échap) and its controls answer the pointer.
   useEffect(() => {
     if (!atTable) return;
@@ -1828,6 +1847,20 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
           landed={jackpotLanded}
           bindRoomControls={(handler) => {
             tableControl.current = handler;
+          }}
+          holdView={setHeldView}
+        />
+      ) : atTable === "poker" ? (
+        <PokerTableBar
+          casino={casino}
+          api={api.current}
+          touch={touch}
+          landed={pokerLanded}
+          bindRoomControls={(handler) => {
+            tableControl.current = handler;
+          }}
+          bindDrops={(handler) => {
+            tableDrop.current = handler;
           }}
           holdView={setHeldView}
         />

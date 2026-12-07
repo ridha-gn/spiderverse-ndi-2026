@@ -184,8 +184,27 @@ its only control (a click or a tap on it, or Entrée or Espace); the three reels
 blur and stop left to right on the server's pull, in about 3 s, each with its stop sound, and only then does the
 screen explain the pull (the three values and where each came from) and, on a win, show the legendary card in gold
 with its halo. A pull the server refuses (fewer than 3 jetons) shows « Mise refusée » and its message on the screen,
-and nothing moves. With reduced motion the reels stop at once. The other stations still open their panel; the
-poker and the Roue will move onto their tables in the next PRs.
+and nothing moves. With reduced motion the reels stop at once.
+
+Since 7 December (same design, §9.4) the « Poker des Souvenirs » is played at its own table **on a computer only**
+(a mouse or a trackpad, and a window 1024 px wide or more); on a phone or a tablet E at the station still opens the
+poker in its side panel, as before. The table is a big oval of 2.3 × 1.35 m, its baize drawn with the museum's
+medallion, two zones « Je te crois » and « Je détecte un bluff », a dealing spot and the bet's spot, inside a padded
+oxblood leather rail on walnut and brass; Nova's card shoe and the house's chips stand across from the visitor, the
+visitor's chips on their right, and a screen floats behind the table. On opening, a card slides out of the shoe, face
+up with its title, room and rarity (its year and kind hidden), and the screen gives Nova's statement. The card and the
+bet chips are moved with the mouse: pressed, the card lifts towards the visitor, tilts and grows so that it reads, and
+follows the pointer on the felt (never onto the shoe, the rack or the stack); let go on a zone, it answers. Let go
+elsewhere it stays where it was put, and a drag that does not end with the button let go (the window losing the focus,
+the pointer leaving the view) puts the card back where it was taken, without answering. The chips can be dragged too,
+and the bet is chosen with 1, 2, 3, the bar or a click on the stack. The keys still play everything: N a new hand,
+C « Je te crois », B « Je détecte un bluff », ← → and Entrée or Espace. When the answer is sent, the card slides to
+its zone with the chips bet, turns over to show its year and its kind (« Fait réel », or « Souvenir du futur —
+imaginé » with its « SCÉNARIO FICTIF » stamp), and the chips go to the house or come back with their gain; only then
+do the screen, the bar and the live region tell the verdict, the clues and the room to see the card in. With reduced
+motion the card turns at once. A refused answer shows « Mise refusée » and the server's message, and the card and the
+chips go back. The table's screen, seen from the room or from a phone, names no key and no click. The Roue keeps its
+panel; it moves onto its table in the next PR.
 
 The room's look (same design, §9.2) is now that of a real casino hall, still about 70 % science fiction and 30 %
 Tunisian, its layout unchanged: a deep-navy carpet woven with a lattice of eight-pointed stars in muted gold and
@@ -194,7 +213,7 @@ the zellige band, and above it a deep-plum fabric with a faint star damask; bras
 columns; a coffered ceiling of dark walnut beams edged with a thin cyan cove line, so that the neon circuits read as
 part of a designed ceiling. The game tables share one set of materials (`src/app/immersion/_three/casino-materials.ts`):
 the dice table is now walnut with a padded oxblood leather edge, brass trim and a baize tray, and the poker table
-baize in a leather rail on a walnut and brass pedestal. A brass pendant lamp hangs over each game table and lights
+baize in a leather rail on a walnut and brass pedestal (now the big oval table above). A brass pendant lamp hangs over each game table and lights
 it with a warm pool (a spotlight on a computer with a standard screen; on a high-density screen or a phone, no extra light but a soft glow laid on the table), so the
 eye goes to where one plays. Every texture is drawn in code; the floating screens, the sign and Nova's bubble keep
 their contrast.
