@@ -8,7 +8,7 @@
 //
 // No drawing, no three.js, no network here, so the tests can play whole matches.
 
-import { MAX_COMBO, POINTS, type BrickSpec, type Kind } from "../../../(app)/mur/_lib/wall";
+import { MAX_COMBO, POINTS, POWERS, type BrickSpec, type Kind } from "../../../(app)/mur/_lib/wall";
 
 export type Seat = number;
 
@@ -27,7 +27,8 @@ export type Trajectory = { ball: string; seq: number; by: Seat; t: number; x: nu
  * - `l`: a ball they owned fell (`t` is when it crossed the paddle line);
  * - `c`: their paddle caught a falling item (a photo, a bonus, an eraser);
  * - `b`: their ball hit L'Effaceur;
- * - `s`: they launched a ball from their paddle.
+ * - `s`: they launched a ball from their paddle;
+ * - `n`: « Fusée réutilisable » sent their falling ball back up instead of losing it.
  */
 export type Fact =
   | ["h", brick: string, t: number, by: Seat, rally: number]
@@ -35,7 +36,8 @@ export type Fact =
   | ["l", ball: string, t: number, by: Seat]
   | ["c", item: string, t: number, seat: Seat]
   | ["b", t: number, by: Seat]
-  | ["s", ball: string, t: number, seat: Seat];
+  | ["s", ball: string, t: number, seat: Seat]
+  | ["n", ball: string, t: number, seat: Seat];
 
 /** The match, as the inviter set it: who plays, whether slowly, and when the first balls leave (server ms). */
 export type DuoHeader = { match: string; host: Seat; guest: Seat; slow: boolean; startAt: number };
@@ -149,13 +151,18 @@ export type Tally = {
   /** Lost balls waiting to come back: after `after` breaks in all, launched by `from` as ball `R<n>`. */
   rescues: { n: number; after: number; from: Seat; launched: boolean }[];
   bossHp: number;
-  /** Every brick is broken (null: not yet). */
+  /** Every brick is broken (null: not yet). Then the balls leave the field until L'Effaceur comes. */
   wallDoneAt: number | null;
+  /** « Fusée réutilisable » caught and not used yet. */
+  nets: number;
   result: "jeu" | "gagne" | "perdu";
 };
 
-/** Everything the match shows, computed from the merged facts alone. */
-export function tally(facts: readonly Fact[], wall: DuoWall, header: DuoHeader): Tally {
+/**
+ * Everything the match shows, computed from the merged facts alone. `bossFrom`: when L'Effaceur comes (match
+ * ms, from `effaceurStart`), null while unknown; before it, the empty wall's balls and blows count for nothing.
+ */
+export function tally(facts: readonly Fact[], wall: DuoWall, header: DuoHeader, bossFrom: number | null = null): Tally {
   const f = figures(header.slow);
   const t: Tally = {
     score: 0,
@@ -173,6 +180,7 @@ export function tally(facts: readonly Fact[], wall: DuoWall, header: DuoHeader):
     rescues: [],
     bossHp: f.bossHp,
     wallDoneAt: null,
+    nets: 0,
     result: "jeu",
   };
   const roomOf = new Map(wall.bricks.map((b) => [b.id, b.room]));
@@ -219,7 +227,12 @@ export function tally(facts: readonly Fact[], wall: DuoWall, header: DuoHeader):
           t.cleared.push(room);
           t.score += POINTS.rangee;
         }
-        if (t.wallDoneAt === null && [...t.left.values()].every((n) => n <= 0)) t.wallDoneAt = time;
+        if (t.wallDoneAt === null && [...t.left.values()].every((n) => n <= 0)) {
+          // The wall is empty: its balls leave the field, as on the solo wall.
+          t.wallDoneAt = time;
+          t.inPlay.clear();
+          for (const r of t.rescues) r.launched = true;
+        }
         break;
       }
       case "l": {
@@ -227,7 +240,6 @@ export function tally(facts: readonly Fact[], wall: DuoWall, header: DuoHeader):
         if (!t.inPlay.has(ball) || (lastTouch.get(ball) ?? -Infinity) >= time - DUO.touchGrace) break;
         t.inPlay.delete(ball);
         t.lost.add(ball);
-        if (t.wallDoneAt !== null) break;
         if (t.inPlay.size > 0) {
           t.rescues.push({ n: t.rescues.length + 1, after: t.breaks.length + DUO.rescueAfter, from: other(owner.get(ball) ?? by), launched: false });
           break;
@@ -245,10 +257,14 @@ export function tally(facts: readonly Fact[], wall: DuoWall, header: DuoHeader):
         if (t.caught.has(item)) break;
         t.caught.set(item, { t: time, seat });
         t.score += item.startsWith("photo:") ? POINTS.souvenir : item.startsWith("power:") ? POINTS.bonus : 0;
+        if (item.startsWith("power:") && POWERS[item.slice("power:".length)] === "fusee") t.nets += 1;
         break;
       }
+      case "n":
+        if (t.nets > 0) t.nets -= 1;
+        break;
       case "b": {
-        if (t.wallDoneAt === null || t.bossHp <= 0) break;
+        if (bossFrom === null || x[1] < bossFrom || t.bossHp <= 0) break;
         t.bossHp -= 1;
         t.score += POINTS.effaceur;
         if (t.bossHp === 0) {

@@ -113,7 +113,7 @@ describe("tally", () => {
     const boss: Fact[] = Array.from({ length: DUO.slow.bossHp }, (_, i) => ["b", 2000 + i, i % 2] as Fact);
     const early = tally(mergeFacts([...start, ["b", 100, 0]], []), wall, { ...HEADER, slow: true });
     expect(early.bossHp).toBe(DUO.slow.bossHp);
-    const t = tally(mergeFacts([...start, ["h", "a1", 100, 0, 0], ["h", "a1", 200, 1, 1], ...boss], []), wall, { ...HEADER, slow: true });
+    const t = tally(mergeFacts([...start, ["h", "a1", 100, 0, 0], ["h", "a1", 200, 1, 1], ...boss], []), wall, { ...HEADER, slow: true }, 1500);
     expect([t.wallDoneAt, t.bossHp, t.result]).toEqual([200, 0, "gagne"]);
   });
 });

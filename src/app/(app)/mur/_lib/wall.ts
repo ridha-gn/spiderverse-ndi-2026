@@ -33,7 +33,7 @@ export const BALL_R = 8;
 export const LIVES = 3;
 export const WIDE_SECONDS = 15;
 const MAX_BALLS = 6;
-const FALL_SPEED = 170;
+export const FALL_SPEED = 170;
 const PADDLE_SPEED = 720;
 
 export const POINTS = { touche: 10, casse: 50, rangee: 200, bonus: 25, souvenir: 100, effaceur: 100, vaincu: 1000, brouillard: 10 } as const;
@@ -299,7 +299,7 @@ function catchPower(mur: Mur, power: Power, events: MurEvent[], from: string): v
 }
 
 /** A fixed number in [0, 1) for a text (no randomness: the same text always gives the same number). */
-function hash01(id: string): number {
+export function hash01(id: string): number {
   let h = 2166136261;
   for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   return (h >>> 0) / 4294967296;
