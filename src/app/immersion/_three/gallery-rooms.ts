@@ -26,6 +26,8 @@ import { buildGuard, type Guard } from "./guard";
 import { buildHostess, type Hostess } from "./hostess";
 import { buildCasinoRoom, casinoShell, type CasinoRoom } from "./casino-room";
 import { CASINO_SIZE, casinoLayout } from "../_lib/casino-layout";
+import { reelStrips, type ReelId } from "../_lib/casino-jackpot";
+import { metaOf } from "../../(app)/table/_lib/data/cards";
 import { consoleTexture, masonryTexture, portalTexture, signTexture } from "./textures";
 import { buildHatch, type Hatch } from "./hatch";
 import { COULOIR, HATCH_ABOVE_TARGET, MUR_FROM_COULOIR, MUR_HATCH, SOC_FROM_COULOIR } from "./couloir-plan";
@@ -132,11 +134,26 @@ function archives(group: THREE.Group, highQuality: boolean, reducedMotion: boole
   };
 }
 
-function casino(group: THREE.Group, w: number, d: number, highQuality: boolean, reducedMotion: boolean): Decor {
+/**
+ * What the casino's slot machine carries on its reels, from the casino's own deck (src/app/(app)/table/_lib/data/deck.ts):
+ * every exhibit of the open rooms, with its room's name, its year and its impact line (cards.ts), in the museum's order.
+ */
+function casinoStrips(content: WallContent): Record<ReelId, string[]> {
+  const names = new Map(content.levels.map((l) => [l.room, l.name]));
+  const cards = content.specs.map((spec) => ({
+    room: spec.room,
+    year: spec.year,
+    impact: metaOf({ id: spec.id, kind: spec.kind, title: content.exhibits.get(spec.id)?.title ?? "" }).impact,
+  }));
+  return reelStrips(cards, (slug) => names.get(slug) ?? slug);
+}
+
+function casino(group: THREE.Group, w: number, d: number, highQuality: boolean, content: WallContent): Decor {
+  const { reducedMotion } = content;
   // The wheel on its stage, the card, Nova, the games' stations and the lights (casino-room.ts); the console,
   // against the left wall between the poker table and the roulette, opens the casino's own pages.
   const high = CASINO_SIZE.high; // taller than the usual rooms: the sign stays in sight above the wheel
-  const room = buildCasinoRoom(group, w, d, high, reducedMotion, highQuality);
+  const room = buildCasinoRoom(group, w, d, high, reducedMotion, highQuality, casinoStrips(content));
   const { console: at } = casinoLayout(w, d);
   // By the way in, the casino's hostess welcomes the visitor.
   const hostess = buildHostess("casino", reducedMotion);
@@ -247,7 +264,7 @@ export function buildGalleryRoom(room: GalleryRoom, highQuality: boolean, conten
         })
       : undefined;
   const decor =
-    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, RW, RD, highQuality, content.reducedMotion) : wall(group, highQuality, arcade!, content);
+    room.slug === "galerie-archives" ? archives(group, highQuality, content.reducedMotion) : room.slug === "galerie-table" ? casino(group, RW, RD, highQuality, content) : wall(group, highQuality, arcade!, content);
   const high = decor.high ?? HIGH;
 
   // The room itself: one box seen from inside (+x, -x, ceiling, floor, the doorway's wall, the far wall).

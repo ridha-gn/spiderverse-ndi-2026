@@ -6,13 +6,16 @@ import type { CasinoObject } from "./casino";
 
 const NB = "\u00a0";
 
-/** The games that can be played on a table in the room, not on a side panel (the roulette's rules: casino-roulette.ts). */
-export type TableGame = "des" | "roulette";
 /**
- * The games actually played on their table today: the dice and the roulette. Every other station of the casino (the
- * Roue, the poker, the jackpot, Nova, the case, the board, the golden die) keeps its side panel.
+ * The games played on a table in the room, not on a side panel: the dice, the roulette (its rules: casino-roulette.ts)
+ * and the jackpot, on its slot machine (casino-jackpot.ts).
  */
-export const TABLE_GAMES: readonly TableGame[] = ["des", "roulette"];
+export type TableGame = "des" | "roulette" | "jackpot";
+/**
+ * The games played on their table: the dice, the roulette and the jackpot. Every other station of the casino (the Roue,
+ * the poker, Nova, the case, the board, the golden die) keeps its side panel.
+ */
+export const TABLE_GAMES: readonly TableGame[] = ["des", "roulette", "jackpot"];
 export const playsOnTable = (id: CasinoObject): id is TableGame => (TABLE_GAMES as readonly string[]).includes(id);
 
 /**

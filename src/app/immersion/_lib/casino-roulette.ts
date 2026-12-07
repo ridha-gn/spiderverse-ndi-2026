@@ -74,8 +74,8 @@ export function chooseSlot(period: PeriodId, seed: number): number {
   return pockets[Math.floor(seeded(seed)() * pockets.length)];
 }
 
-/** A whole number from a spin's id (FNV-1a), the seed of its pocket. */
-function seedOf(id: string): number {
+/** A whole number from a spin's id (FNV-1a), the seed of its pocket; the jackpot seeds its pull from its id the same way. */
+export function seedOf(id: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
   return h >>> 0;
@@ -200,15 +200,16 @@ function oddsOf(state: RouletteState, period: PeriodId) {
   return { odds, rooms };
 }
 
-function gainLine(won: RouletteShown["won"]): string {
+/** The gain in one line of a table's screen (the roulette's and the jackpot's). */
+export function gainLine(won: RouletteShown["won"]): string {
   if (won.isNew && won.legendary) return `Nouvelle carte, en édition légendaire${NB}!`;
   if (won.isNew) return `Nouvelle carte${NB}!`;
   if (won.legendary) return `Édition légendaire${NB}!`;
   return `Doublon${NB}: +${won.points} point${won.points > 1 ? "s" : ""} de collection`;
 }
 
-/** The page's gainText (collection.ts), with non-breaking spaces. */
-function gainWords(won: RouletteShown["won"], title: string): string {
+/** The page's gainText (collection.ts), with non-breaking spaces (the jackpot says it too). */
+export function gainWords(won: RouletteShown["won"], title: string): string {
   const points = `${won.points} point${won.points > 1 ? "s" : ""} de collection`;
   if (won.isNew && won.legendary) return `${quoted(title)} rejoint votre collection, en édition légendaire.`;
   if (won.isNew) return `${quoted(title)} rejoint votre collection.`;

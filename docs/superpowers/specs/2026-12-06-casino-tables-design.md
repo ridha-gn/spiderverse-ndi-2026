@@ -315,3 +315,22 @@ gains the materials of a real casino hall, all drawn in code (canvas textures in
   on a high-density screen they cost about 10 ms, so there, as on a phone, the warm disc is laid on the table.*
 - Budget: textures 512–1024 px, made once and shared; nothing new when `highQuality` is off but the
   textures; the room's frame time is checked in the headless proof against today's.
+
+### 9.3 The jackpot, as built (*builder's calls* in its PR)
+
+- **The screen above the machine**: a 1.1 × 0.62 m screen floats directly above the cabinet, leaning a little
+  towards the visitor, and the station's title floats higher; beside it, the framing would have been twice as wide,
+  too wide for a phone held upright. It never covers the reels.
+- **The lever is the only control**: a click or a tap on the lever or the machine's front, or Entrée or Espace,
+  pulls it. It is never locked for want of jetons: the server decides, and a refused pull shows « Mise refusée » and
+  the server's message on the 3D screen, in the bar and in the live region, and nothing moves.
+- **Strips of 20 slots**: each reel carries 20 entries from the casino's deck (room names, years, impact lines),
+  in a fixed order with no two equal neighbours. A pull lands each reel on the slot opposite the one showing at
+  launch, and that slot is repainted with the server's value while it is out of sight. The deck reaches the room
+  through `gallery-rooms.ts`, from the open rooms' exhibits.
+- **The camera**: during a pull, the reels and the lever up close (`pull`, 1.0 × 0.6 m, so that the lever's ball is
+  in view and the impact reel's two small lines read); on a computer, the machine and its whole screen between the
+  page's header and the bar (centre 1.3 m, 3.3 m away); on a phone held upright, the machine and its screen seen
+  almost straight on below the header (centre 1.0 m, 4.0 m away), and its screen alone after the reels stop.
+- **`TableGame` widened early**: the type gained `"jackpot"` with the machine itself (its controls are
+  `casino-control` targets of that game), and the page played it once wired (`TABLE_GAMES`).

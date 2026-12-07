@@ -177,8 +177,15 @@ the controls are also two rows of 44 px buttons at the bottom, labelled as on th
 « ×1 », « ×10 », « ×100 », « Reculer »); on a phone held upright the bar also writes the lesson, and the camera
 rises to the screen after each result and comes back to the tray at the next throw. On a computer the buttons
 appear when tabbed to. The roulette (« La Roulette Souvenir ») is played the same way on its table: keys 1, 2 and 3 choose the
-period, Entrée or Espace launches the ball, and the spin ends in a pocket of that period. The other stations
-still open their panel; the jackpot, the poker and the Roue will move onto their tables in the next PRs.
+period, Entrée or Espace launches the ball, and the spin ends in a pocket of that period. The jackpot (« Jackpot
+Souvenir ») is played at its machine: a real slot machine (the model « Slot-machine », its sign and panels redrawn
+with the museum's own French artwork, no English and no dollar sign) with a screen floating above it. Its lever is
+its only control (a click or a tap on it, or Entrée or Espace); the three reels Salle, Année, Impact spin with a
+blur and stop left to right on the server's pull, in about 3 s, each with its stop sound, and only then does the
+screen explain the pull (the three values and where each came from) and, on a win, show the legendary card in gold
+with its halo. A pull the server refuses (fewer than 3 jetons) shows « Mise refusée » and its message on the screen,
+and nothing moves. With reduced motion the reels stop at once. The other stations still open their panel; the
+poker and the Roue will move onto their tables in the next PRs.
 
 The room's look (same design, §9.2) is now that of a real casino hall, still about 70 % science fiction and 30 %
 Tunisian, its layout unchanged: a deep-navy carpet woven with a lattice of eight-pointed stars in muted gold and
