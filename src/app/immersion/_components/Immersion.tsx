@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
@@ -84,6 +84,9 @@ import { archiveDrawer } from "../_lib/archive-drawer";
 import { Ecoute } from "./Ecoute";
 import { Carnet, Digicode, Feuillet, Noyau } from "./Quete";
 import { RecommencerQuete } from "./RecommencerQuete";
+
+/** « Visiter à deux »: loaded only when the visitor asks for it or opens a shared link (`?visite=`). */
+const VisiteADeux = lazy(() => import("./VisiteADeux").then((m) => ({ default: m.VisiteADeux })));
 import { DEFAULT_SETTINGS, Reglages, loadSettings, saveSettings, voiceVolume, type Settings } from "./Reglages";
 
 type Props = {
@@ -261,6 +264,11 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   const [journal, setJournal] = useState(false);
   /** « Recommencer la quête » was pressed in the top bar: the question is on screen. */
   const [askRestart, setAskRestart] = useState(false);
+  /** « Visiter à deux »: null in a solo visit (nothing of it loaded); the link's code, and whether its dialog is shown. */
+  const [visite, setVisite] = useState<{ code: string | null; open: boolean } | null>(null);
+  /** The shared visit once it is on: its code and how many are in it (the top bar's button). */
+  const [visiteOn, setVisiteOn] = useState<{ code: string; count: number } | null>(null);
+  const debugRef = useRef(false);
   /** In the archives: the core has been woken and the last memory is coming back. */
   const [restoring, setRestoring] = useState(false);
   /** What the narrator is saying: the sentence is the subtitle. */
@@ -871,6 +879,10 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         (window as unknown as { __museeVoix?: Narrator }).__museeVoix = narrator.current;
       }
       setPhase("running");
+      debugRef.current = debug;
+      // A shared link: the visit's dialog checks its code (and the multiplayer code is loaded only now).
+      const shared = params.get("visite");
+      if (shared !== null) setVisite({ code: shared.trim().toUpperCase(), open: true });
       showTips();
       museum.requestLock();
     } catch (error) {
@@ -892,8 +904,8 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
   // While a paper, the journal or the words of the core are on screen the visitor stands still and the mouse is free.
   const telling = openId === "quest:core" && !quest.includes("memory");
   useEffect(() => {
-    api.current?.setReading(Boolean(doc) || journal || telling || help || askRestart);
-  }, [doc, journal, telling, help, askRestart]);
+    api.current?.setReading(Boolean(doc) || journal || telling || help || askRestart || Boolean(visite?.open));
+  }, [doc, journal, telling, help, askRestart, visite?.open]);
 
   // Tell the engine how much of the view the panel hides, so that the examined
   // object stays centred in what is left (beside the panel, or above it on a phone).
@@ -946,7 +958,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, select")) return;
-      if (doc || journal || help || askRestart) return; // the paper, the journal, the help and the question have their own keys
+      if (doc || journal || help || askRestart || visite?.open) return; // the paper, the journal, the help, the question and the visit's dialog have their own keys
       if (mvpScene) return; // the MVP cutscene: only Échap and E, which the engine hears, skip it
       if (atTable) return; // at a table, the keys are the game's (E and Échap still leave it: the engine's)
       const key = event.key.toLowerCase();
@@ -1385,6 +1397,26 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                       <path d="M4 4v4.5h4.5" />
                     </svg>
                     <span className="max-sm:hidden">Recommencer la quête</span>
+                  </button>
+                )}
+                {/* « Visiter à deux »: invite friends by a link and see each other in the museum. */}
+                {!busy && (
+                  <button
+                    type="button"
+                    onClick={() => setVisite((v) => ({ code: v?.code ?? null, open: true }))}
+                    aria-haspopup="dialog"
+                    aria-label={visiteOn ? `Visite à deux ${visiteOn.code}, ${visiteOn.count} visiteurs` : "Visiter à deux"}
+                    data-track="3D : visiter à deux"
+                    className={`${button} max-sm:min-w-11 max-sm:justify-center ${visiteOn ? "bg-white/15" : ""}`}
+                  >
+                    {/* Two people: on a phone the words do not fit beside the other buttons at 360 px. */}
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="sm:hidden">
+                      <circle cx="9" cy="8" r="3.2" />
+                      <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+                      <circle cx="16.5" cy="9" r="2.6" />
+                      <path d="M15.5 14.2c2.6-.3 4.6 1.3 5.1 4.3" />
+                    </svg>
+                    <span className="max-sm:hidden">{visiteOn ? `À deux · ${visiteOn.count}` : "Visiter à deux"}</span>
                   </button>
                 )}
                 <button
@@ -2139,6 +2171,22 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
         />
       )}
       {phase === "running" && askRestart && <RecommencerQuete onConfirm={restartQuest} onCancel={() => setAskRestart(false)} />}
+      {phase === "running" && visite && api.current && (
+        <Suspense fallback={null}>
+          <VisiteADeux
+            api={api.current}
+            linkCode={visite.code}
+            open={visite.open}
+            defaultName={profile?.name ?? ""}
+            debug={debugRef.current}
+            onOpen={(open) => setVisite((v) => (v ? { ...v, open } : v))}
+            onStatus={(status) => {
+              setVisiteOn(status);
+              if (!status) setVisite(null);
+            }}
+          />
+        </Suspense>
+      )}
       {phase === "running" && doc && <Feuillet id={doc} touch={touch} onClose={() => setDoc(null)} />}
 
       {/* The entrance: one door to push. How to move is in « Aide et commandes ». */}
