@@ -50,35 +50,62 @@ export type DuoChannel = DuoLink & {
   present(): { seat: Seat; name: string; area: string }[];
   /** The visitors inviting this one to a match now. */
   invitations(): { seat: Seat; name: string; post: DuoPost }[];
-  /** The loop's « send now ». */
-  onUrgent(send: () => void): void;
+  /** « Send now »: the presence loop's, and the direct link's. Returns what takes the listener away. */
+  onUrgent(send: () => void): () => void;
+  /** A post that came straight from a companion's browser (the direct link), sent at match time `at`. */
+  hearDirect(seat: Seat, post: DuoPost, at: number): void;
+  /** Says which companions are linked directly: with the partner linked, the server is no longer hurried. */
+  setDirect(linked: (seat: Seat) => boolean): void;
 };
+
+/** A seat heard directly within this long is followed on the direct link only (ms; it posts 4 to 30 times a second). */
+const DIRECT_FRESH = 1000;
 
 export function createDuoLink(options: { me: Seat; myName: string; local: () => number }): DuoChannel {
   const clock = new ServerClock();
-  const heard = new Map<Seat, { post: DuoPost; at: number }>();
+  /** The last post of each seat; `directAt`: it came by the direct link, at this local time. */
+  const heard = new Map<Seat, { post: DuoPost; at: number; directAt?: number }>();
   const names = new Map<Seat, string>([[options.me, options.myName]]);
   let present: { seat: Seat; name: string; area: string }[] = [];
   let outgoing: DuoPost | null = null;
   let reached = 0;
   let available = false;
-  let send: () => void = () => {};
+  const urgent = new Set<() => void>();
+  let linked: (seat: Seat) => boolean = () => false;
 
   return {
     me: options.me,
     name: (seat) => names.get(seat) ?? "?",
     now: () => clock.now(options.local()),
     reached: () => reached,
-    heard: (seat) => heard.get(seat) ?? null,
+    heard(seat) {
+      const h = heard.get(seat);
+      return h ? { post: h.post, at: h.at } : null;
+    },
     publish(post) {
       outgoing = post;
     },
-    urgent: () => send(),
-    onUrgent(next) {
-      send = next;
+    urgent() {
+      for (const send of urgent) send();
+    },
+    onUrgent(send) {
+      urgent.add(send);
+      return () => urgent.delete(send);
     },
     outgoing: () => outgoing,
-    fast: () => outgoing !== null,
+    // The match goes by the direct link when the partner is on it: the server then only keeps the watchers
+    // and the fallback up to date, at the visit's usual pace.
+    fast: () => outgoing !== null && !linked(outgoing.header.host === options.me ? outgoing.header.guest : outgoing.header.host),
+    hearDirect(seat, post, at) {
+      // A direct post proves the partner is there, whatever the server path does meanwhile.
+      reached = Math.max(reached, at);
+      const had = heard.get(seat);
+      // A copy by the server is stamped when it reached the server, later than it left: it never outranks this one.
+      if (!had || had.directAt === undefined || had.at < at) heard.set(seat, { post, at, directAt: options.local() });
+    },
+    setDirect(next) {
+      linked = next;
+    },
     available: () => available,
     present: () => present,
     invitations: () =>
@@ -94,7 +121,10 @@ export function createDuoLink(options: { me: Seat; myName: string; local: () => 
         if (!c.game) continue;
         const at = reply.now - c.age;
         const had = heard.get(c.seat);
-        if (!had || had.at < at) heard.set(c.seat, { post: c.game, at });
+        // While their browser talks to this one directly, its posts are the newest: the server's copy left earlier
+        // (and is stamped later), so it would bring an old paddle and old balls back for an instant.
+        if (had?.directAt !== undefined && options.local() - had.directAt < DIRECT_FRESH) continue;
+        if (!had || had.directAt !== undefined || had.at < at) heard.set(c.seat, { post: c.game, at });
       }
       present = companions.filter((c) => c.age < VISIT_TIMES.fadeTo).map((c) => ({ seat: c.seat, name: c.name, area: c.area }));
     },

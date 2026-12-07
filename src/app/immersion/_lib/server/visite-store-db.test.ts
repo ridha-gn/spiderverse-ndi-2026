@@ -37,6 +37,11 @@ function flatten(query: unknown): { text: string; params: unknown[] } {
   return { text, params };
 }
 
+// The store sweeps old rows once in a while, at random: never during these tests, which count the statements.
+beforeEach(() => {
+  vi.spyOn(Math, "random").mockReturnValue(0.99);
+});
+
 /** The text and the parameters of every statement sent. */
 const sent = () => execute.mock.calls.map(([query]) => flatten(query));
 
@@ -69,9 +74,10 @@ describe("presence in the database", () => {
       seat: 1,
       companions: [{ seat: 0, name: "Léa", area: "rotonde", x: 3, y: 0, z: 1, yaw: 0.2, walking: true, running: false, sliding: false, light: "off", age: 250 }],
       game: true,
+      signal: true,
     });
     execute.mockResolvedValue({ rows: [{ me: 1, seat: null, name: null, area: null, x: null, y: null, z: null, yaw: null, flags: null, age: null }] });
-    expect(await databasePresence().update("K7QP", TOKEN, pose, NOW)).toEqual({ ok: true, seat: 1, companions: [], game: true });
+    expect(await databasePresence().update("K7QP", TOKEN, pose, NOW)).toEqual({ ok: true, seat: 1, companions: [], game: true, signal: true });
   });
 });
 
@@ -103,15 +109,32 @@ describe("the wall à deux in the database", () => {
     expect(params).toContain(JSON.stringify(game));
   });
 
-  it("retries without the game when the column is missing, and then stops asking for it", async () => {
+  it("drops a missing column (the newest first), and then stops asking for it", async () => {
     const store = databasePresence();
+    const reply = { rows: [{ me: 1, seat: 0, name: "Léa", area: "rotonde", x: 3, y: 0, z: 1, yaw: 0.2, flags: 1, age: "250" }] };
+    // Migration 0006 not applied: the signal goes, the game stays.
     execute.mockRejectedValueOnce(new FailedQuery(["K7QP"], "42703"));
-    execute.mockResolvedValue({ rows: [{ me: 1, seat: 0, name: "Léa", area: "rotonde", x: 3, y: 0, z: 1, yaw: 0.2, flags: 1, age: "250" }] });
-    const update = await store.update("K7QP", TOKEN, pose, NOW, game);
-    expect(update).toMatchObject({ ok: true, seat: 1, game: false, companions: [{ seat: 0, x: 3 }] });
-    expect(sent()[1].text).not.toMatch(/game/);
+    execute.mockResolvedValueOnce(reply);
+    const first = await store.update("K7QP", TOKEN, pose, NOW, game);
+    expect(first).toMatchObject({ ok: true, seat: 1, game: true, signal: false, companions: [{ seat: 0, x: 3 }] });
+    expect(sent()[0].text).toMatch(/signal/);
+    expect(sent()[1].text).not.toMatch(/signal/);
+    expect(sent()[1].text).toMatch(/game/);
+    // Migration 0005 not applied either: the game goes too.
+    execute.mockRejectedValueOnce(new FailedQuery(["K7QP"], "42703"));
+    execute.mockResolvedValue(reply);
+    const second = await store.update("K7QP", TOKEN, pose, NOW, game);
+    expect(second).toMatchObject({ ok: true, game: false, signal: false });
+    expect(sent()[3].text).not.toMatch(/game|signal/);
     await store.update("K7QP", TOKEN, pose, NOW, game);
-    expect(execute).toHaveBeenCalledTimes(3);
-    expect(sent()[2].text).not.toMatch(/game/);
+    expect(execute).toHaveBeenCalledTimes(5);
+    expect(sent()[4].text).not.toMatch(/game|signal/);
+  });
+  it("passes each visitor the signal meant for their seat", async () => {
+    const signal = { v: 1 as const, id: "zyxwvuts9876", to: { "1": { for: "abcdefgh1234", kind: "offer" as const, n: 0, sdp: "v=0" }, "2": { for: "abcdefgh9999", kind: "offer" as const, n: 0, sdp: "v=0" } }, said: [] };
+    execute.mockResolvedValue({ rows: [{ me: 1, seat: 0, name: "Léa", area: "rotonde", x: 3, y: 0, z: 1, yaw: 0.2, flags: 1, age: "250", signal: JSON.stringify(signal) }] });
+    const update = await databasePresence().update("K7QP", TOKEN, pose, NOW, null, signal);
+    expect(update).toMatchObject({ ok: true, signal: true, companions: [{ seat: 0, signal: { id: "zyxwvuts9876", msg: { for: "abcdefgh1234" }, said: [] } }] });
+    expect(sent()[0].params).toContain(JSON.stringify(signal));
   });
 });

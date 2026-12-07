@@ -3,7 +3,7 @@
 // so it stays out of the logs. Every refusal is explained in French.
 
 import { allow, clientIp } from "@/lib/logger/rate-limit";
-import { GAME_MAX, REFUSALS, isSeatToken, normaliseVisitCode, type Refusal } from "../visite";
+import { GAME_MAX, REFUSALS, SIGNAL_MAX, isSeatToken, normaliseVisitCode, type Refusal } from "../visite";
 import { body, fromElsewhere, json } from "./visitors-http";
 
 /**
@@ -55,8 +55,8 @@ export async function visitBody(
   request: Request,
   needs: { token: boolean; game?: boolean },
 ): Promise<{ code: string; token: string; fields: Record<string, unknown> } | Response> {
-  // An update may carry a side of « Le Mur à deux » (8 KB at most) beside its pose.
-  const fields = await body(request, needs.game ? GAME_MAX + 1024 : undefined);
+  // An update may carry a side of « Le Mur à deux » (8 KB at most) and the direct link's signal beside its pose.
+  const fields = await body(request, needs.game ? GAME_MAX + SIGNAL_MAX + 1024 : undefined);
   if (fields instanceof Response) return fields;
   const code = normaliseVisitCode(fields.code);
   if (!code) return refuse("Un code de visite s’écrit avec quatre lettres ou chiffres, comme K7QP.", 400);

@@ -21,11 +21,13 @@ import {
   newVisitCode,
   packFlags,
   seatFor,
+  signalFor,
   unpackFlags,
   type Companion,
   type Pose,
   type Refusal,
   type SeatRow,
+  type SignalPost,
 } from "../visite";
 
 /** A new code already in use is drawn again, this many times at most. */
@@ -35,7 +37,7 @@ const SWEEP_EVERY = 20;
 
 export type Joined = { ok: true; code: string; seat: number } | { ok: false; reason: Exclude<Refusal, "gone"> };
 /** `game`: whether the store can carry « Le Mur à deux » (false while the `game` column is missing). */
-export type Updated = { ok: true; seat: number; companions: Companion[]; game: boolean } | { ok: false; reason: "gone" };
+export type Updated = { ok: true; seat: number; companions: Companion[]; game: boolean; signal: boolean } | { ok: false; reason: "gone" };
 
 export type PresenceStore = {
   /** A new visit, with its creator on seat 0. */
@@ -48,7 +50,7 @@ export type PresenceStore = {
    * Records where this visitor is (and their side of « Le Mur à deux », null when they send none) and returns the
    * others heard from in the last minute, with their game when it is under 15 s old.
    */
-  update(code: string, token: string, pose: Pose, now: Date, game?: DuoPost | null): Promise<Updated>;
+  update(code: string, token: string, pose: Pose, now: Date, game?: DuoPost | null, signal?: SignalPost | null): Promise<Updated>;
   /** This visitor leaves: their row is deleted. False if there was none. */
   leave(code: string, token: string): Promise<boolean>;
 };
@@ -59,7 +61,7 @@ export const hashToken = (token: string) => createHash("sha256").update(token).d
 const age = (now: Date, at: Date) => Math.max(0, now.getTime() - at.getTime());
 const counted = (rows: readonly SeatRow[], now: Date) => rows.filter((r) => age(now, r.updatedAt) <= VISIT_TIMES.seat).length;
 
-type MemoryRow = Pose & { code: string; seat: number; hash: string; name: string; updatedAt: Date; game: DuoPost | null };
+type MemoryRow = Pose & { code: string; seat: number; hash: string; name: string; updatedAt: Date; game: DuoPost | null; signal: SignalPost | null };
 
 /** In memory: development, previews and tests. `newCode` lets a test choose the codes. */
 export function memoryPresence(newCode: () => string = () => newVisitCode()): PresenceStore {
@@ -70,7 +72,7 @@ export function memoryPresence(newCode: () => string = () => newVisitCode()): Pr
   const of = (code: string) => rows.filter((r) => r.code === code);
   const seat = (code: string, seat: number, name: string, token: string, now: Date) => {
     rows = rows.filter((r) => !(r.code === code && r.seat === seat));
-    rows.push({ ...START_POSE, code, seat, hash: hashToken(token), name, updatedAt: now, game: null });
+    rows.push({ ...START_POSE, code, seat, hash: hashToken(token), name, updatedAt: now, game: null, signal: null });
   };
   return {
     async create(name, token, now) {
@@ -95,14 +97,14 @@ export function memoryPresence(newCode: () => string = () => newVisitCode()): Pr
       seat(code, found.seat, name, token, now);
       return { ok: true, code, seat: found.seat };
     },
-    async update(code, token, pose, now, game = null) {
+    async update(code, token, pose, now, game = null, signal = null) {
       const hash = hashToken(token);
       const me = rows.find((r) => r.code === code && r.hash === hash && age(now, r.updatedAt) <= VISIT_TIMES.retention);
       if (!me) return { ok: false, reason: "gone" };
-      Object.assign(me, pose, { updatedAt: now, game });
+      Object.assign(me, pose, { updatedAt: now, game, signal });
       const companions = of(code)
         .filter((r) => r !== me && age(now, r.updatedAt) <= VISIT_TIMES.seat)
-        .map(({ seat, name, area, x, y, z, yaw, walking, running, sliding, light, updatedAt, game }) => ({
+        .map(({ seat, name, area, x, y, z, yaw, walking, running, sliding, light, updatedAt, game, signal }) => ({
           seat,
           name,
           area,
@@ -116,8 +118,9 @@ export function memoryPresence(newCode: () => string = () => newVisitCode()): Pr
           light,
           age: age(now, updatedAt),
           ...(game && age(now, updatedAt) < GAME_FRESH ? { game } : {}),
+          ...(signal && age(now, updatedAt) < GAME_FRESH ? { signal: signalFor(signal, me.seat) } : {}),
         }));
-      return { ok: true, seat: me.seat, companions, game: true };
+      return { ok: true, seat: me.seat, companions, game: true, signal: true };
     },
     async leave(code, token) {
       const hash = hashToken(token);
@@ -156,6 +159,7 @@ type DbCompanion = {
   flags: number | null;
   age: number | string | null;
   game?: unknown;
+  signal?: unknown;
 };
 
 const seatRows = (rows: DbSeat[]): SeatRow[] => rows.map((r) => ({ seat: Number(r.seat), updatedAt: new Date(r.updated_at) }));
@@ -174,6 +178,8 @@ const codeOf = (error: unknown) => {
 export function databasePresence(): PresenceStore {
   const db = getDb();
   let gameMissing = false;
+  /** The same for the direct link's `signal` column (drizzle/0006_visit_presence_signal.sql). */
+  let signalMissing = false;
   const sweep = (now: Date) =>
     db.execute(sql`delete from visit_presence where updated_at < ${now.toISOString()}::timestamptz - make_interval(secs => ${VISIT_TIMES.retention / 1000})`);
   const seatsOf = async (code: string) =>
@@ -227,7 +233,7 @@ export function databasePresence(): PresenceStore {
       }
       return { ok: false, reason: "full" };
     },
-    async update(code, token, pose, now, game = null) {
+    async update(code, token, pose, now, game = null, signal = null) {
       if (Math.random() < 1 / SWEEP_EVERY) await sweep(now);
       const at = now.toISOString();
       const hash = hashToken(token);
@@ -236,11 +242,13 @@ export function databasePresence(): PresenceStore {
       const fresh = GAME_FRESH / 1000;
       // One round trip: update this visitor's row, then read the others (as they were before this statement).
       // No row for this token: no line at all. A row but nobody else: one line of nulls beside `me`.
-      const statement = (withGame: boolean) => sql`
+      const statement = (withGame: boolean, withSignal: boolean) => sql`
         with me as (
           update visit_presence set
             area = ${pose.area}, x = ${pose.x}, y = ${pose.y}, z = ${pose.z}, yaw = ${pose.yaw},
-            flags = ${packFlags(pose)}, updated_at = ${at}::timestamptz${withGame ? sql`, game = ${game ? JSON.stringify(game) : null}::jsonb` : sql``}
+            flags = ${packFlags(pose)}, updated_at = ${at}::timestamptz${withGame ? sql`, game = ${game ? JSON.stringify(game) : null}::jsonb` : sql``}${
+              withSignal ? sql`, signal = ${signal ? JSON.stringify(signal) : null}::jsonb` : sql``
+            }
           where code = ${code} and token_hash = ${hash}
             and updated_at > ${at}::timestamptz - make_interval(secs => ${kept})
           returning seat
@@ -248,18 +256,24 @@ export function databasePresence(): PresenceStore {
         select me.seat as me, p.seat, p.name, p.area, p.x, p.y, p.z, p.yaw, p.flags,
           round(extract(epoch from (${at}::timestamptz - p.updated_at)) * 1000) as age${
             withGame ? sql`, case when p.updated_at > ${at}::timestamptz - make_interval(secs => ${fresh}) then p.game end as game` : sql``
+          }${
+            withSignal ? sql`, case when p.updated_at > ${at}::timestamptz - make_interval(secs => ${fresh}) then p.signal end as signal` : sql``
           }
         from me left join visit_presence p
           on p.code = ${code} and p.token_hash <> ${hash}
           and p.updated_at > ${at}::timestamptz - make_interval(secs => ${heard})`;
+      // A column that is not there yet (migration 0005 or 0006 not applied, error 42703): presence goes on
+      // without it. The newest column is dropped first.
       let result;
-      try {
-        result = await db.execute<DbCompanion>(statement(!gameMissing));
-      } catch (error) {
-        // The `game` column is not there yet (migration 0005 not applied): presence goes on without it.
-        if (gameMissing || codeOf(error) !== "42703") throw error;
-        gameMissing = true;
-        result = await db.execute<DbCompanion>(statement(false));
+      for (;;) {
+        try {
+          result = await db.execute<DbCompanion>(statement(!gameMissing, !signalMissing));
+          break;
+        } catch (error) {
+          if (codeOf(error) !== "42703" || (gameMissing && signalMissing)) throw error;
+          if (!signalMissing) signalMissing = true;
+          else gameMissing = true;
+        }
       }
       const rows = result.rows;
       if (rows.length === 0 || rows[0].me === null) return { ok: false, reason: "gone" };
@@ -276,8 +290,9 @@ export function databasePresence(): PresenceStore {
           ...unpackFlags(Number(r.flags)),
           age: Math.max(0, Number(r.age)),
           ...(r.game ? { game: (typeof r.game === "string" ? JSON.parse(r.game) : r.game) as DuoPost } : {}),
+          ...(r.signal ? { signal: signalFor((typeof r.signal === "string" ? JSON.parse(r.signal) : r.signal) as SignalPost, Number(rows[0].me)) } : {}),
         }));
-      return { ok: true, seat: Number(rows[0].me), companions, game: !gameMissing };
+      return { ok: true, seat: Number(rows[0].me), companions, game: !gameMissing, signal: !signalMissing };
     },
     async leave(code, token) {
       await sweep(new Date());
@@ -289,7 +304,7 @@ export function databasePresence(): PresenceStore {
     create: (name, token, now) => quietly("create", () => store.create(name, token, now)),
     status: (code, now) => quietly("status", () => store.status(code, now)),
     join: (code, name, token, now) => quietly("join", () => store.join(code, name, token, now)),
-    update: (code, token, pose, now, game) => quietly("update", () => store.update(code, token, pose, now, game)),
+    update: (code, token, pose, now, game, signal) => quietly("update", () => store.update(code, token, pose, now, game, signal)),
     leave: (code, token) => quietly("leave", () => store.leave(code, token)),
   };
 }

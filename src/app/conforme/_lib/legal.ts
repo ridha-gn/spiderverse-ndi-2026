@@ -65,7 +65,7 @@ export const PROCESSORS = [
   },
   {
     name: "Neon, LLC (groupe Databricks)",
-    role: "Base de données du site : journal des erreurs, compteur de pages vues, badges visiteurs et visites à deux de la visite en 3D.",
+    role: "Base de données du site : journal des erreurs, compteur de pages vues, badges visiteurs et visites à 4 de la visite en 3D.",
     where: "États-Unis (AWS us-east-1, Virginie du Nord)",
     safeguard: "Certifié au Data Privacy Framework UE–États-Unis (avec Databricks, Inc.), et clauses contractuelles types",
     url: "https://www.databricks.com/legal/privacynotice",
@@ -127,15 +127,15 @@ export const PROCESSINGS = [
   },
   {
     id: "visite-a-deux",
-    name: "Visite à deux de la visite en 3D",
-    purpose: "Vous permettre d’inviter des amis par un lien dans la visite en 3D, de vous voir marcher dans le musée et de jouer ensemble au « Mur à deux ».",
-    data: "Le code de la visite, le prénom ou le pseudonyme que vous choisissez (affiché au-dessus de votre personnage), votre place dans la visite (sa couleur), votre position dans le musée (la salle, l’endroit, la direction du regard, si vous marchez, courez, glissez ou tenez une lampe), l’empreinte (hachage SHA-256) du jeton secret de votre onglet, l’heure de votre arrivée et celle de votre dernier pas. Pendant une partie du « Mur à deux » seulement : la place de votre raquette, vos balles, les briques que vous touchez, ce que vous attrapez, vos pauses et le score qui en découle (aucune donnée personnelle de plus). Ni adresse IP, ni numéro de visiteur, ni rien de votre quête ou de votre badge.",
-    people: "Visiteurs qui créent ou rejoignent une visite à deux",
+    name: "Visite à 4 de la visite en 3D",
+    purpose: "Vous permettre d’inviter des amis par un lien dans la visite en 3D, de vous voir marcher dans le musée, de vous écrire, de vous parler et de jouer ensemble au « Mur à deux ».",
+    data: "Le code de la visite, le prénom ou le pseudonyme que vous choisissez (affiché au-dessus de votre personnage), votre place dans la visite (sa couleur), votre position dans le musée (la salle, l’endroit, la direction du regard, si vous marchez, courez, glissez ou tenez une lampe), l’empreinte (hachage SHA-256) du jeton secret de votre onglet, l’heure de votre arrivée et celle de votre dernier pas. Pendant une partie du « Mur à deux » seulement : la place de votre raquette, vos balles, les briques que vous touchez, ce que vous attrapez, vos pauses et le score qui en découle. Pour relier directement votre navigateur à ceux de vos amis : la description technique de la connexion, qui contient votre adresse IP, déposée quelques secondes sur notre serveur le temps que le lien s’établisse. Vos messages de la discussion : ils vont d’un navigateur à l’autre, et les cinq derniers passent aussi par notre serveur pour les visiteurs que le lien direct n’a pas pu joindre. Votre voix, seulement si vous ouvrez le micro : elle va directement de votre navigateur à ceux de vos amis, sans passer par notre serveur, et n’est enregistrée nulle part. Ni numéro de visiteur, ni rien de votre quête ou de votre badge.",
+    people: "Visiteurs qui créent ou rejoignent une visite à 4",
     basis: "Exécution du service que vous demandez (art. 6.1.b RGPD) : une visite partagée avec les personnes à qui vous envoyez le lien.",
-    recipients: "Les autres visiteurs de la même visite (jusqu’à quatre), qui voient votre prénom, votre position et, si vous jouez au « Mur à deux », votre partie ; l’équipe Spiderverse ; Neon (base de données, sous-traitant) ; Vercel.",
-    transfer: "États-Unis (Neon, Vercel).",
-    retention: "La partie du « Mur à deux » est remplacée à chaque mise à jour et effacée dès qu’elle se termine. Le reste est effacé dès que vous quittez la visite à deux ou fermez l’onglet ; sinon une heure au plus après votre dernier pas (effacement automatique à la requête suivante du service). Une visite où personne ne bouge depuis un quart d’heure expire.",
-    security: "Code tiré au hasard, nombre d’essais limité, requêtes acceptées seulement depuis nos propres pages ; seule l’empreinte du jeton est enregistrée, et le code ne passe jamais dans l’adresse d’une requête ni dans les journaux.",
+    recipients: "Les autres visiteurs de la même visite (jusqu’à quatre), qui voient votre prénom, votre position et, si vous jouez au « Mur à deux », votre partie, lisent vos messages, entendent votre voix si vous ouvrez le micro, et dont le navigateur connaît votre adresse IP (c’est le principe d’un lien direct) ; Cloudflare, dont le serveur de mise en relation (STUN) voit votre adresse IP pour établir ce lien ; l’équipe Spiderverse ; Neon (base de données, sous-traitant) ; Vercel.",
+    transfer: "États-Unis (Neon, Vercel ; Cloudflare, société américaine au réseau mondial).",
+    retention: "La partie du « Mur à deux », la description de la connexion et les messages sont remplacés à chaque mise à jour (plusieurs fois par seconde quand vous bougez, toutes les quelques secondes sinon) : la description disparaît dès que le lien est établi, un message vingt secondes après son envoi. Le reste est effacé dès que vous quittez la visite ou fermez l’onglet ; sinon une heure au plus après votre dernier pas (effacement automatique à la requête suivante du service). Une visite où personne ne bouge depuis un quart d’heure expire. Les messages affichés dans votre onglet disparaissent quand vous quittez la visite.",
+    security: "Code tiré au hasard, nombre d’essais limité, requêtes acceptées seulement depuis nos propres pages ; seule l’empreinte du jeton est enregistrée, et le code ne passe jamais dans l’adresse d’une requête ni dans les journaux. Le lien direct est chiffré entre les navigateurs (DTLS et SRTP, les protections standard de WebRTC) ; le micro est fermé par défaut et le navigateur demande votre accord avant de l’ouvrir.",
   },
   {
     id: "equipe",
@@ -176,7 +176,7 @@ export const STORAGE: readonly StorageItem[] = [
   { key: "musee-3d-accueil-v1", kind: "localStorage", what: "Que vous avez déjà vu l’accueil de la visite en 3D (pour ne pas le répéter).", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Visite en 3D" },
   { key: "musee-visiteur-v1", kind: "localStorage", what: "Votre numéro de visiteur, pour vous reconnaître à l’accueil de la visite en 3D (votre prénom reste sur notre serveur).", why: NEEDED, duration: "Jusqu’à ce que vous l’effaciez ou supprimiez votre profil.", where: "Visite en 3D" },
   { key: "musee-progres-v1", kind: "localStorage", what: "Les salles que vous avez visitées en 3D, votre carte MVP et le numéro de visiteur à qui elles appartiennent, pour le niveau de votre badge.", why: NEEDED, duration: "Jusqu’à ce que vous l’effaciez ou supprimiez votre profil.", where: "Visite en 3D" },
-  { key: "musee-visite-v1", kind: "sessionStorage", what: "Votre place dans une visite à deux (son code, le jeton secret de votre onglet, votre place et le prénom choisi), pour la garder si la page est rechargée.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet ou la fin de la visite à deux.", where: "Visite en 3D" },
+  { key: "musee-visite-v1", kind: "sessionStorage", what: "Votre place dans une visite à 4 (son code, le jeton secret de votre onglet, votre place et le prénom choisi), pour la garder si la page est rechargée.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet ou la fin de la visite à deux.", where: "Visite en 3D" },
   { key: "musee-3d-galerie-v1", kind: "sessionStorage", what: "Le balcon où reprendre la visite en 3D en revenant d’une page.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Visite en 3D" },
   { key: "cyber-escape-ui-v2", kind: "localStorage", what: "Vos préférences du jeu Cyber Escape (son, mode texte, carnet).", why: CHOICE, duration: "Jusqu’à ce que vous l’effaciez.", where: "Cyber Escape" },
   { key: "cyber-escape-terminal-v2", kind: "sessionStorage", what: "L’écran du terminal du jeu Cyber Escape : ses lignes, les commandes tapées, le dossier courant, et si l’ouverture de session a déjà été montrée.", why: NEEDED, duration: "Jusqu’à la fermeture de l’onglet.", where: "Cyber Escape" },
@@ -193,6 +193,7 @@ export const TEAM_COOKIES: readonly StorageItem[] = [
 /** Third-party services the visitor's browser contacts. */
 export const THIRD_PARTIES = [
   "Aucun service tiers n’est chargé par nos pages : pas de police Google (nos polices sont servies par notre propre site), pas de vidéo intégrée, pas de bouton de réseau social intégré, pas d’outil de statistiques externe.",
+  "Une seule exception, et seulement pendant une visite à 4 de la visite en 3D : pour relier directement votre navigateur à ceux de vos amis, il interroge un serveur de mise en relation (STUN) de Cloudflare, stun.cloudflare.com. Ce serveur voit votre adresse IP et vous la renvoie ; il ne reçoit ni votre prénom, ni vos messages, ni votre voix, et n’est jamais contacté hors d’une visite à 4.",
   "Les boutons de partage sont de simples liens : le réseau choisi n’est contacté qu’après votre clic, quand vous quittez notre site pour le sien.",
   "La voix de la visite en 3D est celle de votre appareil (synthèse vocale du navigateur, voix locales seulement) : le texte n’est envoyé à personne.",
 ] as const;

@@ -10,7 +10,7 @@
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { VISIT_TIMES, addSample, presence, sampleAt, seatColour, type Companion, type Sample } from "../_lib/visite";
+import { VISIT_TIMES, addSample, closeUp, presence, sampleAt, seatColour, type Companion, type Pose, type Sample } from "../_lib/visite";
 import { loadModel } from "./assets";
 import type { MuseumLayer } from "./engine";
 
@@ -25,11 +25,18 @@ const FORGET = VISIT_TIMES.fadeTo + 4000;
 /** A companion who left (gone from the server's list) fades out over this long (ms). */
 const LEAVING = 1500;
 
+/** How far in the past a companion on the direct link is drawn (ms): a little more than the gap between two poses. */
+const DIRECT_DELAY = 110;
+/** A companion heard directly within this long is drawn from the direct link only (ms; standing still, they send a pose a second). */
+const DIRECT_FRESH = 2500;
+
 export type CompanionView = { seat: number; name: string; area: string; x: number; z: number; shown: boolean; opacity: number; clip: string; model: boolean; light: boolean };
 
 export type Companions = MuseumLayer & {
   /** New poses from the server, received at `receivedAt` (performance.now()). */
   heard(companions: readonly Companion[], receivedAt: number): void;
+  /** A pose that came straight from a companion's browser (the direct link), received at `receivedAt`. */
+  direct(seat: number, pose: Pose, receivedAt: number): void;
   /** Test helper: what each companion looks like now. */
   probe(): CompanionView[];
   dispose(): void;
@@ -105,6 +112,10 @@ type Avatar = {
   samples: Sample[];
   /** When their latest update was true, on the page's clock. */
   heardAt: number;
+  /** When their last pose came straight from their browser (the direct link), on the page's clock. */
+  directAt: number;
+  /** How far in the past they are drawn (ms): short on the direct link, longer by the server. */
+  delay: number;
   listed: boolean;
   /** When they dropped out of the server's list (they left), on the page's clock. */
   goneAt: number | null;
@@ -209,6 +220,8 @@ export function buildCompanions(): Companions {
       clip: "",
       samples: [],
       heardAt: 0,
+      directAt: -1e9,
+      delay: VISIT_TIMES.delay,
       listed: true,
       goneAt: null,
       last: null,
@@ -253,11 +266,22 @@ export function buildCompanions(): Companions {
         avatar.listed = true;
         const at = receivedAt - companion.age;
         avatar.heardAt = Math.max(avatar.heardAt, at);
+        // Followed on the direct link: the server's copy is older than what is already drawn, yet stamped later
+        // (when it reached the server), and would pull the character back a step.
+        if (receivedAt - avatar.directAt < DIRECT_FRESH) continue;
         const { area, x, y, z, yaw, walking, running, sliding, light } = companion;
         avatar.samples = addSample(avatar.samples, { area, x, y, z, yaw, walking, running, sliding, light, at });
       }
     },
-    tick(dt, here) {
+    direct(seat, pose, receivedAt) {
+      // Only someone the server has already named: the direct link adds speed, not visitors.
+      const avatar = avatars.get(seat);
+      if (!avatar) return;
+      avatar.heardAt = Math.max(avatar.heardAt, receivedAt);
+      avatar.directAt = receivedAt;
+      avatar.samples = addSample(avatar.samples, { ...pose, at: receivedAt });
+    },
+    tick(dt, here, eyes) {
       area = here;
       const now = performance.now();
       for (const avatar of [...avatars.values()]) {
@@ -268,9 +292,14 @@ export function buildCompanions(): Companions {
           remove(avatar);
           continue;
         }
-        const pose = sampleAt(avatar.samples, now - VISIT_TIMES.delay);
+        // On the direct link poses come 15 times a second: the character is drawn almost live.
+        const wanted = now - avatar.directAt < DIRECT_FRESH ? DIRECT_DELAY : VISIT_TIMES.delay;
+        avatar.delay += (wanted - avatar.delay) * (1 - Math.exp(-dt * 3));
+        const pose = sampleAt(avatar.samples, now - avatar.delay);
         // Gone quiet: they fade out after a few seconds; left: at once.
-        avatar.opacity = Math.min(presence(quiet), leaving);
+        // Right against this visitor's eyes (two people on the same spot): not drawn, rather than a face filling the view.
+        const near = pose && eyes ? closeUp(Math.hypot(pose.x - eyes.x, pose.z - eyes.z)) : 1;
+        avatar.opacity = Math.min(presence(quiet), leaving, near);
         const shown = Boolean(pose) && pose!.area === area && avatar.opacity > 0;
         avatar.root.visible = shown;
         if (!pose || !shown) {

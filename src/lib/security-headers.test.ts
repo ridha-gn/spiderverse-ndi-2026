@@ -28,10 +28,10 @@ describe("the security headers", () => {
     expect(policyText(contentSecurityPolicy(false)).split("; ")).toHaveLength(contentSecurityPolicy(false).length);
   });
 
-  it("keep full screen for the 3D visit and refuse the camera, the microphone and the location", () => {
+  it("keep full screen and the microphone for our own pages (the 3D visit) and refuse the camera and the location", () => {
     const permissions = header(false, "Permissions-Policy");
     expect(permissions).toContain("fullscreen=(self)");
-    for (const feature of ["camera=()", "microphone=()", "geolocation=()"]) expect(permissions).toContain(feature);
+    for (const feature of ["camera=()", "microphone=(self)", "geolocation=()"]) expect(permissions).toContain(feature);
   });
 
   it("publish a security.txt that is still valid and says where to report", () => {

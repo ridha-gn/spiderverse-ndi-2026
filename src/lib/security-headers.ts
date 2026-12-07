@@ -43,10 +43,11 @@ export function securityHeaders(dev: boolean): Header[] {
     { key: "X-Frame-Options", value: "DENY" },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    // Nothing on the site uses the camera, the microphone, the location or payments; full screen is for the 3D visit.
+    // Nothing on the site uses the camera, the location or payments. The microphone is for our own pages only (the
+    // voice of a shared 3D visit, opened by the visitor); full screen is for the 3D visit.
     {
       key: "Permissions-Policy",
-      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=(), fullscreen=(self)",
+      value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), browsing-topics=(), fullscreen=(self)",
     },
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   ];

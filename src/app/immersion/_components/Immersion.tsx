@@ -1549,7 +1549,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                     type="button"
                     onClick={() => setVisite((v) => ({ code: v?.code ?? null, open: true }))}
                     aria-haspopup="dialog"
-                    aria-label={visiteOn ? `Visite à deux ${visiteOn.code}, ${visiteOn.count} visiteurs` : "Visiter à deux"}
+                    aria-label={visiteOn ? `Visite à 4 ${visiteOn.code}, ${visiteOn.count} visiteurs sur 4` : "Visiter à 4"}
                     data-track="3D : visiter à deux"
                     className={`${button} max-sm:min-w-11 max-sm:justify-center ${visiteOn ? "bg-white/15" : ""}`}
                   >
@@ -1560,7 +1560,7 @@ export function Immersion({ rooms, exhibits, questions, souvenirIds, tableCards,
                       <circle cx="16.5" cy="9" r="2.6" />
                       <path d="M15.5 14.2c2.6-.3 4.6 1.3 5.1 4.3" />
                     </svg>
-                    <span className="max-sm:hidden">{visiteOn ? `À deux · ${visiteOn.count}` : "Visiter à deux"}</span>
+                    <span className="max-sm:hidden">{visiteOn ? `Visite · ${visiteOn.count}/4` : "Visiter à 4"}</span>
                   </button>
                 )}
                 <button
