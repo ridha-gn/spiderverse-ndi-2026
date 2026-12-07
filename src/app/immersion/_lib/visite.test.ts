@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  closeUp,
+  standSlot,
   MAX_VISITORS,
   REFUSALS,
   VISIT_TIMES,
@@ -200,5 +202,25 @@ describe("the wall à deux sent with a pose", () => {
       { ...GAME, facts: Array.from({ length: 400 }, () => ["h", "planete-01-tres-long-identifiant", 123456789, 0, 0]) },
     ];
     for (const game of bad) expect(checkGame(game)).toBe("invalid");
+  });
+});
+
+describe("standing at the wall's screen", () => {
+  it("gives every seat its own place, side by side, nobody at the centre where the eyes are", () => {
+    const slots = [0, 1, 2, 3].map(standSlot);
+    expect(new Set(slots).size).toBe(4);
+    for (const slot of slots) expect(Math.abs(slot)).toBeGreaterThanOrEqual(0.6);
+    // Shoulder to shoulder, never one inside the other.
+    const sorted = [...slots].sort((a, b) => a - b);
+    for (let i = 1; i < sorted.length; i += 1) expect(sorted[i] - sorted[i - 1]).toBeGreaterThanOrEqual(1);
+    // The first two visitors stand either side of the centre.
+    expect(standSlot(0)).toBe(-standSlot(1));
+  });
+  it("hides a companion's character that is right against the eyes, and fades it in a step away", () => {
+    expect(closeUp(0)).toBe(0);
+    expect(closeUp(0.7)).toBe(0);
+    expect(closeUp(0.9)).toBeCloseTo(0.5);
+    expect(closeUp(1.1)).toBe(1);
+    expect(closeUp(5)).toBe(1);
   });
 });

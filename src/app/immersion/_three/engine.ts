@@ -28,6 +28,7 @@ import { pokerDragEnd, type PokerPiece, type PokerTableCommand, type PokerTarget
 import type { PokerCall } from "../../(app)/table/_lib/games/poker";
 import { tableKeyOwner } from "./table-mode";
 import { fieldFov, toFieldX, type ArcadeEvent, type ArcadeState } from "./mur-3d";
+import { standSlot } from "../_lib/visite";
 import type { DuoChannel } from "../_lib/duo/duo-link";
 import { newHeader } from "../_lib/duo/duo-match";
 import type { DuoPost } from "../_lib/duo/duo-rules";
@@ -219,6 +220,8 @@ export type MuseumState = {
   area: string;
   x: number;
   z: number;
+  /** Where the others see this visitor's character (x): beside the eyes at the wall's screen, the same elsewhere. */
+  seenX: number;
   /** Height of the visitor's feet above the rotunda's floor (the podium is 1.32 m high). */
   height: number;
   airborne: boolean;
@@ -260,7 +263,7 @@ export type MuseumState = {
   /** The brick wall of the « Galerie haute », when the visitor is playing it. */
   arcade: (ArcadeState & { balls: { x: number; y: number }[]; paddle: number; bricks: number }) | null;
   /** « Le Mur à deux » on the wall (played or watched): its screen, the team's score and what is on the field. */
-  duo: { role: string; screen: string; score: number; lives: number; breaks: number; balls: { id: string; x: number; y: number }[]; paddles: { name: string; x: number }[] } | null;
+  duo: { role: string; screen: string; clock: number | null; score: number; lives: number; breaks: number; balls: { id: string; x: number; y: number }[]; paddles: { name: string; x: number }[] } | null;
   /** The access badges of the reception desk: the step of the sequence, the badge scanned, how far the camera has left the visitor's eyes. */
   access: { phase: AccessPhase; badge: AccessBadgeId | null; away: number };
   /** A cutscene playing (movement and look frozen): the badge turning into the gold MVP card. */
@@ -279,8 +282,8 @@ export type BadgeStep = "none" | "asked" | "held" | "scanning" | "read" | "weari
 /** Something drawn in the museum besides it (a shared visit's companions), moved at each frame. */
 export type MuseumLayer = {
   group: THREE.Object3D;
-  /** Once per frame, with the id of the area the visitor is in. */
-  tick(dt: number, area: string): void;
+  /** Once per frame, with the id of the area the visitor is in and where their eyes are on the floor plan. */
+  tick(dt: number, area: string, eyes?: { x: number; z: number }): void;
 };
 
 export type MuseumApi = {
@@ -2132,15 +2135,12 @@ export function createMuseum(
         const key = JSON.stringify(arcade.state());
         if (key !== duoShown) arcadeUpdate();
       }
-      // The visitor steps in front of the wall and takes it all in. Two players stand side by side (the host on
-      // the left), each facing the screen's centre: the partner's character is beside the eyes, never in front.
+      // The visitor steps in front of the wall and takes it all in: the eyes at the centre, the best view.
+      // Their character, for the others, stands at its own place beside it (`seen`): see `standSlot`.
       const ease = 1 - Math.exp(-dt * (options.reducedMotion ? 30 : 4));
-      const match = arcade.duo();
-      const side = match && match.role !== "watch" ? (match.role === "host" ? -0.9 : 0.9) : 0;
-      position.x += (arcade.centre.x + side - position.x) * ease;
+      position.x += (arcade.centre.x - position.x) * ease;
       position.z += (arcade.standZ - position.z) * ease;
-      const face = Math.atan2(position.x - arcade.centre.x, arcade.standZ - arcade.planeZ);
-      yaw += Math.atan2(Math.sin(face - yaw), Math.cos(face - yaw)) * ease;
+      yaw += Math.atan2(Math.sin(-yaw), Math.cos(-yaw)) * ease;
       const up = Math.atan2(arcade.centre.y - (EYE + eyeLift), arcade.standZ - arcade.planeZ);
       pitch += (up - pitch) * ease;
     }
@@ -2388,7 +2388,7 @@ export function createMuseum(
       z: position.z,
       overview: mapOn,
     });
-    for (const layer of layers) layer.tick(dt, area.id);
+    for (const layer of layers) layer.tick(dt, area.id, position);
     place();
     const walking = 1 - easeInOut(blend);
     // Over the miniature museum the hand is lowered. Around an examined object it stays up, and the
@@ -2806,6 +2806,8 @@ export function createMuseum(
             ? {
                 role: v.role,
                 screen: v.screen,
+                // The match clock against this PC's own: two PCs on one machine must agree.
+                clock: duoLink ? Math.round(duoLink.now() - Date.now()) : null,
                 score: v.tally.score,
                 lives: v.tally.lives,
                 breaks: v.tally.breaks.length,
@@ -2817,6 +2819,7 @@ export function createMuseum(
         area: area.id,
         x: round(position.x),
         z: round(position.z),
+        seenX: round(position.x + (duoLink ? standSlot(duoLink.me) : 0) * easeInOut(arcadeK)),
         height: round(body.y),
         airborne: !body.grounded,
         yaw: round(yaw),

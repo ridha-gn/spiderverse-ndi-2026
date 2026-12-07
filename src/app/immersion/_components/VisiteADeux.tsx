@@ -69,7 +69,8 @@ function poseOf(api: MuseumApi): Pose {
   const moving = s.speed > 0.3;
   return {
     area: s.area,
-    x: s.x,
+    // At the wall's screen every visitor's eyes are at the centre; their characters stand side by side.
+    x: s.seenX,
     y: s.height,
     z: s.z,
     yaw: s.yaw,

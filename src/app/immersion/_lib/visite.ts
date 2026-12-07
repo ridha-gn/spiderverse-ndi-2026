@@ -175,6 +175,20 @@ export function seatFor(rows: readonly SeatRow[], now: Date): { ok: true; seat: 
   return { ok: false, reason: "full" };
 }
 
+/**
+ * Where a visitor's character stands in front of the wall's screen, in metres from its centre: one place per
+ * seat, side by side. The eyes of whoever plays stay at the centre (the best view), so nobody stands there.
+ */
+export function standSlot(seat: number): number {
+  const slots = [-0.6, 0.6, -1.8, 1.8];
+  return slots[((seat % MAX_VISITORS) + MAX_VISITORS) % MAX_VISITORS];
+}
+
+/** How visible a companion's character is this far (metres, on the floor) from this visitor's eyes: never a face against the screen. */
+export function closeUp(distance: number): number {
+  return Math.min(1, Math.max(0, (distance - 0.7) / 0.4));
+}
+
 /** How visible a companion is at this age (ms since their last update): 1, then fading out, then 0. */
 export function presence(age: number): number {
   if (age <= VISIT_TIMES.fadeFrom) return 1;

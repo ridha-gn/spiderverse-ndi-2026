@@ -10,7 +10,7 @@
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { VISIT_TIMES, addSample, presence, sampleAt, seatColour, type Companion, type Sample } from "../_lib/visite";
+import { VISIT_TIMES, addSample, closeUp, presence, sampleAt, seatColour, type Companion, type Sample } from "../_lib/visite";
 import { loadModel } from "./assets";
 import type { MuseumLayer } from "./engine";
 
@@ -257,7 +257,7 @@ export function buildCompanions(): Companions {
         avatar.samples = addSample(avatar.samples, { area, x, y, z, yaw, walking, running, sliding, light, at });
       }
     },
-    tick(dt, here) {
+    tick(dt, here, eyes) {
       area = here;
       const now = performance.now();
       for (const avatar of [...avatars.values()]) {
@@ -270,7 +270,9 @@ export function buildCompanions(): Companions {
         }
         const pose = sampleAt(avatar.samples, now - VISIT_TIMES.delay);
         // Gone quiet: they fade out after a few seconds; left: at once.
-        avatar.opacity = Math.min(presence(quiet), leaving);
+        // Right against this visitor's eyes (two people on the same spot): not drawn, rather than a face filling the view.
+        const near = pose && eyes ? closeUp(Math.hypot(pose.x - eyes.x, pose.z - eyes.z)) : 1;
+        avatar.opacity = Math.min(presence(quiet), leaving, near);
         const shown = Boolean(pose) && pose!.area === area && avatar.opacity > 0;
         avatar.root.visible = shown;
         if (!pose || !shown) {
