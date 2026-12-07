@@ -459,9 +459,11 @@ export function buildCasinoRoom(
   const jackpotTable = buildJackpotTable(group, jackpot, 0, { reduced: reducedMotion, highQuality, strips, onLanded: () => room.onTableLanded("jackpot") });
   interactables.push(...jackpotTable.interactables);
   // The station's own targets: the cabinet behind its front (the lever and the front are the table's control, pointed at
-  // first while it is played), and the screen above.
+  // first while it is played), across the machine's whole width so that the lever's ball answers a tap too, and the
+  // screen above.
   const cabinetDepth = 0.06 - JACKPOT_MACHINE_BOX.z0;
-  interactables.push(proxy(group, [0.78, JACKPOT_MACHINE_BOX.high, cabinetDepth], [jackpot.x, JACKPOT_MACHINE_BOX.high / 2, jackpot.z + JACKPOT_MACHINE_BOX.z0 + cabinetDepth / 2], target("jackpot")));
+  const machineWide = JACKPOT_MACHINE_BOX.x1 - JACKPOT_MACHINE_BOX.x0;
+  interactables.push(proxy(group, [machineWide, JACKPOT_MACHINE_BOX.high, cabinetDepth], [jackpot.x + (JACKPOT_MACHINE_BOX.x0 + JACKPOT_MACHINE_BOX.x1) / 2, JACKPOT_MACHINE_BOX.high / 2, jackpot.z + JACKPOT_MACHINE_BOX.z0 + cabinetDepth / 2], target("jackpot")));
   interactables.push(proxy(group, [JACKPOT_SCREEN_AT.w, JACKPOT_SCREEN_AT.h, 0.1], [jackpot.x, JACKPOT_SCREEN_AT.y, jackpot.z + JACKPOT_SCREEN_AT.z], target("jackpot")));
   // The camera takes in the machine and the whole screen above it, between the page's header and the machine's bar (the
   // screen's big line clear of the header; checked at 1280 × 800).

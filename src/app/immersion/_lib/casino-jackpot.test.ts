@@ -8,6 +8,7 @@ import {
   PULL_SECONDS,
   REEL_IDS,
   REEL_SLOTS,
+  separateNeighbours,
   REEL_STOPS,
   jackpotControls,
   jackpotKey,
@@ -368,5 +369,33 @@ describe("the jackpot's screen and words", () => {
       expect(text).not.toMatch(/ [:;!?»]/);
       expect(text).not.toMatch(/« /);
     }
+  });
+});
+
+describe("separateNeighbours", () => {
+  const strip = ["a", "b", "c", "d", "e"];
+  const filled = (...at: [number, string][]) => {
+    const entries = Array.from({ length: REEL_SLOTS }, (_, k) => strip[k % 5]);
+    for (const [k, v] of at) entries[k] = v;
+    return entries;
+  };
+  it("leaves a landing slot with different neighbours alone", () => {
+    expect(separateNeighbours(filled([5, "z"]), 5, strip)).toEqual([]);
+  });
+  it("repaints a neighbour that says the same, with a value differing from both its neighbours", () => {
+    const entries = filled([5, "b"]); // slot 4 = "e", slot 6 = "b": slot 6 doubles
+    const [[slot, value]] = separateNeighbours(entries, 5, strip);
+    expect(slot).toBe(6);
+    expect(value).not.toBe("b");
+    expect(value).not.toBe(entries[7]);
+  });
+  it("handles both neighbours and the seam", () => {
+    const entries = filled([0, "x"], [1, "x"], [19, "x"]);
+    const repaints = separateNeighbours(entries, 0, strip);
+    expect(repaints.map(([slot]) => slot).sort((a, b) => a - b)).toEqual([1, 19]);
+    for (const [, value] of repaints) expect(value).not.toBe("x");
+  });
+  it("leaves a strip of fewer than 3 distinct values", () => {
+    expect(separateNeighbours(Array(REEL_SLOTS).fill("a"), 3, ["a", "b"])).toEqual([]);
   });
 });

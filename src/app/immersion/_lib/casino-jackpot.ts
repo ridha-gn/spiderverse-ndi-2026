@@ -97,6 +97,28 @@ export function landingSlot(current: number): number {
   return (current + REEL_SLOTS / 2) % REEL_SLOTS;
 }
 
+/**
+ * After `value` was written on slot `slot` of a reel's entries: the repaints that keep it from showing twice at the
+ * payline, as [slot, value] pairs (`entries` is left as it is). A neighbour (slot ± 1, round the drum) that says the
+ * same is given another value of the reel's strip that differs from `value` and from its own other neighbour; a strip
+ * with fewer than 3 distinct values leaves it.
+ */
+export function separateNeighbours(entries: readonly string[], slot: number, strip: readonly string[]): [number, string][] {
+  const distinct = [...new Set(strip)];
+  const repaints: [number, string][] = [];
+  if (distinct.length < 3) return repaints;
+  const value = entries[slot];
+  for (const step of [-1, 1]) {
+    const at = (slot + step + REEL_SLOTS) % REEL_SLOTS;
+    if (entries[at] !== value) continue;
+    const beyond = entries[(at + step + REEL_SLOTS) % REEL_SLOTS];
+    const other = distinct.find((v) => v !== value && v !== beyond);
+    if (other === undefined) continue;
+    repaints.push([at, other]);
+  }
+  return repaints;
+}
+
 const SLOT = TAU / REEL_SLOTS;
 
 /** The drum angle (radians) that brings `slot` to the payline: slot k is at k · 2π / REEL_SLOTS. */

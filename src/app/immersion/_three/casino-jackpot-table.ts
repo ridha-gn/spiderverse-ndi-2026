@@ -22,6 +22,7 @@ import {
   jackpotControls,
   jackpotScreen,
   landingSlot,
+  separateNeighbours,
   planPull,
   pullPoseAt,
   reelAngle,
@@ -301,7 +302,11 @@ export function buildJackpotTable(
   function pull(values: ReelValues, seed: number) {
     // Each drum stops opposite the slot showing now: that slot, out of sight, gets the server's value first.
     const to: [number, number, number] = [landingSlot(showing[0]), landingSlot(showing[1]), landingSlot(showing[2])];
-    REEL_IDS.forEach((id, i) => paint(i, to[i], values[id]));
+    REEL_IDS.forEach((id, i) => {
+      paint(i, to[i], values[id]);
+      // A neighbour already saying the same would show it twice at the payline: another value goes there (out of sight too).
+      for (const [slot, other] of separateNeighbours(entries[i], to[i], built[i])) paint(i, slot, other);
+    });
     const plan = planPull(showing, seed);
     flight = { plan, t: 0, to };
     pullPoseAt(plan, 0, pose);
