@@ -109,10 +109,15 @@ export type Task =
   | { kind: "praise"; level: 1 | 2; step: "turn" | "clap" }
   /** Something to hand the visitor: a cup of coffee (filled at the machine first), or the night-vision glasses. */
   | { kind: "serve"; item: Item; step: "toMachine" | "pour" | "toVisitor" | "offer" | "thanks"; told: boolean }
+  /** A word to the visitor, facing them: « place au piratage » once they had their coffee and snack. */
+  | { kind: "talk"; line: GuardLine; step: "turn" | "talk" }
   | { kind: "home" };
 
-/** What he is asked to do: greet the visitor who comes in, cheer a challenge, bring a coffee. */
-export type Request = "greet" | "first" | "second" | "serve" | "glasses";
+/**
+ * What he is asked to do: greet the visitor who comes in, cheer a challenge, bring a coffee, the glasses, or
+ * (`hack`) send them off to the challenges once they had their coffee and snack.
+ */
+export type Request = "greet" | "first" | "second" | "serve" | "glasses" | "hack";
 
 /** What he can hand over: a cup of coffee after the third challenge, the night-vision glasses once the exit door is open. */
 export type Item = "cup" | "glasses";
@@ -387,8 +392,13 @@ export function assignTask(g: GuardState, request: Request, input: GuardInput): 
   if (input.reduced) {
     // No walking: he looks at the visitor while he speaks; the coffee is held out from the coffee corner.
     if (request !== "serve" && request !== "glasses") {
-      const task: Task = request === "greet" ? { kind: "greet", step: "talk" } : { kind: "praise", level: request === "first" ? 1 : 2, step: "clap" };
-      return { ...base, task, cue: request === "greet" ? "greet" : request };
+      const task: Task =
+        request === "greet"
+          ? { kind: "greet", step: "talk" }
+          : request === "hack"
+            ? { kind: "talk", line: "hack", step: "talk" }
+            : { kind: "praise", level: request === "first" ? 1 : 2, step: "clap" };
+      return { ...base, task, cue: request };
     }
     const at = input.visitor ?? GUARD.watch;
     const item: Item = request === "glasses" ? "glasses" : "cup";
@@ -405,6 +415,8 @@ export function assignTask(g: GuardState, request: Request, input: GuardInput): 
         ? { kind: "serve", item: "cup", step: "toMachine", told: false }
         : request === "glasses"
           ? { kind: "serve", item: "glasses", step: "toVisitor", told: false }
+        : request === "hack"
+          ? { kind: "talk", line: "hack", step: "turn" }
         : { kind: "praise", level: request === "first" ? 1 : 2, step: "turn" };
   // The glasses are in his pocket: in his hand at once. The cup is filled at the machine first.
   const asked: GuardState = { ...base, task, cue: task.kind === "serve" ? ITEM_LINES[task.item].start : null, carrying: request === "glasses" };
@@ -468,6 +480,10 @@ function stand(g: GuardState, next: GuardState, input: GuardInput): GuardState {
     case "praise":
       if (task.step === "turn" && (faced || t >= TASK_TIMES.turn)) return { ...next, task: { ...task, step: "clap" }, taskT: 0, cue: task.level === 1 ? "first" : "second" };
       if (task.step === "clap" && t >= (task.level === 1 ? TASK_TIMES.clap : TASK_TIMES.applaud)) return goHome(next, input);
+      return next;
+    case "talk":
+      if (task.step === "turn" && (faced || t >= TASK_TIMES.turn)) return { ...next, task: { ...task, step: "talk" }, taskT: 0, cue: task.line };
+      if (task.step === "talk" && ((!speaking && t >= TASK_TIMES.talk) || t >= TASK_TIMES.talkMax)) return goHome(next, input);
       return next;
     case "serve":
       if (task.step === "pour") {
@@ -653,6 +669,7 @@ export function guardClip(g: GuardState, reduced: boolean): Clip {
       const task = g.task;
       if (task?.kind === "greet") return task.step === "wave" ? "wave" : task.step === "talk" ? "talk" : "stand";
       if (task?.kind === "praise") return task.step === "clap" ? (task.level === 1 ? "clap" : "applaud") : "stand";
+      if (task?.kind === "talk") return task.step === "talk" ? "talk" : "stand";
       if (task?.kind === "serve") return task.step === "thanks" ? "talk" : g.carrying ? "hold" : "stand";
       return "stand";
     }
@@ -671,7 +688,7 @@ export function guardGaze(g: GuardState): Gaze {
   const task = g.task;
   // Greeting: « prenez d’abord un café… »: a glance at the coffee corner as he says it.
   if (task?.kind === "greet" && task.step === "talk" && g.taskT >= TASK_TIMES.glanceFrom && g.taskT < TASK_TIMES.glanceTo) return "coffee";
-  if (task?.kind === "greet" || task?.kind === "praise") return "visitor";
+  if (task?.kind === "greet" || task?.kind === "praise" || task?.kind === "talk") return "visitor";
   if (task?.kind === "serve") return task.step === "offer" || task.step === "thanks" ? "visitor" : "clip";
   if (g.paused || g.glance > 0) return "visitor";
   if (g.phase === "seated" && g.activity === "work") return "monitors";

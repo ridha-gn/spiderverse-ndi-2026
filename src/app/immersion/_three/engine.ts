@@ -54,6 +54,7 @@ import type { Guard } from "./guard";
 import type { Hostess } from "./hostess";
 import type { HostessLineKey, HostessRoom } from "../_lib/hostess-lines";
 import { drinkHandedCup, type Request as GuardRequest } from "./guard-plan";
+import { closeGate, gateArrows, gateBlocks, gateNote, newSnackGate, takeGateItem, type GateItem, type GateNote, type SnackGate } from "./snack-gate";
 import type { GuardLine } from "../_lib/guard-lines";
 import { buildCouloir, type Couloir } from "./couloir";
 import {
@@ -162,6 +163,8 @@ export type MuseumEvents = {
    * into the dark corridor or out of it; `note`: what to tell them, if anything (couloir-plan.ts, PASSAGE_NOTES).
    */
   onPassage?(view: { passage: Passage; inCorridor: boolean }, note: PassageNote | null): void;
+  /** The security room waits for the visitor's coffee and snack (snack-gate.ts): what they tried is held back. */
+  onGate?(note: GateNote): void;
   /** The MVP cutscene is over (played to its end or skipped): the badge is worn gold, the visitor can move again. */
   onMvpDone?(): void;
   /** At a table of the casino (setTable): a control of that table was clicked or tapped (its id, e.g. "x10", "p2"). */
@@ -401,6 +404,8 @@ export type MuseumApi = {
   toggleGlasses(): void;
   /** Test helper: the passage behind the exit door, for the visit (`"key"` takes the key, `"open"` opens the hatch). */
   passage(action?: "key" | "open"): Passage;
+  /** Test helper: the security room's wait for the coffee and the snack (snack-gate.ts). */
+  gate(): SnackGate;
 };
 
 const EYE = 1.65;
@@ -488,6 +493,8 @@ export function createMuseum(
   /** The reception hall, and whether its receptionist has already greeted this visitor. */
   let hall: Reception | null = null;
   let greeted = false;
+  /** The security room's wait for the visitor's coffee and snack, after the guard's greeting (snack-gate.ts). */
+  let snackGate: SnackGate = newSnackGate();
   /** The badge: asked for at the desk, taken out, read, then worn until the end of the visit. */
   let badgeStep: BadgeStep = "none";
   /** Who the visitor's badge names (null: a guest). */
@@ -650,7 +657,12 @@ export function createMuseum(
     // The guard's sips are heard from his mug, his cup filling from the machine; his lines are said by the narrator.
     built.guard?.onSip((at) => sound.cue("sip", at));
     built.guard?.onPour(() => sound.cue("brew", built.cyber?.coffeeAt));
-    built.guard?.onLine((line) => events.onGuardLine?.(line));
+    built.guard?.onLine((line) => {
+      // « Prenez d’abord un café et quelques en-cas » : from now on the room waits for both.
+      if (line === "greet") setGate(closeGate(snackGate));
+      events.onGuardLine?.(line);
+    });
+    built.snackArrows?.show(gateArrows(snackGate));
     // A games' room's hostess: her lines are said by the narrator too, her lips following her recorded voice.
     const hostess = built.hostess;
     hostess?.onLine((line) => events.onHostessLine?.(hostess.room, line));
@@ -719,6 +731,18 @@ export function createMuseum(
     const drank = coffee.cups > before.cups;
     sound.cue(drank ? "sip" : "brew", area.cyber?.coffeeAt);
     showCoffee(drank);
+    if (drank) gateTake("coffee");
+  };
+  // The start of the security room (snack-gate.ts): after the guard's greeting, the room waits for a coffee drunk
+  // and a snack eaten; an arrow floats above each until it is taken, then the guard sends the visitor off.
+  const setGate = (next: SnackGate) => {
+    snackGate = next;
+    for (const room of rooms.values()) room.snackArrows?.show(gateArrows(snackGate));
+  };
+  const gateTake = (item: GateItem) => {
+    const { gate, opened } = takeGateItem(snackGate, item);
+    setGate(gate);
+    if (opened) area.guard?.unlocked();
   };
   /** What the guard holds out: the cup (the same energy as one from the machine), or the night-vision glasses. */
   const takeGuardItem = () => {
@@ -734,6 +758,7 @@ export function createMuseum(
     coffee = drinkHandedCup(coffee);
     sound.cue("sip", at);
     showCoffee(true);
+    gateTake("coffee");
   };
   /** The passage changed: the corridor and the hatches show it, and the page hears of it. */
   const setPassage = (next: Passage, note: PassageNote | null, animate = true) => {
@@ -763,6 +788,7 @@ export function createMuseum(
     snacks = eatSnack(snacks);
     sound.cue("crunch", area.cyber?.snacksAt);
     showSnacks(true);
+    gateTake("snack");
   };
 
   // ---- Examination state ---------------------------------------------------
@@ -1100,6 +1126,12 @@ export function createMuseum(
 
   function activate(target: Target) {
     if (travelling || inspectOn || blend > 0 || access.phase !== "idle") return;
+    if (area.guard && gateBlocks(snackGate, target)) {
+      // The coffee and the snack first: a nudge back to the counter (the arrows show where).
+      sound.cue("locked");
+      events.onGate?.(gateNote(snackGate));
+      return;
+    }
     if (target.kind === "door") {
       if (target.open) travel(() => roomArea(target.slug), rotunda.id);
       else {
@@ -2334,6 +2366,7 @@ export function createMuseum(
       return [...rooms.values()].find((room) => room.hostess?.room === which)?.hostess?.probe() ?? null;
     },
     toggleGlasses,
+    gate: () => snackGate,
     passage(action) {
       if (action === "key") setPassage(takeKey(passage), "key");
       else if (action === "open") setPassage({ ...takeKey(passage), hatchOpen: true }, "opened");
