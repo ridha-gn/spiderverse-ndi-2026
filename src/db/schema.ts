@@ -130,6 +130,11 @@ export const visitPresence = pgTable(
     yaw: real("yaw").notNull().default(0),
     /** Walking, running, sliding and which light (src/app/immersion/_lib/visite.ts, packFlags). */
     flags: smallint("flags").notNull().default(0),
+    /**
+     * Their side of « Le Mur à deux » while they play it (paddle, balls, bricks hit; at most 8 KB, checked by
+     * checkGame in src/app/immersion/_lib/visite.ts); null otherwise. drizzle/0005_visit_presence_game.sql.
+     */
+    game: jsonb("game"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

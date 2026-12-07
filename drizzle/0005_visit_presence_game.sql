@@ -1,0 +1,1 @@
+ALTER TABLE "visit_presence" ADD COLUMN "game" jsonb;

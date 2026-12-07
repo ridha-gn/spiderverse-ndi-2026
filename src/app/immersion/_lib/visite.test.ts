@@ -4,6 +4,7 @@ import {
   REFUSALS,
   VISIT_TIMES,
   addSample,
+  checkGame,
   checkPose,
   isSeatToken,
   lerpAngle,
@@ -161,5 +162,43 @@ describe("drawing a companion", () => {
     expect(nextDelay(false, false)).toBe(VISIT_TIMES.still);
     expect(nextDelay(true, true)).toBe(VISIT_TIMES.hidden);
     expect(VISIT_TIMES.hidden).toBeLessThan(VISIT_TIMES.seat);
+  });
+});
+
+const GAME = {
+  v: 1,
+  header: { match: "a1b2c3d4e5f6", host: 0, guest: 1, slow: false, startAt: 1_765_000_000_000 },
+  phase: "play",
+  paddle: { x: 400.5, w: 120 },
+  balls: [{ ball: "L0-0", seq: 3, by: 0, t: 1200.5, x: 300, y: 400, vx: 150, vy: -410, contact: 900 }],
+  facts: [["s", "L0-0", 16, 0], ["h", "planete-01", 425, 0, 1], ["b", 9000, 0], ["t", "L0-1", 1800, 0], ["c", "photo:planete-01", 1500, 0]],
+  pauses: [[2000, 2600], [5000, null]],
+  slow: false,
+};
+
+describe("the wall à deux sent with a pose", () => {
+  it("is kept as sent when well formed, and null clears it", () => {
+    expect(checkGame(GAME)).toEqual(GAME);
+    expect(checkGame(null)).toBeNull();
+    expect(checkGame(undefined)).toBeNull();
+  });
+  it("refuses anything malformed or over 8 KB", () => {
+    const bad = [
+      "x".repeat(9000),
+      [],
+      { ...GAME, v: 2 },
+      { ...GAME, phase: "triche" },
+      { ...GAME, paddle: { x: Number.NaN, w: 120 } },
+      { ...GAME, header: { ...GAME.header, match: "<script>" } },
+      { ...GAME, header: { ...GAME.header, host: 9 } },
+      { ...GAME, balls: [{ ...GAME.balls[0], vx: "vite" }] },
+      { ...GAME, facts: [["z", "x", 1, 0]] },
+      { ...GAME, facts: [["h", "planete-01", 1, 0]] },
+      { ...GAME, pauses: [[1, "x"]] },
+      { ...GAME, gone: -1 },
+      { ...GAME, extra: true },
+      { ...GAME, facts: Array.from({ length: 400 }, () => ["h", "planete-01-tres-long-identifiant", 123456789, 0, 0]) },
+    ];
+    for (const game of bad) expect(checkGame(game)).toBe("invalid");
   });
 });

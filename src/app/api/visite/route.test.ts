@@ -5,7 +5,7 @@ import { POST as join } from "./rejoindre/route";
 import { POST as presence } from "./presence/route";
 import { POST as leave } from "./quitter/route";
 
-type Reply = { code?: string; seat?: number; token?: string; count?: number; max?: number; companions?: { name: string; seat: number; x: number }[]; error?: string; reason?: string };
+type Reply = { now?: number; duo?: boolean; code?: string; seat?: number; token?: string; count?: number; max?: number; companions?: { name: string; seat: number; x: number; game?: unknown }[]; error?: string; reason?: string };
 type Handler = (request: Request, context: undefined) => Promise<Response> | Response;
 
 const holder = globalThis as typeof globalThis & { __presenceStore?: unknown };
@@ -30,6 +30,7 @@ async function call(handler: Handler, body: unknown, options: { ip?: string; hea
 
 afterEach(() => {
   delete holder.__presenceStore;
+  delete process.env.MUR_A_DEUX;
 });
 
 describe("API /visite", () => {
@@ -93,7 +94,56 @@ describe("API /visite", () => {
   it("limits the updates of one seat", async () => {
     const { reply } = await call(create, { name: "Léa" });
     let last = 0;
-    for (let i = 0; i < 425; i += 1) last = (await call(presence, { code: reply.code, token: reply.token, pose: walk }, { ip: `10.8.${i % 200}.1` })).status;
+    for (let i = 0; i < 905; i += 1) last = (await call(presence, { code: reply.code, token: reply.token, pose: walk }, { ip: `10.8.${i % 200}.1` })).status;
     expect(last).toBe(429);
+  });
+});
+
+const game = {
+  v: 1,
+  header: { match: "a1b2c3d4e5f6", host: 0, guest: 1, slow: false, startAt: 0 },
+  phase: "invite",
+  paddle: { x: 400, w: 120 },
+  balls: [],
+  facts: [],
+  pauses: [],
+  slow: false,
+};
+
+describe("API /visite/presence and the wall à deux", () => {
+  async function pair() {
+    const lea = (await call(create, { name: "Léa" })).reply;
+    const sami = (await call(join, { code: lea.code, name: "Sami" })).reply;
+    return { code: lea.code!, lea: lea.token!, sami: sami.token! };
+  }
+
+  it("passes the game to the partner, with the server's time", async () => {
+    const { code, lea, sami } = await pair();
+    const sent = await call(presence, { code, token: lea, pose: walk, game });
+    expect(sent.status).toBe(200);
+    expect(sent.reply.duo).toBe(true);
+    expect(sent.reply.now).toBeGreaterThan(Date.now() - 5000);
+    const seen = await call(presence, { code, token: sami, pose: walk });
+    expect(seen.reply.companions?.[0].game).toEqual(game);
+  });
+
+  it("refuses a malformed game or one over 8 KB", async () => {
+    const { code, lea } = await pair();
+    const big = { ...game, facts: Array.from({ length: 270 }, () => ["h", "planete-01", 123456, 0, 0]) };
+    expect(JSON.stringify(big).length).toBeGreaterThan(8192);
+    for (const bad of [[], { ...game, phase: "triche" }, { ...game, paddle: { x: "NaN", w: 1 } }, big]) {
+      const answer = await call(presence, { code, token: lea, pose: walk, game: bad });
+      expect(answer.status).toBe(400);
+    }
+    expect((await call(presence, { code, token: lea, pose: walk, game: "x".repeat(10_000) })).status).toBe(413);
+  });
+
+  it("with MUR_A_DEUX=off ignores the game and says the duo is off", async () => {
+    process.env.MUR_A_DEUX = "off";
+    const { code, lea, sami } = await pair();
+    const sent = await call(presence, { code, token: lea, pose: walk, game });
+    expect(sent.reply.duo).toBe(false);
+    const seen = await call(presence, { code, token: sami, pose: walk });
+    expect(seen.reply.companions?.[0].game).toBeUndefined();
   });
 });

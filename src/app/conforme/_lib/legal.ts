@@ -128,13 +128,13 @@ export const PROCESSINGS = [
   {
     id: "visite-a-deux",
     name: "Visite à deux de la visite en 3D",
-    purpose: "Vous permettre d’inviter des amis par un lien dans la visite en 3D et de vous voir marcher dans le musée.",
-    data: "Le code de la visite, le prénom ou le pseudonyme que vous choisissez (affiché au-dessus de votre personnage), votre place dans la visite (sa couleur), votre position dans le musée (la salle, l’endroit, la direction du regard, si vous marchez, courez, glissez ou tenez une lampe), l’empreinte (hachage SHA-256) du jeton secret de votre onglet, l’heure de votre arrivée et celle de votre dernier pas. Ni adresse IP, ni numéro de visiteur, ni rien de votre quête ou de votre badge.",
+    purpose: "Vous permettre d’inviter des amis par un lien dans la visite en 3D, de vous voir marcher dans le musée et de jouer ensemble au « Mur à deux ».",
+    data: "Le code de la visite, le prénom ou le pseudonyme que vous choisissez (affiché au-dessus de votre personnage), votre place dans la visite (sa couleur), votre position dans le musée (la salle, l’endroit, la direction du regard, si vous marchez, courez, glissez ou tenez une lampe), l’empreinte (hachage SHA-256) du jeton secret de votre onglet, l’heure de votre arrivée et celle de votre dernier pas. Pendant une partie du « Mur à deux » seulement : la place de votre raquette, vos balles, les briques que vous touchez, ce que vous attrapez, vos pauses et le score qui en découle (aucune donnée personnelle de plus). Ni adresse IP, ni numéro de visiteur, ni rien de votre quête ou de votre badge.",
     people: "Visiteurs qui créent ou rejoignent une visite à deux",
     basis: "Exécution du service que vous demandez (art. 6.1.b RGPD) : une visite partagée avec les personnes à qui vous envoyez le lien.",
-    recipients: "Les autres visiteurs de la même visite (jusqu’à quatre), qui voient votre prénom et votre position ; l’équipe Spiderverse ; Neon (base de données, sous-traitant) ; Vercel.",
+    recipients: "Les autres visiteurs de la même visite (jusqu’à quatre), qui voient votre prénom, votre position et, si vous jouez au « Mur à deux », votre partie ; l’équipe Spiderverse ; Neon (base de données, sous-traitant) ; Vercel.",
     transfer: "États-Unis (Neon, Vercel).",
-    retention: "Effacées dès que vous quittez la visite à deux ou fermez l’onglet ; sinon une heure au plus après votre dernier pas (effacement automatique à la requête suivante du service). Une visite où personne ne bouge depuis un quart d’heure expire.",
+    retention: "La partie du « Mur à deux » est remplacée à chaque mise à jour et effacée dès qu’elle se termine. Le reste est effacé dès que vous quittez la visite à deux ou fermez l’onglet ; sinon une heure au plus après votre dernier pas (effacement automatique à la requête suivante du service). Une visite où personne ne bouge depuis un quart d’heure expire.",
     security: "Code tiré au hasard, nombre d’essais limité, requêtes acceptées seulement depuis nos propres pages ; seule l’empreinte du jeton est enregistrée, et le code ne passe jamais dans l’adresse d’une requête ni dans les journaux.",
   },
   {

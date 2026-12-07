@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXHIBITS, openRooms } from "@/content/museum";
 import { DuoMatch, newHeader, type DuoEvent, type DuoLink } from "./duo-match";
-import { DUO, duoWall, type DuoPost, type Seat } from "./duo-rules";
+import { DUO, duoWall, figures, type DuoPost, type Fact, type Seat } from "./duo-rules";
 
 const ROOMS = openRooms().map((r) => r.slug);
 const SPECS = EXHIBITS.filter((e) => ROOMS.includes(e.room)).map(({ id, room, kind, year }) => ({ id, room, kind, year }));
@@ -44,6 +44,11 @@ class Net {
       publish: (post) => this.outbox.set(me, post),
       urgent: () => this.lastSent.set(me, -Infinity),
     };
+  }
+
+  /** The last post this PC published. */
+  sent(seat: Seat) {
+    return this.outbox.get(seat) ?? null;
   }
 
   /** Advances the clock: sends what is due, delivers what has arrived. */
@@ -186,6 +191,8 @@ describe("a duo match", () => {
     expect([...a.left]).toEqual([...b.left]);
     expect(a.cleared).toEqual(b.cleared);
     expect(a.breaks.length).toBeGreaterThan(3);
+    // What each sends stays well under the server's 8 KB.
+    expect(JSON.stringify(net.sent(0)).length).toBeLessThan(DUO.maxBytes / 2);
     // Both saved balls with their own paddle.
     expect(ev.get(lea)!.filter((e) => e.type === "raquette").length).toBeGreaterThan(0);
     expect(ev.get(sami)!.filter((e) => e.type === "raquette").length).toBeGreaterThan(0);
@@ -239,6 +246,30 @@ describe("a duo match", () => {
     expect(ev.get(lea)!.some((e) => e.type === "partenaire-parti")).toBe(true);
     expect(lea.view().screen).toBe("jeu");
     expect(sami.view().screen).toBe("fini");
+  });
+
+  it("a whole match played by one player still fits in a post", () => {
+    const wall = duoWall(SPECS, ROOMS, false);
+    const t = 1_234_567;
+    const facts: Fact[] = [
+      ...wall.bricks.flatMap((b) => Array.from({ length: b.max }, (): Fact => ["h", b.id, t, 1, 3])),
+      ...Array.from({ length: figures(false).bossHp }, (): Fact => ["b", t, 1]),
+      ...wall.bricks.map((b): Fact => ["c", `photo:${b.id}`, t, 1]),
+      ...Array.from({ length: 12 }, (_, i): Fact => ["s", `L${i}-1`, t, 1]),
+      ...Array.from({ length: 30 }, (_, i): Fact => ["t", `R${i}`, t, 1]),
+    ];
+    const ball = { ball: "C1-12", seq: 999, by: 1, t: 123456.78, x: 123.45, y: 123.45, vx: -123.45, vy: -123.45, contact: 123456.78 };
+    const post: DuoPost = {
+      v: 1,
+      header: newHeader(0, 1, false),
+      phase: "play",
+      paddle: { x: 400.5, w: 192 },
+      balls: Array.from({ length: 6 }, () => ball),
+      facts,
+      pauses: Array.from({ length: 10 }, () => [t, t] as [number, number]),
+      slow: false,
+    };
+    expect(JSON.stringify(post).length).toBeLessThan(DUO.maxBytes);
   });
 
   it("a watcher sees the same match", () => {

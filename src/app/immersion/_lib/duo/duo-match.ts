@@ -76,6 +76,12 @@ export function newHeader(host: Seat, guest: Seat, slow: boolean): DuoHeader {
   return { match: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""), host, guest, slow, startAt: 0 };
 }
 
+/** A trajectory as sent: to the hundredth (the receiving PC predicts from these, the owner re-sends at each bounce). */
+const roundBall = (b: Trajectory): Trajectory => {
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return { ...b, t: r(b.t), x: r(b.x), y: r(b.y), vx: r(b.vx), vy: r(b.vy), contact: r(b.contact) };
+};
+
 const LAUNCH_ANGLE = (20 * Math.PI) / 180;
 /** How far a ball's drawn place may lag behind a correction before it jumps (field units). */
 const SNAP = 80;
@@ -212,7 +218,6 @@ export class DuoMatch {
   step(dt: number, input: Input): DuoEvent[] {
     const events: DuoEvent[] = [];
     const server = this.link.now();
-    const me = this.link.me;
     const mine = this.role !== "watch";
     const others = this.others().map((s) => ({ seat: s, heard: this.postOf(s) }));
 
@@ -352,8 +357,12 @@ export class DuoMatch {
     return { x: this.paddleX - w / 2, y: PADDLE_Y, w, h: PADDLE_H };
   }
 
+  /** A fact of this player's, its time to the millisecond (the post stays small; both PCs merge the same value). */
   private record(fact: Fact): void {
-    this.facts.push(fact);
+    const at = fact[0] === "b" ? 1 : 2;
+    const rounded = [...fact] as Fact;
+    rounded[at] = Math.round(fact[at] as number);
+    this.facts.push(rounded);
     this.urgent = true;
   }
 
@@ -533,7 +542,7 @@ export class DuoMatch {
       header: this.header,
       phase: this.phase,
       paddle: { x: Math.round(this.paddleX * 10) / 10, w: this.width(me, now) },
-      balls: [...won.values()].filter((b) => b.by === me && !(this.last?.lost.has(b.ball) ?? false)),
+      balls: [...won.values()].filter((b) => b.by === me && !(this.last?.lost.has(b.ball) ?? false)).map(roundBall),
       facts: trimFacts(this.facts, merged, now),
       pauses: this.pauses,
       slow: this.slowMine,

@@ -18,15 +18,27 @@ const NOW = new Date("2026-12-07T12:00:00Z");
 const TOKEN = "0123456789abcdef0123456789abcdef";
 const pose = { area: "rotonde", x: 1, y: 0, z: 2, yaw: 0.5, walking: true, running: false, sliding: false, light: "uv" as const };
 
-/** The text and the parameters of every statement sent. */
-function sent(): { text: string; params: unknown[] }[] {
-  return execute.mock.calls.map(([query]) => {
-    const chunks = (query as { queryChunks: unknown[] }).queryChunks;
-    const text = chunks.map((c) => (c && typeof c === "object" && "value" in c ? (c as { value: string[] }).value.join("") : "$")).join("");
-    const params = chunks.filter((c) => !(c && typeof c === "object" && "value" in c));
-    return { text, params };
-  });
+/** The text and the parameters of a statement (its nested fragments included). */
+function flatten(query: unknown): { text: string; params: unknown[] } {
+  const chunks = (query as { queryChunks: unknown[] }).queryChunks;
+  let text = "";
+  const params: unknown[] = [];
+  for (const c of chunks) {
+    if (c && typeof c === "object" && "value" in c) text += (c as { value: string[] }).value.join("");
+    else if (c && typeof c === "object" && "queryChunks" in c) {
+      const inner = flatten(c);
+      text += inner.text;
+      params.push(...inner.params);
+    } else {
+      text += "$";
+      params.push(c);
+    }
+  }
+  return { text, params };
 }
+
+/** The text and the parameters of every statement sent. */
+const sent = () => execute.mock.calls.map(([query]) => flatten(query));
 
 describe("presence in the database", () => {
   beforeEach(() => execute.mockReset());
@@ -56,9 +68,10 @@ describe("presence in the database", () => {
       ok: true,
       seat: 1,
       companions: [{ seat: 0, name: "Léa", area: "rotonde", x: 3, y: 0, z: 1, yaw: 0.2, walking: true, running: false, sliding: false, light: "off", age: 250 }],
+      game: true,
     });
     execute.mockResolvedValue({ rows: [{ me: 1, seat: null, name: null, area: null, x: null, y: null, z: null, yaw: null, flags: null, age: null }] });
-    expect(await databasePresence().update("K7QP", TOKEN, pose, NOW)).toEqual({ ok: true, seat: 1, companions: [] });
+    expect(await databasePresence().update("K7QP", TOKEN, pose, NOW)).toEqual({ ok: true, seat: 1, companions: [], game: true });
   });
 });
 
@@ -72,5 +85,33 @@ describe("presence in the database, when a query fails", () => {
     const error = (await databasePresence().join("K7QP", "Léa", TOKEN, NOW).catch((e: unknown) => e)) as Error;
     expect(error.message).toBe("visit_presence.join failed (42P01)");
     expect(`${error.message}${error.stack}`).not.toMatch(/K7QP|Léa/);
+  });
+});
+
+describe("the wall à deux in the database", () => {
+  beforeEach(() => execute.mockReset());
+  const game = { v: 1, phase: "invite" } as never;
+
+  it("writes the game in the same statement and reads the others' fresh games", async () => {
+    execute.mockResolvedValue({ rows: [{ me: 1, seat: 0, name: "Léa", area: "rotonde", x: 3, y: 0, z: 1, yaw: 0.2, flags: 1, age: "250", game: { v: 1 } }] });
+    const update = await databasePresence().update("K7QP", TOKEN, pose, NOW, game);
+    expect(update).toMatchObject({ ok: true, game: true, companions: [{ seat: 0, game: { v: 1 } }] });
+    expect(execute).toHaveBeenCalledTimes(1);
+    const [{ text, params }] = sent();
+    expect(text).toMatch(/game = \$::jsonb/);
+    expect(text).toMatch(/interval\(secs => \$\)\s+then p\.game/);
+    expect(params).toContain(JSON.stringify(game));
+  });
+
+  it("retries without the game when the column is missing, and then stops asking for it", async () => {
+    const store = databasePresence();
+    execute.mockRejectedValueOnce(new FailedQuery(["K7QP"], "42703"));
+    execute.mockResolvedValue({ rows: [{ me: 1, seat: 0, name: "Léa", area: "rotonde", x: 3, y: 0, z: 1, yaw: 0.2, flags: 1, age: "250" }] });
+    const update = await store.update("K7QP", TOKEN, pose, NOW, game);
+    expect(update).toMatchObject({ ok: true, seat: 1, game: false, companions: [{ seat: 0, x: 3 }] });
+    expect(sent()[1].text).not.toMatch(/game/);
+    await store.update("K7QP", TOKEN, pose, NOW, game);
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(sent()[2].text).not.toMatch(/game/);
   });
 });

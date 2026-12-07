@@ -46,12 +46,12 @@ export function fromElsewhere(request: Request): Response | null {
   return null;
 }
 
-/** A small JSON object, or the answer explaining why not. */
-export async function body(request: Request): Promise<Record<string, unknown> | Response> {
+/** A small JSON object (at most `max` characters), or the answer explaining why not. */
+export async function body(request: Request, max = BODY_MAX): Promise<Record<string, unknown> | Response> {
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return refuse("Demande illisible.", 415);
-  if (Number(request.headers.get("content-length") ?? 0) > BODY_MAX) return refuse("Demande trop longue.", 413);
+  if (Number(request.headers.get("content-length") ?? 0) > max) return refuse("Demande trop longue.", 413);
   const text = await request.text();
-  if (text.length > BODY_MAX) return refuse("Demande trop longue.", 413);
+  if (text.length > max) return refuse("Demande trop longue.", 413);
   try {
     const parsed: unknown = JSON.parse(text);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
