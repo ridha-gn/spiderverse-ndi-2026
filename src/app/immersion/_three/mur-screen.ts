@@ -608,7 +608,9 @@ export function createPainter(
           drawHealth(ctx, boss, { x: 52, y: 14 });
         });
       }
-      // The two paddles in their seat's colour, each with its player's first name above.
+      // The two paddles in their seat's colour, each with its player's first name above (stacked when the paddles
+      // meet, so that the names never cover each other).
+      const labels: { x: number; y: number }[] = [];
       for (const p of m.paddles) {
         const px = fx(p.x);
         const py = fy(p.y);
@@ -627,7 +629,12 @@ export function createPainter(
           ctx.stroke();
         }
         ctx.font = `700 16px ${FONT}`;
-        text(fit(p.name, Math.max(80, pw)), px + pw / 2, py - 16, 16, p.colour, 800);
+        const label = fit(p.name, Math.max(80, pw));
+        let ly = py - 16;
+        const half = ctx.measureText(label).width / 2 + 6;
+        while (labels.some((l) => Math.abs(l.x - (px + pw / 2)) < half * 2 && Math.abs(l.y - ly) < 18)) ly -= 20;
+        labels.push({ x: px + pw / 2, y: ly });
+        text(label, px + pw / 2, ly, 16, p.colour, 800);
         ctx.globalAlpha = 1;
       }
       const moving = !reducedMotion && m.screen === "jeu";

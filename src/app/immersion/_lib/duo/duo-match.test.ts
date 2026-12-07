@@ -241,10 +241,19 @@ describe("a duo match", () => {
   it("leaving lets the partner play on alone", () => {
     const net = new Net();
     const { lea, sami } = started(net);
+    run(net, [lea, sami], 6000, chaser);
+    const before = lea.view().tally;
+    const samiHits = before.breaks.length;
+    expect(samiHits).toBeGreaterThan(0);
     sami.leave();
     const ev = run(net, [lea, sami], 1500, chaser);
     expect(ev.get(lea)!.some((e) => e.type === "partenaire-parti")).toBe(true);
     expect(lea.view().screen).toBe("jeu");
+    // What Sami did still counts, and his ball is Léa's to play.
+    const after = lea.view().tally;
+    expect(after.score).toBeGreaterThanOrEqual(before.score);
+    expect(after.breaks.length).toBeGreaterThanOrEqual(before.breaks.length);
+    expect(after.inPlay.size).toBeGreaterThanOrEqual(1);
     expect(sami.view().screen).toBe("fini");
   });
 

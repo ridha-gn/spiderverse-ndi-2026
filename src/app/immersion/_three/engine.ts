@@ -2132,11 +2132,15 @@ export function createMuseum(
         const key = JSON.stringify(arcade.state());
         if (key !== duoShown) arcadeUpdate();
       }
-      // The visitor steps in front of the wall and takes it all in.
+      // The visitor steps in front of the wall and takes it all in. Two players stand side by side (the host on
+      // the left), each facing the screen's centre: the partner's character is beside the eyes, never in front.
       const ease = 1 - Math.exp(-dt * (options.reducedMotion ? 30 : 4));
-      position.x += (arcade.centre.x - position.x) * ease;
+      const match = arcade.duo();
+      const side = match && match.role !== "watch" ? (match.role === "host" ? -0.9 : 0.9) : 0;
+      position.x += (arcade.centre.x + side - position.x) * ease;
       position.z += (arcade.standZ - position.z) * ease;
-      yaw += Math.atan2(Math.sin(-yaw), Math.cos(-yaw)) * ease;
+      const face = Math.atan2(position.x - arcade.centre.x, arcade.standZ - arcade.planeZ);
+      yaw += Math.atan2(Math.sin(face - yaw), Math.cos(face - yaw)) * ease;
       const up = Math.atan2(arcade.centre.y - (EYE + eyeLift), arcade.standZ - arcade.planeZ);
       pitch += (up - pitch) * ease;
     }

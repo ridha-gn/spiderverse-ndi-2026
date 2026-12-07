@@ -45,9 +45,9 @@ export function InvitationDuo({ name, onAccept, onRefuse }: { name: string; onAc
       aria-modal="true"
       aria-labelledby="duo-titre"
       aria-describedby="duo-texte"
-      className="absolute inset-0 z-30 flex items-center justify-center bg-[#03040a]/75 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#03040a]/75 p-3 sm:p-4"
     >
-      <div ref={box} className="panel-in w-full max-w-md rounded-2xl bg-white p-5 text-ink shadow-2xl sm:p-7">
+      <div ref={box} className="panel-in max-h-full w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 text-ink shadow-2xl sm:p-7">
         <h2 id="duo-titre" className="font-display text-2xl font-extrabold">
           {name} vous invite à jouer au Mur à deux
         </h2>

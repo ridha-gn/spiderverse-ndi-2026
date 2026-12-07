@@ -126,6 +126,11 @@ export class DuoMatch {
   private bossOn = false;
   private quiet = false;
   private dropped = false;
+  /** The partner's last posts when they were dropped: their hits, balls and pauses still count (pauses closed). */
+  private frozen: DuoPost[] = [];
+  /** Where the partners' paddles are drawn: they glide between two posts. */
+  private glide = new Map<Seat, number>();
+  private frameDt = 0;
   private droppedMe = false;
   private shown = new Map<string, { x: number; y: number }>();
   private lastCount: number | null = null;
@@ -248,23 +253,27 @@ export class DuoMatch {
       if (host) this.header = host.header;
     }
 
-    const posts = others.map((o) => o.heard?.post).filter((p): p is DuoPost => Boolean(p));
+    const heardPosts = others.map((o) => o.heard?.post).filter((p): p is DuoPost => Boolean(p));
+    this.frameDt = dt;
     // A partner who went quiet, came back, or left.
     if (mine && this.header.startAt > 0 && this.ended === null) this.watchPartner(server, others, events);
+    // Once the partner is out, their last post stays as it was: what they did still counts, and their balls are
+    // this player's to play.
+    const posts = this.dropped ? this.frozen : heardPosts;
 
     const started = this.header.startAt > 0;
-    const now = started ? server - this.header.startAt - this.pausedMs(server, this.dropped ? [] : posts) : -Infinity;
-    const pausedNow = this.paused() || (!this.dropped && posts.some((p) => p.pauses.some((q) => q[1] === null)));
+    const now = started ? server - this.header.startAt - this.pausedMs(server, posts) : -Infinity;
+    const pausedNow = this.paused() || posts.some((p) => p.pauses.some((q) => q[1] === null));
 
     // This player's paddle (it moves even before the start, to get ready).
     if (mine) this.movePaddle(dt, input, now);
 
-    const merged = mergeFacts(this.facts, this.dropped ? [] : posts.flatMap((p) => p.facts));
+    const merged = mergeFacts(this.facts, posts.flatMap((p) => p.facts));
     const first = tally(merged, this.wall, this.header);
     const broken: BrokenAt[] = first.breaks.map((b) => ({ brick: b.brick, t: b.t, rect: this.layout.get(b.brick) ?? { x: 0, y: 0, w: 0, h: 0 } }));
     const bossFrom = effaceurStart(first, broken);
     const t = tally(merged, this.wall, this.header, bossFrom);
-    const balls = mergeBalls([...this.balls.values()], this.dropped ? [] : posts.flatMap((p) => p.balls));
+    const balls = mergeBalls([...this.balls.values()], posts.flatMap((p) => p.balls));
 
     const playing = started && this.ended === null && t.result === "jeu" && now >= 0 && !pausedNow;
     const bossOn = bossFrom !== null && now >= bossFrom && t.bossHp > 0;
@@ -343,14 +352,14 @@ export class DuoMatch {
     }
     if (this.dropped) return;
     if (heard?.post.phase === "leave") {
-      this.dropped = true;
+      this.drop(heard.post, server);
       events.push({ type: "partenaire-parti" });
       return;
     }
     // The partner's silence only counts while this PC itself reaches the server.
     const silent = Math.min(server, this.link.reached()) - (heard?.at ?? this.header.startAt);
     if (silent > DUO.dropAfter) {
-      this.dropped = true;
+      this.drop(heard?.post ?? null, server);
       events.push({ type: "partenaire-parti" });
     } else if (silent > DUO.quiet && !this.quiet) {
       this.quiet = true;
@@ -359,6 +368,12 @@ export class DuoMatch {
       this.quiet = false;
       events.push({ type: "partenaire-retour" });
     }
+  }
+
+  /** The partner is out: their last post is kept, an open pause of theirs closed now. */
+  private drop(last: DuoPost | null, server: number): void {
+    this.dropped = true;
+    this.frozen = last ? [{ ...last, pauses: last.pauses.map(([a, b]) => [a, b ?? server] as [number, number]) }] : [];
   }
 
   private movePaddle(dt: number, input: Input, now: number): void {
@@ -603,7 +618,10 @@ export class DuoMatch {
     }
     for (const o of others) {
       if (!o.heard) continue;
-      const { x, w } = o.heard.post.paddle;
+      const { x: to, w } = o.heard.post.paddle;
+      const was = this.glide.get(o.seat);
+      const x = was === undefined || Math.abs(to - was) > FIELD.w / 2 ? to : was + (to - was) * (1 - Math.exp(-this.frameDt * 14));
+      this.glide.set(o.seat, x);
       paddles.push({ seat: o.seat, x: x - w / 2, w, y: PADDLE_Y, h: PADDLE_H, name: this.link.name(o.seat), colour: seatColour(o.seat).hex, me: false, greyed: this.quiet || this.dropped });
     }
     const shown: DuoView["balls"] = [];
