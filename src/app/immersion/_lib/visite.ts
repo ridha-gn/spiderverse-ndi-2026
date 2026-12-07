@@ -71,8 +71,8 @@ export type SignalPost = { v: 1; id: string; to: Record<string, SignalMessage>; 
 /** What each companion gets of it: only the message meant for their seat. */
 export type SignalHeard = { id: string; msg?: SignalMessage; said: Said[] };
 /** Limits: the whole post (bytes of JSON), one session description, one chat message, how many are kept. */
-export const SIGNAL_MAX = 32_000;
-export const SDP_MAX = 8000;
+export const SIGNAL_MAX = 40_000;
+export const SDP_MAX = 12_000;
 export const CHAT_MAX = 240;
 export const SAID_MAX = 5;
 
