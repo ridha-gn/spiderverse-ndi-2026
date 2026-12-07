@@ -23,7 +23,7 @@ import type { Target } from "./world";
 import { casinoLayout } from "../_lib/casino-layout";
 import { DICE_SCREEN_AT, buildDiceTable, type DiceTable } from "./casino-dice-table";
 import { ROULETTE_SCREEN_AT, ROULETTE_TABLE_BOX, ROULETTE_WHEEL_AT, buildRouletteTable, type RouletteTable } from "./casino-roulette-table";
-import { JACKPOT_MACHINE_BOX, JACKPOT_REELS, JACKPOT_SCREEN_AT, buildJackpotTable, type JackpotTable } from "./casino-jackpot-table";
+import { JACKPOT_SCALE, JACKPOT_STANDS, buildJackpotTable, type JackpotTable } from "./casino-jackpot-table";
 import type { TableGame } from "../_lib/casino-tables";
 import type { ReelId } from "../_lib/casino-jackpot";
 import { CASINO_OBJECTS, WHEEL, sectorOf, spinDuration, spinEase, spinTarget, stopAngle, type CasinoObject, type CasinoView } from "../_lib/casino";
@@ -454,38 +454,44 @@ export function buildCasinoRoom(
   station("roulette", roulette.x, roulette.z, 1.05, 0x8b5cf6, { title: "Roulette Souvenir", line: "Choisissez une période", y: 2.65, turn: 0, offset: [0, ROULETTE_SCREEN_AT.z] });
 
   // The Jackpot Souvenir: a real slot machine where the decorative cabinet stood, facing the room (turn 0, the visitor at
-  // +z), its screen floating above it, played where it stands (casino-jackpot-table.ts).
+  // +z), its screen floating above it, played where it stands (casino-jackpot-table.ts). It stands bigger than its model,
+  // on a plinth: every place round it below is JACKPOT_STANDS's (room metres), never the model's own sizes.
   const jackpot = L.jackpot;
   const jackpotTable = buildJackpotTable(group, jackpot, 0, { reduced: reducedMotion, highQuality, strips, onLanded: () => room.onTableLanded("jackpot") });
   interactables.push(...jackpotTable.interactables);
   // The station's own targets: the cabinet behind its front (the lever and the front are the table's control, pointed at
   // first while it is played), across the machine's whole width so that the lever's ball answers a tap too, and the
   // screen above.
-  const cabinetDepth = 0.06 - JACKPOT_MACHINE_BOX.z0;
-  const machineWide = JACKPOT_MACHINE_BOX.x1 - JACKPOT_MACHINE_BOX.x0;
-  interactables.push(proxy(group, [machineWide, JACKPOT_MACHINE_BOX.high, cabinetDepth], [jackpot.x + (JACKPOT_MACHINE_BOX.x0 + JACKPOT_MACHINE_BOX.x1) / 2, JACKPOT_MACHINE_BOX.high / 2, jackpot.z + JACKPOT_MACHINE_BOX.z0 + cabinetDepth / 2], target("jackpot")));
-  interactables.push(proxy(group, [JACKPOT_SCREEN_AT.w, JACKPOT_SCREEN_AT.h, 0.1], [jackpot.x, JACKPOT_SCREEN_AT.y, jackpot.z + JACKPOT_SCREEN_AT.z], target("jackpot")));
-  // The camera takes in the machine and the whole screen above it, between the page's header and the machine's bar (the
-  // screen's big line clear of the header; checked at 1280 × 800).
-  subject("jackpot", [jackpot.x, 1.3, jackpot.z], 3.3, 0, 0.12, 4.5);
+  const J = JACKPOT_STANDS;
+  const cabinetDepth = 0.06 * JACKPOT_SCALE - J.box.z0;
+  const machineWide = J.box.x1 - J.box.x0;
+  interactables.push(proxy(group, [machineWide, J.box.high, cabinetDepth], [jackpot.x + (J.box.x0 + J.box.x1) / 2, J.box.high / 2, jackpot.z + J.box.z0 + cabinetDepth / 2], target("jackpot")));
+  interactables.push(proxy(group, [J.screen.w, J.screen.h, 0.1], [jackpot.x, J.screen.y, jackpot.z + J.screen.z], target("jackpot")));
+  /** The top edge of the screen, tilted. */
+  const screenTop = J.screen.y + (J.screen.h / 2) * Math.cos(J.screen.tilt);
+  // The camera takes in the machine on its plinth and the whole screen above it, between the page's header and the
+  // machine's bar (the screen's top 0.11 m under the header, the plinth's top just over the bar; checked at 1280 × 800).
+  subject("jackpot", [jackpot.x, screenTop / 2 + 0.07, jackpot.z], 5.1, 0, 0.12, 6);
   /** The middle of the reels, in the room. */
-  const reelsAt = { x: jackpot.x + (JACKPOT_REELS[0].x + JACKPOT_REELS[2].x) / 2, y: JACKPOT_REELS[1].y, z: jackpot.z + 0.1 };
+  const reelsAt = { x: jackpot.x + (J.reels[0].x + J.reels[2].x) / 2, y: J.reels[1].y, z: jackpot.z + J.at(0, 0, 0.1).z };
   const jackpotViews = {
     // On a phone held upright: the machine and its screen above it, seen almost straight on, between the page's header and
-    // the bar's words and buttons (checked at 360 × 740) ...
-    upright: { centre: new THREE.Vector3(jackpot.x, 1.0, jackpot.z), distance: 4.0, elevation: 0.15 },
+    // the bar's words and buttons (at 360 × 740: the machine where it was at the model's size, by projection) ...
+    upright: { centre: new THREE.Vector3(jackpot.x, J.at(0, 0.96, 0).y, jackpot.z), distance: 4.1 * JACKPOT_SCALE, elevation: 0.15 },
     // ... and after a result, its screen alone, seen almost straight on.
     screen: {
-      centre: new THREE.Vector3(jackpot.x, JACKPOT_SCREEN_AT.y, jackpot.z + JACKPOT_SCREEN_AT.z),
+      centre: new THREE.Vector3(jackpot.x, J.screen.y, jackpot.z + J.screen.z),
       elevation: 0.05,
-      size: { w: JACKPOT_SCREEN_AT.w, h: JACKPOT_SCREEN_AT.h },
+      size: { w: J.screen.w, h: J.screen.h },
     },
     // While the reels turn: the three reels and the lever up close, seen a little from above, so that the impact reel's
     // two small lines read (from the reels' left edge to the lever's ball; checked at 1280 × 800 and 360 × 740).
-    pull: { centre: new THREE.Vector3(reelsAt.x + 0.12, reelsAt.y, reelsAt.z), elevation: 0.2, size: { w: 1.0, h: 0.6 } },
+    pull: { centre: new THREE.Vector3(reelsAt.x + 0.12 * JACKPOT_SCALE, reelsAt.y, reelsAt.z), elevation: 0.2, size: { w: 1.0 * JACKPOT_SCALE, h: 0.6 * JACKPOT_SCALE } },
   };
-  // The station's title floats above the machine's own screen.
-  station("jackpot", jackpot.x, jackpot.z, 0.62, 0xf5b400, { title: "Jackpot Souvenir", line: "1 chance sur 5 : l’édition légendaire".replace(" :", `${NB}:`), y: 2.78, turn: 0 });
+  // The station's title floats above the machine's own screen (0.6 m high, up to 1.12 times its size when lit), its ring
+  // on the floor round the plinth.
+  const ringRadius = Math.hypot(Math.max(-J.box.x0, J.box.x1), J.box.z1) + 0.05;
+  station("jackpot", jackpot.x, jackpot.z, ringRadius, 0xf5b400, { title: "Jackpot Souvenir", line: "1 chance sur 5 : l’édition légendaire".replace(" :", `${NB}:`), y: screenTop + 0.05 + 0.3 * 1.12, turn: 0 });
 
   // The collection case, against the right wall: one small card per card of the casino, lit once won.
   const caseAt = L.caseAt;
@@ -587,7 +593,7 @@ export function buildCasinoRoom(
   // no light but a glow laid on the table's top too.
   const LAMP_Y = 4.15;
   const pools = L.tablePools.filter((p) => p.id !== "roue");
-  /** Where each table's playing surface is, how high, and how wide its glow (the jackpot's is the floor). */
+  /** Where each table's playing surface is, how high, and how wide its glow (the jackpot's is the floor round its plinth). */
   // The heights are each table's as built today (the dice's glow stays inside its 0.8 × 0.5 m tray, the roulette's inside
   // its 0.92 m deep top, centred under its lamp): a PR that rebuilds a table moves its entry here too. The pendants over
   // the roulette and the jackpot hang 2 cm from a ceiling beam.

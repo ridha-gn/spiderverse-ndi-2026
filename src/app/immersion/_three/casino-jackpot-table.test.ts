@@ -31,8 +31,11 @@ import {
   DRUM_RADIUS,
   JACKPOT_LEVER,
   JACKPOT_MACHINE_BOX,
+  JACKPOT_PLINTH,
+  JACKPOT_SCALE,
   JACKPOT_REELS,
   JACKPOT_SCREEN_AT,
+  JACKPOT_STANDS,
   JACKPOT_TABLE_BOX,
   PAYLINE_TILT,
   buildJackpotTable,
@@ -127,21 +130,42 @@ describe("the drums", () => {
 });
 
 describe("the machine in the room", () => {
-  it("stands inside the casino layout's footprint for the jackpot, its screen above it", () => {
+  it("stands inside the casino layout's footprint for the jackpot, its plinth under it and its screen above it", () => {
     const L = casinoLayout(CASINO_SIZE.w, CASINO_SIZE.d);
     const footprint = L.footprints.find((f) => f.id === "jackpot")!.box;
     expect(footprint).toEqual({ x0: L.jackpot.x + JACKPOT_TABLE_BOX.x0, x1: L.jackpot.x + JACKPOT_TABLE_BOX.x1, z0: L.jackpot.z + JACKPOT_TABLE_BOX.z0, z1: L.jackpot.z + JACKPOT_TABLE_BOX.z1 });
-    expect(JACKPOT_TABLE_BOX.x0).toBeLessThanOrEqual(Math.min(JACKPOT_MACHINE_BOX.x0, -JACKPOT_SCREEN_AT.w / 2));
-    expect(JACKPOT_TABLE_BOX.x1).toBeGreaterThanOrEqual(Math.max(JACKPOT_MACHINE_BOX.x1, JACKPOT_SCREEN_AT.w / 2));
-    expect(JACKPOT_TABLE_BOX.z0).toBeLessThanOrEqual(JACKPOT_MACHINE_BOX.z0);
-    expect(JACKPOT_TABLE_BOX.z1).toBeGreaterThanOrEqual(JACKPOT_MACHINE_BOX.z1);
+    const { box, screen } = JACKPOT_STANDS;
+    expect(JACKPOT_TABLE_BOX.x0).toBeLessThanOrEqual(Math.min(box.x0, JACKPOT_PLINTH.x0, -screen.w / 2));
+    expect(JACKPOT_TABLE_BOX.x1).toBeGreaterThanOrEqual(Math.max(box.x1, JACKPOT_PLINTH.x1, screen.w / 2));
+    expect(JACKPOT_TABLE_BOX.z0).toBeLessThanOrEqual(Math.min(box.z0, JACKPOT_PLINTH.z0));
+    expect(JACKPOT_TABLE_BOX.z1).toBeGreaterThanOrEqual(Math.max(box.z1, JACKPOT_PLINTH.z1));
+    // The plinth reaches past the cabinet's shell (0.738 m wide), back and front trim.
+    expect(JACKPOT_PLINTH.x0).toBeLessThan(-0.369 * JACKPOT_SCALE);
+    expect(JACKPOT_PLINTH.x1).toBeGreaterThan(0.369 * JACKPOT_SCALE);
+    expect(JACKPOT_PLINTH.z0).toBeLessThan(box.z0);
+    expect(JACKPOT_PLINTH.z1).toBeGreaterThan(box.z1);
   });
 
-  it("hangs its screen above the machine, clear of its top and under the station's title", () => {
+  it("stands at a visitor's height: the reels a little under the eyes, the lever's ball at hand height", () => {
+    // The visitor's eyes are at 1.65 m (engine.ts EYE).
+    expect(JACKPOT_STANDS.box.high).toBeGreaterThan(1.65 + 0.3);
+    expect(JACKPOT_STANDS.reels[1].y).toBeGreaterThan(0.95);
+    expect(JACKPOT_STANDS.reels[1].y).toBeLessThan(1.35);
+    expect(JACKPOT_STANDS.ball.y).toBeGreaterThan(1.0);
+    expect(JACKPOT_STANDS.ball.y).toBeLessThan(1.3);
+    // The model's sizes, scaled and lifted onto the plinth.
+    expect(JACKPOT_STANDS.box.high).toBeCloseTo(JACKPOT_PLINTH.h + JACKPOT_MACHINE_BOX.high * JACKPOT_SCALE, 9);
+    expect(JACKPOT_STANDS.screen.w).toBeCloseTo(JACKPOT_SCREEN_AT.w * JACKPOT_SCALE, 9);
+  });
+
+  it("hangs its screen above the machine, clear of its top and under its pendant lamp", () => {
     const tilted = (JACKPOT_SCREEN_AT.h / 2) * Math.cos(JACKPOT_SCREEN_AT.tilt);
     expect(JACKPOT_SCREEN_AT.y - tilted).toBeGreaterThan(JACKPOT_MACHINE_BOX.high + 0.05);
-    // The title (0.6 m high, up to 1.12 times its size when lit) floats at 2.78 m.
-    expect(JACKPOT_SCREEN_AT.y + tilted).toBeLessThan(2.78 - 0.3 * 1.12 - 0.05);
+    // In the room: the title over it (0.6 m high, up to 1.12 times its size when lit, 0.05 m above the screen) stays under
+    // the pendant lamp's shade (casino-room.ts: LAMP_Y 4.15, its glass 0.093 m lower).
+    const { screen } = JACKPOT_STANDS;
+    const top = screen.y + (screen.h / 2) * Math.cos(screen.tilt);
+    expect(top + 0.05 + 2 * 0.3 * 1.12 + 0.03).toBeLessThan(4.15 - 0.1 - 0.05);
   });
 
   it("puts the lever's pivot on the cabinet's right side", () => {

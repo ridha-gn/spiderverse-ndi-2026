@@ -1,5 +1,7 @@
 // « Jackpot Souvenir », played on its slot machine in the casino room: a cabinet 0.77 m wide, 0.80 m deep and 1.54 m
-// tall, three drums behind its front panel (Salle, Année, Impact), its lever on the right, and a screen floating above.
+// tall at the model's own size, three drums behind its front panel (Salle, Année, Impact), its lever on the right, and a
+// screen floating above. In the room it stands JACKPOT_SCALE times bigger on a walnut plinth (JACKPOT_PLINTH), so that
+// it matches a standing visitor: JACKPOT_STANDS says where its parts are then.
 // The machine's panels carry the museum's own French artwork, drawn in code (casino-screens.ts).
 //
 // The page drives it with commands (JackpotTableCommand). A pull repaints, unseen, the slot each drum will stop on with
@@ -80,12 +82,43 @@ export const JACKPOT_REELS: readonly { x: number; y: number; z: number; w: numbe
 export const PAYLINE_TILT = 0.11;
 /** The lever's pivot, in the machine's frame (the model's `slot-lever` node), and its ball at rest from the pivot. */
 export const JACKPOT_LEVER = { pivot: { x: 0.4047, y: 0.4325, z: -0.0133 }, ball: { y: 0.329, z: 0.077, r: 0.028 }, lean: 0.2286 };
-/** The machine on the floor, in its own frame: the cabinet with its trim, the lever sticking out on the right. */
+/** The machine, in its own frame (the model's metres, from its foot): the cabinet with its trim, the lever sticking out on the right. */
 export const JACKPOT_MACHINE_BOX = { x0: -0.385, x1: 0.442, z0: -0.376, z1: 0.427, high: 1.544 };
 /** The screen floating above the machine: its middle, its size, and how far it leans its face down to the visitor. */
 export const JACKPOT_SCREEN_AT = { y: 1.97, z: -0.02, w: 1.1, h: 0.62, tilt: 0.12 };
-/** What the jackpot covers on the floor, in its own frame: the machine and, above it, its screen (wider than it). */
-export const JACKPOT_TABLE_BOX = { x0: -0.56, x1: 0.56, z0: -0.4, z1: 0.45 };
+
+/**
+ * How much bigger than the model the machine stands in the room. At the model's size its reels turned at waist height
+ * (0.65 m) and its top stood under a visitor's eyes (1.65 m, engine.ts EYE); the user asked for a machine that matches
+ * a standing visitor. With the plinth: its top at 2.21 m, its reels at 1.04 m, the lever's ball at 1.19 m (hand height).
+ */
+export const JACKPOT_SCALE = 1.3;
+/**
+ * The plinth the machine stands on, in room metres round the machine's middle: walnut with a brass edge, 0.05 m wider
+ * than the scaled cabinet each side and from its back to its front trim (0.045 m ahead of it).
+ */
+export const JACKPOT_PLINTH = { h: 0.2, x0: -0.53, x1: 0.53, z0: -0.54, z1: 0.6 };
+/** A length of the machine's frame, in room metres. */
+const grow = (v: number) => v * JACKPOT_SCALE;
+/** A height of the machine's frame, in room metres from the floor (the machine on its plinth). */
+const lift = (y: number) => JACKPOT_PLINTH.h + y * JACKPOT_SCALE;
+/**
+ * The machine as it stands in the room: the local constants above (the model's metres) scaled by JACKPOT_SCALE and lifted
+ * by the plinth, in room metres round the machine's spot (x, z from it, y from the floor). Everything placed in the room
+ * round the machine (casino-room.ts) goes through these.
+ */
+export const JACKPOT_STANDS = {
+  /** The cabinet with its trim and lever, from the floor (its plinth included) to the light on top. */
+  box: { x0: grow(JACKPOT_MACHINE_BOX.x0), x1: grow(JACKPOT_MACHINE_BOX.x1), z0: grow(JACKPOT_MACHINE_BOX.z0), z1: grow(JACKPOT_MACHINE_BOX.z1), high: lift(JACKPOT_MACHINE_BOX.high) },
+  reels: JACKPOT_REELS.map((r) => ({ x: grow(r.x), y: lift(r.y), z: grow(r.z), w: grow(r.w) })),
+  /** The lever's ball at rest. */
+  ball: { x: grow(JACKPOT_LEVER.pivot.x), y: lift(JACKPOT_LEVER.pivot.y + JACKPOT_LEVER.ball.y), z: grow(JACKPOT_LEVER.pivot.z + JACKPOT_LEVER.ball.z) },
+  screen: { y: lift(JACKPOT_SCREEN_AT.y), z: grow(JACKPOT_SCREEN_AT.z), w: grow(JACKPOT_SCREEN_AT.w), h: grow(JACKPOT_SCREEN_AT.h), tilt: JACKPOT_SCREEN_AT.tilt },
+  /** A point of the machine's own frame, in the room's metres round its spot. */
+  at: (x: number, y: number, z: number) => ({ x: grow(x), y: lift(y), z: grow(z) }),
+};
+/** What the jackpot covers on the floor round its spot, in room metres: its plinth and, above it, its screen (wider than it). */
+export const JACKPOT_TABLE_BOX = { x0: -0.72, x1: 0.72, z0: -0.54, z1: 0.6 };
 
 /**
  * A drum's surface (its axis along x through the origin), `segments` facets round: slot k of the strip centred
@@ -200,17 +233,41 @@ function standInMachine(walnut: THREE.Material, brass: THREE.Material, panels: {
   return { cabinet, lever };
 }
 
+/**
+ * The plinth, in room metres: a walnut block on a dark recessed toe, a brass band round it just under its top edge, as a
+ * group to add to the scaled machine (it undoes the scale and the lift, so that its sizes are the room's).
+ */
+function plinth(walnut: THREE.Material, brass: THREE.Material) {
+  const group = new THREE.Group();
+  group.scale.setScalar(1 / JACKPOT_SCALE);
+  group.position.y = -JACKPOT_PLINTH.h / JACKPOT_SCALE;
+  const { h, x0, x1, z0, z1 } = JACKPOT_PLINTH;
+  const w = x1 - x0;
+  const d = z1 - z0;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  const toe = 0.04;
+  mesh(group, new THREE.BoxGeometry(w - 0.04, toe, d - 0.04), std(0x120c08, 0.8), cx, toe / 2, cz).castShadow = false;
+  mesh(group, new THREE.BoxGeometry(w, h - toe, d), walnut, cx, toe + (h - toe) / 2, cz);
+  mesh(group, new THREE.BoxGeometry(w + 0.012, 0.025, d + 0.012), brass, cx, h - 0.035, cz).castShadow = false;
+  return group;
+}
+
 export function buildJackpotTable(
   parent: THREE.Group,
   at: { x: number; z: number },
   turn: number,
   options: { reduced: boolean; highQuality: boolean; strips: Readonly<Record<ReelId, readonly string[]>>; onLanded?: () => void },
 ): JackpotTable {
+  // The machine's own frame, scaled and lifted onto its plinth: everything in it (the stand-in, the model, the drums, the
+  // lever about its pivot, the targets, the screen) grows with it.
   const machine = new THREE.Group();
-  machine.position.set(at.x, 0, at.z);
+  machine.position.set(at.x, JACKPOT_PLINTH.h, at.z);
   machine.rotation.y = turn;
+  machine.scale.setScalar(JACKPOT_SCALE);
   parent.add(machine);
   const m = casinoMaterials(options.highQuality);
+  machine.add(plinth(m.walnut, m.brass));
 
   // ---- The artwork, shared by the stand-in and the model -------------------------------------------------------
   const signMap = slotSignTexture();
